@@ -22,6 +22,12 @@ for n in "${names[@]}"; do
     if [[ -n "$v" ]]; then export "$n=$v"; echo "$n: from the keyring"; else echo "$n: not set"; fi
 done
 source "$HOME/.cargo/env"
-cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+# the build dir is shared with dev builds (muted): the installed app always has sound,
+# the dir goes back to muted afterwards, even when the build fails
+mute_was="$(sed -n 's/^NOONIX_DEFAULT_MUTE:BOOL=//p' "$build/CMakeCache.txt" 2>/dev/null || true)"
+if [[ "$mute_was" == "ON" ]]; then
+    trap 'cmake -S "$root" -B "$build" -DNOONIX_DEFAULT_MUTE=ON > /dev/null' EXIT
+fi
+cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DNOONIX_DEFAULT_MUTE=OFF
 nice cmake --build "$build"
 cmake --install "$build"
