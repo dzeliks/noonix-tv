@@ -25,6 +25,7 @@ import { exitPrompt } from "./ui/exitprompt"
 import { searchScreen } from "./ui/search"
 
 declare const __VERSION__: string
+declare const __DEV__: boolean
 
 // details pages kept under the top one (more like this, again and again): older ones are let go
 const keepDetails = 3
@@ -197,6 +198,8 @@ function boot(): void {
         // back with nothing left to close: ask first
         push(exitPrompt(exitApp, pop), true)
     })
+    // dev builds: tests open the player straight away
+    if (__DEV__) (window as any).noonixDev = { play: app.play, ready: function () { return ready } }
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot)

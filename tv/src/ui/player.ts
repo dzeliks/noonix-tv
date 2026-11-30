@@ -19,6 +19,7 @@ import * as skip from "../data/skip"
 import * as engine from "../data/engine"
 import * as shares from "../data/shares"
 import * as platform from "../platform"
+import * as frost from "./frost"
 
 const saveEvery = 10000
 /** the countdown before the next episode, from the end */
@@ -76,7 +77,10 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     const fill = h("div.fill")
     const buffered = h("div.buffered")
     const knob = h("div.knob")
-    const bar = h("div.bar", null, buffered, fill, knob)
+    // the magic remote's pointer is a mouse: a dot and the time where it points, the thumb under it while held
+    const hoverDot = h("div.hdot")
+    const hoverTip = h("div.btip")
+    const bar = h("div.bar", null, buffered, fill, hoverDot, knob, hoverTip)
     const posEl = h("div.pos")
     const leftEl = h("div.left")
     const endsEl = h("div.pends")
@@ -238,7 +242,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             } },
             { label: tr("Picture or sound problem"), run: function () { memory.report(s); playedGroup = null; otherSource() } },
             { label: tr("Wrong subtitles"), run: findMenu },
-            { label: tr("Subtitles out of sync"), run: function () { if (ext) timingMenu(); else findMenu() } },
+            { label: tr("Subtitles out of sync"), run: function () { if (ext) timing(""); else findMenu() } },
         ], above)
     }
 
@@ -339,17 +343,75 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     function drawBar(): void {
         const d = video.duration()
         if (!d) { posEl.textContent = leftEl.textContent = endsEl.textContent = ""; return }
-        const t = seekTo >= 0 ? seekTo : video.time()
+        // held by the pointer: the thumb there, the times stay on the play position (its label says where)
+        const t = dragAt >= 0 ? dragAt : seekTo >= 0 ? seekTo : video.time()
         const k = Math.max(0, Math.min(1, t / d))
         fill.style.width = k * 100 + "%"
         knob.style.left = k * 100 + "%"
         const b = video.buffered()
         buffered.style.width = Math.min(1, b / d) * 100 + "%"
-        posEl.textContent = clock(t)
-        leftEl.textContent = "-" + clock(d - t)
+        const tt = dragAt >= 0 ? video.time() : t
+        posEl.textContent = clock(tt)
+        leftEl.textContent = "-" + clock(d - tt)
         const ends = tr("Ends at %1", hhmm(new Date(Date.now() + (d - t) * 1000)))
         if (ends !== endsEl.textContent) { endsEl.textContent = ends; clockShade.update() }
     }
+
+    // ---- the pointer on the bar (no seeks while it's held: the tv's own pipeline seeks slowly; one on release)
+    let hovering = false
+    let dragAt = -1
+    function barFrac(e: MouseEvent): number {
+        const r = bar.getBoundingClientRect()
+        return r.width > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0
+    }
+    function pointTip(k: number): void {
+        const d = video.duration()
+        hoverDot.style.left = k * 100 + "%"
+        hoverTip.textContent = clock(k * d)
+        // kept inside the screen, like the scrub chip
+        const w = bar.offsetWidth, tw = hoverTip.offsetWidth
+        const x = Math.max(-72 + tw / 2, Math.min(w + 72 - tw / 2, k * w))
+        hoverTip.style.left = x + "px"
+        const left = (hovering || dragAt >= 0) && x - tw / 2 < 470
+        osd.className = "osd on" + (picking ? " picking" : "") + (left ? " tipleft" : "")
+    }
+    bar.addEventListener("mousemove", function (e: MouseEvent) {
+        if (!started || !video.duration()) return
+        if (!shown) show(3, "bar"); else show(3)
+        hovering = true
+        if (dragAt < 0) pointTip(barFrac(e))
+        light()
+    })
+    bar.addEventListener("mouseleave", function () { hovering = false; if (dragAt < 0) { light(); show(3) } })
+    bar.addEventListener("mousedown", function (e: MouseEvent) {
+        if (!started || !video.duration() || e.button !== 0) return
+        e.preventDefault()
+        dragAt = barFrac(e) * video.duration()
+        pointTip(dragAt / video.duration())
+        show(5, "bar")
+    })
+    document.addEventListener("mousemove", onDrag)
+    document.addEventListener("mouseup", onDrop)
+    function onDrag(e: MouseEvent): void {
+        if (dragAt < 0) return
+        const k = barFrac(e)
+        dragAt = k * video.duration()
+        show(5)
+        pointTip(k)
+        drawBar()
+    }
+    function onDrop(): void {
+        if (dragAt < 0) return
+        seekTo = dragAt
+        dragAt = -1
+        video.seek(seekTo)
+        clearTimeout(seekTimer)
+        seekTimer = window.setTimeout(function () { seekTo = -1; drawBar() }, 1500)
+        light()
+        show(3)
+    }
+    // moving the pointer over the picture brings the controls up
+    el.addEventListener("mousemove", function () { if (started && !shown) show(3) })
 
     // zones like the other clients: the bar (left/right seek), the row of buttons, the skip pill, back
     const buttons = ["subs", "audio", "match", "rew", "play", "fwd"]
@@ -404,7 +466,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         playBtn.className = "tbtn play" + foc("play")
         fwdBtn.className = "tbtn" + foc("fwd")
         backBtn.className = "oback" + (shown && (zone === "back" || exitArmed) ? " lit" : "")
-        bar.className = "bar" + (shown && zone === "bar" ? " foc" : "")
+        bar.className = "bar" + (shown && zone === "bar" ? " foc" : "") + (hovering ? " hov" : "") + (dragAt >= 0 ? " held" : "")
         skipBtn.className = "skipbtn" + (inSeg ? " on" : "") + (inSeg && (!shown || zone === "skip") ? " lit" : "")
         const want = started && video.paused() ? "play" : "pause"
         if (want !== playIcon) { playIcon = want; clear(playBtn); playBtn.appendChild(icon(want, 46)) }
@@ -585,7 +647,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         })
         if (ext) entries.push({ label: extName + "  ·  OpenSubtitles", icon: "check", run: function () { /* on */ } })
         if (req.imdb) entries.push({ label: tr("Search Subtitles"), icon: "search", run: findMenu })
-        if (ext) entries.push({ label: tr("Subtitle timing") + (delay ? " (" + (delay > 0 ? "+" : "") + delay.toFixed(1) + " s)" : ""), icon: "clock", run: timingMenu })
+        if (ext) entries.push({ label: tr("Subtitle Timing") + (delay ? " (" + (delay > 0 ? "+" : "") + delay.toFixed(1) + " s)" : ""), icon: "clock", run: function () { timing("") } })
+        if (req.imdb) entries.push({ label: tr("All Subtitles"), icon: "list", run: allMenu })
         pick()
         app.menu(tr("Subtitles"), entries, above)
     }
@@ -662,6 +725,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             clearInterval(extTimer)
             extTimer = window.setInterval(drawExt, 200)
             drawExt()
+            light()
             if (say) app.toast(tr("Subtitles: %1", extName))
         }, function () { if (say) app.toast(tr("Those subtitles didn't load")) })
     }
@@ -700,18 +764,136 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         })
     }
 
-    /** earlier or later in half seconds; the menu comes back after each step */
-    function timingMenu(): void {
-        const step = function (d: number): MenuEntry {
-            return { label: (d < 0 ? tr("Earlier") : tr("Later")) + " " + Math.abs(d).toFixed(1) + " s", run: function () {
-                delay = Math.round((delay + d) * 10) / 10
-                drawExt()
-                timingMenu()
-            } }
+    /** every subtitle found, by language (yours first), best first in each; the one on is checked */
+    function allMenu(): void {
+        app.toast(tr("Looking for subtitles…"))
+        foundList().then(function (f) {
+            if (!alive) return
+            if (!f.length) { app.toast(tr("No subtitles found")); return }
+            const order = subtitles.choices()
+            const langs: string[] = []
+            f.forEach(function (x) { if (langs.indexOf(x.lang) < 0) langs.push(x.lang) })
+            const rank = function (l: string): number {
+                for (let k = 0; k < order.length; k++) if (subtitles.matches(order[k], l)) return k
+                return order.length
+            }
+            langs.sort(function (a, b) { return rank(a) - rank(b) || (subtitles.languageName(a) < subtitles.languageName(b) ? -1 : 1) })
+            const entries: MenuEntry[] = []
+            langs.forEach(function (l) {
+                subtitles.best(f, l, release()).forEach(function (x) {
+                    const name = x.name.replace(/\.(srt|vtt|sub|ass)$/i, "")
+                    entries.push({
+                        label: subtitles.languageName(x.lang) + "  ·  " + (name || x.addon) + (name && x.addon ? "  ·  " + x.addon : ""),
+                        icon: x.id === extId ? "check" : undefined,
+                        run: function () { useExt(x, true) },
+                    })
+                })
+            })
+            pick()
+            app.menu(tr("All Subtitles"), entries, above)
+        })
+    }
+
+    /** the cue on screen now (index), -1 none */
+    function cueNow(): number {
+        if (!ext) return -1
+        const t = video.time() - delay
+        for (let i = 0; i < ext.length; i++) {
+            if (ext[i].start > t) break
+            if (ext[i].end > t) return i
         }
-        pick()
-        app.menu(tr("Subtitle timing") + ": " + (delay > 0 ? "+" : "") + delay.toFixed(1) + " s",
-            [step(-0.5), step(0.5), step(-0.1), step(0.1), { label: tr("Reset"), icon: "restart", run: function () { delay = 0; drawExt() } }], above)
+        return -1
+    }
+    /** the first cue still to come */
+    function cueNext(): number {
+        if (!ext) return -1
+        const t = video.time() - delay
+        for (let i = 0; i < ext.length; i++) if (ext[i].start > t) return i
+        return -1
+    }
+
+    /** subtitle timing (qml Timing): by ear (ok the moment a line starts being spoken; a line already up:
+     * that one or the next), by hand with left / right 0.1 s, up / down 1 s. ok keeps, back undoes */
+    function timing(why: string): void {
+        if (!ext) return
+        const before = delay
+        const reaction = 0.25
+        let step = "ear"
+        let choice = 0
+        let heard = 0
+        let heardCue = -1
+        const titleEl = h("div.ttitle")
+        const detailEl = h("div.tdetail")
+        const lineEl = h("div.tline")
+        const onBtn = h("div.tchoice", { text: tr("On Screen") })
+        const nextBtn = h("div.tchoice", { text: tr("Not Up Yet") })
+        const choices = h("div.tchoices", null, onBtn, nextBtn)
+        const hintEl = h("div.thint")
+        const whyEl = h("div.twhy", { text: why })
+        const box = h("div.tbox", null, whyEl, titleEl, detailEl, lineEl, choices, hintEl)
+        const view = h("div.timing", null, box)
+        frost.glass(box)
+        const secs = function (): string { return Math.abs(delay).toFixed(1) + " s" }
+        const draw = function (): void {
+            whyEl.style.display = why && step === "ear" ? "" : "none"
+            titleEl.textContent = step === "ear" ? tr("Sync by Ear") : step === "which" ? tr("Which line was it?")
+                : (delay > 0 ? "+" : delay < 0 ? "−" : "") + secs()
+            titleEl.className = "ttitle" + (step === "set" ? " big" : "")
+            detailEl.textContent = step === "ear" ? tr("Press OK the moment you hear a line start")
+                : step === "which" ? tr("The one on screen, or one that isn't up yet?")
+                : delay > 0 ? tr("Subtitles come %1 later", secs()) : delay < 0 ? tr("Subtitles come %1 earlier", secs()) : tr("Subtitles as they came")
+            const line = step === "which" && ext && heardCue >= 0 ? ext[heardCue].text : subs.textContent || ""
+            const flat = line.replace(/\s*\n\s*/g, " ")
+            lineEl.textContent = flat ? "“" + flat + "”" : "…"
+            lineEl.className = "tline" + (flat ? "" : " none")
+            choices.style.display = step === "which" ? "" : "none"
+            onBtn.className = "tchoice" + (choice === 0 ? " lit" : "")
+            nextBtn.className = "tchoice" + (choice === 1 ? " lit" : "")
+            hintEl.textContent = step === "ear" ? tr("OK  heard it     ◀ ▶  0.1 s     ▲ ▼  1 s     Back  close")
+                : step === "which" ? tr("◀ ▶  choose     OK  pick     Back  back")
+                : tr("◀ ▶  0.1 s     ▲ ▼  1 s     OK  keep     Back  undo")
+        }
+        const nudge = function (d: number): void {
+            step = "set"
+            delay = Math.max(-60, Math.min(60, Math.round((delay + d) * 10) / 10))
+            drawExt()
+        }
+        // the cue that starts at `start` (its own time) should show when it was heard
+        const match = function (i: number): void {
+            step = "set"
+            if (ext && i >= 0) delay = Math.max(-60, Math.min(60, Math.round((heard - ext[i].start) * 10) / 10))
+            drawExt()
+        }
+        const live = window.setInterval(draw, 250)
+        draw()
+        app.push({
+            el: view,
+            action(a: Action): boolean {
+                if (a === "playpause" || a === "play" || a === "pause") { toggle(); return true }
+                if (step === "which") {
+                    if (a === "left" || a === "right") choice = a === "left" ? 0 : 1
+                    else if (a === "ok") match(choice === 0 ? heardCue : heardCue + 1)
+                    else if (a === "back") step = "ear"
+                    draw()
+                    return true
+                }
+                if (a === "left") nudge(-0.1)
+                else if (a === "right") nudge(0.1)
+                else if (a === "up") nudge(1)
+                else if (a === "down") nudge(-1)
+                else if (a === "ok" && step === "ear") {
+                    heard = video.time() - reaction
+                    heardCue = cueNow()
+                    choice = 0
+                    // nothing up: it can only be the next one, and its start is known
+                    if (heardCue < 0) match(cueNext()); else step = "which"
+                } else if (a === "ok") app.pop()
+                else if (a === "back") { delay = before; drawExt(); app.pop() }
+                draw()
+                return true
+            },
+            closed(): void { clearInterval(live) },
+        }, true)
     }
 
     // ---- skip intro (introdb)
@@ -773,6 +955,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 trakt.scrobble(share() >= 0.92 ? "stop" : "pause", target(), share())
             }
             clearTimeout(osdTimer); clearInterval(saveTimer); clearTimeout(startTimer); clearTimeout(seekTimer); clearTimeout(nextTimer); clearInterval(extTimer)
+            document.removeEventListener("mousemove", onDrag)
+            document.removeEventListener("mouseup", onDrop)
             // the decoder is let go now, not when the element is collected
             video.close()
         },
