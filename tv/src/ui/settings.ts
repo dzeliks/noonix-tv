@@ -1,4 +1,5 @@
 // settings (qml Settings, cut to what a tv app has): language, low memory, addons, trakt, keys, history
+import { indexIn } from "./pointer"
 import { h, clear } from "./dom"
 import { tr, trn, language } from "../i18n"
 import { Action } from "../keys"
@@ -60,6 +61,14 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
             return true
         },
         shown(): void { redraw() },
+        point(t: HTMLElement): boolean {
+            const i = indexIn(t, track.childNodes)
+            if (i < 0 || !current[i]) return false
+            at = i
+            current[at].ok()
+            redraw()
+            return true
+        },
     }
 }
 
@@ -386,5 +395,11 @@ export function traktScreen(app: App): Screen {
         el,
         action(a: Action): boolean { return a !== "back" },
         closed(): void { alive = false; clearTimeout(timer) },
+        // the browser version: the address opens in a new tab
+        point(t: HTMLElement): boolean {
+            if (!url.contains(t) || !url.textContent) return false
+            window.open("https://" + url.textContent, "_blank")
+            return true
+        },
     }
 }

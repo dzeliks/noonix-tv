@@ -1,5 +1,6 @@
 // search for a remote (qml Search, the tv terminal): results on the left, a column on the right with the
 // query, the on-screen keyboard and suggestions. results come in two rows, shows then movies
+import { indexIn } from "./pointer"
 import { h, clear } from "./dom"
 import { tr } from "../i18n"
 import { Action } from "../keys"
@@ -144,6 +145,33 @@ export function searchScreen(open: (it: tmdb.Item) => void): Screen {
         return true
     }
 
+    // the browser version: clicks, and typing on a real keyboard (enter goes to the results once something's typed)
+    let typedHere = false
+    function point(t: HTMLElement, how: "click" | "menu"): boolean {
+        if (kb.point(t)) { zone = "keys"; place(); return true }
+        const si = indexIn(t, sugEl.childNodes)
+        if (si >= 0) { zone = "suggestions"; sugAt = si; return action("ok") }
+        for (let r = 0; r < rows.length; r++) {
+            const ci = indexIn(t, rows[r].cards)
+            if (ci < 0) continue
+            zone = "rows"; rowAt = r; rows[r].at = ci; place()
+            if (how === "click") action("ok")
+            return true
+        }
+        if (field.contains(t)) { zone = "keys"; place(); return true }
+        return false
+    }
+    function typed(s: string): boolean {
+        if (s === "\n") {
+            if (!typedHere || !rows.some(function (r) { return r.items.length > 0 })) return false
+            zone = "rows"; place(); return true
+        }
+        typedHere = true
+        zone = "keys"
+        if (s === "\b") setQuery(query.slice(0, -1)); else setQuery(query + s)
+        return true
+    }
+
     setQuery("")
-    return { el, action, closed(): void { alive = false; clearTimeout(timer) } }
+    return { el, action, point, text: typed, closed(): void { alive = false; clearTimeout(timer) } }
 }

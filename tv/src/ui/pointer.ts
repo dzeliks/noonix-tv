@@ -1,0 +1,100 @@
+// the browser version's mouse, touch and keyboard (the tv apps go by the remote): a click focuses what it's on
+// and presses ok there, a right click is ok held there (its menu), the wheel and swipes are the arrows, the
+// browser's back (and a phone's back gesture) is back, a real keyboard types where there's typing
+import { Action } from "../keys"
+import { Screen } from "./app"
+
+/** which of els holds t; -1 none */
+export function indexIn(t: Node | null, els: ArrayLike<Node>): number {
+    for (let i = 0; i < els.length; i++) if (els[i] && els[i].contains(t)) return i
+    return -1
+}
+
+/** the last press came from a finger (its tap also sends mouse moves, which aren't a mouse) */
+export let touching = false
+
+export function install(stage: HTMLElement, top: () => Screen | undefined, act: (a: Action) => void): void {
+    const ask = function (e: MouseEvent, how: "click" | "menu"): boolean {
+        const s = top()
+        // an icon is svg, not html; a button redrawn under the press: what's there now
+        let t = e.target as Node | null
+        if (!t || !document.body.contains(t)) t = document.elementFromPoint(e.clientX, e.clientY)
+        if (!s || !s.point || !(t instanceof Element)) return false
+        const r = s.point(t as HTMLElement, how)
+        if (r === "back") act("back")
+        return r !== false
+    }
+    stage.addEventListener("click", function (e: MouseEvent) { if (ask(e, "click")) e.preventDefault() })
+    stage.addEventListener("contextmenu", function (e: MouseEvent) {
+        e.preventDefault()
+        if (!ask(e, "menu")) act("back")
+    })
+    // the mouse's own back button
+    window.addEventListener("mouseup", function (e: MouseEvent) { if (e.button === 3) { e.preventDefault(); act("back") } })
+
+    // the wheel: a step per notch (a trackpad's run adds up to steps), sideways too
+    let dx = 0, dy = 0, last = 0
+    stage.addEventListener("wheel", function (e: WheelEvent) {
+        e.preventDefault()
+        const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1
+        const now = Date.now()
+        if (now - last > 400) { dx = 0; dy = 0 }
+        last = now
+        dx += e.deltaX * k
+        dy += (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * k
+        if (e.shiftKey && !e.deltaX) dx += e.deltaY * k
+        while (Math.abs(dy) >= 60) { act(dy > 0 ? "down" : "up"); dy -= dy > 0 ? 100 : -100 }
+        while (Math.abs(dx) >= 60) { act(dx > 0 ? "right" : "left"); dx -= dx > 0 ? 100 : -100 }
+    }, { passive: false } as any)
+
+    // swipes: the content follows the finger (a swipe left goes on to the right), a step per 160 px
+    let sx = 0, sy = 0, st = 0
+    window.addEventListener("pointerdown", function (e: PointerEvent) { touching = e.pointerType === "touch" }, true)
+    window.addEventListener("mousemove", function (e: MouseEvent) {
+        // a real mouse moved (a finger's tap repeats its spot)
+        if (touching && (e.movementX || e.movementY)) touching = false
+    }, true)
+    stage.addEventListener("touchstart", function (e: TouchEvent) {
+        touching = true
+        const p = e.touches[0]
+        sx = p.clientX; sy = p.clientY; st = Date.now()
+    }, { passive: true } as any)
+    stage.addEventListener("touchend", function (e: TouchEvent) {
+        const p = e.changedTouches[0]
+        const x = sx - p.clientX, y = sy - p.clientY
+        const far = Math.max(Math.abs(x), Math.abs(y))
+        if (far < 40 || Date.now() - st > 900) return
+        const steps = Math.max(1, Math.min(6, Math.round(far / 160)))
+        const a: Action = Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : (y > 0 ? "down" : "up")
+        for (let i = 0; i < steps; i++) act(a)
+    }, { passive: true } as any)
+
+    // the browser's back: one entry of our own, used up by each back. chrome skips entries a page adds without the
+    // user's touch, so it's put back on the next click or key (two backs with nothing between leave the page)
+    let armed = false
+    const arm = function (): void {
+        if (armed) return
+        try { history.pushState({ noonix: 1 }, ""); armed = true } catch (e) { /* no history (a file page) */ }
+    }
+    window.addEventListener("pointerdown", arm, true)
+    window.addEventListener("keydown", arm, true)
+    window.addEventListener("touchstart", arm, true)
+    window.addEventListener("popstate", function () {
+        if (!armed) return
+        armed = false
+        act("back")
+    })
+
+    // a real keyboard: letters where there's typing (before the remote keys take them: space, backspace, m)
+    window.addEventListener("keydown", function (e: KeyboardEvent) {
+        const s = top()
+        if (!s || !s.text || e.ctrlKey || e.metaKey || e.altKey) return
+        const ch = e.key === "Backspace" ? "\b" : e.key === "Enter" ? "\n" : e.key && e.key.length === 1 ? e.key : ""
+        if (ch && s.text(ch)) { e.preventDefault(); e.stopImmediatePropagation() }
+    }, true)
+    window.addEventListener("paste", function (e: ClipboardEvent) {
+        const s = top()
+        const t = e.clipboardData ? e.clipboardData.getData("text") : ""
+        if (s && s.text && t && s.text(t.replace(/[\r\n]+/g, " ").trim())) e.preventDefault()
+    })
+}

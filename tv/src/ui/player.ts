@@ -1,5 +1,7 @@
 // the player (qml Player + its osd): the tv's own <video> plays the link, the osd comes and goes over it.
 // a source that won't play hands over to the next one; a show's next episode comes up at the end
+import { indexIn } from "./pointer"
+import * as pointer from "./pointer"
 import { h, clear } from "./dom"
 import { textShade, CLOCK_SHADE } from "./textshade"
 import { tr } from "../i18n"
@@ -411,7 +413,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         show(3)
     }
     // moving the pointer over the picture brings the controls up
-    el.addEventListener("mousemove", function () { if (started && !shown) show(3) })
+    el.addEventListener("mousemove", function () { if (started && !shown && !pointer.touching) show(3) })
 
     // zones like the other clients: the bar (left/right seek), the row of buttons, the skip pill, back
     const buttons = ["subs", "audio", "match", "rew", "play", "fwd"]
@@ -432,6 +434,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             rowAt = buttons.indexOf("play")
         }
         shown = true
+        el.style.cursor = ""
         osd.className = "osd on" + (picking ? " picking" : "")
         const now = hhmm(new Date())
         if (now !== clockEl.textContent) { clockEl.textContent = now; clockShade.update() }
@@ -449,6 +452,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     }
 
     function hide(): void {
+        // a mouse's arrow goes with the controls
+        el.style.cursor = "none"
         shown = false
         zone = "bar"
         exitArmed = false
@@ -866,8 +871,18 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         }
         const live = window.setInterval(draw, 250)
         draw()
-        app.push({
+        const screen: Screen = {
             el: view,
+            // the browser version: a click on the capsule is ok (heard it, keep), the two choices pick, outside keeps
+            point(t: HTMLElement): boolean {
+                if (!box.contains(t)) { app.pop(); return true }
+                if (step === "which") {
+                    if (onBtn.contains(t)) choice = 0
+                    else if (nextBtn.contains(t)) choice = 1
+                    else return true
+                }
+                return screen.action("ok")
+            },
             action(a: Action): boolean {
                 if (a === "playpause" || a === "play" || a === "pause") { toggle(); return true }
                 if (step === "which") {
@@ -893,7 +908,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 return true
             },
             closed(): void { clearInterval(live) },
-        }, true)
+        }
+        app.push(screen, true)
     }
 
     // ---- skip intro (introdb)
@@ -942,9 +958,51 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     }
 
     load(first)
+    /** the browser version: the buttons, the picture (play / pause, twice: full screen), skip and up next */
+    let lastTap = 0
+    function point(t: HTMLElement, how: "click" | "menu"): boolean {
+        if (how === "menu") { options(); return true }
+        // the bar seeks on its own (mousedown / up)
+        if (bar.contains(t)) return true
+        if (nextReq && nextCard.className.indexOf("on") >= 0 && nextCard.contains(t)) { playNext(); return true }
+        if (inSeg && skipBtn.contains(t)) { doSkip(); return true }
+        if (shown && backBtn.contains(t)) { app.pop(); return true }
+        const els = [subsBtn, audioBtn, matchBtn, rewBtn, playBtn, fwdBtn]
+        const i = indexIn(t, els)
+        if (shown && i >= 0) {
+            zone = "row"
+            rowAt = i
+            act(buttons[i])
+            if (!picking) show()
+            return true
+        }
+        // the picture: a tap shows the controls first, then plays / pauses; two quick ones go full screen
+        const now = Date.now()
+        if (now - lastTap < 300) { fullScreen(); lastTap = 0; return true }
+        lastTap = now
+        if (!shown) show(3); else toggle()
+        return true
+    }
+    function fullScreen(): void {
+        const d = document as any
+        const on = d.fullscreenElement || d.webkitFullscreenElement
+        try {
+            if (on) (d.exitFullscreen || d.webkitExitFullscreen).call(d)
+            else { const r = document.documentElement as any; (r.requestFullscreen || r.webkitRequestFullscreen).call(r) }
+        } catch (e) { /* not allowed here */ }
+    }
+    // f: full screen, like a browser's players
+    function typed(s: string): boolean {
+        if (s !== "f" && s !== "F") return false
+        fullScreen()
+        return true
+    }
+
     return {
         el,
         action,
+        point: platform.platform.os === "browser" ? point : undefined,
+        text: platform.platform.os === "browser" ? typed : undefined,
         // a picker or a menu closed over it
         shown(): void { picking = false; show() },
         closed(): void {

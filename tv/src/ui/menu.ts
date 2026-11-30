@@ -1,4 +1,5 @@
 // the options menu (ok held, qml OptionsMenu) and short notes at the bottom (qml Toast)
+import { indexIn } from "./pointer"
 import { h } from "./dom"
 import { Action } from "../keys"
 import { icon } from "./icons"
@@ -62,6 +63,13 @@ export function menuScreen(title: string, entries: MenuEntry[], close: () => voi
     light()
     return {
         el,
+        point(t: HTMLElement): boolean | "back" {
+            const i = indexIn(t, rows)
+            if (i < 0) return box.contains(t) ? true : "back"
+            at = i
+            const e = entries[at]; run++; close(); e.run()
+            return true
+        },
         action(a: Action): boolean {
             if (a === "up" && at > 0) at--
             else if (a === "down" && at < rows.length - 1) at++

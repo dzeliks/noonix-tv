@@ -67,6 +67,7 @@ export function libraryScreen(app: App): Screen {
         el: screen.el,
         action: function (a: Action) { return screen.action(a) },
         shown: function () { screen.redraw() },
+        point: function (t: HTMLElement) { return screen.point ? screen.point(t, "click") : false },
         closed: function () { gone = true; off() },
     }
 }
@@ -158,6 +159,7 @@ function pickerScreen(app: App, start: string): Screen {
             return screen.action(a)
         },
         shown: function () { screen.redraw() },
+        point: function (t: HTMLElement) { return screen.point ? screen.point(t, "click") : false },
         closed: function () { gone = true },
     }
 }

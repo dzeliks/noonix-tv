@@ -29,8 +29,20 @@ export function inputScreen(title: string, hint: string, value: string, done: (t
     }
     set(value)
 
+    let typedHere = false
     return {
         el,
+        point(t: HTMLElement): boolean | "back" {
+            if (kb.point(t) || el.firstChild && el.firstChild.contains(t)) return true
+            return "back"
+        },
+        // the browser version: a real keyboard and paste; enter is done once something's typed
+        text(s: string): boolean {
+            if (s === "\n") { if (!typedHere) return false; close(); done(text.trim()); return true }
+            typedHere = true
+            if (s === "\b") set(text.slice(0, -1)); else set(text + s)
+            return true
+        },
         action(a: Action): boolean {
             if (kb.action(a)) return true
             if (a === "back") { close(); return true }

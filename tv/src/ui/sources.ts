@@ -1,4 +1,5 @@
 // the sources of a title (qml Sources): every addon's links, best first, with what they are
+import { indexIn } from "./pointer"
 import { platform } from "../platform"
 import { h, clear } from "./dom"
 import * as frost from "./frost"
@@ -109,5 +110,14 @@ export function sourcesScreen(app: App, req: PlayReq): Screen {
         return true
     }
 
-    return { el, action, closed(): void { alive = false } }
+    function point(t: HTMLElement): boolean | "back" {
+        if (!panel.contains(t)) return "back"
+        const i = indexIn(t, track.childNodes)
+        if (i < 0) return true
+        at = i
+        place()
+        return action("ok")
+    }
+
+    return { el, action, point, closed(): void { alive = false } }
 }

@@ -39,6 +39,8 @@ export interface Keyboard {
     /** a remote key while the focus is here; false: it leaves (the direction it went) */
     action(a: Action): boolean
     setActive(on: boolean): void
+    /** the browser version: a click on a key presses it; false: not a key */
+    point(t: HTMLElement): boolean
 }
 
 /** typed: a character; special: backspace, clear, enter; the unit is a key's width in px */
@@ -144,5 +146,18 @@ export function keyboard(unit: number, enter: string, typed: (s: string) => void
         el,
         action,
         setActive(on: boolean): void { active = on; light() },
+        point(t: HTMLElement): boolean {
+            for (let r = 0; r < keyEls.length; r++) {
+                for (let i = 0; i < keyEls[r].length; i++) {
+                    if (!keyEls[r][i].contains(t) || all[page][r][i].k === "gap") continue
+                    row = r
+                    col = i
+                    press()
+                    light()
+                    return true
+                }
+            }
+            return false
+        },
     }
 }

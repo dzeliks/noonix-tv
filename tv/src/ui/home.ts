@@ -1,4 +1,6 @@
 // home: the top nav, the hero (whatever the focus is on) and the rows under it (qml Home, Hero, MediaRow)
+import { platform } from "../platform"
+import { indexIn } from "./pointer"
 import { h, clear } from "./dom"
 import { tr } from "../i18n"
 import { Action } from "../keys"
@@ -95,7 +97,7 @@ export function homeScreen(app: App): Screen {
 
     const rowsEl = h("div.rows")
     const emptyEl = h("div.homeempty")
-    const hint = h("div.hint", null, h("span.cap", { text: "HOLD OK" }), h("span", { text: tr("Options") }))
+    const hint = h("div.hint", null, h("span.cap", { text: platform.os === "browser" ? tr("RIGHT CLICK") : "HOLD OK" }), h("span", { text: tr("Options") }))
 
     const el = h("div.home", null,
         h("div.backdrops", null, backA, backB),
@@ -318,12 +320,38 @@ export function homeScreen(app: App): Screen {
         return true
     }
 
+    /** the browser version: a tab opens its page, a card opens its title (a right click: its options) */
+    function point(t: HTMLElement, how: "click" | "menu"): boolean {
+        const ti = indexIn(t, tabEls)
+        if (ti >= 0) {
+            tab = ti
+            if (!pages[tabs[ti].id]) { app.page(tabs[ti].id); return true }
+            choose(tabs[ti].id)
+            inNav = !rows.some(function (r) { return r.strip.items.length > 0 })
+            place()
+            return true
+        }
+        for (let i = 0; i < rows.length; i++) {
+            const ci = indexIn(t, rows[i].strip.cards)
+            if (ci < 0) continue
+            current = i
+            inNav = false
+            rows[i].strip.at = ci
+            place()
+            const it = rows[i].strip.current()
+            if (it) { if (how === "menu") options(rows[i], it); else app.open(it) }
+            return true
+        }
+        return false
+    }
+
     build(home.rows())
     // a scan found new videos: their row
     library.onChange(function () { if (!library.isScanning()) refreshLocal() })
     return {
         el,
         action,
+        point,
         shown(): void { tick(); sideShade.update(); refreshLocal() },
         closed(): void { clearInterval(ticker); clearTimeout(detailTimer) },
     }

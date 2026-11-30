@@ -7,7 +7,10 @@
     "check": "tsc --noEmit -p .",
     "test": "node --test test/*.test.mjs",
     "build": "node tools/build.mjs",
-    "package": "node tools/build.mjs --package"
+    "package": "node tools/build.mjs --package",
+    "web": "node tools/web.mjs",
+    "web:build": "node tools/build.mjs --web",
+    "web:serve": "node tools/serve-web.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

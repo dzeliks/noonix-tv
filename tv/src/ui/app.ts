@@ -10,6 +10,11 @@ export interface Screen {
     shown?(): void
     /** gone for good: timers stop */
     closed?(): void
+    /** the browser version: a click (or a right click, "menu") on t. true: done here, "back": as the back key,
+     *  false: nothing there */
+    point?(t: HTMLElement, how: "click" | "menu"): boolean | "back"
+    /** the browser version: typed on a real keyboard ("\b" backspace, "\n" enter) or pasted; false: not here */
+    text?(s: string): boolean
 }
 
 /** a title to play: a movie, or one episode of a show */

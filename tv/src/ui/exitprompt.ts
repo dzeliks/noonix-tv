@@ -28,6 +28,12 @@ export function askPrompt(question: string, lines: string[], yes: string, no: st
     }
     return {
         el,
+        point(t: HTMLElement): boolean | "back" {
+            if (yesBtn.contains(t)) close(onYes)
+            else if (noBtn.contains(t)) close(onNo)
+            else if (!el.firstChild || !el.firstChild.contains(t)) return "back"
+            return true
+        },
         action(a: Action): boolean {
             if (a === "left") choice = 0
             else if (a === "right") choice = 1

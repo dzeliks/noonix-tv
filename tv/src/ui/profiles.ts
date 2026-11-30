@@ -1,4 +1,5 @@
 // who's watching (qml ProfilePicker): shown at start when the tv has more than one profile
+import { indexIn } from "./pointer"
 import { h } from "./dom"
 import { tr } from "../i18n"
 import { Action } from "../keys"
@@ -20,6 +21,13 @@ export function pickerScreen(picked: (p: profiles.Profile) => void): Screen {
     light()
     return {
         el,
+        point(t: HTMLElement): boolean {
+            const i = indexIn(t, cards)
+            if (i < 0) return false
+            at = i
+            picked(list[at])
+            return true
+        },
         action(a: Action): boolean {
             if (a === "left" && at > 0) at--
             else if (a === "right" && at < cards.length - 1) at++

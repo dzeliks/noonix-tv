@@ -674,3 +674,23 @@ canvas.tshade { position: absolute; z-index: -1; pointer-events: none; transitio
 }
 .timing .tchoice.lit { background: #fff; color: #1c1c1e; }
 .timing .thint { margin-top: 14px; font-size: 19px; font-weight: 500; color: rgba(255, 255, 255, 0.4); white-space: pre; }
+
+/* ---- the browser version (body.web): what a mouse can press shows it, a back button on the pages */
+body.web .card, body.web .mrow, body.web .lrow, body.web .srcrow, body.web .button, body.web .gbutton, body.web .season,
+body.web .tab, body.web .key:not(.gap), body.web .suggestion, body.web .pcard, body.web .ochip, body.web .oround,
+body.web .tbtn, body.web .oback, body.web .skipbtn.on, body.web .nextcard, body.web .tchoice, body.web .webback,
+body.web .turl, body.web .player .bar { cursor: pointer; }
+body.web .mrow:not(.lit):hover, body.web .lrow:not(.lit):hover, body.web .srcrow:not(.lit):hover,
+body.web .suggestion:not(.lit):hover, body.web .key:not(.lit):not(.gap):hover, body.web .season:not(.lit):hover,
+body.web .tab:not(.lit):hover { background-color: rgba(255, 255, 255, 0.1); }
+body.web .button:not(.lit):hover, body.web .gbutton:not(.lit):hover, body.web .tchoice:not(.lit):hover,
+body.web .ochip:not(.lit):hover, body.web .oround:not(.lit):hover, body.web .tbtn:not(.lit):hover { background-color: rgba(255, 255, 255, 0.26); }
+body.web .card:hover .art { -webkit-filter: brightness(1.15); filter: brightness(1.15); }
+body.web .turl { text-decoration: underline; }
+.webback {
+    position: absolute; left: 16px; top: 62px; width: 64px; height: 64px; border-radius: 32px; z-index: 50;
+    background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+    display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+    -webkit-justify-content: center; justify-content: center; color: #fff;
+}
+.webback:hover { background: rgba(255, 255, 255, 0.28); }

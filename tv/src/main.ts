@@ -8,7 +8,9 @@ import * as library from "./data/library"
 import * as tmdb from "./data/tmdb"
 import * as look from "./ui/look"
 import * as frost from "./ui/frost"
-import { nextFrame } from "./ui/dom"
+import { nextFrame, h } from "./ui/dom"
+import { icon } from "./ui/icons"
+import * as pointer from "./ui/pointer"
 import { showSplash } from "./ui/splash"
 import { homeScreen } from "./ui/home"
 import { App, PlayReq, Screen, MenuEntry, MenuAt } from "./ui/app"
@@ -185,7 +187,7 @@ function boot(): void {
         // the library's folders on network shares: new videos, every start
         if (library.on() && library.folders().length) setTimeout(function () { library.scan().catch(function () { /* a toast is too much here */ }) }, 4000)
     })
-    listen(function (a: Action) {
+    function onAction(a: Action): void {
         if (!ready) return
         if (a === "leave") { exitApp(); return }
         if (undoing && a === "ok" && Date.now() < undoUntil) {
@@ -199,9 +201,25 @@ function boot(): void {
         const top = screens[screens.length - 1]
         if (top.action(a) || a !== "back") return
         if (screens.length > 1) { pop(); return }
+        // a browser tab can't close itself: back on home stays
+        if (platform.os === "browser") return
         // back with nothing left to close: ask first
         push(exitPrompt(exitApp, pop), true)
-    })
+    }
+    listen(onAction)
+    if (platform.os === "browser") {
+        pointer.install(stage, function () { return screens[screens.length - 1] }, onAction)
+        // a back button for the mouse and a finger on the pages (the player and the panels have their own way out)
+        const back = h("div.webback", null, icon("chevronleft", 34))
+        back.addEventListener("click", function (e) { e.stopPropagation(); onAction("back") })
+        stage.appendChild(back)
+        const showBack = function (): void {
+            const top = screens[screens.length - 1]
+            back.style.display = screens.length > 1 && !overs[overs.length - 1] && top !== player ? "" : "none"
+        }
+        showBack()
+        setInterval(showBack, 300)
+    }
     // dev builds: tests open the player straight away
     if (__DEV__) (window as any).noonixDev = { play: app.play, ready: function () { return ready } }
 }

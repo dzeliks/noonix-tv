@@ -1,4 +1,5 @@
 // first run (qml Setup, cut to a tv): language, welcome, the terms, an addon, trakt, done
+import { indexIn } from "./pointer"
 import { h, clear } from "./dom"
 import { tr, setLanguage } from "../i18n"
 import { Action } from "../keys"
@@ -129,5 +130,12 @@ export function setupScreen(app: App, done: () => void): Screen {
         },
         // back from the keyboard or the trakt code: what changed shows
         shown(): void { draw() },
+        point(t: HTMLElement): boolean {
+            const i = indexIn(t, row.childNodes)
+            if (i < 0 || !buttons[i]) return false
+            at = i
+            buttons[i].run()
+            return true
+        },
     }
 }

@@ -1,4 +1,5 @@
 // a movie or a show (qml Details): backdrop, logo, meta, the story, actions, seasons + episodes, more like this
+import { indexIn } from "./pointer"
 import { h, clear } from "./dom"
 import { tr } from "../i18n"
 import { Action } from "../keys"
@@ -357,10 +358,24 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         return true
     }
 
+    /** the browser version: a button, a season, an episode (plays it), a title below (opens it); right click: options */
+    function point(t: HTMLElement, how: "click" | "menu"): boolean {
+        let i = indexIn(t, buttonEls)
+        if (i >= 0) { part = "actions"; button = i; place(); return action(how === "menu" ? "menu" : "ok") }
+        i = indexIn(t, seasonEls)
+        if (i >= 0) { part = "seasons"; seasonAt = i; place(); return action("ok") }
+        i = indexIn(t, episodes.cards)
+        if (i >= 0) { part = "episodes"; episodes.at = i; place(); return action(how === "menu" ? "menu" : "ok") }
+        i = indexIn(t, more.cards)
+        if (i >= 0) { part = "more"; more.at = i; place(); return action("ok") }
+        return false
+    }
+
     place()
     return {
         el,
         action,
+        point,
         shown(): void {
             storyShade.update()
             // back from the player: what's watched and where to go on
