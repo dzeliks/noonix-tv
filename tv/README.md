@@ -56,6 +56,34 @@ npm). The shares and their passwords stay on the TV, in the app's storage.
 `engine/NOTICES.txt` in each package holds the licenses of everything the engine bundles; the build
 stops if one isn't MIT or ISC.
 
+## In a browser
+
+The same app runs in a desktop or phone browser, with a mouse, touch or a keyboard. With Node.js 18 or newer:
+
+```
+cd tv
+npm run web
+```
+
+The first run fetches the build tools. Then it builds the app and opens it at `http://localhost:8080`. `npm run web -- --lan`
+also lets the other devices on your network open it, and `npm run web -- --port 9000` picks another port.
+
+- **Mouse:** click to open or press, right-click a poster for its options, the wheel moves between rows (with Shift
+  for sideways), the round button top left (or the browser's back) goes back. In the player, click the picture to
+  pause, double-click or press F for full screen, and drag on the seek bar.
+- **Touch:** tap, swipe between rows and posters.
+- **Keyboard:** the arrows, Enter, Esc or Backspace to go back, Space to pause. Type straight into search and the
+  other fields, or paste.
+- **Kept in the browser:** settings, profiles, logins and progress stay in its storage (it asks the browser to keep
+  it). Installed as an app (Chrome, Edge, Safari's Add to Home Screen), it starts without the network too.
+- **What plays:** links your browser can decode: H.264, VP9 and AV1 or HEVC where the browser and GPU support them,
+  with AAC, Opus or MP3 sound. Sources with Dolby or DTS sound, or a codec this browser lacks, are listed last with
+  the reason. Torrents need a streaming server (Settings), and network shares need the TV apps.
+- **Hosting it:** `npm run web:build` leaves a static site in `dist/web`. Any web server serves it; installing as an
+  app and starting offline need https (or localhost).
+
+A build without the `NOONIX_TMDB_*` keys asks for your own TMDB key in Settings › TMDB key.
+
 ## Build
 
 ```sh
