@@ -1392,16 +1392,17 @@ struct OsdView: View {
             .padding(.horizontal, margin)
             .frame(width: W, height: 104 * u)
 
-            // transport in one glass capsule: 14 round the 76 circles, 10 round play. ios: as tall as
-            // the other buttons (76), 6 round its 64 play
-            let small = Platform.ios
-            HStack(spacing: (small ? 4 : 10) * u) {
+            // transport in one glass capsule: 14 round the 76 circles, 10 round play. ipad: as tall as
+            // the other buttons (76), 6 round its 64 play. iphone: a size up for a thumb (92, 76 play)
+            let thumb = Platform.ios && phone
+            let small = Platform.ios && !thumb
+            HStack(spacing: (small ? 4 : thumb ? 6 : 10) * u) {
                 ForEach([Osd.Button.rew, .play, .fwd], id: \.self) { b in
-                    TransportKey(osd: osd, b: b, focused: focusOf(b), small: small, u: u)
+                    TransportKey(osd: osd, b: b, focused: focusOf(b), small: small, thumb: thumb, u: u)
                 }
             }
-            .padding(.horizontal, (small ? 6 : 14) * u)
-            .frame(height: (small ? 76 : 104) * u)
+            .padding(.horizontal, (small ? 6 : thumb ? 8 : 14) * u)
+            .frame(height: (small ? 76 : thumb ? 92 : 104) * u)
             // the buttons' glass: plain .regular read darker than the row beside it
             .overlay { GlassRim(shape: Capsule(), u: u, glint: false) }
             .nxGlass(.tinted(.white.opacity(0.12)), in: .capsule)
@@ -1432,6 +1433,7 @@ private struct TransportKey: View {
     let b: Osd.Button
     let focused: Bool
     var small = false
+    var thumb = false
     let u: CGFloat
     @State private var box = CGRect.zero
     private var down: Bool { FingerDown.on(box) }
@@ -1439,9 +1441,9 @@ private struct TransportKey: View {
     var body: some View {
         // touch: play is the white one, the others light while pressed
         let foc = Theme.touch ? b == .play || down : focused
-        let d = (small ? (b == .play ? 64 : 58) : (b == .play ? 84 : 76)) * u
+        let d = (small ? (b == .play ? 64 : 58) : thumb ? (b == .play ? 76 : 70) : (b == .play ? 84 : 76)) * u
         Image(systemName: b == .play ? (osd.player.paused ? "play.fill" : "pause.fill") : b == .rew ? "arrow.counterclockwise" : "arrow.clockwise")
-            .font(.system(size: (b == .play ? 34 : 28) * (small ? 0.76 : 1) * u, weight: .semibold))
+            .font(.system(size: (b == .play ? 34 : 28) * (small ? 0.76 : thumb ? 0.92 : 1) * u, weight: .semibold))
             .contentTransition(osd.iconQuiet ? .identity : .symbolEffect(.replace, options: .speed(2.5)))
             .foregroundStyle(foc ? Theme.focusFg : Theme.fg)
             .frame(width: d, height: d)

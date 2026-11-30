@@ -683,15 +683,16 @@ FocusScope {
             x: osd.phone ? Theme.margin : Math.max((parent.width - width) / 2, leftRow.x + leftRow.width + 18 * osd.u)
             y: parent.height - 86 * osd.u - height / 2
             // 14 round the 76 circles and 10 round play: the end circles sit concentric in the capsule.
-            // android: as tall as the other buttons (76), 6 round its 64 play
-            readonly property bool small: Theme.android
-            width: tRow.width + (small ? 12 : 28) * osd.u
-            height: (small ? 76 : 104) * osd.u
+            // android tv: as tall as the other buttons (76), 6 round its 64 play. phones: a size up for a thumb
+            readonly property bool small: Theme.android && !osd.phone
+            readonly property bool thumb: osd.phone
+            width: tRow.width + (small ? 12 : thumb ? 16 : 28) * osd.u
+            height: (small ? 76 : thumb ? 92 : 104) * osd.u
             Glass { anchors.fill: parent; kind: "chip"; radius: height / 2 }
             Row {
                 id: tRow
                 anchors.centerIn: parent
-                spacing: (transport.small ? 4 : 10) * osd.u
+                spacing: (transport.small ? 4 : transport.thumb ? 6 : 10) * osd.u
                 Repeater {
                     model: ["rew", "play", "fwd"]
                     Item {
@@ -699,7 +700,8 @@ FocusScope {
                         // touch: play is the white one, the others light while pressed
                         readonly property bool foc: Theme.touch ? modelData === "play" || tp.down
                                                                 : Theme.lit(osd.zone === "row" && osd.buttons[osd.rowIndex] === modelData, tp)
-                        width: (transport.small ? (modelData === "play" ? 64 : 58) : (modelData === "play" ? 84 : 76)) * osd.u
+                        width: (transport.small ? (modelData === "play" ? 64 : 58) : transport.thumb ? (modelData === "play" ? 76 : 70)
+                                                                                    : (modelData === "play" ? 84 : 76)) * osd.u
                         height: width
                         anchors.verticalCenter: parent.verticalCenter
                         Rectangle {
@@ -712,7 +714,7 @@ FocusScope {
                         }
                         Symbol {
                             anchors.centerIn: parent
-                            width: (modelData === "play" ? 46 : 38) * (transport.small ? 0.76 : 1) * osd.u; height: width
+                            width: (modelData === "play" ? 46 : 38) * (transport.small ? 0.76 : transport.thumb ? 0.92 : 1) * osd.u; height: width
                             weight: 2.2
                             color: parent.foc ? Theme.focusFg : Theme.fg
                             name: modelData === "play" ? (Player.paused ? "play" : "pause") : modelData === "rew" ? "back10" : "fwd10"
