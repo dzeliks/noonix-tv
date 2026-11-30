@@ -44,6 +44,10 @@ function boot(): void {
     window.addEventListener("resize", function () { fitStage(stage) })
     registerKeys()
     preparePlayback()
+    // the browser version: settings, profiles and logins live in the browser's storage, asked to keep it
+    // instead of clearing it when space runs low
+    const st = (navigator as any).storage
+    if (platform.os === "browser" && st && st.persist) st.persisted().then(function (on: boolean) { return on || st.persist() }).catch(function () { /* asked again next start */ })
     look.apply()
     setLanguage(settings.all().language)
     console.log("noonix tv " + __VERSION__ + " on " + platform.label + ", chromium " + platform.chrome

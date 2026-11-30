@@ -96,6 +96,17 @@ fs.writeFileSync(path.join(app, "engine/NOTICES.txt"), tizenEngine.notices)
 const webosEngine = await bundleEngine("webos.js", { __VERSION__: version, __SERVICE_ID__: webosService })
 console.log(`engine: ${(tizenEngine.code.length / 1024).toFixed(0)} kb`)
 
+// the browser version (--web): the same app as a page anyone can open, installable (a pwa), its own files kept
+// for starting offline; settings and the cache stay in the browser's storage (asked to keep it: storage.persist)
+if (process.argv.includes("--web")) {
+    const web = path.join(out, "web")
+    fs.mkdirSync(web, { recursive: true })
+    copyDir(app, web, (rel) => !rel.startsWith("engine") && rel !== "appinfo.json" && rel !== "config.xml" && rel !== "index.html")
+    copyDir(path.join(tv, "static-web"), web, () => true)
+    fs.writeFileSync(path.join(web, "sw.js"), fill(fs.readFileSync(path.join(web, "sw.js"), "utf8")))
+    console.log(`web: ${path.relative(repo, web)}`)
+}
+
 if (pack) {
     const ipk = path.join(out, `Noonix-TV-${version}-webos-preview.ipk`)
     fs.writeFileSync(ipk, makeIpk())
