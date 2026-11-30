@@ -10,6 +10,16 @@ FocusScope {
     readonly property real u: Theme.u
     readonly property var item: Player.item
     readonly property real pos: scrubLevel > 0 ? scrubT : Player.position
+    // the bar held by the mouse or a finger: where (seconds, -1 = not held). the dot and the fill follow
+    // the pointer; a finger's times follow it too, the mouse's stay on the play position (its label
+    // above the bar says where). after the release the bar waits at the spot until the seek lands
+    property real dragT: -1
+    readonly property bool dragging: dragT >= 0
+    property bool dragMouse: false
+    property real dragFrom: 0
+    property real landT: -1
+    readonly property real barPos: dragging ? dragT : landT >= 0 ? landT : pos
+    readonly property real timePos: dragging ? (dragMouse ? dragFrom : dragT) : landT >= 0 ? landT : pos
     readonly property real dur: Player.duration
     property bool shown: false
     property string zone: "bar"          // bar | row | skip | tracks
@@ -28,6 +38,8 @@ FocusScope {
     property bool fullFromWindow: false
     function toggleFull() { fullFromWindow = !Remote.fullScreen; Remote.toggleFullScreen() }
     property bool pickerOpen: false          // a track picker covers the left side
+    // the mouse's time label over the logo's side of the bar: the logo and the episode line step aside
+    readonly property bool tipLeft: hoverTip.on && hoverTip.x < 560 * u
     readonly property bool chromeShown: shown || Player.state === "ended"
     // lifted, the line's foot sits a little above the seek bar (77 % on a tv, higher on a phone)
     readonly property real subLift: height > 0 ? (height - 254 * u) / height * 100 : 77
@@ -95,7 +107,7 @@ FocusScope {
     }
     function hide() { shown = false; zone = "bar"; exitArmed = "" }
     // left alone while playing: the controls go down, wherever the focus is
-    Timer { id: hideTimer; onTriggered: if (!Player.paused && !osd.pickerOpen) osd.hide() }
+    Timer { id: hideTimer; onTriggered: if (!Player.paused && !osd.pickerOpen && !osd.dragging) osd.hide() }
     onPickerOpenChanged: if (!pickerOpen && shown) show()
     Connections {
         target: Player
@@ -393,7 +405,7 @@ FocusScope {
         // logo / title in a fixed box, bottom edge at H-336
         Logo {
             id: osdLogo
-            opacity: chipBox.on || osd.pickerOpen ? 0 : 1
+            opacity: chipBox.on || osd.tipLeft || osd.pickerOpen ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 160 } }
             x: Theme.margin
             // on the episode line, or down in its place when there's none (a movie): never floating over a gap
@@ -410,7 +422,7 @@ FocusScope {
             id: osdSub
             x: Theme.margin
             y: parent.height - 298 * osd.u
-            opacity: chipBox.on || osd.pickerOpen ? 0 : 1
+            opacity: chipBox.on || osd.tipLeft || osd.pickerOpen ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 160 } }
             text: osd.item && osd.item.subtitle ? osd.item.subtitle : ""
             color: Theme.fg
@@ -424,18 +436,69 @@ FocusScope {
             width: parent.width - 2 * Theme.margin
             y: parent.height - 224 * osd.u
             height: 8 * osd.u
-            readonly property real frac: osd.dur > 0 ? Math.min(1, osd.pos / osd.dur) : 0
+            readonly property real frac: osd.dur > 0 ? Math.min(1, osd.barPos / osd.dur) : 0
             readonly property bool foc: Theme.pointing ? Theme.hover(barMa) || barMa.pressed : osd.zone === "bar"
+            // the mouse resting on the bar (a finger never hovers)
+            readonly property bool hovered: Theme.mouse && barMa.containsMouse && osd.dur > 0
             Rectangle { anchors.fill: parent; radius: height / 2; color: Qt.rgba(1, 1, 1, 0.25) }
-            // click or drag along the bar to go there
+            // click or drag along the bar to go there: the picture follows on keyframes while it's in the
+            // cache (like the scrub), the exact spot on release
             MouseArea {
                 id: barMa
                 anchors { fill: parent; topMargin: -24 * osd.u; bottomMargin: -24 * osd.u }
                 hoverEnabled: true
+                preventStealing: true
                 cursorShape: Qt.PointingHandCursor
-                function go(x) { if (osd.pickerOpen) win.closePickers(); if (osd.dur > 0) Player.seekTo(Math.max(0, Math.min(1, x / width)) * osd.dur); osd.show(0, "bar") }
-                onPressed: function (m) { go(m.x) }
-                onPositionChanged: function (m) { if (pressed) go(m.x) }
+                property real cacheLo: 0
+                property real cacheHi: 0
+                property real shown: -1
+                function at(x) { return Math.max(0, Math.min(1, x / width)) * osd.dur }
+                onPressed: function (m) {
+                    if (osd.pickerOpen) win.closePickers()
+                    if (osd.dur <= 0) return
+                    osd.dragMouse = Theme.mouse
+                    osd.dragFrom = Player.position
+                    cacheLo = Player.position - 20
+                    cacheHi = Player.position + Player.cacheAhead
+                    shown = -1
+                    osd.landT = -1
+                    osd.dragT = at(m.x)
+                    osd.show(0, "bar")
+                    preview.restart()
+                }
+                onPositionChanged: function (m) {
+                    if (pressed && osd.dragging) { osd.dragT = at(m.x); if (!preview.running) preview.restart() }
+                    else if (Input.pointerLive()) osd.show(osd.mouseSecs)
+                }
+                function finish() {
+                    if (!osd.dragging) return
+                    preview.stop()
+                    osd.landT = osd.dragT
+                    Player.seekTo(osd.dragT)
+                    osd.dragT = -1
+                    landing.restart()
+                    osd.show(osd.dragMouse ? osd.mouseSecs : 5, "bar")
+                }
+                onReleased: finish()
+                onCanceled: finish()
+                Timer {
+                    id: preview
+                    interval: 120
+                    onTriggered: {
+                        var t = osd.dragT
+                        if (t >= barMa.cacheLo && t <= barMa.cacheHi && Math.abs(t - barMa.shown) >= 1) {
+                            Player.seekPreview(t)
+                            barMa.shown = t
+                        }
+                    }
+                }
+                // the seek landed (or never will): back to the play position
+                Timer { id: landing; interval: 3000; onTriggered: osd.landT = -1 }
+                Connections {
+                    target: Player
+                    enabled: osd.landT >= 0
+                    function onPositionChanged() { if (Math.abs(Player.position - osd.landT) < 1.5) osd.landT = -1 }
+                }
             }
             // buffered ahead
             Rectangle {
@@ -447,8 +510,9 @@ FocusScope {
                 height: parent.height; radius: height / 2
                 width: bar.frac * parent.width
                 color: bar.foc ? Theme.accent : "white"
-                // only while it shows: a running animation makes the window draw every vsync
-                Behavior on width { enabled: !Player.buffering && osd.chromeShown; NumberAnimation { duration: 250 } }
+                // only while it shows: a running animation makes the window draw every vsync. never behind a
+                // pointer that holds the bar
+                Behavior on width { enabled: !Player.buffering && osd.chromeShown && !osd.dragging && osd.landT < 0; NumberAnimation { duration: 250 } }
             }
             // segment marks (intro / recap / credits)
             Repeater {
@@ -472,6 +536,37 @@ FocusScope {
                 opacity: bar.foc ? 1 : 0
                 Behavior on scale { NumberAnimation { duration: 160 } }
                 Behavior on opacity { NumberAnimation { duration: 160 } }
+            }
+            // the mouse on the bar: a dot where it points (the play dot stays), and the time there above it
+            Rectangle {
+                readonly property bool on: bar.hovered && !barMa.pressed
+                width: 30 * osd.u; height: width; radius: width / 2
+                x: Math.max(0, Math.min(bar.width, barMa.mouseX)) - width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                color: Qt.rgba(1, 1, 1, 0.5)
+                opacity: on ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 120 } }
+            }
+            Item {
+                id: hoverTip
+                readonly property bool on: !chipBox.on && (bar.hovered || (osd.dragging && osd.dragMouse))
+                readonly property real at: osd.dragging ? osd.dragT / osd.dur * bar.width : Math.max(0, Math.min(bar.width, barMa.mouseX))
+                width: tipText.width + 36 * osd.u
+                height: 48 * osd.u
+                x: Math.max(-Theme.margin + 24 * osd.u, Math.min(bar.width - width + Theme.margin - 24 * osd.u, at - width / 2))
+                y: -height - 26 * osd.u
+                opacity: on ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 120 } }
+                Glass { anchors.fill: parent; kind: "chip"; radius: height / 2 }
+                Text {
+                    id: tipText
+                    anchors.centerIn: parent
+                    text: osd.dur > 0 ? Theme.time(osd.dragging ? osd.dragT : barMa.mouseX / bar.width * osd.dur) : ""
+                    color: Theme.fg
+                    font { family: Theme.text; pixelSize: 22 * osd.u; weight: Font.DemiBold; features: { "tnum": 1 } }
+                }
             }
             // scrub speed / held-seek jump, riding above the thumb
             Item {
@@ -511,14 +606,14 @@ FocusScope {
             y: parent.height - 180 * osd.u
             opacity: osd.pickerOpen ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 160 } }
-            text: Theme.time(osd.pos)
+            text: Theme.time(osd.timePos)
             color: Theme.fg2
             font { family: Theme.text; pixelSize: 25 * osd.u; weight: Font.Medium; features: { "tnum": 1 } }
         }
         Text {
             anchors { right: parent.right; rightMargin: Theme.margin }
             y: parent.height - 180 * osd.u
-            text: "-" + Theme.time(osd.dur - osd.pos)
+            text: "-" + Theme.time(osd.dur - osd.timePos)
             color: Theme.fg2
             font { family: Theme.text; pixelSize: 25 * osd.u; weight: Font.Medium; features: { "tnum": 1 } }
         }

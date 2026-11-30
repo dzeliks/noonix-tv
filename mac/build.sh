@@ -8,7 +8,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 archs=${ARCHS:-"arm64 x86_64"}
-export MACOSX_DEPLOYMENT_TARGET=26.0
+export MACOSX_DEPLOYMENT_TARGET=14.0
 
 libs=()
 for a in $archs; do
@@ -48,7 +48,7 @@ cp "$repo/LICENSE" "$app/Contents/Resources/"
 # older finders
 icon_tmp=$(mktemp -d)
 xcrun actool "$here/Resources/AppIcon.icon" --compile "$app/Contents/Resources" --app-icon AppIcon \
-    --platform macosx --target-device mac --minimum-deployment-target 26.0 \
+    --platform macosx --target-device mac --minimum-deployment-target 14.0 \
     --output-partial-info-plist "$icon_tmp/icon.plist" --output-format human-readable-text >/dev/null
 # the tmdb logo the credits must show (vector, from qml/assets/credits/tmdb.svg)
 cp "$here/Resources/tmdb.pdf" "$app/Contents/Resources/"
@@ -71,7 +71,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
-    <key>LSMinimumSystemVersion</key><string>26.0</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict>

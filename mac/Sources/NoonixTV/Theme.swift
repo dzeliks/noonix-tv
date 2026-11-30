@@ -247,6 +247,7 @@ struct TextShade {
 
 /// the bars alone, unblurred: the copy behind the text draws them, the blur is the view's. a renderer's
 /// display padding (room for its own blur) moves the line breaks with the ios 27 sdk
+@available(macOS 15, iOS 18, tvOS 18, *)
 struct ShadeBars: TextRenderer {
     let shade: TextShade
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
@@ -259,11 +260,21 @@ struct ShadeBars: TextRenderer {
 }
 
 extension View {
+    /// the bars, or before macos 15 / ios 18 (no text renderers) the glyphs themselves in black, a little
+    /// fuller: blurred they make the same soft shade
+    @ViewBuilder fileprivate func shadeShape(_ s: TextShade) -> some View {
+        if #available(macOS 15, iOS 18, tvOS 18, *) {
+            textRenderer(ShadeBars(shade: s))
+        } else {
+            foregroundStyle(.black).shadow(color: .black, radius: s.reach.height * s.u)
+        }
+    }
+
     /// the text with its shade behind it: a copy of it drawing only the bars, blurred
     func textShade(_ s: TextShade) -> some View { background { shadeOnly(s) } }
     /// only the shade (a clipped text's, drawn outside its clip)
     func shadeOnly(_ s: TextShade) -> some View {
-        textRenderer(ShadeBars(shade: s))
+        shadeShape(s)
             .blur(radius: s.blur * s.u)
             .opacity(s.strength)
             .allowsHitTesting(false)
@@ -294,12 +305,56 @@ struct GlassRim<S: InsettableShape>: View {
     }
 }
 
+/// what the glass looks like: liquid glass on macos / ios / tvos 26 and later, before that a dark
+/// material in the same shape (same sizes, same layout)
+enum GlassLook: Equatable {
+    case regular, tinted(Color), identity
+
+    @available(macOS 26, iOS 26, tvOS 26, *)
+    var glass: Glass {
+        switch self {
+        case .regular: .regular
+        case .tinted(let c): .regular.tint(c)
+        case .identity: .identity
+        }
+    }
+}
+
 extension View {
+    /// glassEffect where the system has it
+    @ViewBuilder func nxGlass(_ look: GlassLook = .regular, in shape: some Shape) -> some View {
+        if #available(macOS 26, iOS 26, tvOS 26, *) {
+            glassEffect(look.glass, in: shape)
+        } else {
+            let tint: Color = if case .tinted(let c) = look { c } else { .clear }
+            background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+                    shape.fill(tint)
+                }
+                .opacity(look == .identity ? 0 : 1)
+            }
+        }
+    }
+
     /// the tv's panel glass (qml Glass kind "panel"): a touch lighter than what's behind (below 0:
     /// darker, over video), lit like the tv's
     func panelGlass(_ radius: CGFloat, u: CGFloat, lift: Double = 0.025) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return glassEffect(.regular.tint(lift >= 0 ? .white.opacity(lift) : .black.opacity(-lift)), in: shape)
+        return nxGlass(.tinted(lift >= 0 ? .white.opacity(lift) : .black.opacity(-lift)), in: shape)
             .overlay { GlassRim(shape: shape, u: u) }
+    }
+}
+
+/// GlassEffectContainer where the system has it (glass shapes near each other melt together)
+struct GlassGroup<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder let content: Content
+    var body: some View {
+        if #available(macOS 26, iOS 26, tvOS 26, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
     }
 }

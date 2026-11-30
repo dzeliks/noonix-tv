@@ -46,6 +46,8 @@ class Player : public QObject
     Q_PROPERTY(QString subText READ subText NOTIFY subTextChanged)
     Q_PROPERTY(bool subLifted READ subLifted NOTIFY subTextChanged)
     Q_PROPERTY(double subLiftPos READ subLiftPos NOTIFY subTextChanged)
+    // when the line on screen came up (seconds, timing included; -1 none): only while watchSubLine is on
+    Q_PROPERTY(double subStart READ subStart NOTIFY subTextChanged)
 
 public:
     // nativeVideo (windows hdr): mpv draws in its own d3d11 window instead of the qt scene
@@ -56,6 +58,7 @@ public:
     QString subText() const { return m_subText; }
     bool subLifted() const { return m_subLifted; }
     double subLiftPos() const { return m_subLiftPos; }
+    double subStart() const { return m_subStart; }
     void setVideo(VideoSurface *v) { m_video = v; }
     void setWindow(QQuickWindow *w) { m_window = w; }
     // what the screen can show, for the source ranking
@@ -84,6 +87,10 @@ public:
     double volume() const { return m_volume; }
     bool muted() const { return m_muted; }
     Q_INVOKABLE void setSubDelay(double secs);
+    // the timing bar: the subtitle line on screen, live (off again when it closes)
+    Q_INVOKABLE void watchSubLine(bool on);
+    // where the picture is right now (position is only sent a few times a second)
+    Q_INVOKABLE double exactPosition() const;
     Q_INVOKABLE void setRefreshMatch(bool on);
     Q_INVOKABLE void setVolume(double v);
     bool lowMemory() const { return m_lowMemory; }
@@ -162,6 +169,8 @@ private:
     bool m_ending = false;
     bool m_native = false;
     QString m_subText;
+    bool m_watchLine = false;   // sub-text observed for the timing bar
+    double m_subStart = -1;
     double m_subLiftPos = 77;
     bool m_subLifted = false;   // the video has its own surface (windows hdr, android)
     bool m_renderReady = false;

@@ -8,7 +8,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 
 let package = Package(
     name: "NoonixTV",
-    platforms: [.macOS(.v26), .iOS(.v26), .tvOS(.v26)],
+    platforms: [.macOS(.v14), .iOS(.v17), .tvOS(.v26)],
     dependencies: [
         // libmpv + ffmpeg + moltenvk as prebuilt universal xcframeworks (lgpl build)
         .package(url: "https://github.com/mpvkit/MPVKit.git", exact: "1.1.0-n9.0.2"),

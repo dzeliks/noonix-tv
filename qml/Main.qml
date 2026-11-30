@@ -631,9 +631,9 @@ Window {
     }
 
     // ---- the match sheet's answers: remember a good one, fix a bad one
-    function openTiming() {
+    function openTiming(why) {
         osd.hide()
-        timing.open()
+        timing.open(why)
     }
     function matchAction(what) {
         if (what === "timing") { openTiming(); return }
@@ -657,7 +657,7 @@ Window {
             else if (d.select) { Player.setSubtitleTrack(d.select); toast.show(qsTr("Subtitles switched") + more) }
             else if (d.added) toast.show(qsTr("Subtitles switched") + more)
             // nothing else fits: the timing by hand
-            else if (why === "sync") { toast.show(qsTr("No other subtitles · set the timing")); openTiming() }
+            else if (why === "sync") openTiming(qsTr("No other subtitles fit, so set the timing here"))
             else toast.show(qsTr("No other subtitles in your languages"))
         })
     }
@@ -829,6 +829,7 @@ Window {
         anchors.fill: parent
         onClosed: osd.forceActiveFocus()
         onAddFile: win.addSubFile()
+        onTiming: win.openTiming()
     }
     FolderPicker {
         id: subPick

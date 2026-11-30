@@ -19,7 +19,9 @@ case $kind in
     *) t=aarch64-apple-ios-sim; dest="generic/platform=iOS Simulator"; sdk=iphonesimulator; plat=iPhoneSimulator;;
 esac
 core="core-ios"; [[ $tv == 1 ]] && core="core-tvos"
-export IPHONEOS_DEPLOYMENT_TARGET=26.0 TVOS_DEPLOYMENT_TARGET=26.0
+# the oldest system each runs on (Package.swift says the same): iphone / ipad 17, apple tv 26
+minos=17.0; [[ $tv == 1 ]] && minos=26.0
+export IPHONEOS_DEPLOYMENT_TARGET=17.0 TVOS_DEPLOYMENT_TARGET=26.0
 # the newest xcode there is (27.1+ sdk: iphone duo's hinge and fold), not whichever xcode-select names
 if [[ -z ${DEVELOPER_DIR:-} ]]; then
     best=""; bestv=0
@@ -52,12 +54,12 @@ app="$here/dist-ios/$kind/Noonix TV.app"
 rm -rf "$app"
 mkdir -p "$app"
 cp "$bin" "$app/Noonix TV"
-# swiftpm links the binary with the deployment target as its sdk (26.0): ios then runs it as an old
+# swiftpm links the binary with the deployment target as its sdk (17.0): ios then runs it as an old
 # app (iphone duo: boxed in on the outer screen, no fold). the sdk it really was built with
 sdkv=$(xcrun --sdk "$sdk" --show-sdk-version)
 # (by number: vtool has no name for the apple tv simulator) 2 ios, 3 tvos, 7 ios sim, 8 tvos sim
 case $kind in device|ipa) vplat=2;; tv) vplat=8;; tv-device|tv-ipa) vplat=3;; *) vplat=7;; esac
-xcrun vtool -set-build-version "$vplat" 26.0 "$sdkv" -replace -output "$app/Noonix TV" "$app/Noonix TV" 2>/dev/null
+xcrun vtool -set-build-version "$vplat" "$minos" "$sdkv" -replace -output "$app/Noonix TV" "$app/Noonix TV" 2>/dev/null
 cp "$repo/i18n/noonix-tv_sr_Latn.ts" "$repo/LICENSE" "$app/"
 python3 "$repo/tools/third-party.py" mac "$t" > "$app/THIRD-PARTY.txt" 2>/dev/null || true
 
@@ -85,7 +87,7 @@ if [[ $tv == 1 ]]; then
         --output-partial-info-plist "$icon_plist" >/dev/null
 else
     xcrun actool "$cat_dir" "$here/Resources/AppIcon.icon" --compile "$app" --app-icon AppIcon --platform "$sdk" \
-        --target-device iphone --target-device ipad --minimum-deployment-target 26.0 \
+        --target-device iphone --target-device ipad --minimum-deployment-target "$minos" \
         --output-partial-info-plist "$icon_plist" >/dev/null
 fi
 
@@ -107,7 +109,7 @@ cat > "$app/Info.plist" <<PLIST
 $(if [[ $tv == 1 ]]; then echo '    <key>UIDeviceFamily</key><array><integer>3</integer></array>
 '; else echo '    <key>LSRequiresIPhoneOS</key><true/>
     <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>'; fi)
-    <key>MinimumOSVersion</key><string>26.0</string>
+    <key>MinimumOSVersion</key><string>$minos</string>
     <key>DTSDKName</key><string>$sdk$sdkv</string>
     <key>DTPlatformName</key><string>$sdk</string>
     <key>DTPlatformVersion</key><string>$sdkv</string>

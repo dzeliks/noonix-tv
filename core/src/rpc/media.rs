@@ -89,6 +89,8 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
         "playback.stop" => playback::stop(args).await,
         "playback.refresh" => playback::refresh(args).await,
         "playback.sub" => playback::sub_changed(args).await,
+        "playback.allSubs" => playback::all_subs(args).await,
+        "playback.pickSub" => playback::pick_sub(args).await,
         "match.state" => playback::match_state().await,
         "match.rate" => playback::match_rate(args).await,
         "match.nextSub" => playback::match_next_sub(args).await,

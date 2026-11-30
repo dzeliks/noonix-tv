@@ -647,6 +647,32 @@ void Player::setSubDelay(double secs)
     emit subDelayChanged();
 }
 
+void Player::watchSubLine(bool on)
+{
+    if (on == m_watchLine || !m_mpv)
+        return;
+    m_watchLine = on;
+#ifndef Q_OS_ANDROID
+    // android always watches it (qt draws the subtitles over hdr there)
+    if (on) {
+        mpv_observe_property(m_mpv, SubText, "sub-text", MPV_FORMAT_STRING);
+    } else {
+        mpv_unobserve_property(m_mpv, SubText);
+        m_subText.clear();
+        m_subStart = -1;
+        emit subTextChanged();
+    }
+#endif
+}
+
+double Player::exactPosition() const
+{
+    double t = m_pos;
+    if (m_mpv)
+        mpv_get_property(m_mpv, "time-pos", MPV_FORMAT_DOUBLE, &t);
+    return t;
+}
+
 void Player::drain()
 {
     while (mpv_event *ev = mpv_wait_event(m_mpv, 0)) {
@@ -751,6 +777,10 @@ void Player::drain()
                 const QString s = p->format == MPV_FORMAT_STRING && p->data ? QString::fromUtf8(*static_cast<char **>(p->data)) : QString();
                 if (s != m_subText) {
                     m_subText = s;
+                    double start = -1;
+                    if (m_watchLine && !s.isEmpty() && mpv_get_property(m_mpv, "sub-start", MPV_FORMAT_DOUBLE, &start) < 0)
+                        start = -1;
+                    m_subStart = start;
                     emit subTextChanged();
                 }
                 break;

@@ -319,7 +319,7 @@ struct TopNav: View {
         .opacity(focus ? 1 : 0.86)
         .padding(7 * u)
         .frame(height: 78 * u)
-        .glassEffect(.regular.tint(.black.opacity(0.25)), in: .capsule)
+        .nxGlass(.tinted(.black.opacity(0.25)), in: .capsule)
         .overlay { GlassRim(shape: Capsule(), u: u, glint: false) }
         // a light bounce as the capsule lands on the tab (qml's spring, ~2 % past it)
         .animation(.spring(response: 0.36, dampingFraction: 0.78), value: app.navIndex)
@@ -382,8 +382,9 @@ struct Avatar: View {
 
     var body: some View {
         Circle()
-            .fill(LinearGradient(colors: [base.mix(with: .white, by: 0.15), base.mix(with: .black, by: 0.18)],
-                                 startPoint: .top, endPoint: .bottom))
+            .fill(base)
+            // white 15 % over the top, black 18 % at the bottom (color.mix is macos 15+)
+            .overlay(Circle().fill(LinearGradient(colors: [.white.opacity(0.15), .black.opacity(0.18)], startPoint: .top, endPoint: .bottom)))
             .frame(width: size, height: size)
             .overlay {
                 if let img = picture ?? image.flatMap({ $0.isEmpty ? nil : NSImage(contentsOfFile: $0) }) {

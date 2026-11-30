@@ -83,6 +83,9 @@ struct Session {
     ext: Vec<subtitles::Found>,
     tried_subs: HashSet<String>,
     reported: bool,
+    /// the subtitles noonix put on by itself: found for the preferences, or the first one on
+    auto_subs: HashSet<String>,
+    sub_seen: bool,
 }
 
 // sources already tried for one title ("picture or sound problem" moves on, never back)
@@ -213,6 +216,8 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         ext: Vec::new(),
         tried_subs: HashSet::new(),
         reported: false,
+        auto_subs: HashSet::new(),
+        sub_seen: false,
     });
     system::write_state(Some(json!({ "state": "loading", "title": item.title })));
     Ok(json!({
@@ -309,7 +314,12 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         app::RUNTIME.spawn(async move {
             let prefs = addons::prefs(profile).await;
             match subtitles::find(&imdb, season, ep, &prefs.subtitles, original.as_deref(), &embedded, &release, &learn).await {
-                Ok(found) if !found.is_empty() => hand_over(id, found, take).await,
+                Ok(found) if !found.is_empty() => {
+                    if let Some(s) = SESSION.lock().await.as_mut().filter(|s| s.id == id) {
+                        s.auto_subs.extend(found.iter().map(|f| f.key.clone()));
+                    }
+                    hand_over(id, found, take).await
+                }
                 Ok(_) => {}
                 Err(e) => tracing::warn!("extra subtitles: {e:#}"),
             }
@@ -432,6 +442,12 @@ pub async fn sub_changed(args: &Value) -> Result<Value> {
         let mut g = SESSION.lock().await;
         let Some(s) = g.as_mut() else { return Ok(json!({ "delayMs": 0 })) };
         let sub = args.get("track").filter(|t| t.is_object()).and_then(|t| track_sub(s, t));
+        if !s.sub_seen {
+            if let Some(k) = sub.as_ref().map(|x| x.key.clone()) {
+                s.sub_seen = true;
+                s.auto_subs.insert(k);
+            }
+        }
         s.sub = sub.clone();
         (s.rel.clone(), sub)
     };
@@ -856,6 +872,110 @@ pub async fn match_next_source(args: &Value) -> Result<Value> {
 
 fn q_kind(item: &Item) -> &'static str {
     if item.kind == "episode" { "show" } else { "movie" }
+}
+
+/// "all subtitles": everything found for this title by language (the viewer's languages first), the
+/// player's own tracks with them. tracks: the player's subtitle tracks
+pub async fn all_subs(args: &Value) -> Result<Value> {
+    let tracks: Vec<Value> = args.get("tracks").and_then(Value::as_array).cloned().unwrap_or_default();
+    let (item, profile, release, rel, rows, cur, auto) = {
+        let g = SESSION.lock().await;
+        let s = g.as_ref().context("nothing is playing")?;
+        let rows: Vec<(i64, bool, Sub)> = tracks
+            .iter()
+            .filter_map(|t| Some((t.get("id")?.as_i64()?, t.get("selected").and_then(Value::as_bool).unwrap_or(false), track_sub(s, t)?)))
+            .collect();
+        (s.item.clone(), s.profile, s.release.clone(), s.rel.clone(), rows, s.sub.as_ref().map(|x| x.key.clone()), s.auto_subs.clone())
+    };
+    let learn = {
+        let rel = rel.clone();
+        store::with(move |c| matches::sub_learn(c, &rel)).await.unwrap_or_default()
+    };
+    let prefs = addons::prefs(profile).await;
+    let mine: Vec<String> = ranking::expand(&prefs.subtitles, item.original_language.as_deref()).into_iter().flatten().collect();
+    let found = match item.imdb.as_deref() {
+        Some(imdb) => subtitles::everything(imdb, item.season, item.episode, &mine, &release, &learn).await,
+        None => Vec::new(),
+    };
+    let lang_of = |l: &str| subtitles::two_letter(l).unwrap_or_default();
+    // the player's tracks first in their language, the found ones after (one already loaded = its track)
+    let mut lines: Vec<Value> = Vec::new();
+    for (id, on, sub) in &rows {
+        let provider = match sub.provider.as_str() {
+            "embedded" => "In the video",
+            "file" => "Your file",
+            "opensubtitles" => "OpenSubtitles",
+            _ => "OpenSubtitles v3",
+        };
+        lines.push(json!({
+            "key": sub.key, "track": id, "lang": lang_of(&sub.lang), "title": sub.name, "provider": provider,
+            "made": if sub.is_embedded() || sub.provider == "file" { None } else { matches::sub_group_name(&sub.name) },
+            "fit": false, "hi": false, "downloads": Value::Null, "translated": false,
+            "auto": auto.contains(&sub.key), "on": *on,
+        }));
+    }
+    for f in found {
+        if rows.iter().any(|(_, _, s)| s.key == f.key) {
+            continue;
+        }
+        let mut v = serde_json::to_value(&f)?;
+        v["auto"] = json!(auto.contains(&f.key));
+        v["on"] = json!(cur.as_deref() == Some(f.key.as_str()));
+        lines.push(v);
+    }
+    // groups: the viewer's languages in their order, then the rest by code, unknown last
+    let mut order: Vec<String> = mine.clone();
+    let mut rest: Vec<String> = lines.iter().filter_map(|l| l["lang"].as_str().map(str::to_owned)).filter(|l| !order.contains(l)).collect();
+    rest.sort();
+    rest.dedup();
+    if let Some(i) = rest.iter().position(|l| l.is_empty()) {
+        let e = rest.remove(i);
+        rest.push(e);
+    }
+    order.extend(rest);
+    let groups: Vec<Value> = order
+        .iter()
+        .filter_map(|l| {
+            let items: Vec<&Value> = lines.iter().filter(|x| x["lang"].as_str() == Some(l.as_str())).collect();
+            (!items.is_empty()).then(|| json!({ "lang": l, "mine": mine.contains(l), "items": items }))
+        })
+        .collect();
+    Ok(json!({ "groups": groups }))
+}
+
+/// a pick from that list: on at once, and kept as a good match for this release.
+/// {key, track?} -> {select: id} for a track the player has, else {added: true}
+pub async fn pick_sub(args: &Value) -> Result<Value> {
+    let key = args.get("key").and_then(Value::as_str).context("missing key")?.to_owned();
+    let track = args.get("track").and_then(Value::as_i64);
+    let (id, rel, known) = {
+        let g = SESSION.lock().await;
+        let s = g.as_ref().context("nothing is playing")?;
+        (s.id, s.rel.clone(), s.ext.iter().find(|f| f.key == key).map(|f| f.sub()))
+    };
+    let (sub, out) = match track {
+        Some(t) => {
+            let sub = match (known, args.get("trackInfo").filter(|v| v.is_object())) {
+                (Some(s), _) => Some(s),
+                (None, Some(info)) => {
+                    let g = SESSION.lock().await;
+                    g.as_ref().and_then(|s| track_sub(s, info))
+                }
+                _ => None,
+            };
+            (sub, json!({ "select": t }))
+        }
+        None => {
+            let f = subtitles::fetch_listed(&key).await?;
+            let sub = f.sub();
+            hand_over(id, vec![f], true).await;
+            (Some(sub), json!({ "added": true }))
+        }
+    };
+    if let Some(sub) = sub {
+        store::with(move |c| matches::judge(c, &rel, Some(&sub), matches::GOOD, None)).await?;
+    }
+    Ok(out)
 }
 
 /// timing set by hand for the subtitle on screen

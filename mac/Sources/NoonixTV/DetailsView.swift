@@ -427,7 +427,7 @@ struct DetailsView: View {
 
     private func actions(u: CGFloat, margin: CGFloat) -> some View {
         let acts = model.actions
-        return GlassEffectContainer(spacing: 26 * u) {
+        return GlassGroup(spacing: 26 * u) {
             HStack(spacing: 26 * u * (tight ? 0.85 : 1)) {
                 ForEach(Array(acts.enumerated()), id: \.offset) { i, a in
                     // the sources sheet over the page has the focus (qml: nothing here is lit then)
@@ -659,7 +659,7 @@ struct GlassButton: View {
         .scaleEffect(lift ? 1.08 : down ? 0.96 : 1)
         .animation(Theme.lift, value: lift)
         .animation(.easeOut(duration: 0.12), value: down)
-        .glassEffect(flat ? .identity : .regular.tint(.white.opacity(primary ? 0.2 : 0.12)), in: .capsule)
+        .nxGlass(flat ? .identity : .tinted(.white.opacity(primary ? 0.2 : 0.12)), in: .capsule)
         .contentShape(.capsule)
         .hover { over = $0 }
         .shadow(color: .black.opacity(lit ? 0.5 : 0), radius: 18 * u, y: 14 * u)
@@ -715,7 +715,7 @@ struct RoundButton: View {
             .scaleEffect(white ? 1.08 : 1)
             .animation(Theme.lift, value: white)
             // the buttons' glass (GlassButton), not the bar's darker panel: it read greyer beside them
-            .glassEffect(.regular.tint(.white.opacity(0.12)), in: .circle)
+            .nxGlass(.tinted(.white.opacity(0.12)), in: .circle)
             .contentShape(.circle)
             .shadow(color: .black.opacity(white ? 0.5 : 0), radius: 18 * size / 76 * u, y: 14 * size / 76 * u)
             .animation(.easeOut(duration: 0.16), value: white)

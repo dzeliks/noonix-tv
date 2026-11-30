@@ -672,6 +672,77 @@ pub async fn find(
     Ok(out)
 }
 
+/// one line of the "all subtitles" list
+#[derive(Debug, Clone, Serialize)]
+pub struct Listed {
+    pub key: String,
+    pub lang: String,
+    pub title: String,
+    pub provider: String,
+    /// the release group it was made for (from its name)
+    pub made: Option<String>,
+    /// made for this release (or one cut the same way)
+    pub fit: bool,
+    pub hi: bool,
+    /// real counts only (opensubtitles.com); v3 just orders them
+    pub downloads: Option<i64>,
+    pub translated: bool,
+}
+
+// the last list shown, so a pick can fetch its line
+static LISTED: std::sync::LazyLock<std::sync::Mutex<Vec<Cand>>> = std::sync::LazyLock::new(Default::default);
+
+/// every subtitle found for the title in any language (opensubtitles.com only asks for the wanted
+/// ones: its search is per language), best first in each language. nothing downloaded
+pub async fn everything(imdb: &str, season: Option<i64>, episode: Option<i64>, wanted: &[String], rel: &Release, learn: &SubLearn) -> Vec<Listed> {
+    let (os, v3) = candidates(imdb, season, episode, &[wanted.to_vec()]).await;
+    let mut langs: Vec<String> = os.iter().chain(v3.iter()).map(|(l, _, _)| l.clone()).filter(|l| !l.is_empty()).collect();
+    langs.sort();
+    langs.dedup();
+    let mut all: Vec<Cand> = Vec::new();
+    let mut attrs: std::collections::HashMap<String, Value> = Default::default();
+    for l in &langs {
+        let set = [l.clone()];
+        let mut c = ranked(&set, &os, rel, learn);
+        c.extend(ranked(&set, &v3, rel, learn));
+        order(&mut c);
+        let mut seen = std::collections::HashSet::new();
+        c.retain(|x| seen.insert(x.src.key()));
+        c.truncate(40);
+        all.extend(c);
+    }
+    for (_, a, src) in os.iter().chain(v3.iter()) {
+        attrs.entry(src.key()).or_insert_with(|| a.clone());
+    }
+    let out = all
+        .iter()
+        .map(|c| {
+            let a = attrs.get(&c.src.key()).cloned().unwrap_or(Value::Null);
+            Listed {
+                key: c.src.key(),
+                lang: c.lang.clone(),
+                title: c.release.clone(),
+                provider: if matches!(c.src, Src::OpenSubtitles(_)) { "OpenSubtitles".into() } else { "OpenSubtitles v3".into() },
+                made: crate::matches::sub_group_name(&c.release),
+                fit: match_score(&a, rel) >= 20.0,
+                hi: a.get("hearing_impaired").and_then(Value::as_bool).unwrap_or(false),
+                downloads: if matches!(c.src, Src::OpenSubtitles(_)) { a.get("download_count").and_then(Value::as_i64) } else { None },
+                translated: c.translated,
+            }
+        })
+        .collect();
+    *LISTED.lock().unwrap() = all;
+    out
+}
+
+/// a line of the last list, downloaded (no length check: the viewer chose it)
+pub async fn fetch_listed(key: &str) -> Result<Found> {
+    let c = LISTED.lock().unwrap().iter().find(|c| c.src.key() == key).cloned().context("that subtitle isn't in the list any more")?;
+    let path = download(&c.src).await?;
+    let name = if matches!(c.src, Src::OpenSubtitles(_)) { "OpenSubtitles" } else { "OpenSubtitles v3" };
+    Ok(found(&c, path, name, false))
+}
+
 /// opensubtitles.com (when it's on) and v3 candidates for these sets
 async fn candidates(imdb: &str, season: Option<i64>, episode: Option<i64>, sets: &[Vec<String>]) -> (Vec<(String, Value, Src)>, Vec<(String, Value, Src)>) {
     let os = if opensubtitles_on().await {

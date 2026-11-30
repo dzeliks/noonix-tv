@@ -210,7 +210,7 @@ struct ToastView: View {
         }
         .padding(.horizontal, 36 * u)
         .frame(height: 78 * u)
-        .glassEffect(.regular.tint(.black.opacity(0.3)), in: .capsule)
+        .nxGlass(.tinted(.black.opacity(0.3)), in: .capsule)
         .overlay { GlassRim(shape: Capsule(), u: u) }
         // one with an action (undo): a tap runs it (qml Toast TapHandler)
         .contentShape(.capsule)

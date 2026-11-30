@@ -69,6 +69,11 @@ final class MPVPlayer {
     var next: NextUp?
     /// seconds the subtitles are moved by (later +)
     var subDelay: Double = 0
+    /// the timing sheet: the subtitle line on screen and when it came up (only while watchSubLine is on)
+    var subText = ""
+    @ObservationIgnored private(set) var subStart: Double = -1
+    @ObservationIgnored var onSubLine: (() -> Void)?
+    @ObservationIgnored private var watchingLine = false
     /// mpv's own volume (the mouse's slider in the player, qml Player.volume / muted)
     var volume: Double = 100
     var muted = false
@@ -255,6 +260,28 @@ final class MPVPlayer {
         set("sub-delay", String(s))
     }
 
+    /// the timing sheet watches the line on screen while it's up
+    func watchSubLine(_ on: Bool) {
+        guard let mpv, on != watchingLine else { return }
+        watchingLine = on
+        if on {
+            mpv_observe_property(mpv, 9, "sub-text", MPV_FORMAT_STRING)
+        } else {
+            mpv_unobserve_property(mpv, 9)
+            subText = ""
+            subStart = -1
+        }
+    }
+
+    private func lineChanged(_ text: String) {
+        guard text != subText, let mpv else { return }
+        var start: Double = -1
+        if text.isEmpty || mpv_get_property(mpv, "sub-start", MPV_FORMAT_DOUBLE, &start) < 0 { start = -1 }
+        subStart = start
+        subText = text
+        onSubLine?()
+    }
+
     // the button flips at once, mpv's own report follows
     func togglePause() { paused.toggle(); set("pause", paused ? "yes" : "no") }
     func setVolume(_ v: Double) {
@@ -374,6 +401,11 @@ final class MPVPlayer {
                 guard let p = e.data?.assumingMemoryBound(to: mpv_event_property.self).pointee else { break }
                 if String(cString: p.name) == "track-list" {
                     if state == .playing { readTracks(); subChanged() }
+                    break
+                }
+                if String(cString: p.name) == "sub-text" {
+                    let c = p.format == MPV_FORMAT_STRING ? p.data?.assumingMemoryBound(to: UnsafePointer<CChar>?.self).pointee : nil
+                    lineChanged(c.map { String(cString: $0) } ?? "")
                     break
                 }
                 guard let data = p.data else { break }

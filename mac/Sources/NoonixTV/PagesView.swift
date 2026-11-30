@@ -52,7 +52,7 @@ struct LibraryPage: View {
             Wallpaper()
             Text(L("Library")).font(Theme.display(52 * u, .bold)).foregroundStyle(Theme.fg)
                 .offset(x: margin, y: 174 * u)
-            GlassEffectContainer(spacing: 24 * u) {
+            GlassGroup(spacing: 24 * u) {
                 HStack(spacing: 24 * u) {
                     ForEach(Array(GridModel.librarySections.enumerated()), id: \.offset) { i, s in
                         GlassButton(text: s == "history" ? L("History") : s == "files" ? L("On This Mac") : L("Watchlist"), primary: m.section == s,

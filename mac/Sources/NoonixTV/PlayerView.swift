@@ -101,6 +101,15 @@ final class Osd {
     /// "how's this one?" and the subtitle timing, over the left of the row
     var match: MatchModel?
     var timing: Double?        // the delay before the timing sheet opened
+    enum TimingStep { case ear, which, wait, set }
+    var timingStep = TimingStep.ear
+    var timingWhy = ""
+    var timingChoice = 0
+    var heardLine = ""
+    @ObservationIgnored var heard: Double = 0
+    @ObservationIgnored var heardLineAt: Double = -1
+    @ObservationIgnored var lineAt: Double = -1
+    @ObservationIgnored var waitTask: Task<Void, Never>?
 
     let player: MPVPlayer
     weak var app: AppModel?
@@ -109,7 +118,7 @@ final class Osd {
     var docked = false { didSet { if docked { show() } } }
     var zone: Zone = .bar
     var rowIndex = 4
-    var picker: String?          // "sub" | "audio"
+    var picker: String?          // "sub" | "audio" | "all"
     /// the picker's line by its track, so tracks arriving keep the focus on the same one
     var pickerKey = ""
     var pickerIndex: Int {
@@ -127,6 +136,10 @@ final class Osd {
     }
     /// a held left / right's jump so far, riding above the thumb
     var bubble = ""
+    /// a finger holding the seek bar: the times follow it (the mouse's stay, its label says where)
+    var dragT: Double?
+    /// the mouse's time label sits over the logo's side of the bar: the logo and the episode line step aside
+    var tipLeft = false
     @ObservationIgnored private var hide: Task<Void, Never>?
     @ObservationIgnored private var bubbleClear: Task<Void, Never>?
     @ObservationIgnored private var holdDir = 0
@@ -279,7 +292,14 @@ final class Osd {
         }
     }
 
-    struct TrackLine { var kind: String; var id: Int; var label: String; var detail = ""; var selected = false; var header = false; var dim = false }
+    struct TrackLine {
+        var kind: String; var id: Int; var label: String; var detail = ""; var selected = false; var header = false; var dim = false
+        /// the "all subtitles" lines: the core's key, the player's track when it has it, the language
+        var key = ""; var track: Int? = nil; var lang = ""
+    }
+    /// the "all subtitles" answer: groups by language (nil while it's asked)
+    var allGroups: [[String: Any]]?
+    var allFailed = false
 
     private static func subKind(_ codec: String?) -> String {
         ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"].contains(codec ?? "") ? L("Image") : ""
@@ -312,6 +332,37 @@ final class Osd {
             }
             return out
         }
+        if picker == "all" {
+            out.append(TrackLine(kind: "", id: 0, label: L("All Subtitles"), header: true))
+            guard let groups = allGroups else {
+                out.append(TrackLine(kind: "wait", id: -5, label: L("Looking for subtitles…"), dim: true))
+                return out
+            }
+            if groups.isEmpty {
+                out.append(TrackLine(kind: "wait", id: -5, label: allFailed ? L("Couldn't look for subtitles") : L("No subtitles found for this one"), dim: true))
+                return out
+            }
+            var n = 0
+            for g in groups {
+                let lang = g["lang"] as? String ?? ""
+                out.append(TrackLine(kind: "", id: 0, label: lang.isEmpty ? L("Other") : Lang.name(lang), header: true))
+                for x in g["items"] as? [[String: Any]] ?? [] {
+                    var bits = [L(x["provider"] as? String ?? "")]
+                    if x["fit"] as? Bool == true { bits.append(L("Fits this video")) }
+                    else if let m = x["made"] as? String { bits.append(L("made for %1", m)) }
+                    if x["hi"] as? Bool == true { bits.append("SDH") }
+                    if x["translated"] as? Bool == true { bits.append(L("Machine translated")) }
+                    if let d = (x["downloads"] as? NSNumber)?.intValue, d > 0 { bits.append(Ln("%n downloads", d)) }
+                    if x["auto"] as? Bool == true { bits.append(L("Picked for you")) }
+                    let title = x["title"] as? String ?? ""
+                    n += 1
+                    out.append(TrackLine(kind: "pick", id: n, label: title.isEmpty ? Lang.name(x["lang"] as? String ?? "") : title,
+                                         detail: bits.filter { !$0.isEmpty }.joined(separator: "  ·  "), selected: x["on"] as? Bool == true,
+                                         key: x["key"] as? String ?? "", track: (x["track"] as? NSNumber)?.intValue, lang: x["lang"] as? String ?? ""))
+                }
+            }
+            return out
+        }
         let subs = player.tracks.filter { $0.type == "sub" }
         out.append(TrackLine(kind: "", id: 0, label: L("Subtitles"), header: true))
         out.append(TrackLine(kind: "sub", id: 0, label: L("Off"), selected: !subs.contains(where: \.selected)))
@@ -328,11 +379,17 @@ final class Osd {
             out.append(TrackLine(kind: "sub", id: t.id, label: n > 1 && (t.title ?? "").isEmpty ? "\(label) \(n)" : label,
                                  detail: detail, selected: t.selected))
         }
+        if subs.contains(where: \.selected) {
+            out.append(TrackLine(kind: "timing", id: -3, label: L("Subtitle Timing"),
+                                 detail: player.subDelay != 0 ? (player.subDelay > 0 ? "+" : "−") + String(format: "%.1f s", abs(player.subDelay))
+                                     : L("Earlier or later, by ear or by hand")))
+        }
         let say = ["searching": L("Looking on OpenSubtitles…"), "none": L("Nothing new for your languages"),
                    "added": L("Added to the list"), "failed": L("OpenSubtitles isn't answering")]
         out.append(TrackLine(kind: "search", id: -1, label: L("Search Subtitles"), detail: say[subSearch] ?? L("Your languages, from OpenSubtitles"),
                              dim: subSearch == "none"))
         out.append(TrackLine(kind: "file", id: -2, label: L("Add Subtitle File"), detail: L("An .srt or .ass file of your own")))
+        out.append(TrackLine(kind: "all", id: -4, label: L("All Subtitles"), detail: L("Everything found, by language")))
         return out
     }
 
@@ -477,9 +534,49 @@ final class Osd {
         guard let l = pickerLines[safe: i], !l.header else { return }
         if l.kind == "search" { searchSubs(); return }
         if l.kind == "file" { addFile(); return }
+        if l.kind == "timing" { picker = nil; openTiming(); return }
+        if l.kind == "all" { openAll(); return }
+        if l.kind == "wait" { return }
+        if l.kind == "pick" { pickAll(l); return }
         player.select(l.kind, l.id)
         picker = nil
         show()
+    }
+
+    /// every subtitle found, by language (qml Tracks.openAll)
+    func openAll() {
+        allGroups = nil
+        allFailed = false
+        picker = "all"
+        pickerIndex = 1
+        let subs = player.tracks.filter { $0.type == "sub" }.map(\.json)
+        Task {
+            let d = (try? await Core.shared.raw("playback.allSubs", ["tracks": subs])).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            guard picker == "all" else { return }
+            allFailed = d == nil
+            allGroups = d?["groups"] as? [[String: Any]] ?? []
+            pickerIndex = pickerLines.firstIndex { !$0.header && $0.selected } ?? pickerLines.firstIndex { !$0.header } ?? 1
+        }
+    }
+
+    /// a pick from that list: on at once, kept as a good match for this release
+    func pickAll(_ l: TrackLine) {
+        var args: [String: Any] = ["key": l.key]
+        if let t = l.track {
+            args["track"] = t
+            if let info = player.tracks.first(where: { $0.type == "sub" && $0.id == t }) { args["trackInfo"] = info.json }
+        }
+        picker = nil
+        show()
+        Task {
+            guard let data = try? await Core.shared.raw("playback.pickSub", args),
+                  let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                app?.toast(L("Those subtitles didn't load"))
+                return
+            }
+            if let t = (d["select"] as? NSNumber)?.intValue { player.select("sub", t) }
+            app?.toast(L("Subtitles: %1", l.lang.isEmpty ? L("On") : Lang.name(l.lang)))
+        }
     }
 
     func movePicker(_ d: Int) {
@@ -508,15 +605,27 @@ final class Osd {
         if k == .pageUp || k == .pageDown { player.seek(by: k == .pageUp ? 30 : -30); show(); return true }
         if k == .next { if player.next != nil { app?.playNext() }; return true }
         if let before = timing {
-            switch k {
-            case .left: nudge(-0.1)
-            case .right: nudge(0.1)
-            case .up: nudge(1)
-            case .down: nudge(-1)
-            case .ok: closeTiming(save: true)
-            case .back: player.setSubDelay(before); closeTiming(save: false)
-            case .playPause: player.togglePause()
-            default: break
+            if k == .playPause { player.togglePause(); return true }
+            switch timingStep {
+            case .which:
+                switch k {
+                case .left, .right: timingChoice = k == .left ? 0 : 1
+                case .ok: pickLine(timingChoice)
+                case .back: timingBack()
+                default: break
+                }
+            case .wait:
+                if k == .back { timingBack() }
+            case .ear, .set:
+                switch k {
+                case .left: nudge(-0.1)
+                case .right: nudge(0.1)
+                case .up: nudge(1)
+                case .down: nudge(-1)
+                case .ok: if timingStep == .ear { heardIt() } else { closeTiming(save: true) }
+                case .back: player.setSubDelay(before); closeTiming(save: false)
+                default: break
+                }
             }
             return true
         }
@@ -536,7 +645,9 @@ final class Osd {
             case .up: movePicker(-1)
             case .down: movePicker(1)
             case .ok: pick(pickerIndex)
-            case .back: picker = nil; show()
+            case .back:
+                // back from the long list goes to the short one
+                if picker == "all" { picker = "sub"; pickerIndex = pickerLines.count - 1 } else { picker = nil; show() }
             default: break
             }
             return true
@@ -638,8 +749,7 @@ extension Osd {
         } else if d["added"] as? Bool == true || (d["added"] as? NSNumber)?.intValue ?? 0 > 0 {
             app?.toast(L("Subtitles switched") + more)
         } else if why == "sync" {
-            app?.toast(L("No other subtitles · set the timing"))
-            openTiming()
+            openTiming(why: L("No other subtitles fit, so set the timing here"))
         } else {
             app?.toast(L("No other subtitles in your languages"))
         }
@@ -668,20 +778,70 @@ extension Osd {
         await player.play(target, stream: stream)
     }
 
-    // ---- subtitle timing (qml Timing): left / right 0.1 s, up / down 1 s, ok keeps, back undoes
-    func openTiming() {
+    // ---- subtitle timing (qml Timing): by ear first (ok the moment a line starts being spoken; a line
+    // already up: that one or one still to come), by hand with left / right 0.1 s, up / down 1 s.
+    // ok keeps, back undoes
+    /// the time it takes to press after hearing it
+    static let reaction = 0.25
+
+    func openTiming(why: String = "") {
         hideNow()
         timing = player.subDelay
+        timingWhy = why
+        timingStep = .ear
+        timingChoice = 0
+        player.onSubLine = { [weak self] in self?.lineCame() }
+        player.watchSubLine(true)
     }
 
     func nudge(_ d: Double) {
+        timingStep = .set
         player.setSubDelay(max(-60, min(60, ((player.subDelay + d) * 10).rounded() / 10)))
     }
+
+    private func lineCame() {
+        guard !player.subText.isEmpty else { return }
+        lineAt = player.subStart >= 0 ? player.subStart : player.exactPosition
+        if timingStep == .wait { waitTask?.cancel(); matchLine(at: lineAt) }
+    }
+
+    /// the line that came up at `at` should have come up when it was heard
+    private func matchLine(at: Double) {
+        timingStep = .set
+        if at >= 0 { player.setSubDelay(max(-60, min(60, ((player.subDelay + heard - at) * 10).rounded() / 10))) }
+    }
+
+    func heardIt() {
+        heard = player.exactPosition - Self.reaction
+        heardLine = player.subText
+        heardLineAt = lineAt
+        timingChoice = 0
+        if heardLine.isEmpty { waitForLine() } else { timingStep = .which }
+    }
+
+    func pickLine(_ c: Int) {
+        if c == 0 { matchLine(at: heardLineAt) } else { waitForLine() }
+    }
+
+    private func waitForLine() {
+        timingStep = .wait
+        waitTask?.cancel()
+        waitTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(25))
+            guard !Task.isCancelled, let self, self.timingStep == .wait else { return }
+            self.timingStep = .ear
+        }
+    }
+
+    func timingBack() { waitTask?.cancel(); timingStep = .ear }
 
     /// kept only when it moved (qml Timing.finish)
     func closeTiming(save: Bool) {
         let before = timing
         timing = nil
+        waitTask?.cancel()
+        player.watchSubLine(false)
+        player.onSubLine = nil
         guard save, player.subDelay != before else { return }
         Task {
             let ok = (try? await Core.shared.raw("match.offset", ["ms": Int((player.subDelay * 1000).rounded())])) != nil
@@ -789,8 +949,8 @@ struct MatchSheet: View {
     }
 }
 
-/// the subtitle timing, big in the middle of the bottom (qml Timing). the mouse or a finger: the arrows
-/// and keep / undo are buttons, a tap outside keeps it
+/// the subtitle timing at the top (qml Timing): by ear or by hand, the line on screen shown live.
+/// the mouse or a finger get buttons for all of it, a tap outside keeps it
 struct TimingSheet: View {
     let osd: Osd
     let u: CGFloat
@@ -798,46 +958,79 @@ struct TimingSheet: View {
     var body: some View {
         let player = osd.player
         let d = player.subDelay
+        let step = osd.timingStep
         let pointing = Theme.mouse || Theme.touch
-        ZStack(alignment: .top) {
-            HStack {
-                if pointing {
-                    RoundButton(icon: "chevron.left", u: u) { osd.nudge(-0.1) }
-                    Spacer()
-                    RoundButton(icon: "chevron.right", u: u) { osd.nudge(0.1) }
-                } else {
-                    Image(systemName: "chevron.left").frame(width: 64 * u)
-                    Spacer()
-                    Image(systemName: "chevron.right").frame(width: 64 * u)
-                }
+        let secs = String(format: "%.1f", abs(d))
+        let title: String = switch step {
+        case .ear: L("Sync by Ear")
+        case .which: L("Which line was it?")
+        case .wait: L("Waiting for the line…")
+        case .set: (d > 0 ? "+" : d < 0 ? "−" : "") + secs + " s"
+        }
+        let detail: String = switch step {
+        case .ear: Theme.touch ? L("Tap Heard It the moment you hear a line start") : Theme.mouse ? L("Click Heard It the moment you hear a line start")
+            : L("Press OK the moment you hear a line start")
+        case .which: L("The one on screen, or one that isn't up yet?")
+        case .wait: L("It's matched the moment it shows")
+        case .set: d > 0 ? L("Subtitles come %1 s later").replacingOccurrences(of: "%1", with: secs)
+            : d < 0 ? L("Subtitles come %1 s earlier").replacingOccurrences(of: "%1", with: secs) : L("Subtitles as they came")
+        }
+        let hint: String = switch step {
+        case .ear: L("OK  heard it     ◀ ▶  0.1 s     ▲ ▼  1 s     Back  close")
+        case .which: L("◀ ▶  choose     OK  pick     Back  back")
+        case .wait: L("Back  back")
+        case .set: L("◀ ▶  0.1 s     ▲ ▼  1 s     OK  keep     Back  undo")
+        }
+        let raw = step == .which ? osd.heardLine : player.subText
+        let line = raw.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        VStack(spacing: 2 * u) {
+            if !osd.timingWhy.isEmpty && step == .ear {
+                Text(osd.timingWhy).font(Theme.text(21 * u, .semibold)).foregroundStyle(Theme.accent)
             }
-            .font(.system(size: 30 * u, weight: .semibold)).foregroundStyle(Theme.fg2)
-            .frame(height: 64 * u)
-            .padding(.horizontal, 28 * u).padding(.top, 28 * u)
-            VStack(spacing: 2 * u) {
-                Text((d > 0 ? "+" : d < 0 ? "−" : "") + String(format: "%.1f s", abs(d)))
-                    .font(Theme.rounded(50 * u, .bold)).monospacedDigit().foregroundStyle(Theme.fg)
-                Text(d > 0 ? L("Subtitles later") : d < 0 ? L("Subtitles earlier") : L("Subtitle timing"))
-                    .font(Theme.text(23 * u, .medium)).foregroundStyle(Theme.fg2)
-            }
-            .padding(.top, 22 * u)
+            Text(title).font(Theme.rounded((step == .set ? 50 : 40) * u, .bold)).monospacedDigit().foregroundStyle(Theme.fg).lineLimit(1)
+            Text(detail).font(Theme.text(23 * u, .medium)).foregroundStyle(Theme.fg2).multilineTextAlignment(.center)
+            Text(line.isEmpty ? "…" : "“" + line + "”")
+                .font(Theme.text(27 * u, .medium)).italic(!line.isEmpty)
+                .foregroundStyle(line.isEmpty ? Theme.fg3 : Theme.fg)
+                .multilineTextAlignment(.center).lineLimit(2)
+                .frame(height: 2 * 34 * u)
+                .padding(.top, 14 * u)
             if pointing {
                 HStack(spacing: 20 * u) {
-                    GlassButton(text: L("Undo"), focused: false, u: u * 0.85, flat: true)
-                        .onTapGesture { osd.closeTiming(save: false) }
-                    GlassButton(text: L("Keep"), primary: true, focused: false, u: u * 0.85, flat: true)
-                        .onTapGesture { osd.closeTiming(save: true) }
+                    switch step {
+                    case .ear:
+                        RoundButton(icon: "chevron.left", u: u) { osd.nudge(-0.1) }
+                        GlassButton(text: L("Close"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.closeTiming(save: false) }
+                        GlassButton(text: L("Heard It"), primary: true, focused: false, u: u * 0.85, flat: true).onTapGesture { osd.heardIt() }
+                        RoundButton(icon: "chevron.right", u: u) { osd.nudge(0.1) }
+                    case .which:
+                        GlassButton(text: L("On Screen"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.pickLine(0) }
+                        GlassButton(text: L("Not Up Yet"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.pickLine(1) }
+                    case .wait:
+                        GlassButton(text: L("Back"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.timingBack() }
+                    case .set:
+                        RoundButton(icon: "chevron.left", u: u) { osd.nudge(-0.1) }
+                        GlassButton(text: L("By Ear"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.timingStep = .ear }
+                        GlassButton(text: L("Undo"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.closeTiming(save: false) }
+                        GlassButton(text: L("Keep"), primary: true, focused: false, u: u * 0.85, flat: true).onTapGesture { osd.closeTiming(save: true) }
+                        RoundButton(icon: "chevron.right", u: u) { osd.nudge(0.1) }
+                    }
                 }
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, 28 * u)
+                .padding(.top, 18 * u)
             } else {
-                Text("◀ ▶  0.1 s     ▲ ▼  1 s     Return  keep     Esc  undo")
-                    .font(Theme.text(19 * u, .medium)).foregroundStyle(Theme.fg3)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 20 * u)
+                if step == .which {
+                    HStack(spacing: 20 * u) {
+                        GlassButton(text: L("On Screen"), focused: osd.timingChoice == 0, u: u * 0.8, flat: true)
+                        GlassButton(text: L("Not Up Yet"), focused: osd.timingChoice == 1, u: u * 0.8, flat: true)
+                    }
+                    .padding(.top, 12 * u)
+                }
+                Text(hint).font(Theme.text(19 * u, .medium)).foregroundStyle(Theme.fg3).padding(.top, 14 * u)
             }
         }
-        .frame(width: 720 * u, height: (pointing ? 262 : 168) * u)
+        .padding(.horizontal, 40 * u)
+        .padding(.vertical, 24 * u)
+        .frame(width: 760 * u)
         .panelGlass(44 * u, u: u, lift: -0.25)
     }
 }
@@ -1022,10 +1215,10 @@ struct OsdView: View {
     var body: some View {
         let p = osd.player
         let W = size.width, H = size.height, margin = Theme.margin(u)
-        let pos = osd.pos, dur = p.duration
+        let pos = osd.dragT ?? osd.pos, dur = p.duration
         let picking = osd.picker != nil || osd.match != nil
         // the scrub / held-seek chip rides above the thumb: the title steps aside for it
-        let chip = !osd.bubble.isEmpty || osd.scrubLevel > 0
+        let chip = !osd.bubble.isEmpty || osd.scrubLevel > 0 || osd.tipLeft
         ZStack(alignment: .topLeading) {
             LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
                                    .init(color: .black.opacity(0.42), location: 0.55),
@@ -1126,7 +1319,7 @@ struct OsdView: View {
             rowButton(.match, text: "", icon: "text.bubble", focused: focusOf(.match))
         }
         return ZStack(alignment: .topLeading) {
-            GlassEffectContainer(spacing: 18 * u) {
+            GlassGroup(spacing: 18 * u) {
                 HStack(spacing: 18 * u) {
                     left
                         .padding(.leading, phone ? transportW + 18 * u : 0)
@@ -1170,7 +1363,7 @@ struct OsdView: View {
             .frame(height: (small ? 76 : 104) * u)
             // the buttons' glass: plain .regular read darker than the row beside it
             .overlay { GlassRim(shape: Capsule(), u: u, glint: false) }
-            .glassEffect(.regular.tint(.white.opacity(0.12)), in: .capsule)
+            .nxGlass(.tinted(.white.opacity(0.12)), in: .capsule)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { transportW = $0 }
             .frame(height: 104 * u)
             .offset(x: phone ? margin : max((W - transportW) / 2, margin + leftW + 18 * u))
@@ -1272,7 +1465,7 @@ struct SkipPill: View {
                 .padding(.bottom, 6 * u)
                 .frame(width: cardW, height: (cardW - 24 * u) * 9 / 16 + 88 * u, alignment: .topLeading)
                 .background { RoundedRectangle(cornerRadius: 30 * u).fill(Color.white).opacity(foc ? 1 : 0) }
-                .glassEffect(.regular, in: .rect(cornerRadius: 30 * u))
+                .nxGlass(.regular, in: .rect(cornerRadius: 30 * u))
             } else {
                 Text(label)
                     .font(Theme.display(29 * u, .semibold))
@@ -1280,7 +1473,7 @@ struct SkipPill: View {
                     .padding(.horizontal, 40 * u)
                     .frame(height: 84 * u)
                     .background { Capsule().fill(Color.white).opacity(foc ? 1 : 0) }
-                    .glassEffect(.regular, in: .capsule)
+                    .nxGlass(.regular, in: .capsule)
             }
         }
         .shadow(color: .black.opacity(foc ? 0.55 : 0.28), radius: 22 * u, y: 16 * u)
@@ -1298,26 +1491,48 @@ struct SkipPill: View {
     }
 }
 
-/// the seek bar: buffered ahead, played, the thumb (purple fill while it has the focus)
+/// the seek bar: buffered ahead, played, the thumb (purple fill while it has the focus). the mouse gets
+/// a dot and the time where it points; held by a pointer the thumb stays under it, the picture follows
+/// on keyframes while it's in the cache and goes to the exact spot on release
 struct SeekBar: View {
     let osd: Osd
     let u: CGFloat
+    @State private var hoverX: CGFloat?
+    @State private var dragX: CGFloat?
+    @State private var dragMouse = false
+    /// after a release: the bar waits at the spot until the seek lands
+    @State private var landT: Double?
+    @State private var cacheLo: Double = 0
+    @State private var cacheHi: Double = 0
+    @State private var shownT: Double = -1
+    @State private var previewAt = Date.distantPast
 
     var body: some View {
         let p = osd.player
-        let foc = osd.zone == .bar && osd.shown
         GeometryReader { g in
             let w = g.size.width
-            let frac = p.duration > 0 ? min(1, osd.pos / p.duration) : 0
+            let held: Double? = dragX.map { max(0, min(1, $0 / w)) * p.duration } ?? landT
+            let frac = p.duration > 0 ? min(1, (held ?? osd.pos) / p.duration) : 0
+            let foc = (osd.zone == .bar && osd.shown) || dragX != nil || (Theme.mouse && hoverX != nil)
             let ahead = p.duration > 0 ? min(1, (p.position + p.cacheAhead) / p.duration) : 0
             // never narrower than it is tall: a shorter capsule loses its round ends
             let fill = { (f: CGFloat) in f > 0 ? max(g.size.height, w * f) : 0 }
+            let tipX: CGFloat? = Theme.mouse ? (dragX != nil ? (dragMouse ? dragX : nil) : hoverX) : nil
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.25))
                 Capsule().fill(Color.white.opacity(0.22)).frame(width: fill(ahead))
                 Capsule().fill(foc ? Theme.accent : .white).frame(width: fill(frac))
             }
             .frame(height: g.size.height)
+            // the mouse's dot where it points (the play dot stays)
+            .overlay(alignment: .leading) {
+                if Theme.mouse, let x = hoverX, dragX == nil {
+                    Circle().fill(Color.white.opacity(0.5))
+                        .frame(width: 30 * u, height: 30 * u)
+                        .offset(x: max(0, min(w, x)) - 15 * u)
+                        .allowsHitTesting(false)
+                }
+            }
             // the knob only while the bar has focus: the fill says where it is otherwise. an
             // overlay: inside the stack it stretched the whole bar to its own height
             .overlay(alignment: .leading) {
@@ -1330,15 +1545,73 @@ struct SeekBar: View {
                     .animation(.easeOut(duration: 0.16), value: foc)
             }
             .overlay(alignment: .topLeading) { chip(w: w, frac: frac) }
+            .overlay(alignment: .topLeading) {
+                if let x = tipX, p.duration > 0, osd.scrubLevel == 0, osd.bubble.isEmpty {
+                    tip(time: max(0, min(1, x / w)) * p.duration, x: max(0, min(w, x)), w: w)
+                }
+            }
             .contentShape(.rect.inset(by: -24 * u))
             #if !os(tvOS)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                if osd.picker != nil || osd.match != nil { osd.closePickers() }
-                if p.duration > 0 { p.seek(to: max(0, min(1, v.location.x / w)) * p.duration) }
-                osd.show(5, .bar)
-            })
+            .onContinuousHover { phase in
+                if case .active(let at) = phase { hoverX = at.x } else { hoverX = nil }
+                let left = Theme.mouse && hoverX.map { $0 < 520 * u } == true
+                if osd.tipLeft != left { osd.tipLeft = left }
+            }
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    guard p.duration > 0 else { return }
+                    if dragX == nil {
+                        if osd.picker != nil || osd.match != nil { osd.closePickers() }
+                        dragMouse = Theme.mouse
+                        cacheLo = p.exactPosition - 20
+                        cacheHi = p.exactPosition + p.cacheAhead
+                        shownT = -1
+                        landT = nil
+                    }
+                    dragX = max(0, min(w, v.location.x))
+                    let t = max(0, min(1, v.location.x / w)) * p.duration
+                    if !dragMouse { osd.dragT = t }
+                    // keyframes while it's in the cache, a few times a second
+                    if t >= cacheLo, t <= cacheHi, abs(t - shownT) >= 1, Date().timeIntervalSince(previewAt) >= 0.12 {
+                        p.seekPreview(t)
+                        shownT = t
+                        previewAt = Date()
+                    }
+                    osd.show(5, .bar)
+                }
+                .onEnded { v in
+                    guard p.duration > 0 else { dragX = nil; return }
+                    let t = max(0, min(1, v.location.x / w)) * p.duration
+                    dragX = nil
+                    landT = t
+                    if !dragMouse { osd.dragT = t }
+                    p.seek(to: t)
+                    osd.show(dragMouse ? Osd.mouseSecs : 5, .bar)
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(3))
+                        if landT == t { landT = nil; if osd.dragT == t { osd.dragT = nil } }
+                    }
+                })
+            .onChange(of: p.position) { _, now in
+                if let l = landT, abs(now - l) < 1.5 { landT = nil; if osd.dragT != nil { osd.dragT = nil } }
+            }
             #endif
         }
+    }
+
+    /// the time where the mouse points, in a glass capsule above the bar
+    private func tip(time: Double, x: CGFloat, w: CGFloat) -> some View {
+        let margin = Theme.margin(u)
+        return Text(Theme.time(time))
+            .font(Theme.text(22 * u, .semibold)).monospacedDigit()
+            .foregroundStyle(Theme.fg)
+            .padding(.horizontal, 18 * u)
+            .frame(height: 48 * u)
+            .nxGlass(.regular, in: .capsule)
+            .fixedSize()
+            .alignmentGuide(.leading) { d in -max(-margin + 24 * u, min(w - d.width + margin - 24 * u, x - d.width / 2)) }
+            .alignmentGuide(.top) { d in d.height + 26 * u }
+            .allowsHitTesting(false)
     }
 }
 
@@ -1359,7 +1632,7 @@ extension SeekBar {
             .foregroundStyle(Theme.fg)
             .padding(.horizontal, 20 * u)
             .frame(height: 56 * u)
-            .glassEffect(.regular, in: .capsule)
+            .nxGlass(.regular, in: .capsule)
             .fixedSize()
             .alignmentGuide(.leading) { d in
                 let x = max(-margin + 24 * u, min(w - d.width + margin - 24 * u, frac * w - d.width / 2))
@@ -1393,7 +1666,8 @@ struct TrackPicker: View {
                                 .padding(.leading, 30 * u).padding(.bottom, 22 * u)
                                 .frame(maxWidth: .infinity, minHeight: 84 * u, alignment: .bottomLeading)
                         } else {
-                            let value = l.kind == "search" ? (osd.subSearch == "searching" ? "…" : osd.subSearch == "none" ? "" : "›") : l.kind == "file" ? "›" : l.selected ? "✓" : ""
+                            let value = l.kind == "search" ? (osd.subSearch == "searching" ? "…" : osd.subSearch == "none" ? "" : "›")
+                                : ["file", "timing", "all"].contains(l.kind) ? "›" : l.selected ? "✓" : ""
                             // no lift: it would eat the inset and crowd the corners
                             SettingsRow(line: SettingsModel.Line(label: l.label, detail: l.detail, value: value, dim: l.dim),
                                         focused: osd.pickerIndex == i, u: u, grow: 1)
@@ -1411,7 +1685,7 @@ struct TrackPicker: View {
         }
         // 16 all round: the rows' 24 radius + 16 = the panel's 40, corners stay concentric
         .padding(16 * u)
-        .frame(width: g.w > 0 ? g.w : 470 * u, height: h)
+        .frame(width: min(size.width - 2 * Theme.margin(u), max(g.w > 0 ? g.w : 470 * u, osd.picker == "all" ? 860 * u : 0)), height: h)
         .panelGlass(40 * u, u: u, lift: -0.35)
         .offset(x: g.w > 0 ? g.x : Theme.margin(u), y: size.height - 140 * u - h)
     }
@@ -1507,6 +1781,6 @@ private struct VolumeControl: View {
         .frame(width: 300 * u, height: 76 * u)
         // the same glass as the buttons beside it (qml chip tint 0.12)
         .overlay { GlassRim(shape: Capsule(), u: u, glint: false) }
-        .glassEffect(.regular.tint(.white.opacity(0.12)), in: .capsule)
+        .nxGlass(.tinted(.white.opacity(0.12)), in: .capsule)
     }
 }
