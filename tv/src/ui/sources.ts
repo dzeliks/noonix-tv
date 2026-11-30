@@ -1,4 +1,5 @@
 // the sources of a title (qml Sources): every addon's links, best first, with what they are
+import { platform } from "../platform"
 import { h, clear } from "./dom"
 import * as frost from "./frost"
 import { tr, trn } from "../i18n"
@@ -15,9 +16,9 @@ const visible = 5
 function warnText(w: string): string {
     switch (w) {
         case "level": return settings.all().quality === "auto" ? tr("Too big for this TV") : tr("Above your picture quality")
-        case "codec": return tr("This TV may not decode it")
+        case "codec": return platform.os === "browser" ? tr("This browser may not decode it") : tr("This TV may not decode it")
         case "dv": return tr("Dolby Vision only: colours may be off")
-        case "audio": return tr("No sound on this TV (DTS)")
+        case "audio": return platform.os === "browser" ? tr("No sound in this browser (Dolby or DTS)") : tr("No sound on this TV (DTS)")
     }
     return ""
 }

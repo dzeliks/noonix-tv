@@ -230,11 +230,28 @@ export function maxResolution(): number {
     return line ? Math.min(tv, speed.fits(line.mbps)) : tv
 }
 
+/** the browser version: what its <video> says it takes ("" = no), asked once each */
+const plays: { [type: string]: boolean } = {}
+function browserPlays(type: string): boolean {
+    if (!(type in plays)) {
+        let ok = false
+        try { ok = document.createElement("video").canPlayType(type) !== "" } catch (e) { /* no video element */ }
+        plays[type] = ok
+    }
+    return plays[type]
+}
+
 /** what this tv's player is known to trip on */
 function trouble(s: Stream): string | null {
     if (s.source === "CAM") return "cam"
     if (s.resolution > maxResolution()) return "level"
-    if (s.codec === "AV1" && (platform.os !== "webos" || platform.version < 6)) return "codec"
+    if (platform.os === "browser") {
+        // a browser decodes what it says it does: hevc and av1 only with the gpu's help, dolby and dts audio hardly
+        if (s.codec === "HEVC" && !browserPlays('video/mp4; codecs="hvc1.1.6.L150.B0"')) return "codec"
+        if (s.codec === "AV1" && !browserPlays('video/mp4; codecs="av01.0.08M.08"')) return "codec"
+        const dolby = browserPlays('audio/mp4; codecs="ec-3"')
+        if (s.audio.length && s.audio.every(function (a) { return /^(DTS|DTS-HD|TrueHD|Atmos)$/.test(a) || /^DD/.test(a) && !dolby })) return "audio"
+    } else if (s.codec === "AV1" && (platform.os !== "webos" || platform.version < 6)) return "codec"
     // dolby vision with nothing under it: a tv without dv shows it purple and green
     if (s.hdr.length === 1 && s.hdr[0] === "DV") return "dv"
     // samsung dropped dts in 2018

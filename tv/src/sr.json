@@ -140,5 +140,7 @@
     "The server wants encryption this TV can't do": "Server traži šifrovanje koje ovaj TV ne ume",
     "Network shares need Noonix TV on an LG or Samsung TV": "Mrežna deljenja traže Noonix TV na LG ili Samsung TV-u",
     "Movies and shows on a NAS or another computer: SMB, WebDAV or FTP": "Filmovi i serije na NAS-u ili drugom računaru: SMB, WebDAV ili FTP",
-    "On Your Network": "Na tvojoj mreži"
+    "On Your Network": "Na tvojoj mreži",
+    "This browser may not decode it": "Ovaj pregledač ga možda neće dekodirati",
+    "No sound in this browser (Dolby or DTS)": "Bez zvuka u ovom pregledaču (Dolby ili DTS)"
 }
