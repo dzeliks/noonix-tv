@@ -87,6 +87,9 @@ var strings = [
     QT_TRANSLATE_NOOP("core", "Removed"),
     QT_TRANSLATE_NOOP("core", "TMDB refused the key: add your own in Settings › Accounts"),
     QT_TRANSLATE_NOOP("core", "Subtitle timing %1, as on %2"),
+    // all subtitles: where each one is from (core/src/playback.rs all_subs)
+    QT_TRANSLATE_NOOP("core", "In the video"),
+    QT_TRANSLATE_NOOP("core", "Your file"),
     QT_TRANSLATE_NOOP("core", "No public release yet"),
     QT_TRANSLATE_NOOP("core", "Built from source: update with git pull and a new build"),
     QT_TRANSLATE_NOOP("core", "This release has no AppImage yet"),

@@ -61,11 +61,11 @@
     <context>
         <name>DataError</name>
         <message>
-            <source>Noonix TV can't open its data</source>
+            <source>Noonix TV can&apos;t open its data</source>
             <translation>Noonix TV ne može da otvori svoje podatke</translation>
         </message>
         <message>
-            <source>Your profiles and settings are still on this device, they just couldn't be read. Close Noonix TV and open it again. If this comes back, the storage may be full or the file damaged.</source>
+            <source>Your profiles and settings are still on this device, they just couldn&apos;t be read. Close Noonix TV and open it again. If this comes back, the storage may be full or the file damaged.</source>
             <translation>Tvoji profili i podešavanja su i dalje na ovom uređaju, samo nisu mogli da se pročitaju. Zatvori Noonix TV i otvori ga ponovo. Ako se ovo ponovi, možda je memorija puna ili je fajl oštećen.</translation>
         </message>
         <message>
@@ -76,7 +76,7 @@
     <context>
         <name>Details</name>
         <message>
-            <source>Couldn't update Library. Try again.</source>
+            <source>Couldn&apos;t update Library. Try again.</source>
             <translation>Biblioteka nije ažurirana. Pokušaj ponovo.</translation>
         </message>
         <message>
@@ -178,7 +178,7 @@
             <translation>Nudi %1</translation>
         </message>
         <message>
-            <source>Didn't answer last time</source>
+            <source>Didn&apos;t answer last time</source>
             <translation>Prošli put se nije javio</translation>
         </message>
         <message>
@@ -202,7 +202,7 @@
             <translation>Šalje tvoj %1 ključ na %2</translation>
         </message>
         <message>
-            <source>you'll add the key next</source>
+            <source>you&apos;ll add the key next</source>
             <translation>ključ dodaješ u sledećem koraku</translation>
         </message>
         <message>
@@ -278,11 +278,11 @@
             <translation>Ukloni</translation>
         </message>
         <message>
-            <source>Couldn't add it</source>
+            <source>Couldn&apos;t add it</source>
             <translation>Nije dodato</translation>
         </message>
         <message>
-            <source>Couldn't reach it</source>
+            <source>Couldn&apos;t reach it</source>
             <translation>Ne mogu da ga dohvatim</translation>
         </message>
         <message>
@@ -294,7 +294,7 @@
             <translation>Dodati ovu ekstenziju?</translation>
         </message>
         <message>
-            <source>Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch.</source>
+            <source>Noonix TV doesn&apos;t check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch.</source>
             <translation>Noonix TV ne proverava šta addon ili ekstenzija nudi. Dodaj samo one kojima veruješ, za snimke koje imaš pravo da gledaš.</translation>
         </message>
     </context>
@@ -312,7 +312,7 @@
     <context>
         <name>FolderPicker</name>
         <message>
-            <source>Couldn't open that folder</source>
+            <source>Couldn&apos;t open that folder</source>
             <translation>Folder nije mogao da se otvori</translation>
         </message>
         <message>
@@ -384,7 +384,7 @@
             <translation>Dodaj</translation>
         </message>
         <message numerus="yes">
-            <source>%n video(s) right here, and what's in the folders inside</source>
+            <source>%n video(s) right here, and what&apos;s in the folders inside</source>
             <translation>
                 <numerusform>%n snimak ovde, i sve iz foldera unutra</numerusform>
                 <numerusform>%n snimka ovde, i sve iz foldera unutra</numerusform>
@@ -392,7 +392,7 @@
             </translation>
         </message>
         <message>
-            <source>With what's in the folders inside</source>
+            <source>With what&apos;s in the folders inside</source>
             <translation>Sa svim iz foldera unutra</translation>
         </message>
         <message>
@@ -432,7 +432,7 @@
             <translation>Njegovi folderi izlaze i iz biblioteke</translation>
         </message>
         <message>
-            <source>That didn't work</source>
+            <source>That didn&apos;t work</source>
             <translation>To nije uspelo</translation>
         </message>
         <message>
@@ -517,7 +517,7 @@
             <translation>Radi</translation>
         </message>
         <message>
-            <source>That didn't work</source>
+            <source>That didn&apos;t work</source>
             <translation>Nije uspelo</translation>
         </message>
         <message>
@@ -583,7 +583,7 @@
             <translation>Nedavno gledano</translation>
         </message>
         <message>
-            <source>Couldn't load Library</source>
+            <source>Couldn&apos;t load Library</source>
             <translation>Biblioteka nije učitana</translation>
         </message>
         <message>
@@ -603,7 +603,7 @@
             <translation>Još nema snimaka sa ovog uređaja</translation>
         </message>
         <message>
-            <source>Open a title's options and choose Add to Library</source>
+            <source>Open a title&apos;s options and choose Add to Library</source>
             <translation>Otvori opcije naslova i izaberi Dodaj u biblioteku</translation>
         </message>
         <message>
@@ -674,11 +674,11 @@
             <translation>Obriši napredak gledanja</translation>
         </message>
         <message>
-            <source>Couldn't add it</source>
+            <source>Couldn&apos;t add it</source>
             <translation>Nije dodato</translation>
         </message>
         <message>
-            <source>Couldn't remove it</source>
+            <source>Couldn&apos;t remove it</source>
             <translation>Nije uklonjeno</translation>
         </message>
         <message>
@@ -694,7 +694,7 @@
             <translation>Poništi</translation>
         </message>
         <message>
-            <source>Couldn't undo that change</source>
+            <source>Couldn&apos;t undo that change</source>
             <translation>Promena nije poništena</translation>
         </message>
         <message>
@@ -714,7 +714,7 @@
             <translation>Napredak gledanja obrisan</translation>
         </message>
         <message>
-            <source>Couldn't clear the progress</source>
+            <source>Couldn&apos;t clear the progress</source>
             <translation>Brisanje napretka nije uspelo</translation>
         </message>
         <message>
@@ -722,7 +722,7 @@
             <translation>Zapamćeno · Noonix TV će ih opet birati</translation>
         </message>
         <message>
-            <source>Couldn't save that</source>
+            <source>Couldn&apos;t save that</source>
             <translation>Nije sačuvano</translation>
         </message>
         <message>
@@ -738,16 +738,12 @@
             </translation>
         </message>
         <message>
-            <source>Couldn't look for other subtitles</source>
+            <source>Couldn&apos;t look for other subtitles</source>
             <translation>Pretraga titlova nije uspela</translation>
         </message>
         <message>
             <source>Subtitles switched</source>
             <translation>Titlovi zamenjeni</translation>
-        </message>
-        <message>
-            <source>No other subtitles · set the timing</source>
-            <translation>Nema drugih titlova · pomeri ih ručno</translation>
         </message>
         <message>
             <source>No other subtitles in your languages</source>
@@ -778,11 +774,11 @@
             <translation>Izvor promenjen</translation>
         </message>
         <message>
-            <source>That source didn't play, trying another</source>
+            <source>That source didn&apos;t play, trying another</source>
             <translation>Taj izvor ne radi, probam drugi</translation>
         </message>
         <message>
-            <source>Couldn't play this source</source>
+            <source>Couldn&apos;t play this source</source>
             <translation>Ovaj izvor ne može da se pusti</translation>
         </message>
         <message>
@@ -790,7 +786,7 @@
             <translation>Dodavanje fajla s titlom</translation>
         </message>
         <message>
-            <source>Couldn't read that file</source>
+            <source>Couldn&apos;t read that file</source>
             <translation>Ne mogu da pročitam taj fajl</translation>
         </message>
         <message>
@@ -798,7 +794,11 @@
             <translation>Pomeranje sačuvano za ove titlove</translation>
         </message>
         <message>
-            <source>Couldn't keep the timing</source>
+            <source>No other subtitles fit, so set the timing here</source>
+            <translation>Drugi titlovi ne odgovaraju, pa ih pomeri ovde</translation>
+        </message>
+        <message>
+            <source>Couldn&apos;t keep the timing</source>
             <translation>Pomeranje nije sačuvano</translation>
         </message>
         <message>
@@ -810,7 +810,7 @@
             <translation>Dolby Vision bez HDR10 · prebacujem na drugu verziju</translation>
         </message>
         <message>
-            <source>Who's watching?</source>
+            <source>Who&apos;s watching?</source>
             <translation>Ko gleda?</translation>
         </message>
         <message>
@@ -818,7 +818,7 @@
             <translation>Dodaj profil</translation>
         </message>
         <message>
-            <source>Couldn't switch profile</source>
+            <source>Couldn&apos;t switch profile</source>
             <translation>Profil nije promenjen</translation>
         </message>
         <message>
@@ -929,7 +929,7 @@
             <translation>Ranije ili kasnije</translation>
         </message>
         <message>
-            <source>How's this one?</source>
+            <source>How&apos;s this one?</source>
             <translation>Ima problema?</translation>
         </message>
         <message>
@@ -956,7 +956,7 @@
     <context>
         <name>MatchTip</name>
         <message>
-            <source>How's this one?</source>
+            <source>How&apos;s this one?</source>
             <translation>Ima problema?</translation>
         </message>
         <message>
@@ -989,16 +989,16 @@
         </message>
         <message>
             <source>What works is remembered for the next episodes.
-What doesn't gets fixed where you are.</source>
+    What doesn&apos;t gets fixed where you are.</source>
             <translation>Ono što valja pamti se za sledeće epizode.
-Ono što ne valja sređuje se automatski.</translation>
+    Ono što ne valja sređuje se automatski.</translation>
         </message>
         <message>
             <source>OK</source>
             <translation>U redu</translation>
         </message>
         <message>
-            <source>Don't show again</source>
+            <source>Don&apos;t show again</source>
             <translation>Ne prikazuj ponovo</translation>
         </message>
     </context>
@@ -1133,11 +1133,11 @@ Ono što ne valja sređuje se automatski.</translation>
     <context>
         <name>ProfileSheet</name>
         <message>
-            <source>Couldn't read that profile</source>
+            <source>Couldn&apos;t read that profile</source>
             <translation>Profil nije mogao da se pročita</translation>
         </message>
         <message>
-            <source>Couldn't read that file</source>
+            <source>Couldn&apos;t read that file</source>
             <translation>Ne mogu da pročitam taj fajl</translation>
         </message>
         <message>
@@ -1285,7 +1285,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Dodaj profil</translation>
         </message>
         <message>
-            <source>Couldn't save it</source>
+            <source>Couldn&apos;t save it</source>
             <translation>Nije sačuvano</translation>
         </message>
         <message>
@@ -1293,7 +1293,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Sačuvano u Preuzimanja kao %1</translation>
         </message>
         <message>
-            <source>Couldn't add it</source>
+            <source>Couldn&apos;t add it</source>
             <translation>Nije dodato</translation>
         </message>
         <message>
@@ -1313,7 +1313,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Dodati ovaj profil?</translation>
         </message>
         <message>
-            <source>Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch.</source>
+            <source>Noonix TV doesn&apos;t check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch.</source>
             <translation>Noonix TV ne proverava šta addon ili ekstenzija nudi. Dodaj samo one kojima veruješ, za snimke koje imaš pravo da gledaš.</translation>
         </message>
     </context>
@@ -1399,7 +1399,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>O aplikaciji</translation>
         </message>
         <message>
-            <source>Couldn't check</source>
+            <source>Couldn&apos;t check</source>
             <translation>Provera nije uspela</translation>
         </message>
         <message>
@@ -1447,7 +1447,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Drugi uređaj</translation>
         </message>
         <message>
-            <source>%1's languages, sources and history as a file, for Noonix TV on another device</source>
+            <source>%1&apos;s languages, sources and history as a file, for Noonix TV on another device</source>
             <translation>Jezici, izvori i istorija profila %1 kao fajl, za Noonix TV na drugom uređaju</translation>
         </message>
         <message>
@@ -1611,7 +1611,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>TMDB je odbio trenutni ključ: dodaj svoj (themoviedb.org › Settings › API)</translation>
         </message>
         <message>
-            <source>Optional: Noonix TV's own key is built in</source>
+            <source>Optional: Noonix TV&apos;s own key is built in</source>
             <translation>Nije obavezno: Noonix TV već ima svoj ključ</translation>
         </message>
         <message>
@@ -1623,7 +1623,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Koristi moj OpenSubtitles.com nalog</translation>
         </message>
         <message>
-            <source>Searches there first; otherwise Stremio's free OpenSubtitles addon</source>
+            <source>Searches there first; otherwise Stremio&apos;s free OpenSubtitles addon</source>
             <translation>Prvo traži tamo, inače besplatni OpenSubtitles dodatak za Stremio</translation>
         </message>
         <message>
@@ -1655,7 +1655,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Automatski ulaz</translation>
         </message>
         <message>
-            <source>Open on the last profile without asking who's watching</source>
+            <source>Open on the last profile without asking who&apos;s watching</source>
             <translation>Otvara poslednji profil bez pitanja ko gleda</translation>
         </message>
         <message>
@@ -1723,7 +1723,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Glavni ekran</translation>
         </message>
         <message>
-            <source>Match the TV's refresh rate</source>
+            <source>Match the TV&apos;s refresh rate</source>
             <translation>Uskladi osvežavanje TV-a</translation>
         </message>
         <message>
@@ -1735,7 +1735,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Nađi dodatne titlove</translation>
         </message>
         <message>
-            <source>From OpenSubtitles, for your subtitle languages the file doesn't have</source>
+            <source>From OpenSubtitles, for your subtitle languages the file doesn&apos;t have</source>
             <translation>Sa OpenSubtitles-a, za tvoje jezike koje fajl nema</translation>
         </message>
         <message>
@@ -1979,7 +1979,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Licence</translation>
         </message>
         <message>
-            <source>Every bundled library with its license and source: THIRD-PARTY.txt in the app's files</source>
+            <source>Every bundled library with its license and source: THIRD-PARTY.txt in the app&apos;s files</source>
             <translation>Sve uključene biblioteke sa licencama i izvorima: THIRD-PARTY.txt među fajlovima aplikacije</translation>
         </message>
         <message>
@@ -1987,7 +1987,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Glavni ekran (%1)</translation>
         </message>
         <message>
-            <source>Couldn't update</source>
+            <source>Couldn&apos;t update</source>
             <translation>Ažuriranje nije uspelo</translation>
         </message>
         <message>
@@ -2007,7 +2007,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Lozinka</translation>
         </message>
         <message>
-            <source>Couldn't save it</source>
+            <source>Couldn&apos;t save it</source>
             <translation>Nije sačuvano</translation>
         </message>
         <message>
@@ -2066,7 +2066,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Provera brzine</translation>
         </message>
         <message>
-            <source>You're all set</source>
+            <source>You&apos;re all set</source>
             <translation>Sve je spremno</translation>
         </message>
         <message>
@@ -2086,7 +2086,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Jezici koje voliš da slušaš, od najdražeg. Noonix TV bira zvuk tim redom. Desno skače na Nastavi.</translation>
         </message>
         <message>
-            <source>Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't. Right jumps to Continue.</source>
+            <source>Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn&apos;t. Right jumps to Continue.</source>
             <translation>Jezici titlova, od najdražeg. Noonix TV uključuje prvi koji video ima, a one koje nema može sam da nađe. Desno skače na Nastavi.</translation>
         </message>
         <message>
@@ -2166,7 +2166,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Ovaj uređaj</translation>
         </message>
         <message>
-            <source>Your own movies and shows, and the sources you add, on this TV. A few steps and you're watching.</source>
+            <source>Your own movies and shows, and the sources you add, on this TV. A few steps and you&apos;re watching.</source>
             <translation>Tvoji filmovi i serije, i izvori koje dodaš, na ovom televizoru. Par koraka i gledaš.</translation>
         </message>
         <message>
@@ -2194,7 +2194,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Skoro gotovo. Možeš da kreneš sad, a ostalo dodaš kasnije u Podešavanjima.</translation>
         </message>
         <message>
-            <source>That's everything. You can change any of it later in Settings.</source>
+            <source>That&apos;s everything. You can change any of it later in Settings.</source>
             <translation>To je sve. Bilo šta možeš kasnije da promeniš u Podešavanjima.</translation>
         </message>
         <message>
@@ -2206,7 +2206,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>TMDB ključ</translation>
         </message>
         <message>
-            <source>For languages the video doesn't have, free through Stremio's OpenSubtitles addon</source>
+            <source>For languages the video doesn&apos;t have, free through Stremio&apos;s OpenSubtitles addon</source>
             <translation>Za jezike koje video nema, besplatno preko OpenSubtitles dodatka za Stremio</translation>
         </message>
         <message>
@@ -2278,7 +2278,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Merim…</translation>
         </message>
         <message>
-            <source>Your own movies and shows, and the sources you add, on this phone. A few steps and you're watching.</source>
+            <source>Your own movies and shows, and the sources you add, on this phone. A few steps and you&apos;re watching.</source>
             <translation>Tvoji filmovi i serije, i izvori koje dodaš, na ovom telefonu. Par koraka i gledaš.</translation>
         </message>
         <message>
@@ -2294,7 +2294,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Jezici koje voliš da slušaš, od najdražeg. Noonix TV bira zvuk tim redom.</translation>
         </message>
         <message>
-            <source>Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't.</source>
+            <source>Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn&apos;t.</source>
             <translation>Jezici titlova, od najdražeg. Noonix TV uključuje prvi koji video ima, a one koje nema može sam da nađe.</translation>
         </message>
         <message>
@@ -2330,7 +2330,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Pokreće Noonix TV kad se prijaviš, zgodno za računar namenjen televizoru</translation>
         </message>
         <message>
-            <source>Match the TV's refresh rate</source>
+            <source>Match the TV&apos;s refresh rate</source>
             <translation>Uskladi osvežavanje TV-a</translation>
         </message>
         <message>
@@ -2346,7 +2346,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Svetleća traka ugašena, lampica igrača prigušena</translation>
         </message>
         <message>
-            <source>Couldn't change the daily check</source>
+            <source>Couldn&apos;t change the daily check</source>
             <translation>Dnevna provera nije promenjena</translation>
         </message>
         <message>
@@ -2366,7 +2366,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Lozinka</translation>
         </message>
         <message>
-            <source>Couldn't save it</source>
+            <source>Couldn&apos;t save it</source>
             <translation>Nije sačuvano</translation>
         </message>
         <message>
@@ -2386,7 +2386,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>opensubtitles.com › Consumers › New consumer › API key</translation>
         </message>
         <message>
-            <source>Trakt isn't answering</source>
+            <source>Trakt isn&apos;t answering</source>
             <translation>Trakt se ne javlja</translation>
         </message>
         <message>
@@ -2394,7 +2394,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Prijava na Trakt je uspela</translation>
         </message>
         <message>
-            <source>That code didn't work</source>
+            <source>That code didn&apos;t work</source>
             <translation>Taj kod nije prošao</translation>
         </message>
         <message>
@@ -2426,7 +2426,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Noonix TV je samo plejer. Ne dolazi ni sa jednim snimkom ni izvorom: pušta fajlove sa tvog uređaja i addone ili ekstenzije koje sam dodaš.</translation>
         </message>
         <message>
-            <source>You're responsible for what you watch and download with it. Only use videos you have the right to, and follow the laws where you live.</source>
+            <source>You&apos;re responsible for what you watch and download with it. Only use videos you have the right to, and follow the laws where you live.</source>
             <translation>Ti odgovaraš za ono što preko njega gledaš i preuzimaš. Koristi samo snimke na koje imaš pravo i poštuj zakone zemlje u kojoj živiš.</translation>
         </message>
         <message>
@@ -2469,7 +2469,7 @@ Ono što ne valja sređuje se automatski.</translation>
     <context>
         <name>SiteCard</name>
         <message>
-            <source>Scan it with your phone's camera</source>
+            <source>Scan it with your phone&apos;s camera</source>
             <translation>Skeniraj kamerom telefona</translation>
         </message>
         <message>
@@ -2707,7 +2707,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Nepodržano formatiranje</translation>
         </message>
         <message>
-            <source>Didn't answer last time</source>
+            <source>Didn&apos;t answer last time</source>
             <translation>Prošli put se nije javio</translation>
         </message>
         <message>
@@ -2751,7 +2751,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Tvojoj ekstenziji treba tvoj ključ sa %1</translation>
         </message>
         <message>
-            <source>What's this?</source>
+            <source>What&apos;s this?</source>
             <translation>Šta je ovo?</translation>
         </message>
         <message>
@@ -2767,7 +2767,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Dozvoli torente</translation>
         </message>
         <message>
-            <source>Download only, at your own risk. While it's off, torrent sources stay hidden</source>
+            <source>Download only, at your own risk. While it&apos;s off, torrent sources stay hidden</source>
             <translation>Samo preuzimanje, na sopstveni rizik. Dok je isključeno, torent izvori su skriveni</translation>
         </message>
         <message>
@@ -2799,11 +2799,11 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Adresa addona ili ekstenzije</translation>
         </message>
         <message>
-            <source>A Stremio addon's address (…/manifest.json) or a Noonix TV extension's</source>
+            <source>A Stremio addon&apos;s address (…/manifest.json) or a Noonix TV extension&apos;s</source>
             <translation>Adresa Stremio addona (…/manifest.json) ili Noonix TV ekstenzije</translation>
         </message>
         <message>
-            <source>That address didn't answer</source>
+            <source>That address didn&apos;t answer</source>
             <translation>Ta adresa se ne javlja</translation>
         </message>
         <message>
@@ -2811,11 +2811,11 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Dodato: %1</translation>
         </message>
         <message>
-            <source>Couldn't add that folder</source>
+            <source>Couldn&apos;t add that folder</source>
             <translation>Ne mogu da dodam taj folder</translation>
         </message>
         <message>
-            <source>Couldn't read that file</source>
+            <source>Couldn&apos;t read that file</source>
             <translation>Ne mogu da pročitam taj fajl</translation>
         </message>
         <message>
@@ -2834,7 +2834,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Addon ili ekstenzija koju si dodao traži tvoj ključ sa tog servisa. Noonix TV ga šalje samo na adrese koje je ta ekstenzija navela.</translation>
         </message>
         <message>
-            <source>Only watch what you have the right to. You're responsible for the sources you add.</source>
+            <source>Only watch what you have the right to. You&apos;re responsible for the sources you add.</source>
             <translation>Gledaj samo ono na šta imaš pravo. Ti odgovaraš za izvore koje dodaš.</translation>
         </message>
         <message>
@@ -2846,7 +2846,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Može sporije da krene, a snimci koje ima malo ljudi možda neće raditi. Drugi u roju mogu da vide tvoju IP adresu.</translation>
         </message>
         <message>
-            <source>Downloading videos you have no right to is illegal in many countries. Use it at your own risk, and only for what you're allowed to watch.</source>
+            <source>Downloading videos you have no right to is illegal in many countries. Use it at your own risk, and only for what you&apos;re allowed to watch.</source>
             <translation>Preuzimanje snimaka na koje nemaš pravo je u mnogim zemljama nezakonito. Koristi na sopstveni rizik, i samo za ono što smeš da gledaš.</translation>
         </message>
         <message>
@@ -2913,7 +2913,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Nema veze</translation>
         </message>
         <message>
-            <source>Couldn't measure</source>
+            <source>Couldn&apos;t measure</source>
             <translation>Merenje nije uspelo</translation>
         </message>
         <message>
@@ -3099,24 +3099,92 @@ Ono što ne valja sređuje se automatski.</translation>
     <context>
         <name>Timing</name>
         <message>
-            <source>Subtitles later</source>
-            <translation>Titlovi kasnije</translation>
+            <source>Sync by Ear</source>
+            <translation>Pomeri po sluhu</translation>
         </message>
         <message>
-            <source>Subtitles earlier</source>
-            <translation>Titlovi ranije</translation>
+            <source>Which line was it?</source>
+            <translation>Koja replika je to bila?</translation>
         </message>
         <message>
-            <source>Subtitle timing</source>
-            <translation>Pomeri titlove</translation>
+            <source>Waiting for the line…</source>
+            <translation>Čeka se replika…</translation>
+        </message>
+        <message>
+            <source>Press OK the moment you hear a line start</source>
+            <translation>Pritisni OK čim čuješ da replika počinje</translation>
+        </message>
+        <message>
+            <source>Tap Heard It the moment you hear a line start</source>
+            <translation>Dodirni Čujem čim čuješ da replika počinje</translation>
+        </message>
+        <message>
+            <source>Click Heard It the moment you hear a line start</source>
+            <translation>Klikni Čujem čim čuješ da replika počinje</translation>
+        </message>
+        <message>
+            <source>The one on screen, or one that isn&apos;t up yet?</source>
+            <translation>Ona na ekranu ili neka koja još nije stigla?</translation>
+        </message>
+        <message>
+            <source>It&apos;s matched the moment it shows</source>
+            <translation>Poklopiće se čim se pojavi</translation>
+        </message>
+        <message>
+            <source>Subtitles come %1 s later</source>
+            <translation>Titlovi dolaze %1 s kasnije</translation>
+        </message>
+        <message>
+            <source>Subtitles come %1 s earlier</source>
+            <translation>Titlovi dolaze %1 s ranije</translation>
+        </message>
+        <message>
+            <source>Subtitles as they came</source>
+            <translation>Titlovi kakvi su stigli</translation>
+        </message>
+        <message>
+            <source>OK  heard it     ◀ ▶  0.1 s     ▲ ▼  1 s     Back  close</source>
+            <translation>OK  čujem     ◀ ▶  0,1 s     ▲ ▼  1 s     Nazad  zatvori</translation>
+        </message>
+        <message>
+            <source>◀ ▶  choose     OK  pick     Back  back</source>
+            <translation>◀ ▶  biraj     OK  izaberi     Nazad  nazad</translation>
+        </message>
+        <message>
+            <source>Back  back</source>
+            <translation>Nazad  nazad</translation>
         </message>
         <message>
             <source>◀ ▶  0.1 s     ▲ ▼  1 s     OK  keep     Back  undo</source>
             <translation>◀ ▶  0,1 s     ▲ ▼  1 s     OK  sačuvaj     Nazad  poništi</translation>
         </message>
         <message>
+            <source>On Screen</source>
+            <translation>Na ekranu</translation>
+        </message>
+        <message>
+            <source>Not Up Yet</source>
+            <translation>Još nije</translation>
+        </message>
+        <message>
+            <source>Heard It</source>
+            <translation>Čujem</translation>
+        </message>
+        <message>
+            <source>Back</source>
+            <translation>Nazad</translation>
+        </message>
+        <message>
+            <source>By Ear</source>
+            <translation>Po sluhu</translation>
+        </message>
+        <message>
             <source>Undo</source>
             <translation>Poništi</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Zatvori</translation>
         </message>
         <message>
             <source>Keep</source>
@@ -3149,7 +3217,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Nema titlova na tvojim jezicima za ovo</translation>
         </message>
         <message>
-            <source>OpenSubtitles isn't answering, try again in a bit</source>
+            <source>OpenSubtitles isn&apos;t answering, try again in a bit</source>
             <translation>OpenSubtitles se ne javlja, probaj ponovo malo kasnije</translation>
         </message>
         <message>
@@ -3185,8 +3253,68 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>za verziju %1</translation>
         </message>
         <message>
+            <source>Those subtitles didn&apos;t load</source>
+            <translation>Ti titlovi se nisu učitali</translation>
+        </message>
+        <message>
+            <source>Subtitles: %1</source>
+            <translation>Titlovi: %1</translation>
+        </message>
+        <message>
+            <source>On</source>
+            <translation>Uključeno</translation>
+        </message>
+        <message>
+            <source>All Subtitles</source>
+            <translation>Svi titlovi</translation>
+        </message>
+        <message>
+            <source>Looking for subtitles…</source>
+            <translation>Tražim titlove…</translation>
+        </message>
+        <message>
+            <source>Couldn&apos;t look for subtitles</source>
+            <translation>Pretraga titlova nije uspela</translation>
+        </message>
+        <message>
+            <source>No subtitles found for this one</source>
+            <translation>Nema pronađenih titlova za ovo</translation>
+        </message>
+        <message>
+            <source>Other</source>
+            <translation>Ostali</translation>
+        </message>
+        <message>
+            <source>Fits this video</source>
+            <translation>Odgovara ovom videu</translation>
+        </message>
+        <message>
+            <source>Machine translated</source>
+            <translation>Mašinski preveden</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n downloads</source>
+            <translation>
+                <numerusform>%n preuzimanje</numerusform>
+                <numerusform>%n preuzimanja</numerusform>
+                <numerusform>%n preuzimanja</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Picked for you</source>
+            <translation>Izabrano za tebe</translation>
+        </message>
+        <message>
             <source>Next to the video</source>
             <translation>Pored snimka</translation>
+        </message>
+        <message>
+            <source>Subtitle Timing</source>
+            <translation>Pomeri titlove</translation>
+        </message>
+        <message>
+            <source>Earlier or later, by ear or by hand</source>
+            <translation>Ranije ili kasnije, po sluhu ili ručno</translation>
         </message>
         <message>
             <source>Search Subtitles</source>
@@ -3205,7 +3333,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Dodato na listu</translation>
         </message>
         <message>
-            <source>OpenSubtitles isn't answering</source>
+            <source>OpenSubtitles isn&apos;t answering</source>
             <translation>OpenSubtitles se ne javlja</translation>
         </message>
         <message>
@@ -3220,15 +3348,19 @@ Ono što ne valja sređuje se automatski.</translation>
             <source>An .srt or .ass file of your own</source>
             <translation>Tvoj .srt ili .ass fajl</translation>
         </message>
+        <message>
+            <source>Everything found, by language</source>
+            <translation>Sve pronađeno, po jeziku</translation>
+        </message>
     </context>
     <context>
         <name>TraktChoice</name>
         <message>
-            <source>Trakt isn't answering</source>
+            <source>Trakt isn&apos;t answering</source>
             <translation>Trakt se ne javlja</translation>
         </message>
         <message>
-            <source>Couldn't save it</source>
+            <source>Couldn&apos;t save it</source>
             <translation>Nije sačuvano</translation>
         </message>
         <message>
@@ -3248,7 +3380,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Zameni Traktom</translation>
         </message>
         <message>
-            <source>Delete what's here and use Trakt's history</source>
+            <source>Delete what&apos;s here and use Trakt&apos;s history</source>
             <translation>Obriši ono što je ovde i koristi istoriju sa Trakta</translation>
         </message>
         <message>
@@ -3256,7 +3388,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Spoji</translation>
         </message>
         <message>
-            <source>Add what's here to Trakt and keep both</source>
+            <source>Add what&apos;s here to Trakt and keep both</source>
             <translation>Dodaj ovo na Trakt i zadrži oboje</translation>
         </message>
         <message>
@@ -3264,7 +3396,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Koristi lokalno</translation>
         </message>
         <message>
-            <source>Keep what's here, only new watches go to Trakt</source>
+            <source>Keep what&apos;s here, only new watches go to Trakt</source>
             <translation>Ostaje ono što je ovde, na Trakt idu samo nova gledanja</translation>
         </message>
         <message>
@@ -3283,7 +3415,7 @@ Ono što ne valja sređuje se automatski.</translation>
     <context>
         <name>TraktCode</name>
         <message>
-            <source>Trakt isn't answering</source>
+            <source>Trakt isn&apos;t answering</source>
             <translation>Trakt se ne javlja</translation>
         </message>
         <message>
@@ -3291,7 +3423,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Prijava na Trakt je uspela</translation>
         </message>
         <message>
-            <source>That code didn't work</source>
+            <source>That code didn&apos;t work</source>
             <translation>Taj kod nije prošao</translation>
         </message>
         <message>
@@ -3402,15 +3534,15 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Ovaj računar</translation>
         </message>
         <message>
-            <source>That folder isn't there</source>
+            <source>That folder isn&apos;t there</source>
             <translation>Taj folder ne postoji</translation>
         </message>
         <message>
-            <source>That isn't a network share</source>
+            <source>That isn&apos;t a network share</source>
             <translation>To nije mrežni folder</translation>
         </message>
         <message>
-            <source>That network share isn't saved anymore</source>
+            <source>That network share isn&apos;t saved anymore</source>
             <translation>Taj mrežni folder više nije sačuvan</translation>
         </message>
         <message>
@@ -3418,39 +3550,39 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Izaberi SMB, WebDAV ili FTP</translation>
         </message>
         <message>
-            <source>That port isn't a number</source>
+            <source>That port isn&apos;t a number</source>
             <translation>Taj port nije broj</translation>
         </message>
         <message>
-            <source>Type the server's name or address</source>
+            <source>Type the server&apos;s name or address</source>
             <translation>Upiši ime ili adresu servera</translation>
         </message>
         <message>
-            <source>The server didn't answer</source>
+            <source>The server didn&apos;t answer</source>
             <translation>Server se nije javio</translation>
         </message>
         <message>
-            <source>Couldn't open that folder</source>
+            <source>Couldn&apos;t open that folder</source>
             <translation>Folder nije otvoren</translation>
         </message>
         <message>
-            <source>The name or password isn't right</source>
+            <source>The name or password isn&apos;t right</source>
             <translation>Ime ili lozinka nisu tačni</translation>
         </message>
         <message>
-            <source>That share isn't on the server</source>
+            <source>That share isn&apos;t on the server</source>
             <translation>Tog deljenog foldera nema na serveru</translation>
         </message>
         <message>
-            <source>Couldn't reach the server</source>
+            <source>Couldn&apos;t reach the server</source>
             <translation>Server nije dostupan</translation>
         </message>
         <message>
-            <source>Add the share's name to the address, like nas.local/Media</source>
+            <source>Add the share&apos;s name to the address, like nas.local/Media</source>
             <translation>Dodaj ime deljenog foldera u adresu, npr. nas.local/Media</translation>
         </message>
         <message>
-            <source>That doesn't look like a WebDAV address</source>
+            <source>That doesn&apos;t look like a WebDAV address</source>
             <translation>To ne liči na WebDAV adresu</translation>
         </message>
         <message>
@@ -3458,19 +3590,19 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Mrežni folder</translation>
         </message>
         <message>
-            <source>That address didn't answer</source>
+            <source>That address didn&apos;t answer</source>
             <translation>Ta adresa se ne javlja</translation>
         </message>
         <message>
-            <source>That's too big for an extension or an addon</source>
+            <source>That&apos;s too big for an extension or an addon</source>
             <translation>To je preveliko za ekstenziju ili addon</translation>
         </message>
         <message>
-            <source>Couldn't open that file</source>
+            <source>Couldn&apos;t open that file</source>
             <translation>Ne mogu da otvorim taj fajl</translation>
         </message>
         <message>
-            <source>Couldn't read that file</source>
+            <source>Couldn&apos;t read that file</source>
             <translation>Ne mogu da pročitam taj fajl</translation>
         </message>
         <message>
@@ -3478,7 +3610,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Taj fajl je prevelik za ekstenziju</translation>
         </message>
         <message>
-            <source>This isn't a Noonix TV extension</source>
+            <source>This isn&apos;t a Noonix TV extension</source>
             <translation>Ovo nije Noonix TV ekstenzija</translation>
         </message>
         <message>
@@ -3486,7 +3618,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Ovoj ekstenziji treba noviji Noonix TV</translation>
         </message>
         <message>
-            <source>The extension's id isn't valid</source>
+            <source>The extension&apos;s id isn&apos;t valid</source>
             <translation>Id ekstenzije nije ispravan</translation>
         </message>
         <message>
@@ -3498,7 +3630,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Ekstenzija je prevelika</translation>
         </message>
         <message>
-            <source>An address in the extension asks for something Noonix TV doesn't have</source>
+            <source>An address in the extension asks for something Noonix TV doesn&apos;t have</source>
             <translation>Adresa u ekstenziji traži nešto što Noonix TV nema</translation>
         </message>
         <message>
@@ -3506,11 +3638,11 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Taj pregled je istekao: dodaj ponovo</translation>
         </message>
         <message>
-            <source>That's a profile: import it in Settings › Profiles</source>
+            <source>That&apos;s a profile: import it in Settings › Profiles</source>
             <translation>To je profil: uvezi ga u Podešavanja › Profili</translation>
         </message>
         <message>
-            <source>This isn't a Noonix TV profile</source>
+            <source>This isn&apos;t a Noonix TV profile</source>
             <translation>Ovo nije Noonix TV profil</translation>
         </message>
         <message>
@@ -3526,7 +3658,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Taj pregled je istekao: otvori fajl ponovo</translation>
         </message>
         <message>
-            <source>Couldn't write there</source>
+            <source>Couldn&apos;t write there</source>
             <translation>Tu nije moglo da se upiše</translation>
         </message>
         <message>
@@ -3538,7 +3670,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Ova je dodata iz fajla: otvori novi fajl</translation>
         </message>
         <message>
-            <source>This addon doesn't offer anything Noonix TV can use</source>
+            <source>This addon doesn&apos;t offer anything Noonix TV can use</source>
             <translation>Ovaj addon ne nudi ništa što Noonix TV može da koristi</translation>
         </message>
         <message>
@@ -3550,11 +3682,11 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>TorBox radi</translation>
         </message>
         <message>
-            <source>TorBox works, but the free plan can't stream</source>
+            <source>TorBox works, but the free plan can&apos;t stream</source>
             <translation>TorBox radi, ali besplatni paket ne može da strimuje</translation>
         </message>
         <message>
-            <source>TorBox didn't accept that key</source>
+            <source>TorBox didn&apos;t accept that key</source>
             <translation>TorBox nije prihvatio taj ključ</translation>
         </message>
         <message>
@@ -3566,7 +3698,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Real-Debrid radi, ali za strimovanje treba premium</translation>
         </message>
         <message>
-            <source>Real-Debrid didn't accept that key</source>
+            <source>Real-Debrid didn&apos;t accept that key</source>
             <translation>Real-Debrid nije prihvatio taj ključ</translation>
         </message>
         <message>
@@ -3578,7 +3710,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>AllDebrid radi, ali za strimovanje treba premium</translation>
         </message>
         <message>
-            <source>AllDebrid didn't accept that key</source>
+            <source>AllDebrid didn&apos;t accept that key</source>
             <translation>AllDebrid nije prihvatio taj ključ</translation>
         </message>
         <message>
@@ -3586,7 +3718,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>trenutno niko ne deli ovaj torrent</translation>
         </message>
         <message>
-            <source>the torrent didn't start</source>
+            <source>the torrent didn&apos;t start</source>
             <translation>torrent nije krenuo</translation>
         </message>
         <message>
@@ -3598,7 +3730,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>TMDB radi</translation>
         </message>
         <message>
-            <source>TMDB didn't accept that key</source>
+            <source>TMDB didn&apos;t accept that key</source>
             <translation>TMDB nije prihvatio taj ključ</translation>
         </message>
         <message>
@@ -3620,6 +3752,14 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Subtitle timing %1, as on %2</source>
             <translation>Titlovi pomereni %1, kao u %2</translation>
+        </message>
+        <message>
+            <source>In the video</source>
+            <translation>U videu</translation>
+        </message>
+        <message>
+            <source>Your file</source>
+            <translation>Tvoj fajl</translation>
         </message>
         <message>
             <source>No public release yet</source>

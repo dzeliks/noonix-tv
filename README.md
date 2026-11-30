@@ -97,12 +97,12 @@ Get the latest build from [Releases](https://github.com/dzeliks/noonix-tv/releas
 - **Linux**: `Noonix-TV-<version>-x86_64.AppImage` (`-aarch64` for ARM), Ubuntu 22.04, Debian 12, Fedora 36
   or newer. `chmod +x` it and run it.
 - **Windows** 10 and 11: `Noonix-TV-<version>-windows-x64-setup.exe`, installs per user without admin rights.
-- **macOS** 26 or newer: `noonix-tv-<version>-macos-arm64.zip` (Apple silicon) or `-macos-x86_64.zip` (Intel).
+- **macOS** 14 or newer: `noonix-tv-<version>-macos-arm64.zip` (Apple silicon) or `-macos-x86_64.zip` (Intel).
   Not notarised yet: on the first launch click Done, then System Settings › Privacy & Security › Open Anyway.
 - **Android** 9 or newer: `Noonix-TV-<version>-android-arm64.apk` for TVs, tablets and phones;
   `-armv7-` for 32-bit TV boxes, `-x86_64-` for Chromebooks.
-- **iPhone, iPad and Apple TV** 26 or newer: `-ios.ipa` and `-tvos.ipa`, unsigned: install them with a
-  sideloading tool such as AltStore or Sideloadly.
+- **iPhone and iPad** 17 or newer, **Apple TV** 26 or newer: `-ios.ipa` and `-tvos.ipa`, unsigned: install
+  them with a sideloading tool such as AltStore or Sideloadly.
 - **LG and Samsung TVs**, preview: `-webos-preview.ipk` (webOS 4.0 or newer) and `-tizen-unsigned-preview.wgt`
   (Tizen 4.0 or newer), installed through the TV's Developer Mode: [tv/README.md](tv/README.md#install).
 

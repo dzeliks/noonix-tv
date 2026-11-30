@@ -5,6 +5,39 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- 1.0.1: subtitle timing by ear, all subtitles
+    "Sync by Ear": "Pomeri po sluhu",
+    "Which line was it?": "Koja replika je to bila?",
+    "Waiting for the line…": "Čeka se replika…",
+    "Press OK the moment you hear a line start": "Pritisni OK čim čuješ da replika počinje",
+    "Tap Heard It the moment you hear a line start": "Dodirni Čujem čim čuješ da replika počinje",
+    "Click Heard It the moment you hear a line start": "Klikni Čujem čim čuješ da replika počinje",
+    "The one on screen, or one that isn't up yet?": "Ona na ekranu ili neka koja još nije stigla?",
+    "It's matched the moment it shows": "Poklopiće se čim se pojavi",
+    "Subtitles come %1 s later": "Titlovi dolaze %1 s kasnije",
+    "Subtitles come %1 s earlier": "Titlovi dolaze %1 s ranije",
+    "Subtitles as they came": "Titlovi kakvi su stigli",
+    "OK  heard it     ◀ ▶  0.1 s     ▲ ▼  1 s     Back  close": "OK  čujem     ◀ ▶  0,1 s     ▲ ▼  1 s     Nazad  zatvori",
+    "◀ ▶  choose     OK  pick     Back  back": "◀ ▶  biraj     OK  izaberi     Nazad  nazad",
+    "Back  back": "Nazad  nazad",
+    "Not Up Yet": "Još nije",
+    "On Screen": "Na ekranu",
+    "Heard It": "Čujem",
+    "By Ear": "Po sluhu",
+    "All Subtitles": "Svi titlovi",
+    "Couldn't look for subtitles": "Pretraga titlova nije uspela",
+    "No subtitles found for this one": "Nema pronađenih titlova za ovo",
+    "Other": "Ostali",
+    "Fits this video": "Odgovara ovom videu",
+    "Machine translated": "Mašinski preveden",
+    "Picked for you": "Izabrano za tebe",
+    "Earlier or later, by ear or by hand": "Ranije ili kasnije, po sluhu ili ručno",
+    "Subtitle Timing": "Pomeri titlove",
+    "Everything found, by language": "Sve pronađeno, po jeziku",
+    "No other subtitles fit, so set the timing here": "Drugi titlovi ne odgovaraju, pa ih pomeri ovde",
+    "Those subtitles didn't load": "Ti titlovi se nisu učitali",
+    "In the video": "U videu",
+    "Your file": "Tvoj fajl",
     # ---- 1.0.0: settings search, system section
     "Search": "Pretraga",
     "Ctrl+V pastes, Enter is done, Esc closes this.": "Ctrl+V lepi, Enter završava, Esc zatvara.",
@@ -828,6 +861,7 @@ BY_CONTEXT = {
 
 # serbian plural forms: 1 / 2-4 / 5+ (21 like 1, 22 like 2, 11-14 like 5)
 PLURALS = {
+    "%n downloads": ["%n preuzimanje", "%n preuzimanja", "%n preuzimanja"],
     "%n video(s)  ·  tap to take it out of the library, the files stay": ["%n snimak  ·  dodirni da ga izvadiš iz biblioteke, fajlovi ostaju", "%n snimka  ·  dodirni da ga izvadiš iz biblioteke, fajlovi ostaju", "%n snimaka  ·  dodirni da ga izvadiš iz biblioteke, fajlovi ostaju"],
     "%n video(s)  ·  click to take it out of the library, the files stay": ["%n snimak  ·  klikni da ga izvadiš iz biblioteke, fajlovi ostaju", "%n snimka  ·  klikni da ga izvadiš iz biblioteke, fajlovi ostaju", "%n snimaka  ·  klikni da ga izvadiš iz biblioteke, fajlovi ostaju"],
     "%n season(s)": ["%n sezona", "%n sezone", "%n sezona"],

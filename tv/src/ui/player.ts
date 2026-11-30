@@ -841,7 +841,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             titleEl.className = "ttitle" + (step === "set" ? " big" : "")
             detailEl.textContent = step === "ear" ? tr("Press OK the moment you hear a line start")
                 : step === "which" ? tr("The one on screen, or one that isn't up yet?")
-                : delay > 0 ? tr("Subtitles come %1 later", secs()) : delay < 0 ? tr("Subtitles come %1 earlier", secs()) : tr("Subtitles as they came")
+                : delay > 0 ? tr("Subtitles come %1 s later", Math.abs(delay).toFixed(1)) : delay < 0 ? tr("Subtitles come %1 s earlier", Math.abs(delay).toFixed(1)) : tr("Subtitles as they came")
             const line = step === "which" && ext && heardCue >= 0 ? ext[heardCue].text : subs.textContent || ""
             const flat = line.replace(/\s*\n\s*/g, " ")
             lineEl.textContent = flat ? "“" + flat + "”" : "…"
