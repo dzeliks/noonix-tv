@@ -103,6 +103,8 @@ Get the latest build from [Releases](https://github.com/dzeliks/noonix-tv/releas
   `-armv7-` for 32-bit TV boxes, `-x86_64-` for Chromebooks.
 - **iPhone and iPad** 17 or newer, **Apple TV** 26 or newer: `-ios.ipa` and `-tvos.ipa`, unsigned: install
   them with a sideloading tool such as AltStore or Sideloadly.
+  AltStore and SideStore can follow the releases: add the source
+  `https://github.com/dzeliks/noonix-tv/releases/latest/download/altstore-source.json` (iPhone and iPad).
 - **LG and Samsung TVs**, preview: `-webos-preview.ipk` (webOS 4.0 or newer) and `-tizen-unsigned-preview.wgt`
   (Tizen 4.0 or newer), installed through the TV's Developer Mode: [tv/README.md](tv/README.md#install).
 

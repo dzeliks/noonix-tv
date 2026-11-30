@@ -389,5 +389,11 @@ jobs:
           } > notes.md
           gh release edit "$TAG" --draft=false --notes-file notes.md
 
+  # the altstore source follows each published release (the release event isn't sent for gh's own token)
+  altstore:
+    needs: [publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && github.ref_type == 'tag' }}
+    uses: ./.github/workflows/altstore.yml
+
   # aur: a job here (needs: publish, tags without '-') would run packaging/aur/bump.sh and publish.sh with an
   # AUR_SSH_KEY secret. paused: the aur isn't taking new accounts

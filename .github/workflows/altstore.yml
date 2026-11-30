@@ -1,0 +1,27 @@
+name: altstore
+
+# the altstore / sidestore source: every published release's iphone/ipad ipa (tools/altstore-source.py), put on the
+# latest release as altstore-source.json so its url stays the same:
+#   https://github.com/dzeliks/noonix-tv/releases/latest/download/altstore-source.json
+# release.yml calls it once a tag is published; run it by hand after editing a release's notes
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: source
+        run: |
+          latest="$(gh release view --json tagName -q .tagName)"
+          python3 tools/altstore-source.py --repo "$GH_REPO" --out altstore-source.json \
+            --source-url "https://github.com/$GH_REPO/releases/latest/download/altstore-source.json"
+          gh release upload "$latest" altstore-source.json --clobber
