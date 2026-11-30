@@ -26,7 +26,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 wash;          // rgb + amount
     float texelX;       // 1 / overlay size
     float texelY;
-    float backdropOn;   // 0: no stream yet -> plain dark glass, 0.25: video shows through unfrosted
+    float backdropOn;   // 0: no stream yet -> plain dark glass, 0.25: video shows through unfrosted, -1: wait
     float soft;         // 0..1: frost from the Gaussian-blurred copy instead of the mip taps
 };
 #define size vec2(w, h)
@@ -82,7 +82,8 @@ void main()
     float r = min(radius, min(size.x, size.y) * 0.5);
     float d = sdBox(p, size * 0.5, r);
     float cov = clamp(0.5 - d, 0.0, 1.0);
-    if (cov <= 0.0) { fragColor = vec4(0.0); return; }
+    // waiting for the video's first copy: nothing yet (the plain stand-in flashed dark first)
+    if (cov <= 0.0 || backdropOn < -0.5) { fragColor = vec4(0.0); return; }
     float e = 0.75;
     vec2 n = vec2(sdBox(p + vec2(e, 0.0), size * 0.5, r) - sdBox(p - vec2(e, 0.0), size * 0.5, r),
                   sdBox(p + vec2(0.0, e), size * 0.5, r) - sdBox(p - vec2(0.0, e), size * 0.5, r));

@@ -113,7 +113,7 @@ final class Osd {
 
     let player: MPVPlayer
     weak var app: AppModel?
-    var shown = true { didSet { player.positionShown = shown } }
+    var shown = true { didSet { player.positionShown = shown; if shown != oldValue { pillCheck() } } }
     /// below the fold (iphone duo upright): nothing to cover there, the controls stay up
     var docked = false { didSet { if docked { show() } } }
     var zone: Zone = .bar
@@ -475,10 +475,51 @@ final class Osd {
     /// the pill's own segment (or the next card): used once, it fades and stays away until another one
     @ObservationIgnored private var pillUsed: String?
     private var pillKey: String? { nextUp ? "next" : segment.map { "\($0.kind)\($0.start)" } }
+    /// a skip button goes by itself, unpressed: after Settings › Playback › Skip buttons or when its part ends,
+    /// whichever is first, while a line round it drains to then. it counts while playing (a pause holds it);
+    /// once it went, the controls still show it (no line) until the part ends
+    @ObservationIgnored private var pillTimedKey: String?
+    @ObservationIgnored private var pillAway: String?
+    @ObservationIgnored private var pillLeft: Double = 0
+    @ObservationIgnored private var pillTick: Date?
+    /// the line: its whole time, and either when it runs out (counting) or what's left (held)
+    private(set) var pillTotal: Double = 0
+    private(set) var pillEnds: Date?
+    private(set) var pillHeld: Double = 0
+    private func pillTime(_ key: String?) {
+        let rel = segment.map { max(0, $0.end - 1 - player.exactPosition) } ?? 0
+        if key != pillTimedKey {
+            pillTimedKey = key
+            pillAway = nil
+            pillTick = nil
+            let secs = Double(app?.skipSecs ?? 10)
+            pillTotal = segment != nil && !nextUp ? (secs > 0 ? min(secs, rel) : rel) : 0
+            pillLeft = pillTotal
+        }
+        let counting = segment != nil && !nextUp && player.state == .playing && pillLeft > 0 && key != pillUsed
+        if counting {
+            let now = Date()
+            if let t = pillTick { pillLeft -= now.timeIntervalSince(t) }
+            pillTick = now
+            // a seek inside the part leaves less of it
+            pillLeft = min(pillLeft, rel)
+            if pillLeft <= 0 { pillLeft = 0; pillAway = key }
+        } else {
+            pillTick = nil
+        }
+        let ends = counting && pillLeft > 0 ? Date().addingTimeInterval(pillLeft) : nil
+        // only a real change wakes the ring (a tick moves the end by a hair)
+        if (ends == nil) != (pillEnds == nil) || abs((ends ?? .distantPast).timeIntervalSince(pillEnds ?? .distantPast)) > 0.25 { pillEnds = ends }
+        if ends == nil, abs(pillHeld - pillLeft) > 0.01 { pillHeld = pillLeft }
+    }
+    /// the ring shows while its button still has time
+    var pillRing: Bool { pillTotal > 0 && pillLeft > 0 && pillTimedKey != pillAway }
     func pillCheck() {
         let key = pillKey
         if pillUsed != nil && key != pillUsed { pillUsed = nil }
+        pillTime(key)
         let on = ((segment != nil && player.state == .playing) || nextUp) && (key == nil || key != pillUsed)
+            && (nextUp || shown || key == nil || key != pillAway)
         if on {
             // what it shows stays while it fades out (the seek ends the segment at once)
             let label = segment.map { $0.kind == "intro" ? L("Skip Intro") : $0.kind == "recap" ? L("Skip Recap") : L("Skip Credits") } ?? pillLabel
@@ -1474,6 +1515,12 @@ struct SkipPill: View {
                     .frame(height: 84 * u)
                     .background { Capsule().fill(Color.white).opacity(foc ? 1 : 0) }
                     .nxGlass(.regular, in: .capsule)
+                    // its time, draining round the inside of the edge (like a card's undo)
+                    .overlay {
+                        if osd.pillRing {
+                            PillRingView(osd: osd, u: u, color: foc ? Color(white: 0.1).opacity(0.38) : Color.white.opacity(0.65))
+                        }
+                    }
             }
         }
         .shadow(color: .black.opacity(foc ? 0.55 : 0.28), radius: 22 * u, y: 16 * u)
@@ -1488,6 +1535,48 @@ struct SkipPill: View {
         .padding(.trailing, Theme.margin(u))
         .padding(.bottom, (osd.shown ? 300 : 150) * u)
         .animation(.easeOut(duration: 0.26), value: osd.shown)
+    }
+}
+
+/// a skip button's time left: a line clockwise from the top centre, its end backing off as it runs out
+struct PillRingView: View {
+    let osd: Osd
+    let u: CGFloat
+    let color: Color
+
+    var body: some View {
+        if let ends = osd.pillEnds {
+            TimelineView(.animation) { ctx in
+                ring(max(0, ends.timeIntervalSince(ctx.date)) / max(0.001, osd.pillTotal))
+            }
+        } else {
+            ring(osd.pillHeld / max(0.001, osd.pillTotal))
+        }
+    }
+
+    private func ring(_ f: Double) -> some View {
+        PillOutline(inset: 7 * u)
+            .trim(from: 0, to: min(1, max(0, f)))
+            .stroke(color, style: StrokeStyle(lineWidth: 3.5 * u, lineCap: .butt))
+            .allowsHitTesting(false)
+    }
+}
+
+/// a capsule's outline from the top centre, clockwise
+struct PillOutline: Shape {
+    let inset: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let b = rect.insetBy(dx: inset, dy: inset)
+        let r = b.height / 2
+        var p = Path()
+        p.move(to: CGPoint(x: b.midX, y: b.minY))
+        p.addLine(to: CGPoint(x: b.maxX - r, y: b.minY))
+        p.addArc(center: CGPoint(x: b.maxX - r, y: b.midY), radius: r, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+        p.addLine(to: CGPoint(x: b.minX + r, y: b.maxY))
+        p.addArc(center: CGPoint(x: b.minX + r, y: b.midY), radius: r, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+        p.closeSubpath()
+        return p
     }
 }
 

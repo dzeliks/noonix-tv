@@ -33,7 +33,7 @@ Item {
         tint: 0.12
         backdrop: rb.source ? rb.source.tex : win.glassTex(rb)
         frostTex: rb.source ? rb.source.frost : win.glassFrost(rb)
-        backdropOn: rb.source || win.backdropOn ? 1 : win.videoThrough ? 0.25 : 0
+        backdropOn: rb.source ? 1 : win.glassHold ? -1 : win.backdropOn ? 1 : win.videoThrough ? 0.25 : 0
         radius: width / 2
         opacity: rb.white ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 140 } }

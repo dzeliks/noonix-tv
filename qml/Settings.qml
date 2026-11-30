@@ -99,6 +99,11 @@ FocusScope {
         savePrefs(p)
     }
     function appOn(key) { return app[key] !== false }
+    // the row says it short, the choices in full (the default marked)
+    function skipLabel(n, full) {
+        if (n <= 0) return qsTr("Until the part ends")
+        return !full ? qsTr("%1 s").arg(n) : n === 10 ? qsTr("%1 seconds (default)").arg(n) : qsTr("%1 seconds").arg(n)
+    }
     function setApp(key, v) {
         var a = Object.assign({}, app); a[key] = v; app = a
         Api.call("settings.setApp", { key: key, value: v })
@@ -250,6 +255,8 @@ FocusScope {
         } else if (sid === "playback") {
             if (!Theme.android || Desktop.tv)
                 out.push({ label: qsTr("Match the TV's refresh rate"), detail: qsTr("Switches the TV to 24 / 25 / 50 / 60 Hz for each video (never the resolution or HDR)"), checkable: true, checked: app.refresh_match === true, act: "app:refresh_match" })
+            out.push({ label: qsTr("Skip buttons"), detail: qsTr("How long Skip Intro and Skip Recap stay up if you don't press them"), checkable: false,
+                       value: settings.skipLabel(win.skipSecs), act: "skipsecs" })
             out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("From OpenSubtitles, for your subtitle languages the file doesn't have"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
             var hs = app.hdr_screen || "auto"
             var found = screen.hdr === true ? qsTr("HDR") : screen.hdr === false ? qsTr("no HDR") : ""
@@ -350,6 +357,11 @@ FocusScope {
             Api.call("quality.set", { id: a.slice(8) }, function (ok, d) { if (ok) settings.quality = d })
         } else if (a === "bench") {
             speedCheck.open(true)
+        } else if (a === "skipsecs") {
+            choices.open({ title: qsTr("Skip buttons"), detail: qsTr("How long Skip Intro and Skip Recap stay up if you don't press them. With the controls up, they're there until the part ends"),
+                           current: String(win.skipSecs),
+                           options: [5, 10, 15, 30, 0].map(function (n) { return { id: String(n), label: settings.skipLabel(n, true) } }),
+                           pick: function (id) { win.skipSecs = parseInt(id); settings.setApp("skip_secs", win.skipSecs) } })
         } else if (a === "hdrscreen") {
             var seen = screen.hdr === true ? qsTr("HDR") : screen.hdr === false ? qsTr("no HDR") : ""
             choices.open({ title: qsTr("HDR on this screen"), detail: qsTr("Picks the sources that suit it best. Set it yourself if the screen is guessed wrong"),

@@ -170,6 +170,12 @@ export function settingsScreen(app: App): Screen {
             { label: tr("Low memory mode"), value: function () { return lowNames[s.lowMode] + (s.lowMode === "auto" ? " (" + (look.lowMemory ? tr("On") : tr("Off")) + ")" : "") },
                 hint: tr("Lighter artwork and fewer cards kept, for older TVs"),
                 ok: function () { settings.put("lowMode", s.lowMode === "auto" ? "on" : s.lowMode === "on" ? "off" : "auto"); location.reload() } },
+            { label: tr("Skip buttons"), value: function () { const n = settings.all().skipSecs; return n > 0 ? tr("%1 s", String(n)) : tr("Until the part ends") },
+                hint: tr("How long Skip Intro and Skip Recap stay up if you don't press them"),
+                ok: function () {
+                    const steps = [5, 10, 15, 30, 0], at = steps.indexOf(settings.all().skipSecs)
+                    settings.put("skipSecs", steps[(at + 1) % steps.length])
+                } },
             { label: tr("Fast intro"), value: function () { return settings.all().fastIntro ? tr("On") : tr("Off") },
                 hint: tr("Opens without the launch animation"),
                 ok: function () { settings.put("fastIntro", !settings.all().fastIntro) } },

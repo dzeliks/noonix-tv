@@ -133,6 +133,7 @@ Item {
             property real radius: art.radius + card.inset - inset
             property real stroke: 4 * card.u
             property real drain: 1
+            property color color: "white"
             fragmentShader: "qrc:/shaders/ring.frag.qsb"
             // on the render thread: six seconds of it must not wake the scene
             UniformAnimator { id: drainAnim; target: ring; uniform: "drain"; to: 0 }

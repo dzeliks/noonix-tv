@@ -18,6 +18,7 @@ import * as trakt from "../data/trakt"
 import * as subtitles from "../data/subs"
 import * as memory from "../data/memory"
 import * as skip from "../data/skip"
+import * as settings from "../data/settings"
 import * as engine from "../data/engine"
 import * as shares from "../data/shares"
 import * as platform from "../platform"
@@ -66,7 +67,15 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     // intro / recap / credits of this episode, and the one the play head is in
     let segs: skip.Segment[] = []
     let inSeg: skip.Segment | null = null
-    const skipBtn = h("div.skipbtn")
+    const skipLabel = h("span")
+    const skipBtn = h("div.skipbtn", null, skipLabel)
+    // its time left: a line round the inside of the edge from the top centre, its end backing off (svg)
+    const SVG = "http://www.w3.org/2000/svg"
+    const ringSvg = document.createElementNS(SVG, "svg")
+    const ringPath = document.createElementNS(SVG, "path") as SVGPathElement
+    ringSvg.setAttribute("class", "skipring")
+    ringSvg.appendChild(ringPath)
+    skipBtn.appendChild(ringSvg)
     const subs = h("div.subs")
     const poster = h("img.pbackdrop", { alt: "" }) as HTMLImageElement
     const status = h("div.pstatus")
@@ -442,6 +451,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         light()
         clearTimeout(osdTimer)
         if (!video.paused() && !picking) osdTimer = window.setTimeout(function () { if (!video.paused() && !picking) hide() }, (secs || 5) * 1000)
+        // a skip button that went comes back with the controls
+        checkSkip()
     }
 
     /** a picker opens over the row: the osd stays, the logo and the times make room */
@@ -459,6 +470,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         exitArmed = false
         osd.className = "osd"
         light()
+        checkSkip()
     }
 
     /** what's lit, the labels, play or pause */
@@ -922,6 +934,12 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         })
     }
 
+    // a skip button goes by itself, unpressed: after Settings › Skip buttons or when its part ends, whichever
+    // is first, while the line drains to then. it counts while playing (a pause holds it); once it went, the
+    // controls still show it (no line) until the part ends
+    let skipKey = "", skipAway = "", skipTotal = 0, skipLeft = 0, skipTick = 0
+    let ringW = 0, ringLen = 0, ringRunning = false
+
     function checkSkip(): void {
         if (!started || !segs.length) return
         const t = video.time()
@@ -929,12 +947,63 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         for (let i = 0; i < segs.length; i++) if (t >= segs[i].start && t < segs[i].end - 1) hit = segs[i]
         // the credits hand over to up next when there's a next episode
         if (hit && hit.kind === "outro" && nextOff) hit = null
-        if (hit !== inSeg) showSkip(hit)
+        const key = hit ? hit.kind + hit.start : ""
+        const rel = hit ? Math.max(0, hit.end - 1 - t) : 0
+        if (key !== skipKey) {
+            skipKey = key
+            skipAway = ""
+            skipTick = 0
+            const secs = settings.all().skipSecs
+            skipTotal = hit ? (secs > 0 ? Math.min(secs, rel) : rel) : 0
+            skipLeft = skipTotal
+        }
+        const counting = !!hit && !video.paused() && skipLeft > 0
+        if (counting) {
+            const now = Date.now()
+            if (skipTick) skipLeft -= (now - skipTick) / 1000
+            skipTick = now
+            // a seek inside the part leaves less of it
+            skipLeft = Math.min(skipLeft, rel)
+            if (skipLeft <= 0) { skipLeft = 0; skipAway = key }
+        } else skipTick = 0
+        const vis = hit && (shown || key !== skipAway) ? hit : null
+        if (vis !== inSeg) showSkip(vis)
+        drawRing(counting && skipLeft > 0)
+    }
+
+    function drawRing(running: boolean): void {
+        const on = !!inSeg && skipTotal > 0 && skipLeft > 0
+        ringSvg.style.display = on ? "" : "none"
+        if (!on) { ringRunning = false; return }
+        const w = skipBtn.offsetWidth, ht = skipBtn.offsetHeight
+        if (!w || !ht) return
+        if (w !== ringW) {
+            // a capsule 7 px in from the edge, from the top centre round clockwise
+            const i = 7, r = ht / 2 - i
+            ringSvg.setAttribute("width", String(w))
+            ringSvg.setAttribute("height", String(ht))
+            ringPath.setAttribute("d", "M" + w / 2 + " " + i + "H" + (w - i - r) + "A" + r + " " + r + " 0 0 1 " + (w - i - r) + " " + (ht - i)
+                + "H" + (i + r) + "A" + r + " " + r + " 0 0 1 " + (i + r) + " " + i + "Z")
+            ringLen = ringPath.getTotalLength()
+            ringPath.style.strokeDasharray = ringLen + " " + ringLen
+            ringW = w
+            ringRunning = false
+        }
+        const at = ringLen * (1 - skipLeft / skipTotal)
+        if (running && ringRunning) return
+        // from where it is: a run to empty in the time left (one transition), or held still
+        ringPath.style.transition = "none"
+        ringPath.style.strokeDashoffset = String(at)
+        ringRunning = running
+        if (!running) return
+        ringPath.getBoundingClientRect()
+        ringPath.style.transition = "stroke-dashoffset " + skipLeft + "s linear"
+        ringPath.style.strokeDashoffset = String(ringLen)
     }
 
     function showSkip(s: skip.Segment | null): void {
         inSeg = s
-        if (s) skipBtn.textContent = s.kind === "intro" ? tr("Skip Intro") : s.kind === "recap" ? tr("Skip Recap") : tr("Skip Credits")
+        if (s) skipLabel.textContent = s.kind === "intro" ? tr("Skip Intro") : s.kind === "recap" ? tr("Skip Recap") : tr("Skip Credits")
         if (!s && zone === "skip") zone = "bar"
         light()
     }

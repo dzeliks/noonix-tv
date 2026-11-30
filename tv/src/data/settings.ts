@@ -16,6 +16,8 @@ export interface Settings {
     askProfile: boolean
     /** the launch lockup only flashes */
     fastIntro: boolean
+    /** how long a skip button stays up unpressed, seconds (0: until its part ends) */
+    skipSecs: number
     /** torrent sources allowed (asked, as on the other builds): null = never asked, they stay hidden */
     torrents: boolean | null
     /** a stremio-compatible streaming server (stremio service, noonix tv on a computer) that plays torrent
@@ -24,7 +26,7 @@ export interface Settings {
 }
 
 const defaults: Settings = {
-    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, torrents: null, server: "",
+    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, skipSecs: 10, torrents: null, server: "",
 }
 
 /** what the user typed, as a base url: "192.168.1.5" -> "http://192.168.1.5:11470" (stremio's port) */

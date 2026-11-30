@@ -74,8 +74,49 @@ FocusScope {
     // the pill's own segment (or the next card): used once, it fades and stays away until another one
     readonly property string pillKey: nextUp ? "next" : segment ? segment.kind + segment.start : ""
     property string pillUsed: ""
-    onPillKeyChanged: if (pillKey !== pillUsed) pillUsed = ""
+    onPillKeyChanged: {
+        if (pillKey !== pillUsed) pillUsed = ""
+        // a new part: its whole time again (the setting, or less when the part ends sooner)
+        pillTimer.stop()
+        pillAway = ""
+        var rel = pillRelevant()
+        pillTotal = !!segment && !nextUp ? (win.skipSecs > 0 ? Math.min(win.skipSecs * 1000, rel) : rel) : 0
+        pillLeft = pillTotal
+        Qt.callLater(syncPill)
+    }
+    // a skip button goes by itself, unpressed: after Settings › Playback › Skip buttons or when its part ends,
+    // whichever is first, while a line round it drains to then. it counts while playing (a pause holds it);
+    // once it went, the controls still show it (no line) until the part ends
+    // ms until the part ends (read now: a binding on pos could still hold the last segment's)
+    function pillRelevant() {
+        var segs = Player.segments || [], p = Player.position
+        for (var i = 0; i < segs.length; ++i)
+            if (p >= segs[i].start && p < segs[i].end - 1) return (segs[i].end - 1 - p) * 1000
+        return 0
+    }
+    property string pillAway: ""
+    property real pillTotal: 0
+    property real pillLeft: 0
+    property real pillFrom: 0
+    readonly property bool pillTiming: pillShown && !nextUp && !!segment && pillLeft > 0
+    onPillTimingChanged: Qt.callLater(syncPill)
+    function syncPill() {
+        if (pillTimer.running) { pillLeft = Math.max(0, pillLeft - (Date.now() - pillFrom)); pillTimer.stop() }
+        pillDrain.stop()
+        if (pillTotal > 0) pillRing.drain = pillLeft / pillTotal
+        if (!pillTiming) return
+        // a seek inside the part leaves less of it
+        pillLeft = Math.min(pillLeft, Math.max(1, pillRelevant()))
+        pillFrom = Date.now()
+        pillTimer.interval = Math.max(1, pillLeft)
+        pillTimer.restart()
+        pillDrain.from = pillLeft / pillTotal
+        pillDrain.duration = Math.max(1, pillLeft)
+        pillDrain.start()
+    }
+    Timer { id: pillTimer; onTriggered: { osd.pillLeft = 0; pillRing.drain = 0; osd.pillAway = osd.pillKey } }
     readonly property bool pillShown: ((!!segment && Player.state === "playing") || nextUp) && pillKey !== pillUsed
+                                      && (nextUp || shown || pillKey !== pillAway)
     signal exit()
     signal pickTracks(string kind, real x, real w)
     // the match sheet, above the row like the track picker
@@ -851,6 +892,21 @@ FocusScope {
             text: pill.label
             color: pill.foc ? Theme.focusFg : Theme.fg
             font { family: Theme.display; pixelSize: 29 * osd.u; weight: Font.DemiBold }
+        }
+        // its time, draining round the inside of the edge (like a card's undo)
+        ShaderEffect {
+            id: pillRing
+            anchors.fill: parent
+            visible: !pill.next && osd.pillTotal > 0 && osd.pillKey !== osd.pillAway
+            property size size: Qt.size(width, height)
+            property real inset: 7 * osd.u
+            property real radius: height / 2 - inset
+            property real stroke: 3.5 * osd.u
+            property real drain: 1
+            property color color: pill.foc ? Qt.rgba(0.1, 0.1, 0.12, 0.38) : Qt.rgba(1, 1, 1, 0.65)
+            fragmentShader: "qrc:/shaders/ring.frag.qsb"
+            // on the render thread: the scene stays asleep while it runs
+            UniformAnimator { id: pillDrain; target: pillRing; uniform: "drain"; to: 0 }
         }
         Pointer {
             id: pillPt

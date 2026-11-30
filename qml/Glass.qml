@@ -28,7 +28,7 @@ ShaderEffect {
 
     // from Main.qml
     property variant backdrop: win.glassTex(g)
-    property real backdropOn: win.backdropOn ? 1 : win.videoThrough ? 0.25 : 0
+    property real backdropOn: win.glassHold ? -1 : win.backdropOn ? 1 : win.videoThrough ? 0.25 : 0
     readonly property real texelX: 1 / Math.max(1, win.width)
     readonly property real texelY: 1 / Math.max(1, win.height)
     readonly property real w: width

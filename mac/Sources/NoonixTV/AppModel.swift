@@ -215,6 +215,8 @@ final class AppModel {
     /// the match tip's focused button while it's up (0 ok, 1 don't show again)
     var tipChoice: Int?
     var matchTipOff = true
+    /// how long a skip button stays up unpressed (0: until its part ends)
+    var skipSecs = 10
     var matchTipShown = false
     @ObservationIgnored var tipPaused = false
     var rails: [Page: Rails] = [.home: Rails(.home), .movies: Rails(.movies), .shows: Rails(.shows)]
@@ -364,6 +366,7 @@ final class AppModel {
         if let a = st {
             autoLogin = a["auto_login"] as? Bool == true
             matchTipOff = a["match_tip_off"] as? Bool == true
+            if let n = a["skip_secs"] as? NSNumber { skipSecs = n.intValue }
             // the mac's window always has its title bar (user): the old setting is ignored
             showTitleBar(!Platform.ios)
             #if os(macOS)

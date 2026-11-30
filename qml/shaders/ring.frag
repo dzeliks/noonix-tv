@@ -1,6 +1,6 @@
 #version 440
 // a line round the inside of a rounded rect: `drain` of it left, clockwise from the top centre,
-// so its end backs off counter-clockwise
+// so its end backs off counter-clockwise (the undo on a card, a skip button's time)
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
@@ -11,6 +11,7 @@ layout(std140, binding = 0) uniform buf {
     float inset;
     float stroke;
     float drain;
+    vec4 color;         // the line's colour (straight alpha)
 };
 
 void main() {
@@ -29,5 +30,5 @@ void main() {
     float along = p.y < 0.0 ? (p.x >= 0.0 ? s : 4.0 * quarter - s)
                             : (p.x >= 0.0 ? 2.0 * quarter - s : 2.0 * quarter + s);
     float left = clamp(drain * 4.0 * quarter - along + 0.5, 0.0, 1.0);
-    fragColor = vec4(1.0) * line * left * qt_Opacity;
+    fragColor = vec4(color.rgb * color.a, color.a) * line * left * qt_Opacity;
 }

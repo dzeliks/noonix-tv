@@ -5,6 +5,15 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- 1.0.1: skip buttons go by themselves
+    "Skip buttons": "Dugmad za preskakanje",
+    "How long Skip Intro and Skip Recap stay up if you don't press them": "Koliko dugo Preskoči špicu i Preskoči rezime ostaju ako ih ne pritisneš",
+    "How long Skip Intro and Skip Recap stay up if you don't press them. With the controls up, they're there until the part ends":
+        "Koliko dugo Preskoči špicu i Preskoči rezime ostaju ako ih ne pritisneš. Dok su kontrole prikazane, tu su do kraja tog dela",
+    "%1 s": "%1 s",
+    "%1 seconds": "%1 sekundi",
+    "%1 seconds (default)": "%1 sekundi (podrazumevano)",
+    "Until the part ends": "Do kraja tog dela",
     # ---- 1.0.1: subtitle timing by ear, all subtitles
     "Sync by Ear": "Pomeri po sluhu",
     "Which line was it?": "Koja replika je to bila?",

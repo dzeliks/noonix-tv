@@ -53,6 +53,7 @@ Window {
     property bool setupDone: true
     property bool autoLogin: false       // off: "who's watching?" after the launch splash
     property bool matchTipOff: true      // "don't show again" on the match tip (settings say otherwise)
+    property int skipSecs: 10            // how long a skip button stays up unpressed (0: until its part ends)
     property bool matchTipShown: false   // ok: once per launch
     property bool tipPaused: false
     property bool switchingSource: false // "picture or sound problem": until the next source plays
@@ -94,6 +95,7 @@ Window {
         Api.call("settings.app", {}, function (ok, d) {
             if (ok) win.autoLogin = !!d.auto_login
             if (ok) win.matchTipOff = !!d.match_tip_off
+            if (ok && typeof d.skip_secs === "number") win.skipSecs = d.skip_secs
             if (ok) Theme.lowMode = d.low_memory || "auto"
             // the core keeps playback to 1080p in low memory mode: it needs to know what automatic found
             if (ok && (d.low_ram === true) !== Desktop.lowRam) Api.call("settings.setApp", { key: "low_ram", value: Desktop.lowRam })
@@ -138,6 +140,12 @@ Window {
     // the decoder draws under a see-through window: no frames to frost, the video shows through
     readonly property bool videoThrough: videoUp && Video.colour.decoder === true
     readonly property bool backdropLive: !videoUp || videoGlass
+    // over video the glass waits for the copy that starts with it (a frame or two): the plain dark stand-in
+    // flashed in each time the controls came up. 0.3 s at most, then the stand-in after all
+    readonly property bool glassHold: videoUp && !videoThrough && videoGlass && !vglass.ready && !glassWaited
+    property bool glassWaited: false
+    onVideoGlassChanged: { glassWaited = false; if (videoGlass) glassWait.restart(); else glassWait.stop() }
+    Timer { id: glassWait; interval: 300; onTriggered: win.glassWaited = true }
     VideoLayer { anchors.fill: parent }
     VideoGlass {
         id: vglass

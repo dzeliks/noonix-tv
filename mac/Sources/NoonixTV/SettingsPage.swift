@@ -28,6 +28,11 @@ final class SettingsModel {
         ("audio", L("Audio")), ("subtitles", L("Subtitles")), ("playback", L("Playback")), ("controls", L("Controls")), ("system", L("System")), ("about", L("About"))] }
     /// the first one is search: a visit opens on sources
     static let first = 1
+    /// the skip buttons' time: the row says it short, the choices in full (the default marked)
+    static func skipLabel(_ n: Int, full: Bool = false) -> String {
+        if n <= 0 { return L("Until the part ends") }
+        return !full ? L("%1 s", String(n)) : n == 10 ? L("%1 seconds (default)", String(n)) : L("%1 seconds", String(n))
+    }
 
     /// the section the menu is on, and the one the page shows: the page follows once the menu
     /// rests, out and in (running down the menu doesn't rebuild it per step)
@@ -280,6 +285,8 @@ final class SettingsModel {
                 out.append(Line(label: L("Match the screen's refresh rate"), detail: L("Switches the screen to 24 / 25 / 50 / 60 Hz for each video (never the resolution or HDR)"),
                                 checkable: true, checked: appSettings["refresh_match"] as? Bool == true, act: "refresh"))
             }
+            out.append(Line(label: L("Skip buttons"), detail: L("How long Skip Intro and Skip Recap stay up if you don't press them"),
+                            value: Self.skipLabel(app.skipSecs), act: "skipsecs"))
             out.append(Line(label: L("Find extra subtitles"), detail: L("From OpenSubtitles, for your subtitle languages the file doesn't have"),
                             checkable: true, checked: on("extra_subs"), act: "app:extra_subs"))
             let hs = appSettings["hdr_screen"] as? String ?? "auto"
@@ -428,6 +435,16 @@ final class SettingsModel {
                     _ = await json("sources.setPrefs", p)
                     return
                 }
+            } else if a == "skipsecs" {
+                app.choices = ChoicesModel(title: L("Skip buttons"),
+                                           detail: L("How long Skip Intro and Skip Recap stay up if you don't press them. With the controls up, they're there until the part ends"),
+                                           options: [5, 10, 15, 30, 0].map { .init(id: String($0), label: Self.skipLabel($0, full: true)) },
+                                           current: String(app.skipSecs)) { [weak self, weak app] v in
+                    guard let n = Int(v) else { return }
+                    app?.skipSecs = n
+                    Task { _ = await self?.json("settings.setApp", ["key": "skip_secs", "value": n]) }
+                }
+                return
             } else if a == "hdrscreen" {
                 let found = (screen["hdr"] as? Bool).map { $0 ? L("HDR") : L("no HDR") }
                 app.choices = ChoicesModel(title: L("HDR on this screen"),
