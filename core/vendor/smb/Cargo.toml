@@ -272,7 +272,7 @@ version = "=0.12.1"
 default-features = false
 
 [dependencies.sspi]
-version = "=0.21.3"
+version = "=0.23.1"
 features = ["ring"]
 default-features = false
 
