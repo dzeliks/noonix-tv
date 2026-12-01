@@ -9,6 +9,8 @@ enum Touch {
     static var back: (() -> Void)?
     /// the row of cards the finger went down on (the top one there: the views hit-test it)
     static var claimed: PageScroll?
+    /// a box that scrolls up and down by itself the finger went down on (a title's story)
+    static var claimedV: PageScroll?
 
     private static var installed = false
     private static let handler = Handler()
@@ -54,6 +56,7 @@ enum Touch {
     final class Handler: NSObject, UIGestureRecognizerDelegate {
         private var axis = Axis.none
         private var row: PageScroll?
+        private var box: PageScroll?
         private var last = CGPoint.zero
         private var fromEdge = false
 
@@ -64,7 +67,7 @@ enum Touch {
                 let v = g.view, t = g.translation(in: v)
                 switch g.state {
                 case .began:
-                    axis = .none; row = nil; last = .zero
+                    axis = .none; row = nil; box = nil; last = .zero
                     fromEdge = g.location(in: v).x - t.x < 24
                     Input.touched()
                 case .changed:
@@ -77,6 +80,7 @@ enum Touch {
                             row = Touch.claimed
                         } else {
                             axis = .vertical
+                            box = Touch.claimedV
                             AppModel.current?.touchX = start.x
                         }
                     }
@@ -84,20 +88,21 @@ enum Touch {
                     last = t
                     Input.touched()
                     switch axis {
-                    case .vertical: _ = Input.wheel?(d.y)
+                    case .vertical:
+                        if let box, let u = AppModel.current?.u { box.wheel(d.y, precise: true, u: u) } else { _ = Input.wheel?(d.y) }
                     case .horizontal: if let row, let u = AppModel.current?.u { row.wheel(d.x, precise: true, u: u) }
                     case .none: break
                     }
                 case .ended:
                     let vel = g.velocity(in: v)
                     switch axis {
-                    case .vertical: AppModel.current?.fling(vel.y)
+                    case .vertical: if let box { box.fling(vel.y) } else { AppModel.current?.fling(vel.y) }
                     case .horizontal: row?.fling(vel.x)
                     case .none: break
                     }
-                    axis = .none; row = nil; Touch.claimed = nil
+                    axis = .none; row = nil; box = nil; Touch.claimed = nil; Touch.claimedV = nil
                 default:
-                    axis = .none; row = nil; Touch.claimed = nil
+                    axis = .none; row = nil; box = nil; Touch.claimed = nil; Touch.claimedV = nil
                 }
             }
         }
@@ -121,6 +126,7 @@ enum Touch {
             start = p
             MainActor.assumeIsolated {
                 Input.touched()
+                Haptics.ready()
                 FingerDown.shared.at = all.count == 1 ? p : nil
             }
         }

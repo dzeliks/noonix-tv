@@ -36,6 +36,7 @@ final class SetupModel {
     let speed = SpeedCheckModel()
     @ObservationIgnored private var benchAsked = false
     @ObservationIgnored private var skipSure = false
+    @ObservationIgnored private var noSourceSure = false
     var busy = false
     var code: TraktCodeModel?
     var codeProfile = 0
@@ -129,6 +130,10 @@ final class SetupModel {
             out.append(Line(label: L("Add Profile"), value: "+", act: "add"))
         case "videos":
             out = app.flow.lines + app.flow.debridLines + app.flow.torrentLines
+            // adding a source sits right under the library switch, not at the end of the list
+            let add = out.filter { $0.act == "src:url" || $0.act == "src:file" }
+            out.removeAll { $0.act == "src:url" || $0.act == "src:file" }
+            if let i = out.firstIndex(where: { $0.act == "lib:on" }) { out.insert(contentsOf: add, at: i + 1) } else { out += add }
             let tm = account("tmdb")
             if !tm.isEmpty, tm["builtin"] as? Bool != true {
                 let set = tm["set"] as? Bool == true
@@ -336,6 +341,27 @@ final class SetupModel {
             app.addProfile { [weak self] in Task { await self?.refresh() } }
             return
         }
+        // no addon or extension: say plainly what that leaves, once. neutral on purpose: own videos
+        // are a full answer, nothing here points anywhere
+        if name == "videos", app.flow.addons.isEmpty, app.flow.exts.isEmpty, !noSourceSure {
+            app.confirm = ConfirmModel(
+                title: L("Continue without an addon or extension?"),
+                detail: Platform.tv ? L("Noonix TV will play only the videos on your network shares. You can add an addon or extension any time in Settings › Sources.")
+                    : Platform.ios ? L("Noonix TV will play only the videos you copy into Files › Noonix TV. You can add an addon or extension any time in Settings › Sources.")
+                    : L("Noonix TV will play only the videos in your folders. You can add an addon or extension any time in Settings › Sources."),
+                ok: L("Continue"), cancel: L("Add One"),
+                yes: { [weak self, weak app] in
+                    guard let self, let app else { return }
+                    self.noSourceSure = true
+                    self.next(app: app)
+                },
+                no: { [weak self, weak app] in
+                    guard let self, let app else { return }
+                    // back or a tap outside land here too: only the focus moves to the add line
+                    if let i = self.lines(app: app).firstIndex(where: { $0.act == "src:url" }) { self.onButtons = false; self.index = i; self.keepIndex = i }
+                })
+            return
+        }
         // on without a reading: say what that risks, once
         if name == "benchmark", !speed.running, speed.netValue == nil, speed.devValue == nil, !skipSure {
             app.confirm = ConfirmModel(
@@ -398,11 +424,12 @@ final class SetupModel {
             button = 0
             index = firstLine(app: app)
             shift = 70 * dir
-            entered()
             withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.28)) { paneOpacity = 1 }
             withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.34)) { shift = 0 }
             try? await Task.sleep(for: .milliseconds(340))
             turning = false
+            // after the slide: the speed check's sheet and its work don't fight the step coming in
+            entered()
         }
     }
 
@@ -484,19 +511,28 @@ struct SetupView: View {
         let u = app.u
         let lines = model.lines(app: app)
         let bottomPad = max(40 * u, Theme.safeBottom + 28 * u)
-        // a step taller than the screen (a phone): it scrolls, the buttons stay at the bottom over a shade
-        let scrolls = app.short && headH + 22 * u + buttonsH + 80 * u > app.size.height
+        // a step taller than the screen: it scrolls, the buttons stay at the bottom over a shade. a
+        // phone always: switching layouts by the measured height jumped the box for a frame
+        let scrolls = app.short && (Platform.ios || headH + 22 * u + buttonsH + 80 * u > app.size.height)
+        let shade = buttonsH + 64 * u + bottomPad
         Group {
             if scrolls {
                 ZStack(alignment: .bottom) {
-                    ScrollView(.vertical) {
-                        head(lines, u)
-                            .frame(width: 1100 * u, alignment: .leading)
-                            .padding(.top, 40 * u)
-                            .padding(.bottom, buttonsH + 64 * u + bottomPad)
-                            .frame(maxWidth: .infinity)
+                    ScrollViewReader { proxy in
+                        ScrollView(.vertical) {
+                            head(lines, u)
+                                .frame(width: 1100 * u, alignment: .leading)
+                                // a short step sits in the middle, like the window it is elsewhere
+                                .frame(minHeight: max(0, app.size.height - 40 * u - shade), alignment: .center)
+                                .padding(.top, 40 * u)
+                                .padding(.bottom, shade)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .scrollIndicators(.never)
+                        // each step starts at its top
+                        .id(model.step)
+                        .onChange(of: model.index) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
                     }
-                    .scrollIndicators(.never)
                     buttons(u)
                         .frame(width: 1100 * u, alignment: .leading)
                         .padding(.bottom, bottomPad)
@@ -505,7 +541,7 @@ struct SetupView: View {
                             LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: Color(red: 0.03, green: 0.03, blue: 0.05).opacity(0.88), location: 0.4),
                                                    .init(color: Color(red: 0.03, green: 0.03, blue: 0.05).opacity(0.94), location: 1)],
                                            startPoint: .top, endPoint: .bottom)
-                                .frame(height: buttonsH + 64 * u + bottomPad)
+                                .frame(height: shade)
                         }
                 }
             } else {
@@ -567,34 +603,44 @@ struct SetupView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsH = $0 }
     }
 
-    private func list(_ lines: [SettingsModel.Line], _ u: CGFloat) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                VStack(spacing: 0) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
-                        Group {
-                            if l.header {
-                                Text(l.label).font(Theme.display(26 * u, .semibold)).foregroundStyle(Theme.fg2)
-                                    .padding(.leading, 30 * u).padding(.bottom, 12 * u)
-                                    .frame(maxWidth: .infinity, minHeight: 76 * u, alignment: .bottomLeading)
-                            } else {
-                                SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1)
-                                    .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.onButtons { model.onButtons = false }; if model.index != i { model.index = i } } }
-                                    .onTapGesture { model.onButtons = false; model.index = i; model.run(l, app: app) }
-                            }
-                        }
-                        .id(i)
-                    }
+    private func rows(_ lines: [SettingsModel.Line], _ u: CGFloat) -> some View {
+        ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+            Group {
+                if l.header {
+                    Text(l.label).font(Theme.display(26 * u, .semibold)).foregroundStyle(Theme.fg2)
+                        .padding(.leading, 30 * u).padding(.bottom, 12 * u)
+                        .frame(maxWidth: .infinity, minHeight: 76 * u, alignment: .bottomLeading)
+                } else {
+                    SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1)
+                        .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.onButtons { model.onButtons = false }; if model.index != i { model.index = i } } }
+                        .onTapGesture { model.onButtons = false; model.index = i; model.run(l, app: app) }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listH = $0 }
             }
-            .scrollIndicators(.never)
-            // a finger on a phone: the whole list, the page scrolls (a list in a scrolling page traps the swipe)
-            .frame(height: app.short && Platform.ios ? listH : min(530 * u, listH))
-            .onChange(of: model.index) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
+            .id(i)
         }
-        .padding(16 * u)
-        .panelGlass(40 * u, u: u)
+    }
+
+    @ViewBuilder
+    private func list(_ lines: [SettingsModel.Line], _ u: CGFloat) -> some View {
+        if app.short && Platform.ios {
+            // a phone: the page scrolls (a list in a scrolling page traps the swipe). lazy: the
+            // subtitles step has a switch per language, all of them at once made it stutter in
+            LazyVStack(spacing: 0) { rows(lines, u) }
+                .padding(16 * u)
+                .panelGlass(40 * u, u: u)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    VStack(spacing: 0) { rows(lines, u) }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listH = $0 }
+                }
+                .scrollIndicators(.never)
+                .frame(height: min(530 * u, listH))
+                .onChange(of: model.index) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
+            }
+            .padding(16 * u)
+            .panelGlass(40 * u, u: u)
+        }
     }
 
     /// the terms: plain reading, nothing to pick

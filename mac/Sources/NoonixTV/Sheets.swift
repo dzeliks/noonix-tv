@@ -355,7 +355,8 @@ final class SpeedCheckModel {
             if dev == .none, let s = (d["device"] as? NSNumber)?.doubleValue {
                 dev = .value(s)
             }
-            if auto { run() }
+            // the sheet fades in first: the download and the decode test start once it's still
+            if auto { try? await Task.sleep(for: .milliseconds(350)); run() }
         }
     }
 

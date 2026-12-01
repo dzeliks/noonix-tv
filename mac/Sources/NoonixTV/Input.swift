@@ -27,7 +27,35 @@ final class FingerDown {
     static func on(_ r: CGRect) -> Bool { shared.at.map { r.contains($0) } ?? false }
 }
 
+/// a soft tick under the finger when a button or a row is pressed (ios; nothing elsewhere). made
+/// ready as a finger lands, so it's on time
+@MainActor
+enum Haptics {
+    #if os(iOS)
+    private static let soft = UIImpactFeedbackGenerator(style: .soft)
+    private static let pick = UISelectionFeedbackGenerator()
+    static func ready() { soft.prepare(); pick.prepare() }
+    /// a button: a soft tap
+    static func soft(_ k: CGFloat = 0.7) { soft.impactOccurred(intensity: k) }
+    /// a switch or a choice in a list: the lighter click a picker gives
+    static func select() { pick.selectionChanged() }
+    #else
+    static func ready() {}
+    static func soft(_ k: CGFloat = 0.7) {}
+    static func select() {}
+    #endif
+}
+
 extension View {
+    /// a tap on this very view (not one under it on a hidden page) ticks
+    @ViewBuilder func tapTick(_ choice: Bool = false, on: Bool = true) -> some View {
+        #if os(iOS)
+        simultaneousGesture(TapGesture().onEnded { if !on { return }; if choice { Haptics.select() } else { Haptics.soft() } })
+        #else
+        self
+        #endif
+    }
+
     /// keeps `box` on the view's place on screen (FingerDown.on(box) = pressed)
     func pressBox(_ box: Binding<CGRect>) -> some View {
         #if os(iOS)
@@ -167,6 +195,8 @@ enum Input {
     private static var lastWheel = Date.distantPast
     /// the row of cards under the mouse: sideways, the wheel moves it
     static var row: PageScroll?
+    /// the story box under the mouse: the wheel scrolls it, not the page
+    static var plot: PageScroll?
     #if os(macOS)
     /// the page moved under a resting mouse: a move of nothing, so what's under it now takes the hover
     private static var rehoverTask: Task<Void, Never>?

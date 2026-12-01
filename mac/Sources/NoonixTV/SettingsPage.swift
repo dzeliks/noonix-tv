@@ -725,6 +725,7 @@ struct BrandRow: View {
         .hover { over = $0 }
         #if !os(macOS)
         .pressBox($box)
+        .tapTick()
         #endif
     }
 }
@@ -805,6 +806,7 @@ struct SettingsRow: View {
         .hover { over = $0 }
         #if !os(macOS)
         .pressBox($box)
+        .tapTick(line.checkable, on: !line.act.isEmpty)
         #endif
     }
 }

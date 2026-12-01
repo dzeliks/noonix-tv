@@ -77,6 +77,10 @@ final class UILang: @unchecked Sendable {
 
     /// the mac's own wording (the tv says tv / pc where these say mac)
     static let mac: [String: String] = [
+        "Noonix TV will play only the videos you copy into Files › Noonix TV. You can add an addon or extension any time in Settings › Sources.":
+            "Noonix TV će puštati samo snimke koje kopiraš u Fajlovi › Noonix TV. Addon ili ekstenziju možeš dodati bilo kad u Podešavanja › Izvori.",
+        "Noonix TV will play only the videos on your network shares. You can add an addon or extension any time in Settings › Sources.":
+            "Noonix TV će puštati samo snimke iz tvojih mrežnih foldera. Addon ili ekstenziju možeš dodati bilo kad u Podešavanja › Izvori.",
         "Your own movies and shows, and the sources you add, on this Mac. A few steps and you're watching.":
             "Tvoji filmovi i serije, i izvori koje dodaš, na ovom Mac-u. Par koraka i gledaš.",
         "Noonix TV plays the videos on this Mac and the sources you add yourself. Pick the folders your movies and shows are in; an addon or extension is optional.":

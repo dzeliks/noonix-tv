@@ -100,6 +100,24 @@ final class Osd {
     }
     /// "how's this one?" and the subtitle timing, over the left of the row
     var match: MatchModel?
+    /// mid-screen while a reroll runs (another source, other subtitles), after a beat so an instant
+    /// switch doesn't flash it (qml Switching)
+    var switching: String?
+    @ObservationIgnored private var switchBusy = false
+    @ObservationIgnored private var switchGen = 0
+    func startSwitch(_ t: String) {
+        switchBusy = true
+        switchGen += 1
+        let g = switchGen
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            if switchBusy, g == switchGen { withAnimation(.easeOut(duration: 0.2)) { switching = t } }
+        }
+    }
+    func stopSwitch() {
+        switchBusy = false
+        if switching != nil { withAnimation(.easeOut(duration: 0.2)) { switching = nil } }
+    }
     var timing: Double?        // the delay before the timing sheet opened
     enum TimingStep { case ear, which, wait, set }
     var timingStep = TimingStep.ear
@@ -153,6 +171,14 @@ final class Osd {
         Osd.shared = self
         player.positionShown = true
         player.onTime = { [weak self] in self?.pillCheck() }
+        // the core caught an error clip (shorter than the title, tmdb's length says) or dolby vision
+        // without hdr10 it can't show: on to another source (qml does the same)
+        Core.shared.on("playback.dud", key: "osd") { [weak self] _ in
+            Task { await self?.nextSource(say: L("That source sent an error clip · trying another")) }
+        }
+        Core.shared.on("playback.dv", key: "osd") { [weak self] _ in
+            Task { await self?.nextSource(say: L("Dolby Vision without HDR10 · switching to another version"), keepIfNone: true) }
+        }
         show()
     }
 
@@ -775,10 +801,11 @@ extension Osd {
     }
 
     private func nextSubs(_ why: String) async {
-        app?.toast(L("Finding other subtitles…"))
+        startSwitch(L("Finding other subtitles…"))
         let subs = player.tracks.filter { $0.type == "sub" }.map(\.json)
-        guard let data = try? await Core.shared.raw("match.nextSub", ["tracks": subs]),
-              let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        let data = try? await Core.shared.raw("match.nextSub", ["tracks": subs])
+        stopSwitch()
+        guard let data, let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             app?.toast(L("Couldn't look for other subtitles"))
             return
         }
@@ -797,14 +824,18 @@ extension Osd {
     }
 
     /// another source at the same spot; none left = the sources sheet
-    private func nextSource() async {
-        app?.toast(L("Switching source…"))
+    /// keepIfNone: nothing else left keeps this one playing (dolby vision 5 still plays, the colours are off)
+    private func nextSource(say: String? = nil, keepIfNone: Bool = false) async {
+        if let say { app?.toast(say) }
+        startSwitch(L("Switching source…"))
+        defer { if player.state != .opening { stopSwitch() } }
         guard let data = try? await Core.shared.raw("match.nextSource", ["position": player.exactPosition, "addon": ""]),
               let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             app?.toast(L("No other source left"))
             return
         }
         guard let stream = d["stream"] as? [String: Any], let t = d["target"] as? [String: Any], let app else {
+            if keepIfNone { app?.toast(L("No other version left: the colours may look off")); return }
             app?.toast(L("No other source left"))
             if let t = app?.playTarget { app?.openSources(t) }
             return
@@ -1085,6 +1116,8 @@ struct PlayerView: View {
     @State private var lastTap: (at: Date, side: Int)?
     /// the fold across the screen (iphone duo), in this view's space
     @State private var fold: CGRect?
+    /// a double tap's jump on its side: how far so far (taps in a row add up)
+    @State private var jump: JumpFlash.Jump?
 
     /// upright on a big phone screen: the video above the fold, the controls below it (nil: one screen)
     private var split: (top: CGFloat, bottom: CGFloat)? {
@@ -1136,6 +1169,22 @@ struct PlayerView: View {
                         .padding(.top, 64 * lowU + (split?.bottom ?? 0))
                 }
             }
+            if let t = osd?.switching {
+                SwitchingCard(text: t, u: app.u)
+                    .frame(width: W, height: split?.top ?? app.size.height)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            }
+            #if os(iOS)
+            if let j = jump {
+                JumpFlash(state: j, u: app.u)
+                    .frame(width: W * 0.36, height: split?.top ?? app.size.height)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: j.side < 0 ? .topLeading : .topTrailing)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.animation(.easeOut(duration: 0.3)))
+            }
+            #endif
             if let c = app.tipChoice {
                 // below the fold, off the picture
                 MatchTipView(choice: c)
@@ -1170,6 +1219,15 @@ struct PlayerView: View {
                 player.seek(by: Double(side * 10))
                 osd?.show()
                 lastTap = (now, side)
+                // the side says how far: a tap more in a row adds 10
+                let n = (jump?.n ?? 0) + 1
+                let secs = jump?.side == side ? (jump?.secs ?? 0) + 10 : 10
+                withAnimation(.easeOut(duration: 0.12)) { jump = JumpFlash.Jump(side: side, secs: secs, n: n) }
+                Haptics.soft()
+                Task {
+                    try? await Task.sleep(for: .milliseconds(800))
+                    if jump?.n == n { jump = nil }
+                }
                 return
             }
             lastTap = (now, side)
@@ -1209,6 +1267,7 @@ struct PlayerView: View {
             // a new title: its subtitles haven't been looked for yet
             if player.state == .opening { osd?.subSearch = "" }
             osd?.pillCheck()
+            if player.state != .opening { osd?.stopSwitch() }
             if player.state == .playing { osd?.show(5); app.scheduleTip(); player.setSubtitleLift(true) }
             guard player.state == .ended else { return }
             if player.next != nil { osd?.show(); osd?.zone = .skip } else { app.stopPlayback() }
@@ -1354,6 +1413,9 @@ struct OsdView: View {
         // their labels. phones: the capsule leads on the left, the rest follow it
         let compact = margin + fullLeftW + 18 * u + transportW + 18 * u > W - margin - rightW
         let phone = Platform.phone
+        // a phone has nothing on the right (no volume, no full screen): the track buttons take that side,
+        // the transport stays under the left thumb
+        let toRight = phone && !osd.buttons.contains(.vol) && !osd.buttons.contains(.full)
         let left = HStack(spacing: 18 * u) {
             rowButton(.subs, text: compact ? "" : subLabel, icon: "tv.subtitles", focused: focusOf(.subs))
             rowButton(.audio, text: compact ? "" : audioLabel, icon: "speaker.wave.2", focused: focusOf(.audio))
@@ -1362,8 +1424,9 @@ struct OsdView: View {
         return ZStack(alignment: .topLeading) {
             GlassGroup(spacing: 18 * u) {
                 HStack(spacing: 18 * u) {
+                    if toRight { Spacer(minLength: transportW + 18 * u) }
                     left
-                        .padding(.leading, phone ? transportW + 18 * u : 0)
+                        .padding(.leading, phone && !toRight ? transportW + 18 * u : 0)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { leftW = $0 }
                         // the width with the labels, to know when they don't fit
                         .background(alignment: .leading) {
@@ -1376,7 +1439,7 @@ struct OsdView: View {
                             .hidden()
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullLeftW = $0 }
                         }
-                    Spacer(minLength: 0)
+                    if !toRight { Spacer(minLength: 0) }
                     HStack(spacing: 18 * u) {
                         if osd.buttons.contains(.vol) {
                             VolumeControl(osd: osd, u: u)
@@ -1392,17 +1455,16 @@ struct OsdView: View {
             .padding(.horizontal, margin)
             .frame(width: W, height: 104 * u)
 
-            // transport in one glass capsule: 14 round the 76 circles, 10 round play. ipad: as tall as
-            // the other buttons (76), 6 round its 64 play. iphone: a size up for a thumb (92, 76 play)
-            let thumb = Platform.ios && phone
-            let small = Platform.ios && !thumb
-            HStack(spacing: (small ? 4 : thumb ? 6 : 10) * u) {
+            // transport in one glass capsule: 14 round the 76 circles, 10 round play. iphone and ipad: as
+            // tall as the other buttons (76), 6 round its 64 play
+            let small = Platform.ios
+            HStack(spacing: (small ? 4 : 10) * u) {
                 ForEach([Osd.Button.rew, .play, .fwd], id: \.self) { b in
-                    TransportKey(osd: osd, b: b, focused: focusOf(b), small: small, thumb: thumb, u: u)
+                    TransportKey(osd: osd, b: b, focused: focusOf(b), small: small, u: u)
                 }
             }
-            .padding(.horizontal, (small ? 6 : thumb ? 8 : 14) * u)
-            .frame(height: (small ? 76 : thumb ? 92 : 104) * u)
+            .padding(.horizontal, (small ? 6 : 14) * u)
+            .frame(height: (small ? 76 : 104) * u)
             // the buttons' glass: plain .regular read darker than the row beside it
             .overlay { GlassRim(shape: Capsule(), u: u, glint: false) }
             .nxGlass(.tinted(.white.opacity(0.12)), in: .capsule)
@@ -1424,6 +1486,58 @@ struct OsdView: View {
                 } else if osd.hover == b { osd.hover = nil }
             }
             .onTapGesture { osd.act(b) }
+            .tapTick()
+    }
+}
+
+/// a spinner and what's happening, mid-screen in glass (qml Switching)
+struct SwitchingCard: View {
+    let text: String
+    let u: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spinner(size: 64 * u).padding(.top, 54 * u)
+            Spacer(minLength: 0)
+            Text(text).font(Theme.text(27 * u, .medium)).foregroundStyle(Theme.fg).lineLimit(1)
+                .padding(.bottom, 46 * u)
+        }
+        .padding(.horizontal, 48 * u)
+        .frame(minWidth: 320 * u)
+        .frame(height: 232 * u)
+        .fixedSize(horizontal: true, vertical: false)
+        .panelGlass(44 * u, u: u)
+    }
+}
+
+/// a double tap's jump: a soft glow from that edge, the arrow and how far
+struct JumpFlash: View {
+    struct Jump: Equatable { let side: Int; let secs: Int; let n: Int }
+    let state: Jump
+    let u: CGFloat
+
+    var body: some View {
+        let back = state.side < 0
+        ZStack {
+            // the glow hugs the edge it came from
+            Ellipse()
+                .fill(RadialGradient(colors: [.white.opacity(0.16), .white.opacity(0)], center: .center, startRadius: 0, endRadius: 420 * u))
+                .frame(width: 900 * u, height: 1100 * u)
+                .offset(x: (back ? -1 : 1) * 260 * u)
+            VStack(spacing: 10 * u) {
+                Image(systemName: back ? "gobackward" : "goforward")
+                    .font(.system(size: 64 * u, weight: .semibold))
+                    .symbolEffect(.bounce, value: state.n)
+                Text(back ? L("%1 s back", state.secs) : L("%1 s ahead", state.secs))
+                    .font(Theme.text(28 * u, .semibold)).monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.15), value: state.secs)
+            }
+            .foregroundStyle(Theme.fg)
+            .textShade(TextShade(u: u, strength: 0.4))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
     }
 }
 
@@ -1433,7 +1547,6 @@ private struct TransportKey: View {
     let b: Osd.Button
     let focused: Bool
     var small = false
-    var thumb = false
     let u: CGFloat
     @State private var box = CGRect.zero
     private var down: Bool { FingerDown.on(box) }
@@ -1441,9 +1554,9 @@ private struct TransportKey: View {
     var body: some View {
         // touch: play is the white one, the others light while pressed
         let foc = Theme.touch ? b == .play || down : focused
-        let d = (small ? (b == .play ? 64 : 58) : thumb ? (b == .play ? 76 : 70) : (b == .play ? 84 : 76)) * u
+        let d = (small ? (b == .play ? 64 : 58) : (b == .play ? 84 : 76)) * u
         Image(systemName: b == .play ? (osd.player.paused ? "play.fill" : "pause.fill") : b == .rew ? "arrow.counterclockwise" : "arrow.clockwise")
-            .font(.system(size: (b == .play ? 34 : 28) * (small ? 0.76 : thumb ? 0.92 : 1) * u, weight: .semibold))
+            .font(.system(size: (b == .play ? 34 : 28) * (small ? 0.76 : 1) * u, weight: .semibold))
             .contentTransition(osd.iconQuiet ? .identity : .symbolEffect(.replace, options: .speed(2.5)))
             .foregroundStyle(foc ? Theme.focusFg : Theme.fg)
             .frame(width: d, height: d)
@@ -1457,6 +1570,7 @@ private struct TransportKey: View {
                 } else if osd.hover == b { osd.hover = nil }
             }
             .onTapGesture { osd.act(b) }
+            .tapTick()
             #if !os(macOS)
             .pressBox($box)
             #endif
@@ -1533,6 +1647,7 @@ struct SkipPill: View {
         .contentShape(.rect)
         .hover { osd.hoverPill = $0 }
         .onTapGesture { osd.skipAction() }
+        .tapTick()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .padding(.trailing, Theme.margin(u))
         .padding(.bottom, (osd.shown ? 300 : 150) * u)

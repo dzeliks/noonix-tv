@@ -491,8 +491,9 @@ struct SearchPage: View {
             s.pickKeyboard()
             if !s.osk, s.zone == "keys" || s.zone == "suggestions" { s.zone = "field" }
             if s.osk, s.zone == "field" || s.zone == "chips" { s.zone = "keys" }
-            // opened by touch: typing is what search is for
-            if s.ime { DispatchQueue.main.async { imeOpen += 1 } }
+            // opened by touch: typing is what search is for. not when the page is only built again under
+            // a title (back from the player): the keyboard came up over the details
+            if s.ime, app.detailStack.isEmpty, !app.playing { DispatchQueue.main.async { imeOpen += 1 } }
         }
         // a remote or a pad taking over (the top bar has the keys, or no key came this way)
         .onChange(of: InputMode.remote) { _, r in if r, app.page == .search { s.remoteTookOver() } }

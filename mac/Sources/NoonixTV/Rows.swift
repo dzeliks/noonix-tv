@@ -296,7 +296,8 @@ struct CardStrip: View {
         })
         #endif
         .animation(side.y == nil ? Theme.slide : nil, value: first)
-        .onChange(of: first, initial: true) { side.start = CGFloat(first) * step; side.end = CGFloat(lastFirst) * step }
+        // the end follows the cards: a row that fills in after it's built (more like this) scrolls all the way
+        .onChange(of: [CGFloat(first), CGFloat(lastFirst), width], initial: true) { side.start = CGFloat(first) * step; side.end = CGFloat(lastFirst) * step }
         // one gone left of the view: the view stays on its cards, nothing moves. one handler for both: a new
         // list and its new index come in one go
         .onChange(of: StripState(ids: items.map(\.id), index: index)) { old, new in

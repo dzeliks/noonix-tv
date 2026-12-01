@@ -838,6 +838,7 @@ final class AppModel {
     #if os(macOS)
     func wheel(_ e: NSEvent) -> Bool {
         if menu != nil { menu = nil; return true }
+        if pageOnTop, let p = Input.plot { p.wheel(e.scrollingDeltaY, precise: e.hasPreciseScrollingDeltas, u: u); return true }
         guard pageOnTop, let s = wheelPage else { return false }
         s.wheel(e.scrollingDeltaY, precise: e.hasPreciseScrollingDeltas, u: u)
         return true

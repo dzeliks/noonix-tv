@@ -241,6 +241,8 @@ struct DetailsView: View {
     @State private var plotSpare: CGFloat = 0
     @State private var actionsW: CGFloat = 0
     @State private var metaH: CGFloat = 0
+    /// the whole page's height: its end is what's really there (the row's title, the home bar)
+    @State private var pageH: CGFloat = 0
     /// the season pill under the mouse: only that one is lit for it
     @State private var overSeason: Int?
 
@@ -315,6 +317,7 @@ struct DetailsView: View {
                 }
                 Color.clear.frame(width: 1, height: 80 * u)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageH = $0 }
             .geometryGroup()
             .offset(y: -contentY)
             .animation(model.scroll.y == nil ? Theme.slide : nil, value: contentY)
@@ -335,12 +338,13 @@ struct DetailsView: View {
         }
         .onChange(of: model.zone) { old, _ in heldY = Input.pointerHolds ? heldY ?? yFor(old) : nil }
         .onChange(of: PointerMode.shared.on) { _, on in if !on { heldY = nil } }
-        .onChange(of: yFor(.more) + (heldY ?? yFor(model.zone)), initial: true) {
+        .onChange(of: [yFor(.more) + (heldY ?? yFor(model.zone)), pageH, model.more.items.isEmpty ? 0 : 1], initial: true) {
             model.scroll.start = heldY ?? yFor(model.zone)
             model.zoneTops = (shows ? [(DetailsModel.Zone.actions, yActions), (.seasons, ySeasons), (.episodes, yEpisodes)] : [(.actions, yActions)])
                 + (model.more.items.isEmpty ? [] : [(.more, yMore)])
             model.scroll.height = H
-            model.scroll.end = model.more.items.isEmpty ? yFor(shows ? .episodes : .actions) : max(0, yMore + MediaRowView.height("poster", u: u) + 80 * u - H)
+            model.scroll.end = model.more.items.isEmpty ? yFor(shows ? .episodes : .actions)
+                : max(0, max(yMore + MediaRowView.height("poster", u: u) + 80 * u, pageH) + Theme.safeBottom - H)
         }
         .frame(width: W, height: H, alignment: .topLeading)
         .clipped()
@@ -518,7 +522,6 @@ struct DetailsView: View {
     }
 }
 
-/// a tvos button (qml GlassButton): liquid glass at rest, white and lifted when focused
 /// a plot in a box of at most seven lines, sitting on the line below it and growing up. a longer
 /// plot scrolls slowly inside it and comes back
 struct PlotBox: View {
@@ -530,9 +533,13 @@ struct PlotBox: View {
     var lines = 7
     @State private var tall: CGFloat = 0
     @State private var seven: CGFloat = 0
+    /// where it rests between rolls
     @State private var y: CGFloat = 0
-    /// 1 while it scrolls (soft edges), 0 at rest
-    @State private var soft: Double = 0
+    /// a roll on its way: from, to, since, how long. the frames work out y themselves, so the text and
+    /// its shade always sit at the same place (an animated offset left the shade behind: a flicker)
+    @State private var roll: (from: CGFloat, to: CGFloat, at: Date, d: Double)?
+    /// a finger or the wheel on it: it stays where it was put
+    @State private var hand = PageScroll()
 
     private func edges(_ e: CGFloat, from lo: CGFloat) -> LinearGradient {
         let out: Color = e > 0 ? .clear : .black
@@ -545,65 +552,99 @@ struct PlotBox: View {
         Text(t).font(Theme.text(24 * u)).lineSpacing(24 * u * 0.19).fixedSize(horizontal: false, vertical: true)
     }
 
+    /// one roll to v over d seconds; false: cancelled or a hand took over
+    private func go(to v: CGFloat, _ d: Double) async -> Bool {
+        guard hand.y == nil else { return false }
+        roll = (y, v, Date(), d)
+        guard (try? await Task.sleep(for: .seconds(d))) != nil, hand.y == nil else { return false }
+        y = v
+        roll = nil
+        return true
+    }
+
+    /// y and the soft edges (0 at rest, 1 moving) at this moment
+    private func at(_ now: Date) -> (CGFloat, Double) {
+        if let h = hand.y { return (-h, h > 0.5 ? 1 : 0) }
+        guard let r = roll else { return (y, 0) }
+        let t = min(1, max(0, now.timeIntervalSince(r.at) / r.d))
+        let e = t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2
+        let soft = min(1, now.timeIntervalSince(r.at) / 0.22, (r.d - now.timeIntervalSince(r.at)) / 0.22 + 1)
+        return (r.from + (r.to - r.from) * e, max(0, soft))
+    }
+
     var body: some View {
         let pad = 14 * u
         let full = seven + 2 * pad, need = tall + 2 * pad
         let h = min(need, full)
         let over = max(0, need - h)
-        line(text)
-            .foregroundStyle(Theme.fg.opacity(0.86))
-            // its shade is drawn outside the clip, below
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
-            .padding(.vertical, pad)
-            .offset(y: y)
-            .frame(height: h, alignment: .top)
-            .clipped()
-            .mask {
-                // at rest a clean cut on the line edge (no sliver of the next line), soft edges while it moves
-                let e = over > 1 ? min(0.5, pad / max(1, h)) : 0
-                ZStack {
-                    edges(e, from: e * 0.999).opacity(1 - soft)
-                    edges(e, from: 0).opacity(soft)
+        TimelineView(.animation(paused: roll == nil)) { tl in
+            let (y, soft) = at(tl.date)
+            line(text)
+                .foregroundStyle(Theme.fg.opacity(0.86))
+                // its shade is drawn outside the clip, below
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+                .padding(.vertical, pad)
+                .offset(y: y)
+                .frame(height: h, alignment: .top)
+                .clipped()
+                .mask {
+                    // at rest a clean cut on the line edge (no sliver of the next line), soft edges while it moves
+                    let e = over > 1 ? min(0.5, pad / max(1, h)) : 0
+                    ZStack {
+                        edges(e, from: e * 0.999).opacity(1 - soft)
+                        edges(e, from: 0).opacity(soft)
+                    }
                 }
-            }
-            // the shade of the lines in view, not cut by the clip
-            .background(alignment: .top) {
-                line(text)
-                    .shadeOnly(TextShade(u: u, window: -(pad + y)...(h - pad - y)))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, pad)
-                    .offset(y: y)
-                    .allowsHitTesting(false)
-            }
-            .background(alignment: .topLeading) {
-                line(Array(repeating: "x", count: lines).joined(separator: "\n")).hidden()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { seven = $0 }
-            }
-            .padding(.vertical, -pad)
-            .onChange(of: full - h, initial: true) { _, v in spare = max(0, v) }
-            .task(id: "\(text)|\(Int(over))") {
-                y = 0
-                soft = 0
-                guard over > 1 else { return }
-                let down = Double(over / u) * 0.055
-                func roll(to v: CGFloat, _ d: Double) async -> Bool {
-                    withAnimation(.easeOut(duration: 0.22)) { soft = 1 }
-                    withAnimation(.easeInOut(duration: d)) { y = v }
-                    guard (try? await Task.sleep(for: .seconds(d))) != nil else { return false }
-                    withAnimation(.easeOut(duration: 0.22)) { soft = 0 }
-                    return true
+                // the shade of the lines in view, not cut by the clip
+                .background(alignment: .top) {
+                    line(text)
+                        .shadeOnly(TextShade(u: u, window: -(pad + y)...(h - pad - y)))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, pad)
+                        .offset(y: y)
+                        .allowsHitTesting(false)
                 }
-                while !Task.isCancelled {
-                    guard (try? await Task.sleep(for: .seconds(4.5))) != nil else { return }
-                    guard await roll(to: -over, down) else { return }
-                    guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
-                    guard await roll(to: 0, 0.8) else { return }
-                }
+        }
+        .background(alignment: .topLeading) {
+            line(Array(repeating: "x", count: lines).joined(separator: "\n")).hidden()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { seven = $0 }
+        }
+        .padding(.vertical, -pad)
+        .contentShape(.rect)
+        // the wheel over it or a finger on it scrolls the story itself (not the page)
+        .hover { inside in
+            if inside, over > 1 { Input.plot = hand } else if Input.plot === hand { Input.plot = nil }
+        }
+        .onDisappear { if Input.plot === hand { Input.plot = nil } }
+        #if os(iOS)
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
+            if over > 1, Touch.claimedV !== hand { Touch.claimedV = hand }
+        }.onEnded { _ in
+            // a tap only: the next drag elsewhere moves the page again
+            DispatchQueue.main.async { if Touch.claimedV === hand { Touch.claimedV = nil } }
+        })
+        #endif
+        .onChange(of: full - h, initial: true) { _, v in spare = max(0, v) }
+        .onChange(of: over, initial: true) { _, o in hand.end = o; hand.start = 0 }
+        .onChange(of: hand.y) { _, v in if v != nil { roll = nil } }
+        .task(id: "\(text)|\(Int(over))") {
+            y = 0
+            roll = nil
+            hand.y = nil
+            guard over > 1 else { return }
+            let down = Double(over / u) * 0.055
+            while !Task.isCancelled {
+                guard (try? await Task.sleep(for: .seconds(4.5))) != nil else { return }
+                guard await go(to: -over, down) else { return }
+                guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+                guard await go(to: 0, 0.8) else { return }
             }
+        }
     }
 }
 
+/// a tvos button (qml GlassButton): liquid glass at rest, white and lifted when focused
 struct GlassButton: View {
     let text: String
     var icon: String?
@@ -666,6 +707,7 @@ struct GlassButton: View {
         .animation(.easeOut(duration: 0.16), value: lit)
         #if !os(macOS)
         .pressBox($box)
+        .tapTick()
         #endif
     }
 }
@@ -723,5 +765,6 @@ struct RoundButton: View {
                 if case .active = phase { hover = true } else { hover = false }
             }
             .onTapGesture(perform: action)
+            .tapTick()
     }
 }

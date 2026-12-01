@@ -488,6 +488,7 @@ struct SourceRow: View {
         .padding(.horizontal, 28 * u)
         #if !os(macOS)
         .pressBox($box)
+        .tapTick()
         #endif
     }
 }
