@@ -166,9 +166,22 @@ final class Frames: NSObject {
     private var link: CADisplayLink?
     private var steps: [ObjectIdentifier: (CGFloat) -> Bool] = [:]
     private var last: CFTimeInterval = 0
+    /// promotion iphones: swiftui's own animations (page slides, sheets, presses) only run at 120 hz while a
+    /// display link asks for it, so one keeps asking a moment past anything that starts one. not a glide:
+    /// stopAll leaves it and a tap is never taken as catching one
+    private var boostUntil: CFTimeInterval = 0
+    func boost(_ secs: Double = 0.9) {
+        #if os(iOS)
+        boostUntil = max(boostUntil, CACurrentMediaTime() + secs)
+        start()
+        #endif
+    }
 
     func run(_ key: AnyObject, _ step: @escaping (CGFloat) -> Bool) {
         steps[ObjectIdentifier(key)] = step
+        start()
+    }
+    private func start() {
         guard link == nil else { return }
         #if os(macOS)
         guard let l = (NSApp.keyWindow?.screen ?? NSScreen.main)?.displayLink(target: self, selector: #selector(tick(_:))) else { return }
@@ -189,7 +202,7 @@ final class Frames: NSObject {
         let dt = CGFloat(last == 0 ? l.targetTimestamp - l.timestamp : min(0.05, now - last))
         last = now
         for (k, step) in steps where !step(max(0.001, dt)) { steps[k] = nil }
-        if steps.isEmpty { l.invalidate(); link = nil }
+        if steps.isEmpty && now >= boostUntil { l.invalidate(); link = nil }
     }
 }
 

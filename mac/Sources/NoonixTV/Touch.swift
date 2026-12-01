@@ -173,6 +173,7 @@ enum Touch {
                 Input.touched()
                 Haptics.ready()
                 PageScroll.haltAll()
+                Frames.shared.boost()
                 FingerDown.shared.at = all.count == 1 && !PageScroll.caught ? p : nil
             }
         }
@@ -183,7 +184,8 @@ enum Touch {
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift() }
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift() }
         private func lift() {
-            MainActor.assumeIsolated { FingerDown.shared.at = nil }
+            // what the lift starts (a push, a sheet, the press springing back) runs at 120 hz
+            MainActor.assumeIsolated { FingerDown.shared.at = nil; Frames.shared.boost(1.2) }
             state = .failed
         }
     }

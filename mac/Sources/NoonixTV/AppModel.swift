@@ -174,6 +174,7 @@ final class AppModel {
     var page: Page = .home {
         didSet {
             guard page != oldValue else { return }
+            Frames.shared.boost()
             // the page it left stays whole under the fade
             pageBehind = oldValue
             fading?.cancel()
@@ -222,7 +223,7 @@ final class AppModel {
     var rails: [Page: Rails] = [.home: Rails(.home), .movies: Rails(.movies), .shows: Rails(.shows)]
     var profiles: Profiles?
     var detailStack: [DetailsModel] = [] {
-        didSet { if oldValue.count != detailStack.count { stackMoved(push: detailStack.count > oldValue.count) } }
+        didSet { if oldValue.count != detailStack.count { Frames.shared.boost(); stackMoved(push: detailStack.count > oldValue.count) } }
     }
     /// how far a finger (ios: from the left edge) or two (a mac trackpad) has pulled the top title page
     /// to the right; the page under it shows, a third of the way out (the system's push and pop)
