@@ -38,6 +38,7 @@ export function searchScreen(open: (it: tmdb.Item) => void): Screen {
     const showStrip = strip(kind)
     const movieStrip = strip(kind)
     const rows: Strip<tmdb.Item>[] = [showStrip, movieStrip]
+    showStrip.onSlide = movieStrip.onSlide = function () { place() }
     const titles = [h("div.rowtitle"), h("div.rowtitle")]
     const rowEls = [h("div.srow", null, titles[0], showStrip.track), h("div.srow", null, titles[1], movieStrip.track)]
     const empty = h("div.empty")

@@ -73,6 +73,29 @@ FocusScope {
     }
     // names start with a capital, like on a phone
     onNameChanged: kb.shift = name === ""
+    // it fades in as one, never measured or lifted on screen: with the phone's keyboard, that comes
+    // up first (it slides on its own), then the card over it, already in place
+    property bool settled: false
+    function appear() {
+        settled = false; opacity = 0; fadeIn.stop()
+        visible = true; keys.forceActiveFocus()
+        if (ime.on) Qt.callLater(ime.open)
+        settleWait.tries = 0; settleWait.restart()
+    }
+    Timer {
+        id: settleWait
+        property int tries: 0
+        interval: 50
+        repeat: true
+        onTriggered: {
+            var up = ime.on && Qt.inputMethod.visible && ime.kbr.height > 0
+            if (ime.on && !up && ++tries < 12) return
+            stop()
+            if (up) settleLate.restart(); else { pa.settled = true; fadeIn.start() }
+        }
+    }
+    Timer { id: settleLate; interval: 260; onTriggered: { pa.settled = true; fadeIn.start() } }
+    NumberAnimation { id: fadeIn; target: pa; property: "opacity"; to: 1; duration: 200; easing.type: Easing.OutCubic }
     function open(used) {
         taken = used || []; name = ""; editId = 0; kb.shift = true
         var free = 0
@@ -80,16 +103,14 @@ FocusScope {
         choice = free < colours.length ? free : taken.length % colours.length
         loadFiles()
         mode = InputMode.pick()
-        visible = true; keys.forceActiveFocus()
-        if (ime.on) Qt.callLater(ime.open)
+        appear()
     }
     function openEdit(p) {
         taken = []; name = p.name; editId = p.id
         choice = Math.max(0, colours.indexOf(p.color))
         loadFiles(function () { var i = pa.files.indexOf(p.avatar || ""); if (i >= 0) pa.choice = pa.colours.length + i })
         mode = InputMode.pick()
-        visible = true; keys.forceActiveFocus()
-        if (ime.on) Qt.callLater(ime.open)
+        appear()
     }
     function create() {
         var n = name.trim()
@@ -115,7 +136,7 @@ FocusScope {
         anchors.centerIn: parent
         // a docked phone keyboard: up above it
         anchors.verticalCenterOffset: -Math.max(0, pa.height / 2 + height / 2 + 24 * pa.u - pa.mapFromItem(null, 0, ime.keyboardTop).y)
-        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        Behavior on anchors.verticalCenterOffset { enabled: pa.settled; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         // the content as wide as the keyboard (the same size everywhere)
         width: (Theme.keyboardW + 2 * 48) * pa.u
         height: col.height + 2 * 48 * pa.u

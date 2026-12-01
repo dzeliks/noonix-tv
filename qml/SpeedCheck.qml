@@ -112,6 +112,7 @@ FocusScope {
     function finish(request, ok, d) {
         if (request !== generation) return
         dev = ok ? d : { error: qsTr("Couldn't measure") }
+        if (ok && Theme.touch) Desktop.haptic("done")
         measured()
     }
     Connections {

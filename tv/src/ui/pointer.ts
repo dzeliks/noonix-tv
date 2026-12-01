@@ -3,6 +3,7 @@
 // browser's back (and a phone's back gesture) is back, a real keyboard types where there's typing
 import { Action } from "../keys"
 import { Screen } from "./app"
+import { byTrack, slide, Strip } from "./strip"
 
 /** which of els holds t; -1 none */
 export function indexIn(t: Node | null, els: ArrayLike<Node>): number {
@@ -47,6 +48,29 @@ export function install(stage: HTMLElement, top: () => Screen | undefined, act: 
         while (Math.abs(dx) >= 60) { act(dx > 0 ? "right" : "left"); dx -= dx > 0 ? 100 : -100 }
     }, { passive: false } as any)
 
+    // a row under the finger follows it, then rests on the card nearest where it would coast to
+    let row: Strip<any> | null = null, rowMode = 0, rowScale = 1, lastX = 0, lastT = 0, speed = 0
+    const rowAt = function (x: number): string { return "translate3d(" + x + "px,0,0)" }
+    stage.addEventListener("touchmove", function (e: TouchEvent) {
+        if (!row || rowMode < 0) return
+        const p = e.touches[0]
+        const dx = p.clientX - sx, dy = p.clientY - sy
+        if (rowMode === 0) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return
+            rowMode = Math.abs(dx) > Math.abs(dy) ? 1 : -1
+            if (rowMode < 0) return
+            row.track.style.transition = row.track.style.webkitTransition = "none"
+        }
+        const now = Date.now()
+        if (now > lastT) speed = speed * 0.4 + 0.6 * (p.clientX - lastX) / (now - lastT)
+        lastX = p.clientX; lastT = now
+        // past either end it gives a little, like a native list
+        let x = -row.first * row.step + dx / rowScale
+        const lo = -row.maxFirst() * row.step
+        if (x > 0) x = x / 3; else if (x < lo) x = lo + (x - lo) / 3
+        row.track.style.transform = row.track.style.webkitTransform = rowAt(x)
+    }, { passive: true } as any)
+
     // swipes: the content follows the finger (a swipe left goes on to the right), a step per 160 px
     let sx = 0, sy = 0, st = 0
     window.addEventListener("pointerdown", function (e: PointerEvent) { touching = e.pointerType === "touch" }, true)
@@ -58,9 +82,24 @@ export function install(stage: HTMLElement, top: () => Screen | undefined, act: 
         touching = true
         const p = e.touches[0]
         sx = p.clientX; sy = p.clientY; st = Date.now()
+        const tr = e.target instanceof Element ? e.target.closest(".track") as HTMLElement | null : null
+        row = tr ? byTrack.get(tr) || null : null
+        rowMode = 0; speed = 0; lastX = sx; lastT = st
+        // the page is drawn on the 1920 grid and scaled to the window
+        if (row) rowScale = (tr!.getBoundingClientRect().width / Math.max(1, tr!.offsetWidth)) || 1
     }, { passive: true } as any)
     stage.addEventListener("touchend", function (e: TouchEvent) {
         const p = e.changedTouches[0]
+        if (row && rowMode > 0) {
+            const r = row
+            row = null
+            r.track.style.transition = r.track.style.webkitTransition = ""
+            // where it would coast to: a quarter second more at the speed it left with
+            const moved = (p.clientX - sx + (Date.now() - lastT < 80 ? speed * 250 : 0)) / rowScale
+            slide(r, Math.round(-moved / r.step))
+            return
+        }
+        row = null
         const x = sx - p.clientX, y = sy - p.clientY
         const far = Math.max(Math.abs(x), Math.abs(y))
         if (far < 40 || Date.now() - st > 900) return

@@ -49,6 +49,11 @@ enum TouchLog {
 @MainActor
 enum Haptics {
     enum Kind { case soft, select }
+    /// settings › system › haptics (kept here too: a tap can come before the core answers)
+    static var off: Bool {
+        get { UserDefaults.standard.bool(forKey: "haptics_off") }
+        set { UserDefaults.standard.set(newValue, forKey: "haptics_off") }
+    }
     #if os(iOS)
     // made for the window (ios 17.5+: a generator without a view may stay silent on newer systems)
     private static var gens: (soft: UIImpactFeedbackGenerator, pick: UISelectionFeedbackGenerator,
@@ -72,16 +77,18 @@ enum Haptics {
     static var at: CGPoint?
     static func ready() { let g = made; g.soft.prepare(); g.pick.prepare(); g.pop.prepare() }
     /// a hold bringing up a menu: the firmer tap a context menu gives
-    static func pop() { TouchLog.note("haptic pop"); fire(made.pop, 0.75) }
+    static func pop() { guard !off else { return }; TouchLog.note("haptic pop"); fire(made.pop, 0.75) }
     /// something finished well (added to the library, the speed check done)
     static func done() {
+        guard !off else { return }
         TouchLog.note("haptic done")
         if #available(iOS 17.5, *), let p = at { made.note.notificationOccurred(.success, at: p) } else { made.note.notificationOccurred(.success) }
     }
     /// a button: a soft tap
-    static func soft(_ k: CGFloat = 0.7) { TouchLog.note("haptic soft \(k)"); fire(made.soft, k) }
+    static func soft(_ k: CGFloat = 0.7) { guard !off else { return }; TouchLog.note("haptic soft \(k)"); fire(made.soft, k) }
     /// a switch or a choice in a list: the lighter click a picker gives
     static func select() {
+        guard !off else { return }
         TouchLog.note("haptic select")
         if #available(iOS 17.5, *), let p = at { made.pick.selectionChanged(at: p) } else { made.pick.selectionChanged() }
     }
@@ -128,7 +135,10 @@ final class PointerMode {
     var on = false
     /// what pressed the last key: keyboard | pad | remote (the dev fifo stands in for a remote)
     var kind = Platform.tv ? "remote" : "keyboard"
-    func pressed(_ k: String) { if kind != k { kind = k } }
+    func pressed(_ k: String) { if kind != k { kind = k }; if !keysSeen { TouchLog.note("keys seen: \(k)"); keysSeen = true } }
+    /// a controller, remote or keyboard has been used (or a controller is connected): a phone or
+    /// tablet shows its controls settings only then
+    var keysSeen = false
     /// the mouse is on a card: with the mouse in use only that card is lifted (moving off lets it down)
     private(set) var onCard = false
     @ObservationIgnored private var cards = Set<UUID>()
@@ -481,6 +491,11 @@ enum Pads {
 
     private static func attach(_ c: GCController) {
         guard let g = c.extendedGamepad else { return }
+        TouchLog.note("pad \(c.vendorName ?? "?")")
+        // the simulator always has a virtual pad: there only a press counts
+        #if !targetEnvironment(simulator)
+        PointerMode.shared.keysSeen = true
+        #endif
         Bindings.shared.padKind = Bindings.kind(c)
         // buttons by position (input.cpp names), through the bindings
         func button(_ b: GCControllerButtonInput?, _ name: String) {
@@ -660,6 +675,15 @@ enum DevKeys {
                             if line == "touch" { Input.touched(); return }
                             if line.hasPrefix("drag:"), let d = Double(line.dropFirst(5)) { Input.touched(); _ = Input.wheel?(d); return }
                             if line.hasPrefix("fling:"), let v = Double(line.dropFirst(6)) { AppModel.current?.fling(v); return }
+                            // a finger sideways on the row nearest y (window points): hdrag:<y>:<dx>, hfling:<y>:<v>
+                            for what in ["hdrag:", "hfling:"] where line.hasPrefix(what) {
+                                let p = line.dropFirst(what.count).split(separator: ":").compactMap { Double($0) }
+                                guard p.count == 2, let row = Touch.testRow(near: p[0]), let u = AppModel.current?.u else { return }
+                                Input.touched()
+                                if what == "hdrag:" { row.wheel(p[1], precise: true, u: u) } else { row.fling(p[1]) }
+                                return
+                            }
+                            if line == "addprofile" { Input.touched(); AppModel.current?.addProfile(); return }
                             if line.hasPrefix("kind:") { withAnimation(.easeOut(duration: 0.24)) { AppModel.current?.search.kind = String(line.dropFirst(5)) }; return }
                             if line.hasPrefix("page:"), let p = Page(rawValue: String(line.dropFirst(5))) { Input.touched(); AppModel.current?.choose(p); AppModel.current?.navFocused = false; return }
                             // what a finger at x,y (window points) would land on: hit:<x>,<y>:<file>

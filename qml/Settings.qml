@@ -9,8 +9,13 @@ FocusScope {
     property int section: 1
     property bool copied: false
     Timer { id: copiedTimer; interval: 2200; onTriggered: settings.copied = false }
+    // a phone or tablet with nothing but a finger: no buttons to set up (a controller, remote or keyboard brings them)
+    readonly property bool hideControls: Theme.android && !Desktop.tv && !Theme.keysSeen
     readonly property var sectionIds: ["search", "sources", "accounts", "profiles", "audio", "subtitles", "playback", "controls", "system", "about"]
-    readonly property var sections: [qsTr("Search"), qsTr("Sources"), qsTr("Accounts"), qsTr("Profiles"), qsTr("Audio"), qsTr("Subtitles"), qsTr("Playback"), qsTr("Controls"), qsTr("System"), qsTr("About")]
+                                      .filter(function (s) { return !(hideControls && s === "controls") })
+    readonly property var sectionNames: ({ search: qsTr("Search"), sources: qsTr("Sources"), accounts: qsTr("Accounts"), profiles: qsTr("Profiles"), audio: qsTr("Audio"),
+                                           subtitles: qsTr("Subtitles"), playback: qsTr("Playback"), controls: qsTr("Controls"), system: qsTr("System"), about: qsTr("About") })
+    readonly property var sections: sectionIds.map(function (s) { return sectionNames[s] })
     // what search looks for; while its sheet is up the typed text filters live
     property string query: ""
     property bool searching: false
@@ -283,6 +288,9 @@ FocusScope {
                 }
             }
             out.push({ label: qsTr("Fast intro"), detail: qsTr("Opens without the launch animation"), checkable: true, checked: app.fast_intro === true, act: "fastintro" })
+            // only a phone with a real haptic engine (an older one would just buzz)
+            if (Desktop.canHaptic)
+                out.push({ label: qsTr("Haptics"), detail: qsTr("A light touch you feel on taps and switches"), checkable: true, checked: app.haptics_off !== true, act: "haptics" })
             var lm = app.low_memory || "auto", auto = Desktop.lowRam ? qsTr("On") : qsTr("Off")
             out.push({ label: qsTr("Low memory mode"), detail: qsTr("For phones and older PCs with little memory: plays up to Full HD and keeps fewer pages and pictures ready"), checkable: false,
                        value: lm === "on" ? qsTr("On") : lm === "off" ? qsTr("Off") : qsTr("Automatic (%1)").arg(auto), act: "lowmem" })
@@ -404,7 +412,9 @@ FocusScope {
             setApp("controls", {})
             Input.setBindings({})
         } else if (a === "site") {
-            siteCard.open("https://aleksa.sh", "aleksa.sh")
+            // the phone in hand already: no code to scan, the browser straight away
+            if (Desktop.phone || Theme.touch) Qt.openUrlExternally("https://aleksa.sh")
+            else siteCard.open("https://aleksa.sh", "aleksa.sh")
         } else if (a === "trakt") {
             var p = win.profile
             if (!p) return
@@ -428,6 +438,10 @@ FocusScope {
             else toggleLang(parts[1], parts[2])
         } else if (a.indexOf("app:") === 0) {
             var k = a.slice(4); setApp(k, !appOn(k))
+        } else if (a === "haptics") {
+            setApp("haptics_off", app.haptics_off !== true)
+            Desktop.setHaptics(app.haptics_off !== true)
+            if (app.haptics_off !== true) Desktop.haptic("select")
         } else if (a === "fastintro") {
             setApp("fast_intro", app.fast_intro !== true)
         } else if (a === "titlebar") {
@@ -661,6 +675,7 @@ FocusScope {
                     checked: model.checked
                     badge: model.badge
                     icon: model.icon
+                    inert: !model.act && !model.checkable
                     focused: page.currentIndex === index && page.activeFocus
                 }
             }

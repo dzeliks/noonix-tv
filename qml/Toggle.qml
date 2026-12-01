@@ -13,7 +13,9 @@ Item {
     property bool focused: false
     property bool dim: false             // nothing to do here right now: greyed out
     // a finger lights a row only while it's down: no remote highlight left behind on a phone
-    readonly property bool lit: Theme.lit(focused, tPt)
+    // nothing to do on it: lit for keys only, never under a finger or the mouse
+    property bool inert: false
+    readonly property bool lit: !(inert && Theme.pointing) && Theme.lit(focused, tPt)
     property bool wrapLabel: false
     property real radius: 24 * u
     property real grow: 1.02             // focus lift; 1 inside tight popovers
@@ -111,5 +113,5 @@ Item {
         }
     }
 
-    Pointer { id: tPt }
+    Pointer { id: tPt; tick: t.inert ? "" : t.checkable ? "select" : "soft" }
 }

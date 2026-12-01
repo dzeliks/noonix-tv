@@ -1022,6 +1022,16 @@ final class AppModel {
         return pageKey(k)
     }
 
+    /// back with nothing left: the mac asks first; apple tv goes home like any app (no asking);
+    /// an iphone or ipad has no leaving of its own (the system's swipe home does it)
+    private func leave() {
+        #if os(macOS)
+        exitChoice = 1
+        #elseif os(tvOS)
+        Platform.quit()
+        #endif
+    }
+
     private func navKey(_ k: Key) -> Bool {
         let tabs = Page.allCases
         if navIndex < 0 {
@@ -1029,7 +1039,7 @@ final class AppModel {
             case .right: navIndex = 0; choose(tabs[0])
             case .ok: openPicker()
             case .down: navIndex = Page.allCases.firstIndex(of: page) ?? 1; navFocused = false
-            case .back: if page != .home { choose(.home) } else { exitChoice = 1 }
+            case .back: if page != .home { choose(.home) } else { leave() }
             default: break
             }
             return true
@@ -1047,7 +1057,7 @@ final class AppModel {
             navFocused = false
         case .back:
             // back on the bar: home first, then leave?
-            if page != .home { choose(.home) } else { exitChoice = 1 }
+            if page != .home { choose(.home) } else { leave() }
         default:
             return true
         }

@@ -27,6 +27,11 @@ Window {
     onUChanged: { Theme.u = u; Theme.gw = width / u; Theme.gh = height / u }
     Binding { target: Theme; property: "minGridW"; value: Desktop.gridW > 0 ? Desktop.gridW : 1920 / Desktop.boost }
     Binding { target: Theme; property: "pointing"; value: Input.pointing === true }
+    Connections {
+        target: Input
+        function onPointingChanged() { if (Input.pointing !== true) Theme.keysSeen = true }
+        function onPadKindChanged() { Theme.keysSeen = true }
+    }
     Binding { target: Theme; property: "dpr"; value: Math.max(1, Screen.devicePixelRatio) }
     Binding { target: Theme; property: "mouseMode"; value: Input.mouseMode === true }
     Timer { interval: 30000; repeat: true; running: true; onTriggered: Theme.nap++ }
@@ -406,7 +411,8 @@ Window {
         // a finger never sees the focus: back goes straight on
         if (!nav.activeFocus && !Theme.touch) { nav.forceActiveFocus(); return }
         if (page !== "home") { page = "home"; nav.forceActiveFocus(); return }
-        if (Theme.touch) { Input.toBackground(); return }
+        // a phone or tablet leaves like any app (no asking); a tv or a computer asks first
+        if (Theme.touch || (Theme.android && !Desktop.tv)) { Input.toBackground(); return }
         exitPrompt.open()
     }
 
@@ -512,6 +518,7 @@ Window {
             Api.call("library.set", Object.assign({ on: on }, t), function (ok) {
                 refreshLists()
                 if (!ok) { toast.show(on ? qsTr("Couldn't add it") : qsTr("Couldn't remove it")); return }
+                if (on && Theme.touch) Desktop.haptic("done")
                 toast.show(on ? qsTr("Added to Library") : qsTr("Removed from Library"), qsTr("Undo"), function () {
                     Api.call("library.set", Object.assign({ on: !on }, t), function (ok) {
                         if (ok) refreshLists()
@@ -1036,6 +1043,7 @@ Window {
         anchors.fill: parent
         visible: false
         function open(noFocus) {
+            profList.chosen = -1
             for (var i = 0; i < win.profiles.length; ++i) if (win.profile && win.profiles[i].id === win.profile.id) profList.currentIndex = i
             pickerFade.stop()
             pickerFade.to = 1
@@ -1075,11 +1083,22 @@ Window {
             spacing: 60 * win.u
             model: win.profiles.concat([{ id: -1 }])
             keyNavigationEnabled: true
+            // the one just picked: it stays ringed (pressed in, for a finger) until the picker goes
+            property int chosen: -1
+            onActiveFocusChanged: if (activeFocus && !pickLater.running) chosen = -1
+            Timer {
+                id: pickLater
+                interval: Theme.touch ? 130 : 60
+                onTriggered: { profList.pick(); letGo.restart() }
+            }
+            // still up (a switch that failed): let it go
+            Timer { id: letGo; interval: 1500; onTriggered: profList.chosen = -1 }
             // the profiles, then "add profile"
             delegate: Column {
                 required property var modelData
                 required property int index
-                readonly property bool foc: ListView.isCurrentItem && Theme.lit(profList.activeFocus, profPt)
+                readonly property bool foc: profList.chosen === index || (profList.chosen < 0 && ListView.isCurrentItem && Theme.lit(profList.activeFocus, profPt))
+                readonly property bool pressed: Theme.touch && (profList.chosen === index || profPt.down)
                 readonly property bool adder: modelData.id === -1
                 readonly property bool current: !!win.profile && win.profile.id === modelData.id
                 width: 240 * win.u
@@ -1087,8 +1106,8 @@ Window {
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 200 * win.u; height: width
-                    Pointer { id: profPt }
-                    scale: parent.foc ? 1.12 : 1
+                    Pointer { id: profPt; sinks: false }
+                    scale: parent.pressed ? 0.94 : parent.foc ? 1.12 : 1
                     Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
                     Avatar {
                         visible: !parent.parent.adder
@@ -1130,6 +1149,13 @@ Window {
                 }
             }
             Keys.onReturnPressed: {
+                if (chosen >= 0) return
+                chosen = currentIndex
+                if (Theme.touch) Desktop.haptic("soft")
+                // the press shows before the picker moves on
+                pickLater.restart()
+            }
+            function pick() {
                 if (currentIndex === win.profiles.length) {
                     win.addProfile(profList)
                     return
@@ -1404,6 +1430,7 @@ Window {
         anchors.fill: parent
         visible: Desktop.splash
         fast: Core.appFlag("fast_intro")
+        Component.onCompleted: Desktop.setHaptics(!Core.appFlag("haptics_off"))
         ui: win.launchPicker ? profilePicker : browse
         ready: win.homeReady || setupView.visible
         onFinished: {

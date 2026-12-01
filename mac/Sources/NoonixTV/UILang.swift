@@ -92,6 +92,7 @@ final class UILang: @unchecked Sendable {
         "On this Mac": "Na ovom Mac-u",
         "No videos from this Mac yet": "Još nema snimaka sa ovog Mac-a",
         "A .noonix file on this Mac": ".noonix fajl na ovom Mac-u",
+        "A Noonix TV extension saved on this Mac": "Noonix TV ekstenzija sačuvana na ovom Mac-u",
         "Pick it in the window that opened": "Izaberi u prozoru koji se otvorio",
         "How fast this internet connection and this Mac are. The next step picks a picture quality from it.":
             "Koliko su brzi internet i ovaj Mac. Prema tome sledeći korak bira kvalitet slike.",

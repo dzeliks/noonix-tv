@@ -82,6 +82,7 @@ Item {
     Pointer {
         id: gbPt
         okKey: false
+        tick: "soft"
         onPointed: { if (b.pointerFocus) b.forceActiveFocus(); b.pointed() }
         onTapped: b.clicked()
     }

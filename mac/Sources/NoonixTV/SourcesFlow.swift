@@ -111,10 +111,11 @@ final class SourcesFlow {
                                 + (a["lastError"] as? String != nil ? "  ·  " + L("Didn't answer last time") : ""),
                             value: a["enabled"] as? Bool == true ? "›" : L("Off"), act: "addon:\(id)"))
         }
-        out.append(Line(label: L("Add an addon or extension"), detail: L("Its address: a Stremio addon (…/manifest.json) or a Noonix TV extension. Optional"), value: "+", act: "src:url"))
+        // one online by its link, the other a file already here: the two say which is which
+        out.append(Line(label: L("Add an addon or extension by link"), detail: L("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension online. Optional"), value: "+", act: "src:url"))
         // apple tv has no files to open
         if !Platform.tv {
-            out.append(Line(label: L("Open an extension file"), detail: Platform.ios ? L("A .noonix file on this device") : L("A .noonix file on this Mac"),
+            out.append(Line(label: L("Open a .noonix file"), detail: Platform.ios ? L("A Noonix TV extension saved on this device") : L("A Noonix TV extension saved on this Mac"),
                             value: "+", act: "src:file"))
         }
         return out

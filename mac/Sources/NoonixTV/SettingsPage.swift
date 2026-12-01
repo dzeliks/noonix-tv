@@ -24,8 +24,12 @@ final class SettingsModel {
         var kind = ""
     }
 
-    static var sections: [(id: String, name: String)] { [("search", L("Search")), ("sources", L("Sources")), ("accounts", L("Accounts")), ("profiles", L("Profiles")),
-        ("audio", L("Audio")), ("subtitles", L("Subtitles")), ("playback", L("Playback")), ("controls", L("Controls")), ("system", L("System")), ("about", L("About"))] }
+    static var sections: [(id: String, name: String)] {
+        let all: [(id: String, name: String)] = [("search", L("Search")), ("sources", L("Sources")), ("accounts", L("Accounts")), ("profiles", L("Profiles")),
+            ("audio", L("Audio")), ("subtitles", L("Subtitles")), ("playback", L("Playback")), ("controls", L("Controls")), ("system", L("System")), ("about", L("About"))]
+        // an iphone or ipad with nothing but a finger: no buttons to set up (a controller, remote or keyboard brings them)
+        return Platform.ios && !Platform.tv && !PointerMode.shared.keysSeen ? all.filter { $0.id != "controls" } : all
+    }
     /// the first one is search: a visit opens on sources
     static let first = 1
     /// the skip buttons' time: the row says it short, the choices in full (the default marked)
@@ -303,6 +307,11 @@ final class SettingsModel {
             }
             out.append(Line(label: L("Fast intro"), detail: L("Opens without the launch animation"),
                             checkable: true, checked: appSettings["fast_intro"] as? Bool == true, act: "fastintro"))
+            // an iphone (an ipad has no haptic engine)
+            if Platform.phone {
+                out.append(Line(label: L("Haptics"), detail: L("A light touch you feel on taps and switches"),
+                                checkable: true, checked: !Haptics.off, act: "haptics"))
+            }
         case "controls":
             // (qml Settings controls) each action's buttons and keys; ok on one waits for the new one
             let bd = Bindings.shared, all = bd.all
@@ -383,7 +392,9 @@ final class SettingsModel {
         }
         Task {
             if a == "site" {
-                app.site = SiteCardModel(url: "https://aleksa.sh", title: "aleksa.sh")
+                // the phone in hand already: no code to scan, the browser straight away
+                if Platform.ios && !Platform.tv, let u = URL(string: "https://aleksa.sh") { Platform.open(u) }
+                else { app.site = SiteCardModel(url: "https://aleksa.sh", title: "aleksa.sh") }
                 return
             } else if a.hasPrefix("quality:") {
                 quality = await json("quality.set", ["id": String(a.dropFirst(8))]) as? [String: Any] ?? quality
@@ -517,6 +528,11 @@ final class SettingsModel {
             } else if a == "profile-import" {
                 app.importProfile()
                 return
+            } else if a == "haptics" {
+                Haptics.off.toggle()
+                appSettings["haptics_off"] = Haptics.off
+                if !Haptics.off { Haptics.select() }
+                _ = await json("settings.setApp", ["key": "haptics_off", "value": Haptics.off])
             } else if a == "fastintro" {
                 let v = appSettings["fast_intro"] as? Bool != true
                 appSettings["fast_intro"] = v
@@ -643,7 +659,7 @@ struct SettingsPage: View {
                                         }
                                         .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.inPage = true; m.index = i; m.run(l, app: app) }
                                 } else {
-                                    SettingsRow(line: l, focused: active && m.inPage && m.index == i, u: u)
+                                    SettingsRow(line: l, focused: active && m.inPage && m.index == i, u: u, inert: l.act.isEmpty && !l.checkable)
                                         .onContinuousHover { phase in
                                             if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.inPage { m.inPage = true }; if m.index != i { m.index = i } }
                                         }
@@ -714,7 +730,15 @@ struct BrandRow: View {
 
     var body: some View {
         HStack(spacing: 36 * u) {
-            Image(nsImage: Platform.icon ?? NSImage()).resizable().frame(width: 140 * u, height: 140 * u)
+            Image(nsImage: Platform.icon ?? NSImage()).resizable()
+                #if os(iOS)
+                // the glass icon's flat copy: square, with a light seam at its edge. the home screen's corners, the seam cut off
+                .scaleEffect(1.06)
+                .frame(width: 140 * u, height: 140 * u)
+                .clipShape(.rect(cornerRadius: 140 * u * 0.2237, style: .continuous))
+                #else
+                .frame(width: 140 * u, height: 140 * u)
+                #endif
             VStack(alignment: .leading, spacing: 6 * u) {
                 Text("Noonix TV").font(Theme.display(44 * u, .bold)).foregroundStyle(lit ? Theme.focusFg : Theme.fg)
                 if !version.isEmpty {
@@ -732,7 +756,7 @@ struct BrandRow: View {
         .padding(.trailing, 40 * u)
         .frame(height: 220 * u)
         .background { RoundedRectangle(cornerRadius: 34 * u).fill(lit ? Color.white : Color.white.opacity(0.06)) }
-        .scaleEffect(lit ? 1.02 : 1)
+        .scaleEffect(lit ? (Theme.touch ? 0.98 : 1.02) : 1)
         .animation(Theme.lift, value: lit)
         .contentShape(.rect)
         .hover { over = $0 }
@@ -751,10 +775,12 @@ struct SettingsRow: View {
     private var down: Bool { FingerDown.on(box) }
     @State private var over = false
     /// a finger sees no focus, only the press (qml foc); the mouse only while it's on it
-    private var lit: Bool { Theme.touch ? down : Theme.lit(focused, over) }
+    private var lit: Bool { inert && PointerMode.shared.on ? false : Theme.touch ? down : Theme.lit(focused, over) }
     let u: CGFloat
     /// the focus lift; 1 inside tight panels (the setup list)
     var grow: CGFloat = 1.02
+    /// nothing to do on it: lit for keys only, never under a finger or the mouse
+    var inert = false
 
     var body: some View {
         HStack(spacing: 18 * u) {
@@ -812,7 +838,7 @@ struct SettingsRow: View {
         .padding(.horizontal, 30 * u)
         .frame(maxWidth: .infinity, minHeight: (line.detail.isEmpty ? 84 : 108) * u, alignment: .leading)
         .background { RoundedRectangle(cornerRadius: 24 * u).fill(lit ? Color.white.opacity(line.dim ? 0.42 : 1) : .clear) }
-        .scaleEffect(lit ? grow : 1)
+        .scaleEffect(lit ? (Theme.touch ? 0.98 : grow) : 1)
         .animation(Theme.lift, value: lit)
         .contentShape(.rect)
         .hover { over = $0 }

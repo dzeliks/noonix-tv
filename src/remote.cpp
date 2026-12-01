@@ -760,6 +760,29 @@ void Desktop::askMedia()
 #endif
 }
 
+bool Desktop::canHaptic() const
+{
+    static const bool on = [] {
+#ifdef Q_OS_ANDROID
+        return bool(QJniObject(QNativeInterface::QAndroidApplication::context()).callMethod<jboolean>("canHaptic", "()Z"));
+#else
+        return false;
+#endif
+    }();
+    return on;
+}
+
+void Desktop::haptic(const QString &kind)
+{
+#ifdef Q_OS_ANDROID
+    if (!m_haptics) return;
+    QJniObject(QNativeInterface::QAndroidApplication::context())
+        .callMethod<void>("haptic", "(Ljava/lang/String;)V", QJniObject::fromString(kind).object<jstring>());
+#else
+    Q_UNUSED(kind);
+#endif
+}
+
 QString Desktop::wallpaper() const
 {
 #ifdef Q_OS_WIN

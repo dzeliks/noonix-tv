@@ -61,6 +61,7 @@ FocusScope {
             id: avatarPt
             readonly property bool hovered: Theme.hover(avatarPt)
             okKey: false
+            tick: "soft"
             onTapped: nav.profileRequested()
         }
     }
@@ -141,6 +142,7 @@ FocusScope {
                     id: tabPt
                     enabled: !ink
                     okKey: false
+                    tick: "select"
                     onTapped: {
                         nav.forceActiveFocus()
                         if (nav.index !== index) { nav.index = index; nav.chosen(nav.tabs[index].id) }

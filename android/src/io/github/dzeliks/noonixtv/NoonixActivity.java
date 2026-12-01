@@ -13,11 +13,14 @@ import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.provider.OpenableColumns;
 import android.system.Os;
 import android.view.Display;
 import android.view.WindowManager;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.Surface;
 import android.view.InputDevice;
 import android.view.KeyCharacterMap;
@@ -412,6 +415,40 @@ public class NoonixActivity extends QtActivity {
         super.onWindowFocusChanged(focus);
         if (focus)
             applyBars();
+    }
+
+    // a real haptic engine (android 11+ with the system's click and tick): older phones only buzz, so
+    // they get none
+    private Boolean hapticOk;
+    public boolean canHaptic() {
+        if (hapticOk == null) {
+            boolean ok = false;
+            if (Build.VERSION.SDK_INT >= 30) {
+                Vibrator v = getSystemService(Vibrator.class);
+                ok = v != null && v.hasVibrator() && v.areAllPrimitivesSupported(
+                        VibrationEffect.Composition.PRIMITIVE_CLICK, VibrationEffect.Composition.PRIMITIVE_TICK);
+            }
+            hapticOk = ok;
+        }
+        return hapticOk;
+    }
+
+    // a light touch under the finger (src/remote.cpp Desktop::haptic), the view's own: it follows the
+    // phone's touch feedback setting. soft a button, select a switch or tab, pop a held card's menu,
+    // done something added
+    public void haptic(final String kind) {
+        if (!canHaptic()) return;
+        runOnUiThread(() -> {
+            View v = getWindow().getDecorView();
+            int c;
+            switch (kind) {
+                case "select": c = Build.VERSION.SDK_INT >= 34 ? HapticFeedbackConstants.SEGMENT_TICK : HapticFeedbackConstants.CLOCK_TICK; break;
+                case "pop": c = HapticFeedbackConstants.LONG_PRESS; break;
+                case "done": c = Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY; break;
+                default: c = Build.VERSION.SDK_INT >= 27 ? HapticFeedbackConstants.KEYBOARD_TAP : HapticFeedbackConstants.VIRTUAL_KEY;
+            }
+            v.performHapticFeedback(c);
+        });
     }
 
     // the last key came from no real device: the gesture or nav bar back, the on-screen keyboard.

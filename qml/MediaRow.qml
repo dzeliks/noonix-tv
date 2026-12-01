@@ -194,8 +194,9 @@ FocusScope {
             ListView.onReused: leaveT = 0
             focused: ListView.isCurrentItem && (list.activeFocus || row.menuItem === media)
             z: focused ? 1 : 0
-            // cards scrolled into the margin leave instead of peeking
-            opacity: index < row.firstShown ? 0 : 1
+            // cards scrolled into the margin leave instead of peeking (keys, the mouse); a finger moves the
+            // row freely, every card in view stays out to the screen's edge like a native row
+            opacity: index < row.firstShown && !Theme.touch ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 220 } }
         }
         Keys.onReturnPressed: row.activate()

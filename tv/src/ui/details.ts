@@ -71,6 +71,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     })
     const episodesEl = h("div.episodes", null, episodes.track)
     const more = strip(posterKind)
+    episodes.onSlide = more.onSlide = function () { place() }
     const moreEl = h("div.more", null, h("div.rowtitle", { text: tr("More Like This") }), more.track)
     const body = h("div.body", null, spacer, info, buttons, seasonsEl, episodesEl, moreEl)
 

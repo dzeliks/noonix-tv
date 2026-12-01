@@ -11,6 +11,10 @@ enum Touch {
     static var claimed: PageScroll?
     /// a box that scrolls up and down by itself the finger went down on (a title's story)
     static var claimedV: PageScroll?
+    /// test runs only (the keys fifo): each row's middle on screen, for hdrag/hfling
+    static let testing = ProcessInfo.processInfo.environment["NOONIX_KEYS"] != nil
+    static var testRows: [ObjectIdentifier: (y: CGFloat, row: PageScroll)] = [:]
+    static func testRow(near y: CGFloat) -> PageScroll? { testRows.values.min { abs($0.y - y) < abs($1.y - y) }?.row }
 
     private static var installed = false
     private static let handler = Handler()
@@ -76,6 +80,8 @@ enum Touch {
                     if axis == .none {
                         guard hypot(t.x, t.y) > 10 else { return }
                         let start = CGPoint(x: g.location(in: v).x - t.x, y: g.location(in: v).y - t.y)
+                        // the slop before deciding isn't a step: the page starts moving from here, no jump
+                        last = t
                         if abs(t.x) > abs(t.y) {
                             axis = .horizontal
                             row = Touch.claimed

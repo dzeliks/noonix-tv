@@ -611,7 +611,7 @@ struct SetupView: View {
                         .padding(.leading, 30 * u).padding(.bottom, 12 * u)
                         .frame(maxWidth: .infinity, minHeight: 76 * u, alignment: .bottomLeading)
                 } else {
-                    SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1)
+                    SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1, inert: l.act.isEmpty && !l.checkable)
                         .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.onButtons { model.onButtons = false }; if model.index != i { model.index = i } } }
                         .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { model.onButtons = false; model.index = i; model.run(l, app: app) }
                 }

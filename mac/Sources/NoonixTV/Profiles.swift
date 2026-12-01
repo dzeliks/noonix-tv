@@ -54,6 +54,8 @@ struct ProfilePicker: View {
     @GestureState private var downAt: Int?
     /// the profile under the mouse: only that one is lit for it
     @State private var overAt: Int?
+    /// the one just picked: it stays ringed (pressed in, for a finger) until the picker goes
+    @State private var chosen: Int?
 
     var body: some View {
         let u = app.u
@@ -67,8 +69,9 @@ struct ProfilePicker: View {
             HStack(alignment: .top, spacing: 60 * u) {
                 ForEach(0...list.count, id: \.self) { i in
                     let p = list[safe: i]
-                    // a finger sees no focus, only the press
-                    let foc = Theme.touch ? downAt == i : Theme.lit(model.index == i && !model.onAuto && !editing, overAt == i)
+                    // a finger sees no focus, only the press (held in until it acts)
+                    let pressed = Theme.touch && (downAt == i || chosen == i)
+                    let foc = chosen == i || (Theme.touch ? downAt == i : Theme.lit(model.index == i && !model.onAuto && !editing, overAt == i))
                     VStack(spacing: 24 * u) {
                         ZStack {
                             if let p {
@@ -88,8 +91,9 @@ struct ProfilePicker: View {
                             }
                         }
                         .frame(width: 200 * u, height: 200 * u)
-                        .scaleEffect(foc ? 1.12 : 1)
-                        .animation(Theme.lift, value: foc)
+                        .scaleEffect(pressed ? 0.94 : foc ? 1.12 : 1)
+                        .animation(pressed ? .easeOut(duration: 0.12) : Theme.lift, value: foc)
+                        .animation(.easeOut(duration: 0.12), value: pressed)
                         Text(p?.name ?? L("Add Profile"))
                             .font(Theme.display(32 * u, .semibold))
                             .foregroundStyle(foc || Theme.touch ? Theme.fg : Theme.fg2)
@@ -99,12 +103,26 @@ struct ProfilePicker: View {
                     .contentShape(.rect)
                     .onContinuousHover { phase in if case .active = phase, Input.hoverLive, !editing { if model.onAuto { model.onAuto = false }; if model.index != i { model.index = i } } }
                     .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
-                    .onTapGesture { model.activate(i, app: app) }
+                    .onTapGesture {
+                        guard chosen == nil else { return }
+                        chosen = i
+                        if Theme.touch { Haptics.soft(0.9) }
+                        // the press shows before the picker moves on
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(Theme.touch ? 130 : 60))
+                            model.activate(i, app: app)
+                            // still up (a switch that failed): let it go
+                            try? await Task.sleep(for: .seconds(1.5))
+                            if !editing { chosen = nil }
+                        }
+                    }
                     #if os(iOS)
                     .simultaneousGesture(DragGesture(minimumDistance: 0).updating($downAt) { _, d, _ in d = i })
                     #endif
                 }
             }
+            // back from adding or editing one: nothing stays picked
+            .onChange(of: editing) { if !editing { chosen = nil } }
             // short screens: no slack under the names, so the gaps above and below match
             .frame(height: (app.short ? 270 : 320) * u, alignment: .top)
             .overlay(alignment: .top) {
@@ -254,7 +272,10 @@ struct ProfileEditView: View {
     @State private var pointedLook: Int?
     @State private var open = 0
     @State private var cardH: CGFloat = 0
-    private func fit(_ u: CGFloat) -> CGFloat { cardH > 0 ? min(1, (app.size.height - 32 * u) / cardH) : 1 }
+    /// a phone's keyboard is up (or never comes): the card shows, whole and already in place
+    @State private var settled = false
+    /// the room it has: the screen, or what's above a docked keyboard
+    private func fit(_ u: CGFloat) -> CGFloat { cardH > 0 ? min(1, (min(app.size.height, app.keyboardTop) - 48 * u) / cardH) : 1 }
 
     var body: some View {
         let u = app.u
@@ -264,8 +285,11 @@ struct ProfileEditView: View {
         let count = CGFloat(model.choices.count)
         VStack(spacing: 26 * u) {
             Text(model.editId != 0 ? L("Edit Profile") : L("New Profile")).font(Theme.display(40 * u, .bold)).foregroundStyle(Theme.fg)
-            Avatar(colour: model.colour, letter: String(model.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased(),
-                   size: 150 * u, image: model.avatar)
+            // a phone's keyboard leaves little room: the looks below show the colour already
+            if !(Platform.phone && ime && app.keyboardTop.isFinite) {
+                Avatar(colour: model.colour, letter: String(model.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased(),
+                       size: 150 * u, image: model.avatar)
+            }
             // the looks: the colours, then the pictures
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
@@ -328,8 +352,19 @@ struct ProfileEditView: View {
         .fixedSize()
         .scaleEffect(fit(u))
         .frame(width: (inner + 96 * u) * fit(u), height: cardH > 0 ? cardH * fit(u) : nil)
-        .offset(y: -max(0, app.size.height / 2 + cardH / 2 + 24 * u - app.keyboardTop))
-        .onAppear { if ime { open += 1 } }
+        .offset(y: -max(0, app.size.height / 2 + cardH * fit(u) / 2 + 24 * u - app.keyboardTop))
+        // it fades in as one, never measured or lifted on screen
+        .animation(.easeOut(duration: 0.2)) { $0.opacity(settled && cardH > 0 ? 1 : 0) }
+        .onAppear {
+            guard ime else { settled = true; return }
+            open += 1
+            Task {
+                // the system's keyboard first (it slides up on its own), then the card over it
+                for _ in 0..<12 where !app.keyboardTop.isFinite { try? await Task.sleep(for: .milliseconds(50)) }
+                if app.keyboardTop.isFinite { try? await Task.sleep(for: .milliseconds(260)) }
+                settled = true
+            }
+        }
         // in the middle of the app, over whatever asked for it; nothing behind it takes the mouse
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { Color.black.opacity(0.001).contentShape(.rect).onTapGesture { model.outside() } }

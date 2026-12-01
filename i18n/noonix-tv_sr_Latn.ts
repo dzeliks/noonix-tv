@@ -376,10 +376,6 @@
             <translation>Lozinka</translation>
         </message>
         <message>
-            <source>Use this folder</source>
-            <translation>Koristi ovaj folder</translation>
-        </message>
-        <message>
             <source>Add</source>
             <translation>Dodaj</translation>
         </message>
@@ -394,10 +390,6 @@
         <message>
             <source>With what's in the folders inside</source>
             <translation>Sa svim iz foldera unutra</translation>
-        </message>
-        <message>
-            <source>Up a folder</source>
-            <translation>Folder iznad</translation>
         </message>
         <message>
             <source>Back to where your videos may be</source>
@@ -444,16 +436,20 @@
             <translation>OK otvara folder ili fajl, Nazad ide gore</translation>
         </message>
         <message>
-            <source>Tap a folder to open it, Back goes up</source>
-            <translation>Dodirni folder da ga otvoriš, Nazad ide gore</translation>
-        </message>
-        <message>
-            <source>Click a folder to open it, Back goes up</source>
-            <translation>Klikni folder da ga otvoriš, Nazad ide gore</translation>
-        </message>
-        <message>
             <source>Add a folder</source>
             <translation>Dodaj folder</translation>
+        </message>
+        <message>
+            <source>Add “%1”</source>
+            <translation>Dodaj „%1“</translation>
+        </message>
+        <message>
+            <source>Up to “%1”</source>
+            <translation>Gore u „%1“</translation>
+        </message>
+        <message>
+            <source>Back to the start</source>
+            <translation>Nazad na početak</translation>
         </message>
         <message>
             <source>Where are your videos?</source>
@@ -470,14 +466,6 @@
         <message>
             <source>No folders or files here</source>
             <translation>Ovde nema foldera ni fajlova</translation>
-        </message>
-        <message>
-            <source>Tap a folder or the file to open it, Back goes up</source>
-            <translation>Dodirni folder ili fajl da ga otvoriš, Nazad ide gore</translation>
-        </message>
-        <message>
-            <source>Click a folder or the file to open it, Back goes up</source>
-            <translation>Klikni folder ili fajl da ga otvoriš, Nazad ide gore</translation>
         </message>
         <message>
             <source>OK opens a folder, Back goes up</source>
@@ -1867,6 +1855,14 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Običan prozor sa naslovnom trakom i dugmićima. Isključeno: ceo ekran</translation>
         </message>
         <message>
+            <source>Haptics</source>
+            <translation>Vibracija na dodir</translation>
+        </message>
+        <message>
+            <source>A light touch you feel on taps and switches</source>
+            <translation>Lagana vibracija kad dodirneš dugme ili prekidač</translation>
+        </message>
+        <message>
             <source>Button 1</source>
             <translation>Dugme 1</translation>
         </message>
@@ -2763,24 +2759,28 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Prošli put se nije javio</translation>
         </message>
         <message>
-            <source>Add an addon or extension</source>
-            <translation>Dodaj addon ili ekstenziju</translation>
-        </message>
-        <message>
-            <source>Its address: a Stremio addon (…/manifest.json) or a Noonix TV extension. Optional</source>
-            <translation>Njegova adresa: Stremio addon (…/manifest.json) ili Noonix TV ekstenzija. Nije obavezno</translation>
-        </message>
-        <message>
             <source>Open an extension file</source>
             <translation>Otvori fajl ekstenzije</translation>
         </message>
         <message>
-            <source>A .noonix file on this PC</source>
-            <translation>.noonix fajl na ovom računaru</translation>
+            <source>Add an addon or extension by link</source>
+            <translation>Dodaj addon ili ekstenziju preko linka</translation>
         </message>
         <message>
-            <source>A .noonix file on this device</source>
-            <translation>.noonix fajl na ovom uređaju</translation>
+            <source>Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension online. Optional</source>
+            <translation>Njegova web adresa: Stremio addon (…/manifest.json) ili Noonix TV ekstenzija sa interneta. Nije obavezno</translation>
+        </message>
+        <message>
+            <source>Open a .noonix file</source>
+            <translation>Otvori .noonix fajl</translation>
+        </message>
+        <message>
+            <source>A Noonix TV extension saved on this device</source>
+            <translation>Noonix TV ekstenzija sačuvana na ovom uređaju</translation>
+        </message>
+        <message>
+            <source>A Noonix TV extension saved on this PC</source>
+            <translation>Noonix TV ekstenzija sačuvana na ovom računaru</translation>
         </message>
         <message>
             <source>Debrid services</source>

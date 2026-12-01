@@ -15,6 +15,9 @@ struct Card: View {
     @State private var me = UUID()
     @Environment(\.pageLive) private var pageLive
     private var lifted: Bool { focused && (!PointerMode.shared.on || PointerMode.shared.onCard) }
+    /// a finger resting on the cover: it sinks in a little, like a pressed button
+    @State private var box = CGRect.zero
+    private var pressed: Bool { Theme.touch && FingerDown.on(box) }
 
     var wide: Bool { style != "poster" }
     var artW: CGFloat { wide ? 400 * u : posterW ?? 214 * u }
@@ -72,8 +75,12 @@ struct Card: View {
                 }
             }
             .shadow(color: .black.opacity(lifted ? 0.6 : 0.35), radius: (lifted ? 30 : 12) * u, y: (lifted ? 26 : 8) * u)
-            .scaleEffect(lifted ? 1.1 : 1)
+            #if !os(macOS)
+            .pressBox($box)
+            #endif
+            .scaleEffect(lifted ? 1.1 : pressed ? 0.95 : 1)
             .animation(Theme.lift, value: lifted)
+            .animation(.easeOut(duration: pressed ? 0.12 : 0.22), value: pressed)
             .zIndex(1)
 
             if wide {
@@ -231,7 +238,10 @@ struct CardStrip: View {
 
     var body: some View {
         let keyed = held.map { min($0, lastFirst) } ?? firstShown(index)
-        let first = side.y.map { Int(($0 / step).rounded()) } ?? keyed
+        // moved by a finger or the wheel: free, every card in view stays (out to the screen's edge,
+        // like a native row); keys keep the tv's look, the cards past the margin gone
+        let free = side.y != nil
+        let first = side.y.map { Int(($0 / step).rounded(.down)) } ?? keyed
         let px = side.y ?? CGFloat(first) * step
         let base = max(0, first - 3)..<min(items.count, first + visible + 3)
         let range = trail.map { min($0.lowerBound, base.lowerBound)..<min(items.count, max($0.upperBound, base.upperBound)) } ?? base
@@ -259,7 +269,7 @@ struct CardStrip: View {
                     // held: its options (android's long press)
                     .onLongPressGesture(minimumDuration: 0.45) { point(i); _ = AppModel.current?.key(.menu) }
                     #endif
-                    .opacity(i < first ? 0 : 1)
+                    .opacity(!free && i < first ? 0 : 1)
                     // a page arrow's slide: the cards leaving fade with it, not before it
                     .animation(trail == nil ? .easeInOut(duration: 0.22) : .easeIn(duration: 0.55), value: first)
                     .zIndex(focused && i == index ? 1 : 0)
@@ -294,6 +304,10 @@ struct CardStrip: View {
         .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
             if Touch.claimed !== side { side.past = pastEnd; Touch.claimed = side }
         })
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midY } action: { y in
+            if Touch.testing { Touch.testRows[ObjectIdentifier(side)] = (y, side) }
+        }
+        .onDisappear { if Touch.testing { Touch.testRows[ObjectIdentifier(side)] = nil } }
         #endif
         .animation(side.y == nil ? Theme.slide : nil, value: first)
         // the end follows the cards: a row that fills in after it's built (more like this) scrolls all the way

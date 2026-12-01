@@ -562,6 +562,7 @@ FocusScope {
                             checked: !!modelData.checked
                             badge: modelData.badge || ""
                             grow: 1
+                            inert: !modelData.act && !modelData.checkable
                             focused: list.currentIndex === index && list.activeFocus
                         }
                     }

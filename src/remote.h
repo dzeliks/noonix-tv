@@ -136,6 +136,8 @@ class Desktop : public QObject
     Q_PROPERTY(bool phone READ phone CONSTANT)
     // android tv (leanback): the tv's own modes can be switched
     Q_PROPERTY(bool tv READ tv CONSTANT)
+    // android: the phone has a real haptic engine (settings › system › haptics shows then)
+    Q_PROPERTY(bool canHaptic READ canHaptic CONSTANT)
     // how much larger than the 1920x1080 grid (phones; dev: NOONIX_SCALE)
     Q_PROPERTY(double boost READ boost CONSTANT)
     // dev: NOONIX_GRIDW=1000, the narrowest grid before the ui shrinks (0 = the layouts' own)
@@ -171,6 +173,12 @@ public:
     Q_INVOKABLE QString paste() const;
     // android: asks once for the videos on shared storage (the library's folders); elsewhere nothing
     Q_INVOKABLE void askMedia();
+    // android: a light touch under the finger, the system's own (it follows the phone's touch feedback
+    // setting): soft | select | pop | done. elsewhere nothing
+    Q_INVOKABLE void haptic(const QString &kind);
+    // settings › system › haptics (the app flag haptics_off)
+    Q_INVOKABLE void setHaptics(bool on) { m_haptics = on; }
+    bool canHaptic() const;
     // the desktop's wallpaper picture as a url, "" when there's none (windows only for now)
     Q_INVOKABLE QString wallpaper() const;
     // dev (NOONIX_FPS): "mark <name> at <ms since the process started>" on stderr
@@ -181,6 +189,7 @@ public:
 signals:
     void languageChanged();
 private:
+    bool m_haptics = true;
     QQmlEngine *m_engine = nullptr;
     QTranslator m_translator;
     QString m_language = QStringLiteral("en");

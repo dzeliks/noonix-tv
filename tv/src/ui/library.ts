@@ -94,13 +94,13 @@ function pickerScreen(app: App, start: string): Screen {
                 hint: tr("SMB, WebDAV or FTP: a NAS or another computer"), ok: function () { addShare(app, go) } })
             return rows
         }
-        if (loading) return [{ label: tr("Opening…"), value: function () { return "" }, ok: none }]
+        if (loading) return [{ label: tr("Opening…"), value: function () { return "" }, ok: none, inert: true }]
         const rows: Row[] = []
         if (failed || !view) {
-            rows.push({ label: failed || tr("Couldn't open that folder"), value: function () { return "" }, ok: none })
+            rows.push({ label: failed || tr("Couldn't open that folder"), value: function () { return "" }, ok: none, inert: true })
         } else {
             const v = view
-            rows.push({ label: tr("Use this folder"), value: function () { return tr("Add") },
+            rows.push({ label: tr("Add “%1”", v.name), value: function () { return tr("Add") },
                 hint: v.videos ? trn("%n video(s) right here, and what's in the folders inside", v.videos) : tr("With what's in the folders inside"),
                 ok: function () {
                     library.addFolder(v.path)
@@ -108,12 +108,13 @@ function pickerScreen(app: App, start: string): Screen {
                     app.pop()
                     library.scan().catch(none)
                 } })
-            v.folders.forEach(function (f) {
-                rows.push({ label: f.name, value: function () { return "›" }, ok: function () { go(f.path) } })
-            })
         }
-        rows.push({ label: tr("Up a folder"), value: function () { return "‹" },
+        const parentName = view && view.parent ? view.parent.replace(/\/+$/, "").split("/").pop() || "" : ""
+        rows.push({ label: parentName ? tr("Up to “%1”", parentName) : tr("Back to the start"), value: function () { return "‹" },
             hint: view && view.parent ? shares.label(view.parent) : tr("Back to where your videos may be"), ok: up })
+        if (view && !failed) view.folders.forEach(function (f) {
+            rows.push({ label: f.name, value: function () { return "›" }, ok: function () { go(f.path) } })
+        })
         if (view && !view.parent) rows.push({ label: tr("Forget this share"), value: function () { return "" },
             hint: tr("Its folders leave the library too"), ok: function () {
                 const p = path

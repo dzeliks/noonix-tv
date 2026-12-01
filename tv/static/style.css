@@ -685,7 +685,8 @@ body.web .card, body.web .mrow, body.web .lrow, body.web .srcrow, body.web .butt
 body.web .tab, body.web .key:not(.gap), body.web .suggestion, body.web .pcard, body.web .ochip, body.web .oround,
 body.web .tbtn, body.web .oback, body.web .skipbtn.on, body.web .nextcard, body.web .tchoice, body.web .webback,
 body.web .turl, body.web .player .bar { cursor: pointer; }
-body.web .mrow:not(.lit):hover, body.web .lrow:not(.lit):hover, body.web .srcrow:not(.lit):hover,
+body.web .lrow.inert { cursor: default; }
+body.web .mrow:not(.lit):hover, body.web .lrow:not(.lit):not(.inert):hover, body.web .srcrow:not(.lit):hover,
 body.web .suggestion:not(.lit):hover, body.web .key:not(.lit):not(.gap):hover, body.web .season:not(.lit):hover,
 body.web .tab:not(.lit):hover { background-color: rgba(255, 255, 255, 0.1); }
 body.web .button:not(.lit):hover, body.web .gbutton:not(.lit):hover, body.web .tchoice:not(.lit):hover,

@@ -11,6 +11,9 @@ MouseArea {
     property bool menuOnHold: false      // touch: holding is the right click (a card's menu)
     property bool holdMenuKey: true      // false: a hold is held() instead of the menu key
     property bool longDone: false
+    // the touch a finger feels on a tap (android, like ios): "soft" a button or row, "select" a switch
+    // or choice, "" none (cards: their page opening is enough). a hold that brings a menu always pops
+    property string tick: ""
     readonly property bool down: tap.pressed
     signal pointed()
     signal tapped()
@@ -74,6 +77,7 @@ MouseArea {
         }
         onTapped: {
             if (pt.longDone) { pt.longDone = false; return }
+            if (pt.tick && Theme.touch) Desktop.haptic(pt.tick)
             pt.go()
             if (pt.okKey) Remote.pointerKey("OK"); else pt.tapped()
         }
@@ -93,6 +97,7 @@ MouseArea {
         enabled: pt.menuOnHold
         onLongPressed: {
             pt.longDone = true
+            Desktop.haptic("pop")
             sinkIn.stop(); sinkHold.stop(); sinkBack.restart()
             pt.go()
             if (pt.holdMenuKey) Remote.pointerKey("MENU"); else pt.held()

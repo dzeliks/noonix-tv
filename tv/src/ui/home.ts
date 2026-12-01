@@ -97,7 +97,10 @@ export function homeScreen(app: App): Screen {
 
     const rowsEl = h("div.rows")
     const emptyEl = h("div.homeempty")
-    const hint = h("div.hint", null, h("span.cap", { text: platform.os === "browser" ? tr("RIGHT CLICK") : "HOLD OK" }), h("span", { text: tr("Options") }))
+    // a phone's browser: no keys, no mouse, a hold brings the options (like the apps say it)
+    const finger = platform.os === "browser" && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches
+    const hint = finger ? h("div.hint", null, h("span", { text: tr("Hold an item for options") }))
+        : h("div.hint", null, h("span.cap", { text: platform.os === "browser" ? tr("RIGHT CLICK") : "HOLD OK" }), h("span", { text: tr("Options") }))
 
     const el = h("div.home", null,
         h("div.backdrops", null, backA, backB),
@@ -121,6 +124,7 @@ export function homeScreen(app: App): Screen {
         const mine = rows = defs.map(function (def) {
             const wide = def.style !== "poster"
             const s = strip<tmdb.Item>(wide ? wideKind : posterKind)
+            s.onSlide = function () { place() }
             // grey cards until it comes (qml Skeleton); fill() replaces them
             for (let k = 0; k < 8; k++) s.track.appendChild(h("div.card.skel" + (wide ? ".wide" : ""), null, h("div.art")))
             const rowEl = h("div.row", null, h("div.rowtitle", { text: tr(def.title) }), s.track)

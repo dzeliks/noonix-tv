@@ -65,11 +65,12 @@ Item {
             out.push({ label: a.name, value: a.enabled ? "›" : qsTr("Off"), act: "addon:" + a.id,
                        detail: a.address + (a.formatting === "unsupported" ? "  ·  " + qsTr("Unsupported formatting") : "") + (a.lastError ? "  ·  " + qsTr("Didn't answer last time") : "") })
         })
-        out.push({ label: qsTr("Add an addon or extension"), detail: qsTr("Its address: a Stremio addon (…/manifest.json) or a Noonix TV extension. Optional"), value: "+", act: "src:url" })
+        // one online by its link, the other a file already here: the two say which is which
+        out.push({ label: qsTr("Add an addon or extension by link"), detail: qsTr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension online. Optional"), value: "+", act: "src:url" })
         // android: only through the system's picker (an app can't browse files outside media folders)
         if (!Theme.android || flow.systemFiles)
-            out.push({ label: qsTr("Open an extension file"), value: "+", act: "src:file",
-                       detail: Theme.android ? qsTr("A .noonix file on this device") : qsTr("A .noonix file on this PC") })
+            out.push({ label: qsTr("Open a .noonix file"), value: "+", act: "src:file",
+                       detail: Theme.android ? qsTr("A Noonix TV extension saved on this device") : qsTr("A Noonix TV extension saved on this PC") })
         return out
     }
 

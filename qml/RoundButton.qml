@@ -55,5 +55,5 @@ Item {
         color: rb.white ? Theme.focusFg : Theme.fg
     }
     // a pointer like a card's: the row around it takes the focus, a click is the button's
-    Pointer { id: pt; okKey: false; onTapped: rb.clicked() }
+    Pointer { id: pt; okKey: false; tick: "soft"; onTapped: rb.clicked() }
 }

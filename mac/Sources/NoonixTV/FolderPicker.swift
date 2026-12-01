@@ -77,11 +77,13 @@ final class FolderPickerModel {
         if !path.isEmpty {
             if files.isEmpty {
                 let n = (view["videos"] as? NSNumber)?.intValue ?? 0
-                out.append(Line(label: L("Use this folder"), detail: n > 0 ? Ln("%n video(s) right here, and what's in the folders inside", n) : L("With what's in the folders inside"),
+                out.append(Line(label: L("Add “%1”", view["name"] as? String ?? ""), detail: n > 0 ? Ln("%n video(s) right here, and what's in the folders inside", n) : L("With what's in the folders inside"),
                                 value: L("Add"), act: "use"))
             }
             let parent = view["parent"] as? String ?? ""
-            out.append(Line(label: L("Up a folder"), detail: !parent.isEmpty ? parent : files.isEmpty ? L("Back to where your videos may be") : L("Back to where it may be"),
+            let parentName = (parent as NSString).lastPathComponent
+            out.append(Line(label: parent.isEmpty || parentName.isEmpty ? L("Back to the start") : L("Up to “%1”", parentName),
+                            detail: !parent.isEmpty ? view["parentLabel"] as? String ?? parent : files.isEmpty ? L("Back to where your videos may be") : L("Back to where it may be"),
                             value: "‹", act: "up"))
         }
         for f in view["files"] as? [[String: Any]] ?? [] {
@@ -173,14 +175,23 @@ struct FolderPickerView: View {
                 .ignoresSafeArea()
                 .onTapGesture { app.folderPicker = nil }
             VStack(alignment: .leading, spacing: 30 * u) {
-                Text(model.caption).font(Theme.text(26 * u, .medium)).foregroundStyle(Theme.fg3)
-                VStack(alignment: .leading, spacing: 6 * u) {
-                    Text(model.adding ? L("Add a network share") : !model.path.isEmpty ? model.view["name"] as? String ?? "" : model.files.isEmpty ? L("Where are your videos?") : L("Where is it?"))
-                        .font(Theme.display(60 * u, .bold)).foregroundStyle(Theme.fg).lineLimit(1)
-                    if !model.path.isEmpty || model.adding {
-                        Text(model.adding ? L("What kind of server is it?") : model.view["label"] as? String ?? "").font(Theme.text(28 * u)).foregroundStyle(Theme.fg2)
+                HStack(alignment: .center, spacing: 30 * u) {
+                    // back: up a folder, or out from the start
+                    RoundButton(icon: "chevron.left", u: u, size: 76) { model.up(app: app) }
+                    VStack(alignment: .leading, spacing: 4 * u) {
+                        Text(model.caption).font(Theme.text(26 * u, .medium)).foregroundStyle(Theme.fg3)
+                        Text(model.adding ? L("Add a network share") : !model.path.isEmpty ? model.view["name"] as? String ?? "" : model.files.isEmpty ? L("Where are your videos?") : L("Where is it?"))
+                            .font(Theme.display(60 * u, .bold)).foregroundStyle(Theme.fg).lineLimit(1)
+                    }
+                }
+                // where this is: the whole way down to it
+                if !model.path.isEmpty || model.adding {
+                    HStack(spacing: 14 * u) {
+                        Image(systemName: model.adding ? "server.rack" : "folder").font(.system(size: 26 * u, weight: .medium))
+                        Text(model.adding ? L("What kind of server is it?") : model.view["label"] as? String ?? "").font(Theme.text(28 * u))
                             .lineLimit(1).truncationMode(.middle)
                     }
+                    .foregroundStyle(Theme.fg2)
                 }
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
@@ -206,9 +217,10 @@ struct FolderPickerView: View {
                 }
                 .padding(16 * u)
                 .panelGlass(40 * u, u: u)
-                Text(model.files.isEmpty ? Theme.say(L("OK opens a folder, Back goes up"), L("Tap a folder to open it, Back goes up"))
-                     : Theme.say(L("OK opens a folder or the file, Back goes up"), L("Tap a folder or the file to open it, Back goes up"))).font(Theme.text(24 * u)).foregroundStyle(Theme.fg3)
-                    .opacity(model.adding ? 0 : 1)
+                // the keys' way round; a finger or the mouse has the rows and the back button to see
+                Text(model.files.isEmpty ? L("OK opens a folder, Back goes up") : L("OK opens a folder or the file, Back goes up"))
+                    .font(Theme.text(24 * u)).foregroundStyle(Theme.fg3)
+                    .opacity(model.adding || PointerMode.shared.on ? 0 : 1)
             }
             .frame(width: 1240 * u, alignment: .leading)
             .scaleEffect(shown ? 1 : 0.96)

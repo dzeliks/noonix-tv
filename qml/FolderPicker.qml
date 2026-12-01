@@ -38,6 +38,8 @@ FocusScope {
         else close()
     }
 
+    // a path's last folder ("/home/me/Movies" -> "Movies", a share's too)
+    function lastName(p) { var s = String(p).replace(/[\/\\]+$/, ""); return s.slice(Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\")) + 1) }
     function placeName(f) {
         if (f.place === "home") return qsTr("Home folder")
         if (f.place === "storage") return qsTr("Internal storage")
@@ -79,11 +81,11 @@ FocusScope {
             return out
         }
         if (v.path && !picker.files.length)
-            out.push({ label: qsTr("Use this folder"), act: "use", value: qsTr("Add"),
+            out.push({ label: qsTr("Add “%1”").arg(v.name || ""), act: "use", value: qsTr("Add"),
                        detail: v.videos ? Theme.counted(qsTr("%n video(s) right here, and what's in the folders inside", "", v.videos), v.videos)
                                         : qsTr("With what's in the folders inside") })
         if (v.path)
-            out.push({ label: qsTr("Up a folder"), act: "up", value: "‹",
+            out.push({ label: v.parent && picker.lastName(v.parent) ? qsTr("Up to “%1”").arg(picker.lastName(v.parent)) : qsTr("Back to the start"), act: "up", value: "‹",
                        detail: v.parent ? v.parentLabel || v.parent : picker.files.length ? qsTr("Back to where it may be") : qsTr("Back to where your videos may be") })
         ;(v.files || []).forEach(function (f) {
             out.push({ label: f.name, act: "file", path: f.path, value: qsTr("Open"), detail: "" })
@@ -123,24 +125,47 @@ FocusScope {
         spacing: 30 * picker.u
         scale: picker.opacity > 0.5 ? 1 : 0.96
         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        Text {
-            text: picker.caption
-            color: Theme.fg3
-            font { family: Theme.text; pixelSize: 26 * picker.u; weight: Font.Medium }
-        }
-        Column {
+        Row {
             width: parent.width
-            spacing: 6 * picker.u
-            Text {
-                width: parent.width
-                text: picker.adding ? qsTr("Add a network share") : picker.view.path ? picker.view.name : picker.files.length ? qsTr("Where is it?") : qsTr("Where are your videos?")
-                elide: Text.ElideRight
-                color: Theme.fg
-                font { family: Theme.display; pixelSize: 60 * picker.u; weight: Font.Bold }
+            spacing: 30 * picker.u
+            // back: up a folder, or out from the start
+            RoundButton {
+                anchors.verticalCenter: parent.verticalCenter
+                size: 76
+                icon: "chevronleft"
+                onClicked: picker.up()
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 76 * picker.u - 30 * picker.u
+                spacing: 4 * picker.u
+                Text {
+                    text: picker.caption
+                    color: Theme.fg3
+                    font { family: Theme.text; pixelSize: 26 * picker.u; weight: Font.Medium }
+                }
+                Text {
+                    width: parent.width
+                    text: picker.adding ? qsTr("Add a network share") : picker.view.path ? picker.view.name : picker.files.length ? qsTr("Where is it?") : qsTr("Where are your videos?")
+                    elide: Text.ElideRight
+                    color: Theme.fg
+                    font { family: Theme.display; pixelSize: 60 * picker.u; weight: Font.Bold }
+                }
+            }
+        }
+        // where this is: the whole way down to it
+        Row {
+            width: parent.width
+            visible: !!picker.view.path || picker.adding
+            spacing: 14 * picker.u
+            Symbol {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 34 * picker.u; height: width
+                name: picker.adding ? "server" : "folder"
+                color: Theme.fg2
             }
             Text {
-                width: parent.width
-                visible: !!picker.view.path || picker.adding
+                width: parent.width - 48 * picker.u
                 text: picker.adding ? qsTr("What kind of server is it?") : picker.view.label || ""
                 elide: Text.ElideMiddle
                 color: Theme.fg2
@@ -192,10 +217,10 @@ FocusScope {
                 }
             }
         }
+        // the keys' way round; a finger or the mouse has the rows and the back button to see
         Text {
-            visible: !picker.adding
-            text: picker.files.length ? Theme.say(qsTr("OK opens a folder or the file, Back goes up"), qsTr("Tap a folder or the file to open it, Back goes up"), qsTr("Click a folder or the file to open it, Back goes up"))
-                                      : Theme.say(qsTr("OK opens a folder, Back goes up"), qsTr("Tap a folder to open it, Back goes up"), qsTr("Click a folder to open it, Back goes up"))
+            visible: !picker.adding && !Theme.pointing
+            text: picker.files.length ? qsTr("OK opens a folder or the file, Back goes up") : qsTr("OK opens a folder, Back goes up")
             color: Theme.fg3
             font { family: Theme.text; pixelSize: 24 * picker.u }
         }

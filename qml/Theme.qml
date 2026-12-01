@@ -29,6 +29,8 @@ QtObject {
     readonly property bool android: Qt.platform.os === "android"
     // a finger or the mouse was used last (Main keeps it in step with Input.pointing)
     property bool pointing: false
+    // a controller, remote or keyboard has been used: a phone or tablet shows its controls settings only then
+    property bool keysSeen: false
     // a finger on a phone or tablet: no focus marks, taps instead
     readonly property bool touch: android && pointing && !mouseMode
     // a mouse is in use (a keyboard beside it keeps it, a remote or pad key ends it): the pointer's

@@ -22,13 +22,16 @@ import { libraryScreen, librarySummary } from "./library"
 
 declare const __VERSION__: string
 
-export interface Row { label: string; value(): string; ok(): void; hint?: string }
+/** inert: a line that only says something (a click or a hover doesn't light it) */
+export interface Row { label: string; value(): string; ok(): void; hint?: string; inert?: boolean }
 
 export type ListScreen = Screen & { redraw(): void; top(title?: string): void }
 
 /** a titled list of rows, value on the right; ok runs the row */
 export function listScreen(title: string, rows: () => Row[]): ListScreen {
     let at = 0
+    // the last move was a click: an inert line it's on shows its hint, unlit
+    let pointed = false
     let current: Row[] = []
     const track = h("div.ltrack")
     const hint = h("div.lhint")
@@ -39,7 +42,7 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
         at = Math.max(0, Math.min(at, current.length - 1))
         clear(track)
         current.forEach(function (r, i) {
-            track.appendChild(h("div.lrow" + (i === at ? ".lit" : ""), null, h("span.llabel", { text: r.label }), h("span.lvalue", { text: r.value() })))
+            track.appendChild(h("div.lrow" + (i === at && !(r.inert && pointed) ? ".lit" : "") + (r.inert ? ".inert" : ""), null, h("span.llabel", { text: r.label }), h("span.lvalue", { text: r.value() })))
         })
         hint.textContent = (current[at] && current[at].hint) || ""
         const first = Math.max(0, Math.min(at - 3, current.length - 8))
@@ -52,6 +55,7 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
         /** back to the first row (a new list in it), with a new title */
         top(t?: string): void { at = 0; if (t !== undefined) titleEl.textContent = t; redraw() },
         action(a: Action): boolean {
+            pointed = false
             if (a === "up" && at > 0) at--
             else if (a === "down" && at < current.length - 1) at++
             else if (a === "ok" && current[at]) { current[at].ok(); redraw(); return true }
@@ -65,6 +69,8 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
             const i = indexIn(t, track.childNodes)
             if (i < 0 || !current[i]) return false
             at = i
+            pointed = true
+            if (current[i].inert) { redraw(); return true }
             current[at].ok()
             redraw()
             return true
@@ -232,14 +238,14 @@ export function settingsScreen(app: App): Screen {
             { label: tr("Updates"), value: function () {
                     return latestSeen === undefined ? tr("Checking…") : latestSeen && updates.newer(latestSeen, __VERSION__) ? tr("%1 is out", latestSeen) : tr("Up to date")
                 }, hint: tr("Looks for a new version once a day") + ". " + tr("Install it from github.com/dzeliks/noonix-tv › Releases"),
-                ok: function () { /* nothing to run on a tv */ } },
+                ok: function () { /* nothing to run on a tv */ }, inert: true },
             { label: tr("About"), value: function () { return "Noonix TV " + __VERSION__ + "  ·  " + platform.label + "  ·  Chromium " + platform.chrome },
-                ok: function () { /* nothing */ } },
+                ok: function () { /* nothing */ }, inert: true },
             { label: tr("License"), value: function () { return "GPL 3.0" },
-                hint: tr("Free software under the GNU GPL 3.0 or later. Source: github.com/dzeliks/noonix-tv"), ok: function () { /* nothing */ } },
+                hint: tr("Free software under the GNU GPL 3.0 or later. Source: github.com/dzeliks/noonix-tv"), ok: function () { /* nothing */ }, inert: true },
             { label: tr("Terms"), value: function () { return "" },
                 hint: tr("A player for your own videos and the sources you add; you answer for what you watch. github.com/dzeliks/noonix-tv › TERMS.md"),
-                ok: function () { /* nothing */ } },
+                ok: function () { /* nothing */ }, inert: true },
             { label: tr("Credits"), value: function () { return "TMDB · Trakt · OpenSubtitles" },
                 ok: function () { app.push(creditsScreen(), false) } },
         ])
@@ -250,7 +256,7 @@ export function settingsScreen(app: App): Screen {
 
 // the qml credits; tmdb's terms: their logo and this exact notice
 function creditsScreen(): Screen {
-    const line = function (label: string, hint: string): Row { return { label: label, value: function () { return "" }, hint: hint, ok: function () { /* nothing */ } } }
+    const line = function (label: string, hint: string): Row { return { label: label, value: function () { return "" }, hint: hint, ok: function () { /* nothing */ }, inert: true } }
     const screen = listScreen(tr("Credits"), function (): Row[] {
         return [
             line("TMDB", tr("This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.")),
