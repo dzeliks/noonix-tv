@@ -322,9 +322,10 @@ enum GlassLook: Equatable {
 
 extension View {
     /// glassEffect where the system has it
-    @ViewBuilder func nxGlass(_ look: GlassLook = .regular, in shape: some Shape) -> some View {
+    /// interactive: it answers a finger (ios 26: the press swells and glints like the system's bars)
+    @ViewBuilder func nxGlass(_ look: GlassLook = .regular, in shape: some Shape, interactive: Bool = false) -> some View {
         if #available(macOS 26, iOS 26, tvOS 26, *) {
-            glassEffect(look.glass, in: shape)
+            glassEffect(look.glass.interactive(interactive), in: shape)
         } else {
             let tint: Color = if case .tinted(let c) = look { c } else { .clear }
             background {

@@ -11,7 +11,7 @@ struct RootView: View {
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .topLeading) {
-                Color.black
+                Dusk()
                 if g.size.width > 0 {
                     content.coordinateSpace(.named("root")).scaleEffect(app.splash?.uiScale ?? 1)
                     if let s = app.splash { SplashView(model: s, size: g.size).zIndex(30) }
@@ -52,6 +52,11 @@ struct RootView: View {
     }
 
     @ViewBuilder private var content: some View {
+        let W = app.size.width
+        let slides = AppModel.slides
+        // the page under the top title page: a third of the way out, back in as the top one leaves
+        let under = slides ? -0.3 * max(0, W - app.backDrag) : 0
+        let covered = !app.detailStack.isEmpty
         ZStack(alignment: .topLeading) {
             // the app itself; under setup it's a blurred window in the middle (qml Setup frame).
             // not under the player: the pages keep their place in their models
@@ -71,18 +76,37 @@ struct RootView: View {
                     }
                 }
                 .animation(.easeInOut(duration: AppModel.pageFade), value: app.page)
+                .offset(x: covered ? under : 0)
+                .overlay { if slides, covered { Color.black.opacity(0.25 * (1 - app.backDrag / max(1, W))).allowsHitTesting(false) } }
 
-                if app.detailStack.isEmpty {
+                if !covered || (app.detailStack.count == 1 && app.backDrag > 0) {
                     TopNav().transition(.opacity)
+                        .offset(x: covered ? under : 0)
                 }
 
                 ForEach(app.detailStack) { d in
-                    if d === app.detailStack.last {
+                    let top = d === app.detailStack.last
+                    // the one under the top: drawn while the top is pulled, or slides in over it
+                    let below = slides && app.detailStack.count > 1 && d === app.detailStack[app.detailStack.count - 2]
+                        && (app.backDrag > 0 || app.stackPushing)
+                    if top || below {
                         // one layer: a fade would thin its shading along with the rest
                         DetailsView(model: d)
                             .compositingGroup()
-                            .transition(.opacity)
-                            .zIndex(1)
+                            .overlay { if below { Color.black.opacity(0.25 * (1 - app.backDrag / max(1, W))).allowsHitTesting(false) } }
+                            // the top page's edge casts a soft shade on the one it slides over
+                            .background(alignment: .leading) {
+                                if slides, top, app.detailStack.count > 0 {
+                                    LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: .leading, endPoint: .trailing)
+                                        .frame(width: 30 * app.u).offset(x: -30 * app.u)
+                                }
+                            }
+                            .offset(x: top ? app.backDrag : under)
+                            .allowsHitTesting(top)
+                            // pushed: in from the right edge. back: the one under comes in from a third out
+                            .transition(!slides ? .opacity : app.stackPushing ? .move(edge: .trailing)
+                                        : .asymmetric(insertion: .offset(x: -0.3 * W), removal: .move(edge: .trailing)))
+                            .zIndex(top ? 1 : 0.9)
                     }
                 }
             }
@@ -166,7 +190,8 @@ struct RootView: View {
                     .zIndex(9.6)
             }
         }
-        .animation(.easeInOut(duration: 0.26), value: app.detailStack.count)
+        // a push and a pop like the system's navigation stack (a fade on apple tv)
+        .animation(AppModel.slides ? .spring(response: 0.42, dampingFraction: 0.94) : .easeInOut(duration: 0.26), value: app.detailStack.count)
         .animation(.easeOut(duration: 0.22), value: app.sources == nil)
         .animation(.easeOut(duration: 0.22), value: app.finder?.shown == true)
         .animation(.easeInOut(duration: 0.3), value: app.playing)
@@ -224,6 +249,9 @@ struct TopNav: View {
     @State private var hover: Int?
     @State private var pillW: CGFloat = 0
     @State private var clockW: CGFloat = 0
+    /// a finger on the pill (ios): the bubble follows it across the tabs, like the system's tab bar
+    @State private var slideX: CGFloat?
+    @State private var slideTab: Int?
 
     /// centred, unless that crowds the clock (a narrow screen, iphone duo's outer one with its island
     /// at a side): then it moves left while the avatar keeps its air. no room for that either: the
@@ -285,15 +313,23 @@ struct TopNav: View {
         // the mouse: white only while it's on a tab
         let focus = !Theme.touch && Theme.lit(app.navFocused, hover != nil && hover != -1)
         // on the avatar no tab is on and the capsule fades out where it was
-        let sel = app.navIndex < 0 ? (Page.allCases.firstIndex(of: app.page) ?? 1) : app.navIndex
-        let spot = tabs[sel] ?? .zero
+        let sel = slideTab ?? (app.navIndex < 0 ? (Page.allCases.firstIndex(of: app.page) ?? 1) : app.navIndex)
+        let rest = tabs[sel] ?? .zero
+        // under a sliding finger the bubble rides with it, a little swollen
+        let spot = slideX.map { x in
+            let lo = (tabs.values.map(\.minX).min() ?? 0) + rest.width / 2
+            let hi = (tabs.values.map(\.maxX).max() ?? 0) - rest.width / 2
+            return CGRect(x: min(max(x, lo), hi) - rest.width / 2, y: rest.minY, width: rest.width, height: rest.height)
+        } ?? rest
+        let sliding = slideX != nil
         return ZStack(alignment: .topLeading) {
             // the focus capsule glides between tabs, under the letters
             Capsule()
-                .fill(focus ? Color.white : Color.white.opacity(0.16))
+                .fill(focus ? Color.white : Color.white.opacity(sliding ? 0.22 : 0.16))
                 .frame(width: spot.width, height: spot.height)
+                .scaleEffect(sliding ? 1.12 : 1)
                 .offset(x: spot.minX, y: spot.minY)
-                .opacity(app.navIndex < 0 ? 0 : 1)
+                .opacity(app.navIndex < 0 && !sliding ? 0 : 1)
             tabRow { i, p in
                 let lit = hover == i && Input.pointing && app.navIndex != i
                 label(i, p, u, ink: false)
@@ -301,11 +337,26 @@ struct TopNav: View {
                     .contentShape(.capsule)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("pill")) } action: { tabs[i] = $0 }
                     .hover { inside in hover = inside ? i : hover == i ? nil : hover }
-                    .onTapGesture {
-                        app.navFocused = true
-                        if app.navIndex != i { app.choose(p) } else { app.navFocused = false }
-                    }
+                    #if !os(iOS)
+                    .onTapGesture { pick(i, p) }
+                    #endif
             }
+            #if os(iOS)
+            // a tap or a slide: the tab under the finger as it lifts
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("pill"))
+                .onChanged { g in
+                    let i = tabs.min { abs($0.value.midX - g.location.x) < abs($1.value.midX - g.location.x) }?.key
+                    if slideX != nil, i != slideTab { Haptics.select() }
+                    slideTab = i
+                    // a tap stays put; a real slide lets the bubble follow
+                    if slideX != nil || abs(g.translation.width) > 8 { slideX = g.location.x }
+                }
+                .onEnded { _ in
+                    let i = slideTab
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) { slideX = nil; slideTab = nil }
+                    if let i { pick(i, Page.allCases[i]) }
+                })
+            #endif
             // a black copy of the tabs seen only through the capsule, so letters ink as it passes
             tabRow { i, p in label(i, p, u, ink: true) }
                 .mask(alignment: .topLeading) {
@@ -319,11 +370,18 @@ struct TopNav: View {
         .opacity(focus ? 1 : 0.86)
         .padding(7 * u)
         .frame(height: 78 * u)
-        .nxGlass(.tinted(.black.opacity(0.25)), in: .capsule)
+        .nxGlass(.tinted(.black.opacity(0.25)), in: .capsule, interactive: Theme.touch)
         .overlay { GlassRim(shape: Capsule(), u: u, glint: false) }
         // a light bounce as the capsule lands on the tab (qml's spring, ~2 % past it)
         .animation(.spring(response: 0.36, dampingFraction: 0.78), value: app.navIndex)
+        .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.8), value: slideX)
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: slideTab)
         .animation(.easeOut(duration: 0.16), value: focus)
+    }
+
+    private func pick(_ i: Int, _ p: Page) {
+        app.navFocused = true
+        if app.navIndex != i { app.choose(p) } else { app.navFocused = false }
     }
 
     private func tabRow<Tab: View>(@ViewBuilder _ tab: @escaping (Int, Page) -> Tab) -> some View {

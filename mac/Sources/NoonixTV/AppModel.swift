@@ -221,11 +221,51 @@ final class AppModel {
     @ObservationIgnored var tipPaused = false
     var rails: [Page: Rails] = [.home: Rails(.home), .movies: Rails(.movies), .shows: Rails(.shows)]
     var profiles: Profiles?
-    var detailStack: [DetailsModel] = []
+    var detailStack: [DetailsModel] = [] {
+        didSet { if oldValue.count != detailStack.count { stackMoved(push: detailStack.count > oldValue.count) } }
+    }
+    /// how far a finger (ios: from the left edge) or two (a mac trackpad) has pulled the top title page
+    /// to the right; the page under it shows, a third of the way out (the system's push and pop)
+    var backDrag: CGFloat = 0
+    /// just after a title page was pushed: the one under it stays drawn while it slides aside
+    var stackPushing = false
+    @ObservationIgnored private var stackTask: Task<Void, Never>?
+    private func stackMoved(push: Bool) {
+        stackTask?.cancel()
+        stackPushing = push
+        guard push else { return }
+        stackTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(560))
+            if !Task.isCancelled { self?.stackPushing = false }
+        }
+    }
+    /// pages slide like a navigation stack (not apple tv: a fade there)
+    static let slides = !Platform.tv
+    /// a title page can be pulled back now: on top, nothing over it
+    var canPullBack: Bool {
+        !detailStack.isEmpty && sources == nil && !playing && finder == nil && menu == nil && picker == nil
+            && setup == nil && choices == nil && confirm == nil
+    }
+    /// the pull let go: far or fast enough finishes the slide out and goes back, else it springs home
+    func endPull(commit: Bool) {
+        let W = size.width
+        guard commit else {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { backDrag = 0 }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.2)) { backDrag = W } completion: { [weak self] in
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) {
+                self?.back()
+                self?.backDrag = 0
+            }
+        }
+    }
     var sources: SourcesModel?
     var finder: FinderModel?
     var picker: PickerModel?
-    var menu: CardMenu?
+    var menu: CardMenu? { didSet { if oldValue == nil, menu != nil, Theme.touch { Haptics.pop() } } }
     /// the focused card's art in the window (Card reports it)
     @ObservationIgnored var focusedArt: CGRect?
     var toastText: String?
@@ -836,8 +876,42 @@ final class AppModel {
             && finder == nil && sources == nil && menu == nil
     }
     #if os(macOS)
+    /// a two finger swipe to the right on a trackpad: 0 idle, 1 deciding its way, 2 pulling the title page,
+    /// 3 eating the coast after it
+    @ObservationIgnored private var pull = 0
+    @ObservationIgnored private var pullLast: CGFloat = 0
+    private func trackpadBack(_ e: NSEvent) -> Bool {
+        guard AppModel.slides, e.hasPreciseScrollingDeltas else { return false }
+        if pull == 3 {
+            if e.momentumPhase != [] { if e.momentumPhase.contains(.ended) { pull = 0 }; return true }
+            pull = 0
+        }
+        let dx = e.isDirectionInvertedFromDevice ? e.scrollingDeltaX : -e.scrollingDeltaX
+        if e.phase.contains(.began) { pull = canPullBack ? 1 : 0; return false }
+        switch pull {
+        case 1:
+            guard e.phase.contains(.changed), dx != 0 || e.scrollingDeltaY != 0 else { return false }
+            // sideways and to the right: it's ours; anything else scrolls as before
+            if abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) * 1.5, dx > 0 { pull = 2; backDrag = dx; pullLast = dx; return true }
+            pull = 0
+            return false
+        case 2:
+            if e.phase.contains(.ended) || e.phase.contains(.cancelled) {
+                pull = 3
+                endPull(commit: backDrag > size.width * 0.3 || pullLast > 18)
+            } else {
+                backDrag = max(0, backDrag + dx)
+                pullLast = dx
+            }
+            return true
+        default:
+            return false
+        }
+    }
+
     func wheel(_ e: NSEvent) -> Bool {
-        if menu != nil { menu = nil; return true }
+        if trackpadBack(e) { return true }
+        if let m = menu { if m.scrolls { return false }; menu = nil; return true }
         if pageOnTop, let p = Input.plot { p.wheel(e.scrollingDeltaY, precise: e.hasPreciseScrollingDeltas, u: u); return true }
         guard pageOnTop, let s = wheelPage else { return false }
         s.wheel(e.scrollingDeltaY, precise: e.hasPreciseScrollingDeltas, u: u)
@@ -848,7 +922,8 @@ final class AppModel {
     @ObservationIgnored var touchX: CGFloat = 0
     /// a finger dragging the page up or down by dy points (true: a page took it)
     func drag(_ dy: CGFloat) -> Bool {
-        if menu != nil { menu = nil; return true }
+        // the card menu's rows scroll by themselves when they don't fit: a drag stays theirs
+        if let m = menu { if !m.scrolls { menu = nil }; return true }
         guard pageOnTop, let s = wheelPage else { return false }
         s.wheel(dy, precise: true, u: u)
         return true

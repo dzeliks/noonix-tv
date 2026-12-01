@@ -107,11 +107,30 @@ enum Touch {
             }
         }
 
+        /// a title page follows the finger and the one under it slides back in; anything else with a back
+        /// (sources, sheets) goes back once the swipe is long or quick enough
+        private var pulling = false
         @objc func edge(_ g: UIScreenEdgePanGestureRecognizer) {
             MainActor.assumeIsolated {
-                guard g.state == .ended else { return }
-                let t = g.translation(in: g.view), vel = g.velocity(in: g.view)
-                if t.x > 80 || vel.x > 600 { Touch.back?() }
+                guard let app = AppModel.current else { return }
+                let t = g.translation(in: g.view).x, vel = g.velocity(in: g.view).x
+                switch g.state {
+                case .began:
+                    pulling = AppModel.slides && app.canPullBack
+                    if pulling { app.backDrag = max(0, t) }
+                case .changed:
+                    if pulling { app.backDrag = max(0, t) }
+                case .ended:
+                    if pulling {
+                        let go = (t > app.size.width * 0.35 && vel > -200) || vel > 600
+                        if go { Haptics.soft(0.45) }
+                        app.endPull(commit: go)
+                    } else if t > 80 || vel > 600 { Touch.back?() }
+                    pulling = false
+                default:
+                    if pulling { app.endPull(commit: false) }
+                    pulling = false
+                }
             }
         }
     }
