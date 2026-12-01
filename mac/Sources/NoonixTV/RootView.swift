@@ -371,7 +371,7 @@ struct TopNav: View {
         .padding(7 * u)
         .frame(height: 78 * u)
         .nxGlass(.tinted(.black.opacity(0.25)), in: .capsule, interactive: Theme.touch)
-        .overlay { GlassRim(shape: Capsule(), u: u, glint: false) }
+        .overlay { if !Theme.liveGlass { GlassRim(shape: Capsule(), u: u, glint: false) } }
         // a light bounce as the capsule lands on the tab (qml's spring, ~2 % past it)
         .animation(.spring(response: 0.36, dampingFraction: 0.78), value: app.navIndex)
         .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.8), value: slideX)

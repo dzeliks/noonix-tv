@@ -191,7 +191,7 @@ struct PosterGrid: View {
                     .onContinuousHover { phase in
                         if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if model.head { model.head = false }; if model.index != i { model.index = i }; if app.page == .search, app.search.zone != "grid" { app.search.zone = "grid" } }
                     }
-                    .onTapGesture { model.index = i; model.activate(i, app: app) }
+                    .onTapGesture { if !PageScroll.caught { model.index = i; model.activate(i, app: app) } }
                     #if os(iOS)
                     .onLongPressGesture(minimumDuration: 0.45) {
                         app.navFocused = false; model.head = false; model.index = i
@@ -356,7 +356,7 @@ struct SearchPage: View {
                             ForEach(Array(s.grid.items.enumerated()), id: \.offset) { i, it in
                                 Card(media: it, style: "poster", focused: active && s.zone == "grid" && s.grid.index == i, u: u, posterW: posterW)
                                     .contentShape(.rect)
-                                    .onTapGesture { s.grid.index = i; Platform.hideKeyboard(); app.open(it) }
+                                    .onTapGesture { if !PageScroll.caught { s.grid.index = i; Platform.hideKeyboard(); app.open(it) } }
                                     .id(i)
                             }
                         }

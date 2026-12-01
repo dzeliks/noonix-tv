@@ -13,11 +13,12 @@ Item {
     signal clicked()
     readonly property bool hovered: Theme.hover(pt)
     property bool lit: false              // white without the mouse too (back armed by a key)
-    readonly property bool white: hovered || lit
+    // a finger down lights and swells it like the mouse does, it springs back on lift
+    readonly property bool white: hovered || lit || (Theme.touch && pt.down)
     readonly property real u: Theme.u
     width: size * u; height: width
-    scale: white && !(Theme.android && pt.down) ? 1.08 : 1
-    Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
+    scale: white ? 1.08 : 1
+    Behavior on scale { SpringAnimation { spring: Theme.touch && pt.down ? 9 : Theme.springK; damping: Theme.touch && pt.down ? 0.75 : Theme.touch ? 0.45 : Theme.springDamp; epsilon: 0.0005 } }
     RectangularShadow {
         anchors.fill: face
         radius: face.radius
@@ -55,5 +56,5 @@ Item {
         color: rb.white ? Theme.focusFg : Theme.fg
     }
     // a pointer like a card's: the row around it takes the focus, a click is the button's
-    Pointer { id: pt; okKey: false; tick: "soft"; onTapped: rb.clicked() }
+    Pointer { id: pt; okKey: false; tick: "soft"; sinks: !Theme.touch; onTapped: rb.clicked() }
 }

@@ -11,6 +11,10 @@ FrameAnimation {
     property real rush: 1
     property real dir: 0
     property double last: 0
+    // a finger's throw: coasts and slows like a phone list (0.998 a ms), no goal
+    property real vel: 0
+    property real padVel: 0
+    property double padAt: 0
 
     function at() { return across ? view.contentX : view.contentY }
     function put(p) { if (across) view.contentX = p; else view.contentY = p; Theme.wheelAt = Date.now() }
@@ -20,7 +24,22 @@ FrameAnimation {
                                       : view.originY + view.contentHeight + view.bottomMargin - view.height)
     }
     function clamp(p) { return Math.max(top(), Math.min(end(), p)) }
+    function fling(v) {
+        stop()
+        vel = Math.abs(v) > 40 ? -v : 0
+        if (vel) start()
+    }
+    onRunningChanged: if (!running) vel = 0
     onTriggered: {
+        if (vel) {
+            var dt = Math.min(frameTime, 0.05)
+            var q = clamp(at() + vel * dt)
+            vel *= Math.pow(0.998, dt * 1000)
+            put(q)
+            goal = q
+            if (Math.abs(vel) < 12 || q <= top() || q >= end()) { vel = 0; stop() }
+            return
+        }
         var p = at() + (goal - at()) * (1 - Math.exp(-Math.min(frameTime, 0.05) / 0.08))
         var done = Math.abs(goal - p) < 0.5
         put(done ? goal : p)
@@ -29,14 +48,25 @@ FrameAnimation {
     function scroll(w) {
         Input.setPointing(true)
         if (w.phase !== Qt.NoScrollPhase) {
+            var t = Date.now()
+            // the fingers lifted: coast on like a phone list (wayland sends no momentum of its own; where
+            // the system does, its first momentum event stops this and takes over)
+            if (w.phase === Qt.ScrollEnd) { if (t - padAt < 80) fling(padVel); return }
             stop()
-            put(clamp(at() - (across ? w.pixelDelta.x || w.pixelDelta.y : w.pixelDelta.y)))
+            var d = across ? w.pixelDelta.x || w.pixelDelta.y : w.pixelDelta.y
+            if (w.phase === Qt.ScrollUpdate && d) {
+                var v = d / Math.max(4, t - padAt) * 1000
+                padVel = t - padAt < 100 ? padVel * 0.4 + v * 0.6 : v
+                padAt = t
+            } else if (w.phase !== Qt.ScrollUpdate) padAt = 0
+            put(clamp(at() - d))
             return
         }
         // sideways is a tilt, or shift on the wheel
         var notches = (across ? w.angleDelta.x || w.angleDelta.y : w.angleDelta.y) / 120
         var now = Date.now(), d = notches > 0 ? 1 : -1
         // the other way stops the throw where it is
+        if (vel) { vel = 0; goal = at() }
         if (!running || d !== dir) goal = at()
         rush = now - last < 160 && d === dir ? Math.min(24, rush + Math.abs(notches)) : 1
         last = now

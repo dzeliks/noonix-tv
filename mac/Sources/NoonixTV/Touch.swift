@@ -7,6 +7,8 @@ import SwiftUI
 @MainActor
 enum Touch {
     static var back: (() -> Void)?
+    /// two fingers pinching (the player: fit or fill). scale from the start, ended once they lift
+    static var pinch: ((_ scale: CGFloat, _ ended: Bool) -> Void)?
     /// the row of cards the finger went down on (the top one there: the views hit-test it)
     static var claimed: PageScroll?
     /// a box that scrolls up and down by itself the finger went down on (a title's story)
@@ -33,10 +35,11 @@ enum Touch {
         pan.delaysTouchesBegan = false
         pan.delegate = handler
         w.addGestureRecognizer(pan)
-        let edge = UIScreenEdgePanGestureRecognizer(target: handler, action: #selector(Handler.edge(_:)))
-        edge.edges = .left
-        edge.delegate = handler
-        w.addGestureRecognizer(edge)
+        let pinch = UIPinchGestureRecognizer(target: handler, action: #selector(Handler.pinch(_:)))
+        pinch.cancelsTouchesInView = false
+        pinch.delaysTouchesBegan = false
+        pinch.delegate = handler
+        w.addGestureRecognizer(pinch)
         // a docked keyboard: what's typed into moves up above it
         let kb = { (n: Notification) in
             let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .null
@@ -55,7 +58,7 @@ enum Touch {
         w.addGestureRecognizer(down)
     }
 
-    enum Axis { case none, vertical, horizontal }
+    enum Axis { case none, vertical, horizontal, back }
 
     final class Handler: NSObject, UIGestureRecognizerDelegate {
         private var axis = Axis.none
@@ -63,8 +66,19 @@ enum Touch {
         private var box: PageScroll?
         private var last = CGPoint.zero
         private var fromEdge = false
+        private var multi = false
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
+
+        @objc func pinch(_ g: UIPinchGestureRecognizer) {
+            MainActor.assumeIsolated {
+                switch g.state {
+                case .began, .changed: Touch.pinch?(g.scale, false)
+                case .ended: Touch.pinch?(g.scale, true)
+                default: Touch.pinch?(1, true)
+                }
+            }
+        }
 
         @objc func pan(_ g: UIPanGestureRecognizer) {
             MainActor.assumeIsolated {
@@ -72,16 +86,29 @@ enum Touch {
                 switch g.state {
                 case .began:
                     axis = .none; row = nil; box = nil; last = .zero
-                    fromEdge = g.location(in: v).x - t.x < 24
+                    // the left edge (landscape too: the window's own pan, not a screen edge recognizer)
+                    fromEdge = g.location(in: v).x - t.x < 28
                     TouchLog.note("pan began at \(Int(g.location(in: v).x - t.x)) fromEdge=\(fromEdge)")
                     Input.touched()
                 case .changed:
-                    if fromEdge { return }
+                    // two fingers are a pinch (the player), never a scroll
+                    if g.numberOfTouches > 1 { multi = true }
+                    if multi { return }
+                    if axis == .back {
+                        if pulling { AppModel.current?.backDrag = max(0, t.x) }
+                        return
+                    }
                     if axis == .none {
                         guard hypot(t.x, t.y) > 10 else { return }
                         let start = CGPoint(x: g.location(in: v).x - t.x, y: g.location(in: v).y - t.y)
                         // the slop before deciding isn't a step: the page starts moving from here, no jump
                         last = t
+                        if fromEdge, t.x > abs(t.y) {
+                            axis = .back
+                            pulling = AppModel.slides && AppModel.current?.canPullBack == true
+                            if pulling { AppModel.current?.backDrag = max(0, t.x) }
+                            return
+                        }
                         if abs(t.x) > abs(t.y) {
                             axis = .horizontal
                             row = Touch.claimed
@@ -98,49 +125,32 @@ enum Touch {
                     case .vertical:
                         if let box, let u = AppModel.current?.u { box.wheel(d.y, precise: true, u: u) } else { _ = Input.wheel?(d.y) }
                     case .horizontal: if let row, let u = AppModel.current?.u { row.wheel(d.x, precise: true, u: u) }
-                    case .none: break
+                    case .back, .none: break
                     }
                 case .ended:
                     let vel = g.velocity(in: v)
-                    switch axis {
+                    switch multi ? Axis.none : axis {
                     case .vertical: if let box { box.fling(vel.y) } else { AppModel.current?.fling(vel.y) }
                     case .horizontal: row?.fling(vel.x)
+                    case .back:
+                        if pulling, let app = AppModel.current {
+                            let go = (t.x > app.size.width * 0.35 && vel.x > -200) || vel.x > 600
+                            if go { Haptics.soft(0.45) }
+                            app.endPull(commit: go)
+                        } else if t.x > 80 || vel.x > 600 { Touch.back?() }
                     case .none: break
                     }
-                    axis = .none; row = nil; box = nil; Touch.claimed = nil; Touch.claimedV = nil
+                    axis = .none; row = nil; box = nil; pulling = false; multi = false; Touch.claimed = nil; Touch.claimedV = nil
                 default:
-                    axis = .none; row = nil; box = nil; Touch.claimed = nil; Touch.claimedV = nil
+                    if pulling { AppModel.current?.endPull(commit: false) }
+                    axis = .none; row = nil; box = nil; pulling = false; multi = false; Touch.claimed = nil; Touch.claimedV = nil
                 }
             }
         }
 
-        /// a title page follows the finger and the one under it slides back in; anything else with a back
-        /// (sources, sheets) goes back once the swipe is long or quick enough
+        /// a title page follows the finger from the left edge and the one under it slides back in;
+        /// anything else with a back (sources, sheets) goes back once the swipe is long or quick enough
         private var pulling = false
-        @objc func edge(_ g: UIScreenEdgePanGestureRecognizer) {
-            MainActor.assumeIsolated {
-                guard let app = AppModel.current else { return }
-                let t = g.translation(in: g.view).x, vel = g.velocity(in: g.view).x
-                TouchLog.note("edge state=\(g.state.rawValue) t=\(Int(t)) v=\(Int(vel)) canPull=\(app.canPullBack)")
-                switch g.state {
-                case .began:
-                    pulling = AppModel.slides && app.canPullBack
-                    if pulling { app.backDrag = max(0, t) }
-                case .changed:
-                    if pulling { app.backDrag = max(0, t) }
-                case .ended:
-                    if pulling {
-                        let go = (t > app.size.width * 0.35 && vel > -200) || vel > 600
-                        if go { Haptics.soft(0.45) }
-                        app.endPull(commit: go)
-                    } else if t > 80 || vel > 600 { Touch.back?() }
-                    pulling = false
-                default:
-                    if pulling { app.endPull(commit: false) }
-                    pulling = false
-                }
-            }
-        }
     }
 
     /// any finger down: the pointer takes over (before a tap lands); where it rests is pressed
@@ -162,7 +172,8 @@ enum Touch {
                 }
                 Input.touched()
                 Haptics.ready()
-                FingerDown.shared.at = all.count == 1 ? p : nil
+                PageScroll.haltAll()
+                FingerDown.shared.at = all.count == 1 && !PageScroll.caught ? p : nil
             }
         }
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {

@@ -440,6 +440,7 @@ html, body {
 .player .osd svg { display: block; }
 .player .oback.lit, .player .oround.lit, .player .ochip.lit { background: #fff; color: #1c1c1e; -webkit-transform: scale(1.06); transform: scale(1.06); }
 .player .orow { position: absolute; left: 96px; top: 956px; white-space: nowrap; }
+.player .oright { position: absolute; right: 78px; top: 956px; white-space: nowrap; }
 .player .transport {
     position: absolute; left: 50%; top: 942px; height: 104px; padding: 0 14px; border-radius: 52px; white-space: nowrap;
     -webkit-transform: translateX(-50%); transform: translateX(-50%);
@@ -700,3 +701,15 @@ body.web .turl { text-decoration: underline; }
     -webkit-justify-content: center; justify-content: center; color: #fff;
 }
 .webback:hover { background: rgba(255, 255, 255, 0.28); }
+/* a finger down: buttons light and swell a little, then spring back (the press look of the phone apps) */
+body.finger .button, body.finger .gbutton, body.finger .ochip, body.finger .oround, body.finger .oback,
+body.finger .tbtn, body.finger .tchoice, body.finger .webback {
+    -webkit-transition: -webkit-transform 0.42s cubic-bezier(0.34, 1.5, 0.64, 1), background-color 0.14s ease, color 0.14s ease;
+    transition: transform 0.42s cubic-bezier(0.34, 1.5, 0.64, 1), background-color 0.14s ease, color 0.14s ease;
+}
+body.finger .button:active, body.finger .gbutton:active, body.finger .ochip:active, body.finger .oround:active,
+body.finger .oback:active, body.finger .tbtn:active, body.finger .tchoice:active, body.finger .webback:active {
+    background: #fff; color: #1c1c1e; -webkit-transform: scale(1.06); transform: scale(1.06);
+    -webkit-transition-duration: 0.12s; transition-duration: 0.12s;
+}
+body.finger .card:active { -webkit-transform: scale(0.97); transform: scale(0.97); }

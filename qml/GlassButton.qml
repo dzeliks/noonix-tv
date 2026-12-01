@@ -26,9 +26,9 @@ Item {
     Item {
         id: body
         anchors.fill: parent
-        // a finger down sinks it (Pointer) instead
-        scale: b.lit && !b.touch && !(Theme.android && gbPt.down) ? 1.08 : 1
-        Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
+        // a finger down swells it a little (lit white too), it springs back on lift
+        scale: b.touch ? (gbPt.down ? 1.06 : 1) : b.lit ? 1.08 : 1
+        Behavior on scale { SpringAnimation { spring: b.touch && gbPt.down ? 9 : Theme.springK; damping: b.touch && gbPt.down ? 0.75 : b.touch ? 0.45 : Theme.springDamp; epsilon: 0.0005 } }
         RectangularShadow {
             anchors.fill: bg
             radius: bg.radius
@@ -83,6 +83,7 @@ Item {
         id: gbPt
         okKey: false
         tick: "soft"
+        sinks: !Theme.touch
         onPointed: { if (b.pointerFocus) b.forceActiveFocus(); b.pointed() }
         onTapped: b.clicked()
     }

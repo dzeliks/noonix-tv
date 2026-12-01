@@ -119,10 +119,10 @@ MouseArea {
     Scale {
         id: press
         origin.x: pt.width / 2 + pt.x; origin.y: pt.height / 2 + pt.y
-        xScale: 1 - pt.depth * pt.sinkStep; yScale: xScale
+        xScale: pt.sinks ? 1 - pt.depth * pt.sinkStep : 1; yScale: xScale
     }
     Component.onCompleted: {
-        if (!sinks || !parent) return
+        if (!parent) return
         var t = []
         for (var i = 0; i < parent.transform.length; ++i) t.push(parent.transform[i])
         t.push(press)

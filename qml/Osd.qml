@@ -31,10 +31,12 @@ FocusScope {
     readonly property bool mouse: Theme.mouse
     // fullscreen bottom right wherever the window can be something else (any input, title bar or not)
     readonly property bool fullButton: !Theme.android
+    // fit or fill: a button next to full screen; phones pinch the picture instead (tablets have both)
+    readonly property bool fillButton: !phone
     // phones: play and the jumps lead the row on the left, the rest follow
     readonly property bool phone: Desktop.phone
     readonly property var buttons: (phone ? ["rew", "play", "fwd", "subs", "audio", "match"] : ["subs", "audio", "match", "rew", "play", "fwd"])
-        .concat(mouse ? ["vol"] : [], fullButton ? ["full"] : [])
+        .concat(mouse ? ["vol"] : [], fillButton ? ["fill"] : [], fullButton ? ["full"] : [])
     // fullscreen entered here from a window: back leaves that first, the player after
     property bool fullFromWindow: false
     function toggleFull() { fullFromWindow = !Remote.fullScreen; Remote.toggleFullScreen() }
@@ -269,6 +271,7 @@ FocusScope {
         }
         else if (b === "match") openMatch()
         else if (b === "full") toggleFull()
+        else if (b === "fill") Theme.videoFill = !Theme.videoFill
         else if (b === "vol") Player.setMuted(!Player.muted)
         else if (b === "exit") osd.exit()
         show()
@@ -378,6 +381,28 @@ FocusScope {
                 else osd.show()
             }
         }
+    }
+
+    // fit or fill: the picture eases between them; a pinch follows the fingers (apart fills, together fits)
+    property real fillT: Theme.videoFill ? 1 : 0
+    Behavior on fillT { enabled: !fillPinch.active; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+    onFillTChanged: Player.setFill(fillT)
+    Component.onCompleted: Player.setFill(fillT)
+    PinchHandler {
+        id: fillPinch
+        target: null
+        acceptedDevices: PointerDevice.TouchScreen
+        enabled: Theme.touch && !osd.pickerOpen
+        property real from: 0
+        onActiveChanged: {
+            if (active) { from = Theme.videoFill ? 1 : 0; return }
+            var on = osd.fillT > 0.5
+            if (on !== Theme.videoFill) Desktop.haptic("soft")
+            Theme.videoFill = on
+            // the binding was broken by the pinch: back on it, the behavior eases the rest
+            osd.fillT = Qt.binding(function () { return Theme.videoFill ? 1 : 0 })
+        }
+        onActiveScaleChanged: if (active) osd.fillT = Math.max(0, Math.min(1, from + (activeScale - 1) * 2.5))
     }
 
     // a double tap's jump: a soft glow from that edge, the arrow and how far (taps in a row add up)
@@ -736,7 +761,7 @@ FocusScope {
         TextMetrics { id: subM; font: Qt.font({ family: Theme.display, pixelSize: 27 * osd.u, weight: Font.DemiBold }); text: osd.subLabel }
         TextMetrics { id: audioM; font: subM.font; text: osd.audioLabel }
         // the right row with its labels (not rightRow itself: its width follows compact)
-        readonly property real rightFull: (osd.mouse ? (300 + 18) * osd.u : 0) + (osd.fullButton ? (76 + 18) * osd.u : 0)
+        readonly property real rightFull: (osd.mouse ? (300 + 18) * osd.u : 0) + (osd.fullButton ? (76 + 18) * osd.u : 0) + (osd.fillButton ? (76 + 18) * osd.u : 0)
         readonly property bool compact: Theme.margin + subM.advanceWidth + audioM.advanceWidth + 2 * (64 + 44) * osd.u + 76 * osd.u
                                         + 3 * 18 * osd.u + transport.width + 18 * osd.u > width - Theme.margin - rightFull
         // the row at H-86: glass at rest, white when focused
@@ -744,7 +769,7 @@ FocusScope {
             id: leftRow
             // a phone with nothing on the right (no volume, no full screen): the track buttons take that
             // side, the transport stays under the left thumb
-            readonly property bool toRight: osd.phone && !osd.mouse && !osd.fullButton
+            readonly property bool toRight: osd.phone && !osd.mouse && !osd.fullButton && !osd.fillButton
             x: toRight ? parent.width - Theme.margin - width : osd.phone ? transport.x + transport.width + 18 * osd.u : Theme.margin
             y: parent.height - 86 * osd.u - height / 2
             spacing: 18 * osd.u
@@ -808,6 +833,7 @@ FocusScope {
             y: parent.height - 86 * osd.u - height / 2
             spacing: 18 * osd.u
             Volume { visible: osd.mouse; anchors.verticalCenter: parent.verticalCenter }
+            RowButton { key: "fill"; icon: Theme.videoFill ? "fit" : "fill"; visible: osd.fillButton }
             RowButton { key: "full"; icon: Remote.fullScreen ? "unfullscreen" : "fullscreen"; visible: osd.fullButton }
         }
 

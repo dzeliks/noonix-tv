@@ -35,6 +35,8 @@ export interface Backend {
     textTracks(): Track[]
     /** -1: off */
     setText(id: number): void
+    /** the picture fills the screen (cropped) or fits it; absent where the tv's own player can't crop */
+    setFill?(on: boolean): void
     close(): void
 }
 
@@ -99,6 +101,7 @@ function video(ev: Events): Backend {
     }
     return {
         el: v,
+        setFill(on: boolean): void { v.style.objectFit = on ? "cover" : "" },
         open(url: string): void {
             const type = webosHls(url)
             while (v.firstChild) v.removeChild(v.firstChild)

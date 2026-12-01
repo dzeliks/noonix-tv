@@ -36,6 +36,8 @@ QtObject {
     // a mouse is in use (a keyboard beside it keeps it, a remote or pad key ends it): the pointer's
     // own controls show (the volume slider, row arrows). a remote never sees them
     property bool mouseMode: false
+    // the picture fills the screen (cropped) instead of fitting it, for the whole run of the app
+    property bool videoFill: false
     // counts up every 30 s (main's timer): artwork off screen for a few of these lets go of its pixels
     property int nap: 0
     // low memory mode (settings: "auto" | "on" | "off"; auto = a phone with little ram): no pages

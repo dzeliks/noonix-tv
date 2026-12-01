@@ -87,16 +87,52 @@ final class Osd {
     static weak var shared: Osd?
 
     enum Zone { case bar, row, skip, back }
-    enum Button: String { case subs, audio, match, rew, play, fwd, vol, full }
+    enum Button: String { case subs, audio, match, rew, play, fwd, vol, fill, full }
     /// the way out is the back button top left for everyone (keys reach it going up, back arms it).
     /// the mouse also gets volume bottom right (refresh matching lives in settings)
     var mouse: Bool { Theme.mouse }
     /// full screen bottom right wherever the window can be something else: the mac, any input, title bar or not
     var fullButton: Bool { !Platform.ios }
+    /// fit or fill (the whole run of the app): a button next to full screen; phones pinch the picture
+    /// instead (ipads have both). qml Osd fillButton
+    var fillButton: Bool { !Platform.phone }
+    static var fillOn = false
+    var fill = Osd.fillOn { didSet { Osd.fillOn = fill } }
+    @ObservationIgnored private var fillT: Double = Osd.fillOn ? 1 : 0
+    @ObservationIgnored private var pinchFrom: Double?
+    /// the picture eases between the two
+    func setFill(_ on: Bool) {
+        fill = on
+        let goal: Double = on ? 1 : 0
+        Frames.shared.run(self) { [weak self] dt in
+            guard let self else { return false }
+            let left = goal - self.fillT
+            self.fillT = abs(left) < 0.004 ? goal : self.fillT + left * (1 - exp(-Double(dt) / 0.07))
+            self.player.setFill(self.fillT)
+            return self.fillT != goal
+        }
+    }
+    /// a pinch follows the fingers: apart fills, together fits; let go it settles on the nearer one
+    func pinched(_ scale: CGFloat, _ ended: Bool) {
+        guard picker == nil, match == nil else { return }
+        if !ended {
+            Frames.shared.stop(self)
+            let from = pinchFrom ?? (fill ? 1 : 0)
+            pinchFrom = from
+            fillT = max(0, min(1, from + (Double(scale) - 1) * 2.5))
+            player.setFill(fillT)
+            return
+        }
+        guard pinchFrom != nil else { return }
+        pinchFrom = nil
+        let on = fillT > 0.5
+        if on != fill { Haptics.soft() }
+        setFill(on)
+    }
     var buttons: [Button] {
         // phones: play and the jumps lead the row on the left, the rest follow
         (Platform.phone ? [.rew, .play, .fwd, .subs, .audio, .match] : [.subs, .audio, .match, .rew, .play, .fwd])
-            + (mouse ? [.vol] : []) + (fullButton ? [.full] : [])
+            + (mouse ? [.vol] : []) + (fillButton ? [.fill] : []) + (fullButton ? [.full] : [])
     }
     /// "how's this one?" and the subtitle timing, over the left of the row
     var match: MatchModel?
@@ -578,7 +614,12 @@ final class Osd {
     func act(_ b: Button) {
         // one picker at a time, its own button closes it, anything else takes it down
         let same = (b == .subs && picker == "sub") || (b == .audio && picker == "audio") || (b == .match && match != nil)
-        if picker != nil || match != nil { picker = nil; match = nil; if same { show(); return } }
+        if picker != nil || match != nil {
+            if same { picker = nil; match = nil; show(); return }
+            // the open one stays until the next is up (the match panel waits on the core): no logo flash between
+            match = nil
+            if b != .match { picker = nil }
+        }
         switch b {
         case .subs, .audio:
             picker = b == .subs ? "sub" : "audio"
@@ -588,6 +629,7 @@ final class Osd {
         case .fwd: player.seek(by: 10)
         case .match: openMatch()
         case .vol: player.setMuted(!player.muted)
+        case .fill: setFill(!fill)
         case .full:
             #if os(macOS)
             WindowState.shared.toggle()
@@ -656,7 +698,8 @@ final class Osd {
     func openMatch() {
         Task {
             guard let data = try? await Core.shared.raw("match.state"),
-                  let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+                  let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { picker = nil; return }
+            picker = nil
             match = MatchModel(info: info)
             show()
         }
@@ -1256,7 +1299,14 @@ struct PlayerView: View {
         .onAppear {
             osd = Osd(player: player, app: app)
             osd?.docked = split != nil
+            #if os(iOS)
+            let o = osd
+            Touch.pinch = { [weak o] k, ended in o?.pinched(k, ended) }
+            #endif
         }
+        #if os(iOS)
+        .onDisappear { Touch.pinch = nil }
+        #endif
         // paused: up for good; playing again: down soon
         .onChange(of: player.paused) {
             MediaKeys.playing(true, paused: player.paused)
@@ -1274,6 +1324,10 @@ struct PlayerView: View {
         }
         .onChange(of: (osd?.shown ?? true) || player.state == .ended, initial: true) { _, up in player.setSubtitleLift(up) }
         #if os(macOS)
+        // a trackpad pinch: fit or fill, like the iphone's
+        .simultaneousGesture(MagnifyGesture()
+            .onChanged { v in osd?.pinched(v.magnification, false) }
+            .onEnded { v in osd?.pinched(v.magnification, true) })
         // the cursor goes with the controls, and is back the moment the mouse moves (Input)
         .onChange(of: osd?.shown ?? true) { _, up in if up { PlayerCursor.show() } else { PlayerCursor.hide() } }
         .onDisappear { PlayerCursor.show() }
@@ -1415,7 +1469,7 @@ struct OsdView: View {
         let phone = Platform.phone
         // a phone has nothing on the right (no volume, no full screen): the track buttons take that side,
         // the transport stays under the left thumb
-        let toRight = phone && !osd.buttons.contains(.vol) && !osd.buttons.contains(.full)
+        let toRight = phone && !osd.buttons.contains(.vol) && !osd.buttons.contains(.full) && !osd.buttons.contains(.fill)
         let left = HStack(spacing: 18 * u) {
             rowButton(.subs, text: compact ? "" : subLabel, icon: "tv.subtitles", focused: focusOf(.subs))
             rowButton(.audio, text: compact ? "" : audioLabel, icon: "speaker.wave.2", focused: focusOf(.audio))
@@ -1443,6 +1497,10 @@ struct OsdView: View {
                     HStack(spacing: 18 * u) {
                         if osd.buttons.contains(.vol) {
                             VolumeControl(osd: osd, u: u)
+                        }
+                        if osd.buttons.contains(.fill) {
+                            rowButton(.fill, text: "", icon: osd.fill ? "rectangle.arrowtriangle.2.inward" : "rectangle.arrowtriangle.2.outward",
+                                      focused: focusOf(.fill))
                         }
                         if osd.buttons.contains(.full) {
                             rowButton(.full, text: "", icon: WindowState.shared.fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",

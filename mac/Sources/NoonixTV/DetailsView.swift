@@ -694,13 +694,14 @@ struct GlassButton: View {
                 Capsule().fill(Color.white).opacity(lit ? 1 : 0)
             }
         }
-        .overlay { GlassRim(shape: Capsule(), u: u, glint: false).opacity(lit ? 0 : 1) }
+        .overlay { if !Theme.liveGlass { GlassRim(shape: Capsule(), u: u, glint: false).opacity(lit ? 0 : 1) } }
         .animation(.easeOut(duration: 0.16), value: lit)
-        // the lift inside the glass: the white grows over it and covers it whole
-        .scaleEffect(lift ? 1.08 : down ? 0.96 : 1)
+        // the lift inside the glass: the white grows over it and covers it whole. a finger: it swells a
+        // little and lights, and springs back as it lifts (the system's glass buttons)
+        .scaleEffect(lift ? 1.08 : down ? 1.06 : 1)
         .animation(Theme.lift, value: lift)
-        .animation(.easeOut(duration: 0.12), value: down)
-        .nxGlass(flat ? .identity : .tinted(.white.opacity(primary ? 0.2 : 0.12)), in: .capsule)
+        .animation(down ? Theme.press : Theme.release, value: down)
+        .nxGlass(flat ? .identity : .tinted(.white.opacity(primary ? 0.2 : 0.12)), in: .capsule, interactive: Theme.touch && !flat)
         .contentShape(.capsule)
         .hover { over = $0 }
         .shadow(color: .black.opacity(lit ? 0.5 : 0), radius: 18 * u, y: 14 * u)
@@ -738,10 +739,12 @@ struct RoundButton: View {
     var lit = false
     let action: () -> Void
     @State private var hover = false
+    @State private var box = CGRect.zero
 
     var body: some View {
-        // under the mouse while it's the one in use (a key leaves it unlit, qml Theme.hover)
-        let white = (hover && Theme.mouse) || lit
+        // under the mouse while it's the one in use (a key leaves it unlit, qml Theme.hover); a finger: while down
+        let down = Theme.touch && FingerDown.on(box)
+        let white = (hover && Theme.mouse) || lit || down
         let glyph = 26 * size / 64 * u
         Image(systemName: icon)
             .font(.system(size: glyph, weight: .semibold))
@@ -751,12 +754,12 @@ struct RoundButton: View {
             .offset(x: (icon == "chevron.left" ? 0.05 : icon == "chevron.right" ? -0.05 : 0) * glyph)
             .frame(width: size * u, height: size * u)
             .background { Circle().fill(Color.white).opacity(white ? 1 : 0) }
-            .overlay { GlassRim(shape: Circle(), u: u, glint: false).opacity(white ? 0 : 1) }
+            .overlay { if !Theme.liveGlass { GlassRim(shape: Circle(), u: u, glint: false).opacity(white ? 0 : 1) } }
             .animation(.easeOut(duration: 0.16), value: white)
             .scaleEffect(white ? 1.08 : 1)
-            .animation(Theme.lift, value: white)
+            .animation(down ? Theme.press : white ? Theme.lift : Theme.release, value: white)
             // the buttons' glass (GlassButton), not the bar's darker panel: it read greyer beside them
-            .nxGlass(.tinted(.white.opacity(0.12)), in: .circle)
+            .nxGlass(.tinted(.white.opacity(0.12)), in: .circle, interactive: Theme.touch)
             .contentShape(.circle)
             .shadow(color: .black.opacity(white ? 0.5 : 0), radius: 18 * size / 76 * u, y: 14 * size / 76 * u)
             .animation(.easeOut(duration: 0.16), value: white)
@@ -764,5 +767,6 @@ struct RoundButton: View {
                 if case .active = phase { hover = true } else { hover = false }
             }
             .onTap(perform: action)
+            .pressBox($box)
     }
 }

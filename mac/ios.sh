@@ -115,6 +115,8 @@ $(if [[ $tv == 1 ]]; then echo '    <key>UIDeviceFamily</key><array><integer>3</
     <key>DTPlatformVersion</key><string>$sdkv</string>
 $([[ $tv == 1 ]] || echo '    <key>UILaunchScreen</key><dict><key>UIColorName</key><string>Launch</string></dict>')
     <key>UIRequiresFullScreen</key><true/>
+    <!-- promotion iphones: animations up to 120 hz (else capped at 60) -->
+    <key>CADisableMinimumFrameDurationOnPhone</key><true/>
     <key>UIStatusBarHidden</key><true/>
     <key>UIViewControllerBasedStatusBarAppearance</key><false/>
     <key>UIUserInterfaceStyle</key><string>Dark</string>

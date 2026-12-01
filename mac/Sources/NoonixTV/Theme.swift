@@ -26,6 +26,15 @@ enum Theme {
     nonisolated(unsafe) static var safeBottom: CGFloat = 0
     /// a finger is what's in use (qml Theme.touch): the system keyboard types, no focus marks
     @MainActor static var touch: Bool { Platform.ios && PointerMode.shared.on }
+    /// the system's interactive glass (ios 26 under a finger): it stretches and lights its own edge,
+    /// so no drawn rim over it (a rim stays behind when the glass stretches)
+    /// a finger pressing a button: quick in, and a springy settle as it lifts
+    static let press = Animation.spring(response: 0.2, dampingFraction: 0.7)
+    static let release = Animation.spring(response: 0.42, dampingFraction: 0.56)
+    @MainActor static var liveGlass: Bool {
+        if #available(iOS 26, macOS 26, tvOS 26, *) { return touch }
+        return false
+    }
     /// a mouse is in use (qml Theme.mouse): the pointer's own controls show (back top left, volume,
     /// full screen). a key ends it
     @MainActor static var mouse: Bool { !Platform.ios && PointerMode.shared.on }

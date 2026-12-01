@@ -838,6 +838,14 @@ void Player::setMuted(bool on)
     mpv_set_property_async(m_mpv, 0, "mute", MPV_FORMAT_FLAG, &flag);
 }
 
+void Player::setFill(double t)
+{
+    if (!m_mpv)
+        return;
+    double v = qBound(0.0, t, 1.0);
+    mpv_set_property_async(m_mpv, 0, "panscan", MPV_FORMAT_DOUBLE, &v);
+}
+
 void Player::setRefreshMatch(bool on)
 {
     m_refresh = on;

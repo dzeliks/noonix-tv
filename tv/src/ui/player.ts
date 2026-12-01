@@ -32,6 +32,8 @@ const saveEvery = 10000
 const nextSecs = 10
 /** a source that hasn't started in this long is passed over */
 const startWait = 25000
+/** fit or fill: kept for the run of the app, like the other clients */
+let fillOn = false
 
 function clock(s: number): string {
     s = Math.max(0, Math.floor(s))
@@ -105,12 +107,15 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     const subsBtn = h("div.ochip", null, icon("subtitles", 34), subsText)
     const audioBtn = h("div.ochip", null, icon("audio", 34), audioText)
     const matchBtn = h("div.oround", null, icon("feedback", 34))
+    // fit or fill, bottom right (the other clients: next to full screen); a phone pinches the picture too
+    const fillBtn = h("div.oround")
     const rewBtn = h("div.tbtn", null, icon("back10", 38))
     const playBtn = h("div.tbtn.play")
     const fwdBtn = h("div.tbtn", null, icon("fwd10", 38))
     const osd = h("div.osd", null, h("div.ograd"), h("div.ogradtop"), backBtn, h("div.pclockbox", null, clockEl, endsEl),
         logoBox, subEl, bar, posEl, leftEl,
-        h("div.orow", null, subsBtn, audioBtn, matchBtn), h("div.transport", null, rewBtn, playBtn, fwdBtn))
+        h("div.orow", null, subsBtn, audioBtn, matchBtn), h("div.transport", null, rewBtn, playBtn, fwdBtn),
+        h("div.oright", null, fillBtn))
     // a soft shade behind the logo (its own shape), the line under it and the clock
     const logoShade = textShade(osd, function () { return [logoImg, titleEl, subEl] }, 0.5)
     logoShade.el.className += " ologoshade"
@@ -455,7 +460,9 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     el.addEventListener("mousemove", function () { if (started && !shown && !pointer.touching) show(3) })
 
     // zones like the other clients: the bar (left/right seek), the row of buttons, the skip pill, back
-    const buttons = ["subs", "audio", "match", "rew", "play", "fwd"]
+    const buttons = ["subs", "audio", "match", "rew", "play", "fwd"].concat(video.setFill ? ["fill"] : [])
+    if (!video.setFill) fillBtn.style.display = "none"
+    else video.setFill(fillOn)
     let shown = false
     let zone = "bar"
     let rowAt = 4
@@ -512,6 +519,9 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         rewBtn.className = "tbtn" + foc("rew")
         playBtn.className = "tbtn play" + foc("play")
         fwdBtn.className = "tbtn" + foc("fwd")
+        fillBtn.className = "oround" + foc("fill")
+        const fillWant = fillOn ? "fit" : "fill"
+        if (fillWant !== fillIcon) { fillIcon = fillWant; clear(fillBtn); fillBtn.appendChild(icon(fillWant, 34)) }
         backBtn.className = "oback" + (shown && (zone === "back" || exitArmed) ? " lit" : "")
         bar.className = "bar" + (shown && zone === "bar" ? " foc" : "") + (hovering ? " hov" : "") + (dragAt >= 0 ? " held" : "")
         skipBtn.className = "skipbtn" + (inSeg ? " on" : "") + (inSeg && (!shown || zone === "skip") ? " lit" : "")
@@ -545,7 +555,28 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         else if (b === "subs") subsMenu()
         else if (b === "audio") audioMenu()
         else if (b === "match") rate()
+        else if (b === "fill") setFill(!fillOn)
     }
+    let fillIcon = ""
+    function setFill(on: boolean): void {
+        if (!video.setFill) return
+        fillOn = on
+        video.setFill(on)
+        light()
+    }
+    // two fingers: apart fills, together fits
+    let pinch0 = 0, pinchK = 1
+    const spread = function (e: TouchEvent): number {
+        const a = e.touches[0], b = e.touches[1]
+        return Math.sqrt((a.clientX - b.clientX) * (a.clientX - b.clientX) + (a.clientY - b.clientY) * (a.clientY - b.clientY))
+    }
+    el.addEventListener("touchstart", function (e: TouchEvent) { if (e.touches.length === 2) { pinch0 = spread(e); pinchK = 1 } }, { passive: true } as any)
+    el.addEventListener("touchmove", function (e: TouchEvent) { if (pinch0 && e.touches.length === 2) pinchK = spread(e) / pinch0 }, { passive: true } as any)
+    el.addEventListener("touchend", function () {
+        if (!pinch0) return
+        if (pinchK > 1.15) setFill(true); else if (pinchK < 0.87) setFill(false)
+        pinch0 = 0
+    }, { passive: true } as any)
 
     /** presses close together go further each time; the jump lands once they stop */
     function seek(dir: number, base: number): void {
@@ -1066,7 +1097,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         if (nextReq && nextCard.className.indexOf("on") >= 0 && nextCard.contains(t)) { playNext(); return true }
         if (inSeg && skipBtn.contains(t)) { doSkip(); return true }
         if (shown && backBtn.contains(t)) { app.pop(); return true }
-        const els = [subsBtn, audioBtn, matchBtn, rewBtn, playBtn, fwdBtn]
+        const els = [subsBtn, audioBtn, matchBtn, rewBtn, playBtn, fwdBtn, fillBtn]
         const i = indexIn(t, els)
         if (shown && i >= 0) {
             zone = "row"

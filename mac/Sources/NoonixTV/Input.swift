@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import SwiftUI
+import QuartzCore
 import GameController
 import MediaPlayer
 
@@ -109,6 +110,7 @@ extension View {
     /// win over the row's tap and swallow it). nil = no tick (a line with nothing to do)
     func onTap(_ kind: Haptics.Kind? = .soft, perform: @escaping () -> Void) -> some View {
         onTapGesture {
+            if PageScroll.caught { return }
             TouchLog.note("tap \(String(describing: kind))")
             switch kind {
             case .soft: Haptics.soft()
@@ -157,8 +159,43 @@ enum InputMode {
     static func pick() -> String { Platform.tv || remote ? "osk" : Theme.touch ? "ime" : "keys" }
 }
 
+/// one display link for every glide (ios: up to 120 hz on promotion screens). a step returns false once done
+@MainActor
+final class Frames: NSObject {
+    static let shared = Frames()
+    private var link: CADisplayLink?
+    private var steps: [ObjectIdentifier: (CGFloat) -> Bool] = [:]
+    private var last: CFTimeInterval = 0
+
+    func run(_ key: AnyObject, _ step: @escaping (CGFloat) -> Bool) {
+        steps[ObjectIdentifier(key)] = step
+        guard link == nil else { return }
+        #if os(macOS)
+        guard let l = (NSApp.keyWindow?.screen ?? NSScreen.main)?.displayLink(target: self, selector: #selector(tick(_:))) else { return }
+        #else
+        let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        #endif
+        last = 0
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+    func stop(_ key: AnyObject) { steps[ObjectIdentifier(key)] = nil }
+    /// true: something was gliding
+    @discardableResult func stopAll() -> Bool { defer { steps.removeAll() }; return !steps.isEmpty }
+
+    @objc private func tick(_ l: CADisplayLink) {
+        let now = l.targetTimestamp
+        let dt = CGFloat(last == 0 ? l.targetTimestamp - l.timestamp : min(0.05, now - last))
+        last = now
+        for (k, step) in steps where !step(max(0.001, dt)) { steps[k] = nil }
+        if steps.isEmpty { l.invalidate(); link = nil }
+    }
+}
+
 /// the wheel on a page, a grid or a row (qml PageWheel): pixels, it moves as one, the focus stays
-/// with the mouse. nil = where the keys have it
+/// with the mouse. nil = where the keys have it. glides run frame by frame (never a swiftui animation
+/// on y: the rows only build the cards in view, and a finger must be able to stop one where it is)
 @MainActor @Observable
 final class PageScroll {
     var y: CGFloat?
@@ -197,37 +234,55 @@ final class PageScroll {
         }
         if y == nil { goal = start; y = start }
         if precise {
+            Frames.shared.stop(self)
             goal = max(0, min(end, (y ?? start) - delta))
             y = goal
         } else {
             // a mouse wheel's lines come sped up by the system already (a quick spin sends 5-10 a
-            // notch): squeezed to at most 3 notches, 140 a notch. a spring keeps its speed on a new goal
+            // notch): squeezed to at most 3 notches, 140 a notch. the glide keeps its speed on a new goal
             let notches = min(3, abs(delta).squareRoot()) * (delta < 0 ? -1 : 1)
             goal = max(0, min(end, goal - notches * 140 * u))
-            withAnimation(.smooth(duration: 0.28)) { y = goal }
+            glide(0.07)
         }
     }
-    /// a finger let go at v points a second: the page coasts on and settles
+    /// a finger let go at v points a second: it carries on at that speed and slows down like the
+    /// system's lists (0.998 a millisecond), stopping at either end
     func fling(_ v: CGFloat) {
-        guard let now = y else { return }
-        goal = max(0, min(end, now - v * 0.32))
-        let dist = abs(goal - now)
-        guard dist > 0.5, abs(v) > 1 else { return }
-        // it leaves at the finger's own speed and slows to a stop (a short way to the end: sooner,
-        // never faster than the finger was)
-        let d = min(1.1, max(0.3, 3 * dist / abs(v)))
-        let slope = abs(v) * d / dist
-        withAnimation(.timingCurve(0.2, min(1, 0.2 * slope), 0.4, 1, duration: d)) { y = goal }
+        guard y != nil, abs(v) > 40 else { return }
+        var vel = -v
+        Frames.shared.run(self) { [weak self] dt in
+            guard let self, let now = self.y else { return false }
+            let to = max(0, min(self.end, now + vel * dt))
+            vel *= pow(0.998, dt * 1000)
+            self.goal = to
+            self.y = to
+            return abs(vel) > 12 && to > 0 && to < self.end
+        }
+    }
+    /// stops a glide where it is (a finger down)
+    func halt() { Frames.shared.stop(self) }
+    /// a finger down stops every glide; the tap that did it opens nothing (like the system's lists)
+    static func haltAll() { caught = Frames.shared.stopAll() }
+    static var caught = false
+    /// eases y to goal frame by frame (tau: seconds to cover ~63 % of the way)
+    private func glide(_ tau: CGFloat) {
+        Frames.shared.run(self) { [weak self] dt in
+            guard let self, let now = self.y else { return false }
+            let left = self.goal - now
+            if abs(left) < 0.4 { self.y = self.goal; return false }
+            self.y = now + left * (1 - exp(-dt / tau))
+            return true
+        }
     }
     /// the keys on the scrolled page: row i comes in whole, the top row ends it
     func reveal(_ i: Int) {
         guard let now = y, tops.indices.contains(i) else { return }
-        if i == 0 { withAnimation(Theme.slide) { y = nil }; return }
+        if i == 0 { halt(); withAnimation(Theme.slide) { y = nil }; return }
         let top = rowsTop + tops[i], bottom = rowsTop + (i + 1 < tops.count ? tops[i + 1] : end + height - rowsTop)
         var to = now
         if top - to < clearY { to = top - clearY } else if bottom - to > height { to = bottom - height }
         goal = max(0, min(end, to))
-        withAnimation(Theme.slide) { y = goal }
+        glide(0.08)
     }
     /// a key after the mouse: the row kept if at least half of it is in view, else the first such row
     func rowInView(_ current: Int) -> Int {

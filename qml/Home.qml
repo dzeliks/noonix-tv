@@ -85,6 +85,7 @@ FocusScope {
         else if (i === 0) to = rows.originY
         else if (it.y < to - rows.y + clearY) to = it.y + rows.y - clearY
         else if (it.y + it.height > to + rows.height) to = it.y + it.height - rows.height
+        wheel.vel = 0
         wheel.goal = wheel.clamp(to)
         wheel.start()
     }
@@ -337,8 +338,7 @@ FocusScope {
                     home.fingerDown()
                     return
                 }
-                wheel.goal = wheel.clamp(rows.contentY - speed * 0.3)
-                wheel.start()
+                wheel.fling(speed)
                 home.fingerUp()
             }
             onActiveTranslationChanged: rows.contentY = wheel.clamp(from - activeTranslation.y)

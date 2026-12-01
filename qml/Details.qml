@@ -419,8 +419,21 @@ FocusScope {
                             acceptedDevices: PointerDevice.TouchScreen
                             grabPermissions: PointerHandler.CanTakeOverFromAnything
                             property real from: 0
-                            onActiveChanged: if (active) { plot.take(); from = plotRoll.y }
+                            property real speed: 0
+                            onActiveChanged: if (active) { plotCoast.stop(); plot.take(); from = plotRoll.y } else { plotCoast.vel = speed; plotCoast.start() }
                             onTranslationChanged: if (active) plot.moveTo(from + translation.y)
+                            onCentroidChanged: if (active) speed = centroid.velocity.y
+                        }
+                        // the lifted finger's throw coasts on, like the page
+                        FrameAnimation {
+                            id: plotCoast
+                            property real vel: 0
+                            onTriggered: {
+                                var dt = Math.min(frameTime, 0.05)
+                                plot.moveTo(plotRoll.y + vel * dt)
+                                vel *= Math.pow(0.998, dt * 1000)
+                                if (Math.abs(vel) < 12 || plotRoll.y >= 0 || plotRoll.y <= -plot.over) stop()
+                            }
                         }
                         property bool atEnd: false
                         YAnimator {

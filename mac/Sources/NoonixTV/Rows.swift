@@ -264,7 +264,7 @@ struct CardStrip: View {
                     .onContinuousHover { phase in
                         if case .active = phase, Input.hoverLive, i >= first { point(i) }
                     }
-                    .onTapGesture { point(i); activate(i) }
+                    .onTapGesture { if !PageScroll.caught { point(i); activate(i) } }
                     #if os(iOS)
                     // held: its options (android's long press)
                     .onLongPressGesture(minimumDuration: 0.45) { point(i); _ = AppModel.current?.key(.menu) }

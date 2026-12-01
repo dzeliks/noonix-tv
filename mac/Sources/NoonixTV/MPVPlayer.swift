@@ -171,6 +171,8 @@ final class MPVPlayer {
         }
         // dev: NOONIX_HWDEC=no starts in software (the retry in loaded() is then seen working)
         if let h = ProcessInfo.processInfo.environment["NOONIX_HWDEC"] { mpv_set_option_string(m, "hwdec", h) }
+        // fit or fill is the app's, not the title's
+        mpv_set_option_string(m, "panscan", Osd.fillOn ? "1" : "0")
         // NOONIX_MPV_LOG=<file>: mpv's own log (dev)
         if let f = ProcessInfo.processInfo.environment["NOONIX_MPV_LOG"] { mpv_set_option_string(m, "log-file", f) }
         guard mpv_initialize(m) >= 0 else { mpv_terminate_destroy(m); return false }
@@ -306,6 +308,8 @@ final class MPVPlayer {
     }
     func setPaused(_ on: Bool) { paused = on; set("pause", on ? "yes" : "no") }
     /// subtitles above the osd while it's up (qml Osd chromeShown)
+    /// 0 the whole picture (fit), 1 the screen filled (cropped); in between while it eases or a pinch runs
+    func setFill(_ t: Double) { set("panscan", String(format: "%.3f", max(0, min(1, t)))) }
     func setSubtitleLift(_ on: Bool) { set("sub-pos", on ? "77" : "100") }
     /// a quick look while scrubbing: the nearest keyframe
     func seekPreview(_ s: Double) { command(["seek", String(s), "absolute+keyframes"]) }

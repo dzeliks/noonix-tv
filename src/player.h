@@ -99,6 +99,8 @@ public:
     static void giveBackMemory();
     Q_INVOKABLE void trimMemory() { giveBackMemory(); }
     Q_INVOKABLE void setMuted(bool on);
+    // 0 = the whole picture (fit), 1 = the screen filled (cropped); in between while a pinch or the switch runs
+    Q_INVOKABLE void setFill(double t);
 
     // {kind, tmdb, season?, episode?, stream, start?}
     Q_INVOKABLE void play(const QVariantMap &request);
