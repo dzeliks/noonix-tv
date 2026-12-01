@@ -105,8 +105,8 @@ Get the latest build from [Releases](https://github.com/dzeliks/noonix-tv/releas
   them with a sideloading tool such as AltStore or Sideloadly.
   AltStore and SideStore can follow the releases: add the source
   `https://github.com/dzeliks/noonix-tv/releases/latest/download/altstore-source.json` (iPhone and iPad).
-- **In a browser**: the TV app runs on any computer or phone with Node.js: `cd tv && npm run web`, see
-  [tv/README.md](tv/README.md#in-a-browser).
+- **In a browser**: the TV app runs on any computer or phone. `-web.zip` is the page ready to put on any static
+  https host, or run it yourself with Node.js: `cd tv && npm run web`, see [tv/README.md](tv/README.md#in-a-browser).
 - **LG and Samsung TVs**, preview: `-webos-preview.ipk` (webOS 4.0 or newer) and `-tizen-unsigned-preview.wgt`
   (Tizen 4.0 or newer), installed through the TV's Developer Mode: [tv/README.md](tv/README.md#install).
 

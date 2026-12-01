@@ -68,6 +68,9 @@ npm run web
 The first run fetches the build tools. Then it builds the app and opens it at `http://localhost:8080`. `npm run web -- --lan`
 also lets the other devices on your network open it, and `npm run web -- --port 9000` picks another port.
 
+Each release also has `Noonix-TV-<version>-web.zip`: the built page. Unzip it onto any static host with https (or
+localhost): the offline start and installing as an app need https.
+
 - **Mouse:** click to open or press, right-click a poster for its options, the wheel moves between rows (with Shift
   for sideways), the round button top left (or the browser's back) goes back. In the player, click the picture to
   pause, double-click or press F for full screen, and drag on the seek bar.

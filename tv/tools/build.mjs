@@ -1,7 +1,7 @@
 // builds the tv web app into tv/dist/app: one es5 script (chromium 38+ parses it), the page, styles,
 // icons and the font. --package also writes the lg .ipk and the samsung .wgt (unsigned: samsung tvs
 // want it signed for the tv it goes on, see tv/README.md)
-//   node tools/build.mjs [--package] [--dev]
+//   node tools/build.mjs [--package] [--web] [--dev]
 import { build, transform } from "esbuild"
 import ts from "typescript"
 import fs from "node:fs"
@@ -113,6 +113,13 @@ if (pack) {
     const wgt = path.join(out, `Noonix-TV-${version}-tizen-unsigned-preview.wgt`)
     fs.writeFileSync(wgt, makeZip(listFiles(app).filter((f) => f !== "appinfo.json")))
     console.log(`packages: ${path.relative(repo, ipk)}, ${path.relative(repo, wgt)}`)
+    // with --web: the browser version as a zip, for any static https host
+    if (process.argv.includes("--web")) {
+        const web = path.join(out, "web")
+        const zip = path.join(out, `Noonix-TV-${version}-web.zip`)
+        fs.writeFileSync(zip, makeZip(listFiles(web), web))
+        console.log(`web zip: ${path.relative(repo, zip)}`)
+    }
 }
 
 function copyDir(from, to, keep) {
@@ -246,14 +253,14 @@ function makeTar(entries) {
 
 // ---- the tizen .wgt: a zip of the app folder (config.xml at the root)
 
-function makeZip(files) {
+function makeZip(files, root = app) {
     const locals = []
     const central = []
     let offset = 0
     // dos time: 1980-01-01, so the zip doesn't change between builds of the same files
     const time = 0, date = (1 << 5) | 1
     for (const rel of files) {
-        const body = fs.readFileSync(path.join(app, rel))
+        const body = fs.readFileSync(path.join(root, rel))
         const deflated = zlib.deflateRawSync(body, { level: 9 })
         const stored = deflated.length >= body.length
         const data = stored ? body : deflated

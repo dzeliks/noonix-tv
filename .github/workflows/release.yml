@@ -294,7 +294,7 @@ jobs:
           path: build/android/*.apk
           retention-days: 7
 
-  # the lg webOS .ipk and the samsung tizen .wgt (tv/): one web app, no toolchain past node. the .wgt is
+  # the lg webOS .ipk, the samsung tizen .wgt and the browser version's zip (tv/): one web app, no toolchain past node. the .wgt is
   # unsigned: a samsung tv takes it once signed with the owner's own certificate (tv/README.md)
   tv:
     needs: draft
@@ -315,10 +315,10 @@ jobs:
           npm ci --no-audit --no-fund --prefix engine
           npm run -s check
           npm test
-          node tools/build.mjs --package
-          cd dist && for f in *.ipk *.wgt; do sha256sum "$f" > "$f.sha256"; done
+          node tools/build.mjs --package --web
+          cd dist && for f in *.ipk *.wgt *.zip; do sha256sum "$f" > "$f.sha256"; done
       - name: onto the draft
-        run: gh release upload "${{ needs.draft.outputs.tag }}" tv/dist/*.ipk tv/dist/*.wgt tv/dist/*.sha256 --clobber
+        run: gh release upload "${{ needs.draft.outputs.tag }}" tv/dist/*.ipk tv/dist/*.wgt tv/dist/*-web.zip tv/dist/*.sha256 --clobber
       # the app in the oldest engines tvs have (chromium 53 = webOS 4, 56 = tizen 4): first run, home, a title
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
