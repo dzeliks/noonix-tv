@@ -43,6 +43,17 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     const spacer = h("div.spacer")
     const info = h("div.info", null, identity, story)
     const storyShade = textShade(info, function () { return [tagline, plot, starring, facts] }, 0.32)
+    // the magic remote's wheel over the story scrolls it (not the page); at rest it's cut at seven lines
+    plot.addEventListener("wheel", function (e: WheelEvent) {
+        if (!plot.classList.contains("open")) {
+            if (plot.scrollHeight <= plot.clientHeight + 1) return
+            plot.classList.add("open")
+        }
+        plot.scrollTop += e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY
+        storyShade.update()
+        e.preventDefault()
+        e.stopPropagation()
+    }, { passive: false } as any)
 
     const buttons = h("div.actions")
     const seasonsEl = h("div.seasons")
@@ -93,6 +104,8 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         metaLine(meta, item, d)
         tagline.textContent = d.tagline || ""
         plot.textContent = d.overview || item.overview
+        plot.classList.remove("open")
+        plot.scrollTop = 0
         const cast = d.cast.slice(0, 4).map(function (c) { return c.name }).join(", ")
         starring.textContent = cast ? tr("Starring %1", cast) : ""
         facts.textContent = factLine(d)

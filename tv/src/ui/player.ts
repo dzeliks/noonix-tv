@@ -24,6 +24,9 @@ import * as shares from "../data/shares"
 import * as platform from "../platform"
 import * as frost from "./frost"
 
+/** shorter than this and not the title (tmdb says longer): an error clip */
+const DUD_SECS = 90
+
 const saveEvery = 10000
 /** the countdown before the next episode, from the end */
 const nextSecs = 10
@@ -257,6 +260,19 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         ], above)
     }
 
+    /** tmdb lists this title as a couple of minutes at most (a short film, a mini episode) */
+    function listedShort(): Promise<boolean> {
+        const it = req.item
+        const mins: Promise<number | null> = it.kind === "movie"
+            ? tmdb.details("movie", it.id).then(function (d) { return d.runtime })
+            : req.season === undefined ? Promise.resolve(null)
+            : tmdb.season(it.id, req.season).then(function (sn) {
+                const e = sn.episodes.filter(function (x) { return x.episode === req.episode })[0]
+                return e ? e.runtime : null
+            })
+        return mins.then(function (m) { return m !== null && m > 0 && m <= 2 }, function () { return false })
+    }
+
     /** another source, from the same spot */
     function otherSource(): void {
         if (at + 1 >= list.length) { app.toast(tr("No sources found")); return }
@@ -285,6 +301,20 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     const video = backend({
         meta(): void {
             const d = video.duration()
+            // an error clip instead of the title: reported, on to the next source (a file on a share is
+            // whatever it is, and so is a title tmdb lists as that short). the core does the same
+            const cur = list[at]
+            if (d > 0 && d < DUD_SECS && cur && !cur.share) {
+                listedShort().then(function (short) {
+                    if (short || !alive || list[at] !== cur) return
+                    memory.report(cur)
+                    playedGroup = null
+                    started = false
+                    app.toast(tr("That source sent an error clip · trying another"))
+                    at++
+                    start()
+                })
+            }
             const resume = req.start !== undefined ? req.start : progress.resumeAt(req.item.kind, req.item.id, req.season, req.episode, d)
             if (resume > 0 && resume < d - 30) video.seek(resume)
         },

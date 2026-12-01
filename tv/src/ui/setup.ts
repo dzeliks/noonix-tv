@@ -31,7 +31,11 @@ export function setupScreen(app: App, done: () => void): Screen {
     const row = h("div.sbuttons")
     const el = h("div.setup", null, h("div.sbox", null, count, title, sub, body, row))
 
+    /** the no-addon question is up on the sources step; asked and answered once */
+    let noSource = false
+    let noSourceSure = false
     function go(n: number): void {
+        noSource = false
         step = n
         store.set("setupStep", n)
         at = 0
@@ -77,6 +81,14 @@ export function setupScreen(app: App, done: () => void): Screen {
                 h("p", { text: tr("You're responsible for what you watch and download with it. Only use videos you have the right to, and follow the laws where you live.") }),
                 h("p.small", { text: tr("Noonix TV is free software (GNU GPL 3.0) and comes with no warranty. Full terms: github.com/dzeliks/noonix-tv › TERMS.md") })))
             buttons = [{ label: tr("I Agree"), run: next }]
+        } else if (name === "sources" && noSource) {
+            // no addon: say plainly what that leaves, once. neutral on purpose, own videos are a full answer
+            title.textContent = tr("Continue without an addon or extension?")
+            sub.textContent = tr("Noonix TV will play only the videos on your network shares. You can add an addon or extension any time in Settings › Sources.")
+            buttons = [
+                { label: tr("Continue"), run: function () { noSource = false; noSourceSure = true; next() } },
+                { label: tr("Add One"), run: function () { noSource = false; at = 0; draw() } },
+            ]
         } else if (name === "sources") {
             title.textContent = tr("Your videos")
             sub.textContent = tr("Sources come from Stremio addons: a debrid one plays best on a TV")
@@ -92,7 +104,12 @@ export function setupScreen(app: App, done: () => void): Screen {
                         })
                     }, app.pop), false)
                 } },
-                { label: added.length ? tr("Continue") : tr("Skip for Now"), run: next },
+                { label: added.length ? tr("Continue") : tr("Skip for Now"), run: function () {
+                    if (added.length || noSourceSure) { next(); return }
+                    noSource = true
+                    at = 0
+                    draw()
+                } },
             ]
             if (added.length) at = 1
         } else if (name === "trakt") {
@@ -107,7 +124,7 @@ export function setupScreen(app: App, done: () => void): Screen {
                 : tr("Almost there. You can start now and add the rest later in Settings.")
             buttons = [{ label: tr("Start Watching"), run: next }]
         }
-        if (step > 0 && name !== "done") buttons.push({ label: tr("Back"), run: back })
+        if (step > 0 && name !== "done" && !noSource) buttons.push({ label: tr("Back"), run: back })
         at = Math.min(at, buttons.length - 1)
         light()
     }
@@ -124,7 +141,8 @@ export function setupScreen(app: App, done: () => void): Screen {
             if (a === "left" && at > 0) at--
             else if (a === "right" && at < buttons.length - 1) at++
             else if (a === "ok") { buttons[at].run(); return true }
-            else if (a === "back") { back(); return true }
+            // back on the question: the step as it was
+            else if (a === "back") { if (noSource) { noSource = false; at = 0; draw() } else back(); return true }
             light()
             return true
         },
