@@ -274,8 +274,8 @@ pub async fn loaded(args: &Value) -> Result<Value> {
     }
 
     // an error clip instead of the title: reported, and the ui moves on to the next source (a file
-    // of the user's own is whatever it is)
-    let dud = !local && duration > 0.0 && duration < DUD_SECS;
+    // of the user's own is whatever it is, and so is a title tmdb lists as that short)
+    let dud = !local && duration > 0.0 && duration < DUD_SECS && !listed_short(&item).await;
     if dud {
         tracing::warn!("{:.0} s long: an error clip, not the title", duration);
         let r = rel.clone();
@@ -868,6 +868,24 @@ pub async fn match_next_source(args: &Value) -> Result<Value> {
     // the title to open it with (after "next episode" the ui's own target is the previous one)
     let target = json!({ "kind": q_kind(&item), "tmdb": item.tmdb, "season": item.season, "episode": item.episode });
     Ok(json!({ "stream": next, "start": pos, "target": target }))
+}
+
+/// tmdb lists this title as a couple of minutes at most (a short film, a mini episode): a clip that
+/// short is the title itself. no length listed: a clip is a clip
+async fn listed_short(item: &Item) -> bool {
+    let mins = if item.kind == "episode" {
+        let (Some(s), Some(e)) = (item.season, item.episode) else { return false };
+        let Ok(season) = tmdb::season(item.tmdb, s).await else { return false };
+        season
+            .get("episodes")
+            .and_then(Value::as_array)
+            .and_then(|a| a.iter().find(|x| x.get("episode").and_then(Value::as_i64) == Some(e)))
+            .and_then(|x| x.get("runtime"))
+            .and_then(Value::as_f64)
+    } else {
+        tmdb::details("movie", item.tmdb).await.ok().and_then(|d| d.get("runtime").and_then(Value::as_f64))
+    };
+    matches!(mins, Some(m) if m > 0.0 && m <= 2.0)
 }
 
 fn q_kind(item: &Item) -> &'static str {
