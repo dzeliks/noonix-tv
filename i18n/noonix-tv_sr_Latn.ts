@@ -1047,6 +1047,14 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Stereo</translation>
         </message>
         <message>
+            <source>%1 s back</source>
+            <translation>%1 s nazad</translation>
+        </message>
+        <message>
+            <source>%1 s ahead</source>
+            <translation>%1 s napred</translation>
+        </message>
+        <message>
             <source>Ends at %1</source>
             <translation>Kraj u %1</translation>
         </message>
@@ -2424,6 +2432,18 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>That code didn't work</source>
             <translation>Taj kod nije prošao</translation>
+        </message>
+        <message>
+            <source>Continue without an addon or extension?</source>
+            <translation>Nastaviti bez addona ili ekstenzije?</translation>
+        </message>
+        <message>
+            <source>Noonix TV will play only the videos in your folders. You can add an addon or extension any time in Settings › Sources.</source>
+            <translation>Noonix TV će puštati samo snimke iz tvojih foldera. Addon ili ekstenziju možeš dodati bilo kad u Podešavanja › Izvori.</translation>
+        </message>
+        <message>
+            <source>Add One</source>
+            <translation>Dodaj</translation>
         </message>
         <message>
             <source>Skip the speed check?</source>

@@ -5,6 +5,12 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- 1.0.1: iphone pass
+    "Continue without an addon or extension?": "Nastaviti bez addona ili ekstenzije?",
+    "Noonix TV will play only the videos in your folders. You can add an addon or extension any time in Settings › Sources.": "Noonix TV će puštati samo snimke iz tvojih foldera. Addon ili ekstenziju možeš dodati bilo kad u Podešavanja › Izvori.",
+    "Add One": "Dodaj",
+    "%1 s back": "%1 s nazad",
+    "%1 s ahead": "%1 s napred",
     # ---- 1.0.1: skip buttons go by themselves
     "Skip buttons": "Dugmad za preskakanje",
     "How long Skip Intro and Skip Recap stay up if you don't press them": "Koliko dugo Preskoči špicu i Preskoči rezime ostaju ako ih ne pritisneš",
