@@ -593,11 +593,11 @@ struct SetupView: View {
             GlassButton(text: model.name == "done" ? L("Start Watching") : model.name == "welcome" ? L("Get Started") : model.name == "terms" ? L("I Agree") : model.skippable ? L("Skip for Now") : L("Continue"),
                         primary: true, focused: model.onButtons && model.button == 0, u: u, flat: true)
                 .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if !model.onButtons { model.onButtons = true }; if model.button != 0 { model.button = 0 } } }
-                .onTapGesture { model.next(app: app) }
+                .onTap { model.next(app: app) }
             if model.step > 0 {
                 GlassButton(text: L("Back"), focused: model.onButtons && model.button == 1, u: u, flat: true)
                     .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if !model.onButtons { model.onButtons = true }; if model.button != 1 { model.button = 1 } } }
-                    .onTapGesture { model.back(app: app) }
+                    .onTap { model.back(app: app) }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsH = $0 }
@@ -613,7 +613,7 @@ struct SetupView: View {
                 } else {
                     SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1)
                         .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.onButtons { model.onButtons = false }; if model.index != i { model.index = i } } }
-                        .onTapGesture { model.onButtons = false; model.index = i; model.run(l, app: app) }
+                        .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { model.onButtons = false; model.index = i; model.run(l, app: app) }
                 }
             }
             .id(i)

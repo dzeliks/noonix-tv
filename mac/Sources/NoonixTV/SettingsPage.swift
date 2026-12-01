@@ -607,10 +607,9 @@ struct SettingsPage: View {
                                     if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if m.inPage { m.inPage = false }; if m.section != i { m.section = i } }
                                 }
                                 .contentShape(.rect)
-                                .onTapGesture {
+                                .onTap(m.section != i || s.id == "search" ? .select : nil) {
                                     if app.navFocused { app.navFocused = false }
                                     m.inPage = false
-                                    if m.section != i { Haptics.select() }
                                     m.section = i
                                     m.showNow()
                                     if s.id == "search" { m.openSearch(app: app) }
@@ -642,13 +641,13 @@ struct SettingsPage: View {
                                         .onContinuousHover { phase in
                                             if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.inPage { m.inPage = true }; if m.index != i { m.index = i } }
                                         }
-                                        .onTapGesture { m.inPage = true; m.index = i; m.run(l, app: app) }
+                                        .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.inPage = true; m.index = i; m.run(l, app: app) }
                                 } else {
                                     SettingsRow(line: l, focused: active && m.inPage && m.index == i, u: u)
                                         .onContinuousHover { phase in
                                             if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.inPage { m.inPage = true }; if m.index != i { m.index = i } }
                                         }
-                                        .onTapGesture { m.inPage = true; m.index = i; m.run(l, app: app) }
+                                        .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.inPage = true; m.index = i; m.run(l, app: app) }
                                 }
                             }
                             .id(i)
@@ -739,7 +738,6 @@ struct BrandRow: View {
         .hover { over = $0 }
         #if !os(macOS)
         .pressBox($box)
-        .tapTick()
         #endif
     }
 }
@@ -820,7 +818,6 @@ struct SettingsRow: View {
         .hover { over = $0 }
         #if !os(macOS)
         .pressBox($box)
-        .tapTick(line.checkable, on: !line.act.isEmpty)
         #endif
     }
 }

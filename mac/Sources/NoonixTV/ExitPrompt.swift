@@ -26,7 +26,7 @@ struct ExitPromptView: View {
                     ForEach(Array([L("Exit"), L("Stay")].enumerated()), id: \.offset) { i, t in
                         GlassButton(text: t, focused: choice == i, u: u, flat: true, width: 300 * u)
                             .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if app.exitChoice != i { app.exitChoice = i } } }
-                            .onTapGesture { i == 0 ? Platform.quit() : (app.exitChoice = nil) }
+                            .onTap { i == 0 ? Platform.quit() : (app.exitChoice = nil) }
                     }
                 }
             }
@@ -81,7 +81,7 @@ struct DataErrorView: View {
                 // ios apps don't quit themselves
                 if Platform.canQuit {
                     GlassButton(text: L("Close"), primary: true, focused: true, u: u, flat: true, width: 300 * u)
-                        .onTapGesture { Platform.quit() }
+                        .onTap { Platform.quit() }
                         .padding(.top, 56 * u)
                 }
             }
@@ -146,7 +146,7 @@ struct ConfirmView: View {
                     ForEach(Array([model.ok, model.cancel].enumerated()), id: \.offset) { i, t in
                         GlassButton(text: t, focused: model.choice == i, u: u, flat: true, width: bw)
                             .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.choice != i { model.choice = i } } }
-                            .onTapGesture { i == 0 ? app.confirmYes() : (app.confirm = nil) }
+                            .onTap { i == 0 ? app.confirmYes() : (app.confirm = nil) }
                     }
                 }
                 .padding(.top, 56 * u)

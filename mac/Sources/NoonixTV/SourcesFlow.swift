@@ -503,7 +503,7 @@ struct ExtensionSheetView: View {
                             .opacity(model.busy ? 0.5 : 1)
                             .contentShape(.capsule)
                             .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.button != i { model.button = i } } }
-                            .onTapGesture { model.act(b.act, app: app) }
+                            .onTap { model.act(b.act, app: app) }
                     }
                 }
                 .padding(.top, 4 * u)

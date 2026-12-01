@@ -69,6 +69,7 @@ enum Touch {
                 case .began:
                     axis = .none; row = nil; box = nil; last = .zero
                     fromEdge = g.location(in: v).x - t.x < 24
+                    TouchLog.note("pan began at \(Int(g.location(in: v).x - t.x)) fromEdge=\(fromEdge)")
                     Input.touched()
                 case .changed:
                     if fromEdge { return }
@@ -114,6 +115,7 @@ enum Touch {
             MainActor.assumeIsolated {
                 guard let app = AppModel.current else { return }
                 let t = g.translation(in: g.view).x, vel = g.velocity(in: g.view).x
+                TouchLog.note("edge state=\(g.state.rawValue) t=\(Int(t)) v=\(Int(vel)) canPull=\(app.canPullBack)")
                 switch g.state {
                 case .began:
                     pulling = AppModel.slides && app.canPullBack
@@ -144,6 +146,14 @@ enum Touch {
             let p = touches.first?.location(in: nil) ?? .zero
             start = p
             MainActor.assumeIsolated {
+                Haptics.at = p
+                if TouchLog.on {
+                    var chain: [String] = []
+                    var v = view?.hitTest(p, with: nil)
+                    while let x = v, chain.count < 4 { chain.append("\(type(of: x))".prefix(40) + " \(Int(x.convert(x.bounds, to: nil).minX)),\(Int(x.convert(x.bounds, to: nil).minY)) \(Int(x.bounds.width))x\(Int(x.bounds.height))"); v = x.superview }
+                    let a = AppModel.current
+                    TouchLog.note("down \(Int(p.x)),\(Int(p.y)) page=\(a?.page.rawValue ?? "") details=\(a?.detailStack.count ?? -1) canPull=\(a?.canPullBack ?? false) hits: " + chain.joined(separator: " < "))
+                }
                 Input.touched()
                 Haptics.ready()
                 FingerDown.shared.at = all.count == 1 ? p : nil

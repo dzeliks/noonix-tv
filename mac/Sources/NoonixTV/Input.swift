@@ -27,24 +27,67 @@ final class FingerDown {
     static func on(_ r: CGRect) -> Bool { shared.at.map { r.contains($0) } ?? false }
 }
 
+/// dev (NOONIX_TOUCHLOG=1, set by a devicectl launch): what fingers did, into Documents/touch.log, to find
+/// out on a real phone what a simulator can't tap
+enum TouchLog {
+    static let on = ProcessInfo.processInfo.environment["NOONIX_TOUCHLOG"] != nil
+    nonisolated(unsafe) private static var file: FileHandle?
+    static func note(_ s: @autoclosure () -> String) {
+        guard on else { return }
+        if file == nil {
+            let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("touch.log")
+            FileManager.default.createFile(atPath: url.path, contents: nil)
+            file = try? FileHandle(forWritingTo: url)
+        }
+        let line = String(format: "%.3f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) + s() + "\n"
+        file?.write(line.data(using: .utf8)!)
+    }
+}
+
 /// a soft tick under the finger when a button or a row is pressed (ios; nothing elsewhere). made
 /// ready as a finger lands, so it's on time
 @MainActor
 enum Haptics {
+    enum Kind { case soft, select }
     #if os(iOS)
-    private static let soft = UIImpactFeedbackGenerator(style: .soft)
-    private static let pick = UISelectionFeedbackGenerator()
-    private static let popper = UIImpactFeedbackGenerator(style: .medium)
-    private static let note = UINotificationFeedbackGenerator()
-    static func ready() { soft.prepare(); pick.prepare(); popper.prepare() }
+    // made for the window (ios 17.5+: a generator without a view may stay silent on newer systems)
+    private static var gens: (soft: UIImpactFeedbackGenerator, pick: UISelectionFeedbackGenerator,
+                              pop: UIImpactFeedbackGenerator, note: UINotificationFeedbackGenerator)?
+    private static var made: (soft: UIImpactFeedbackGenerator, pick: UISelectionFeedbackGenerator,
+                              pop: UIImpactFeedbackGenerator, note: UINotificationFeedbackGenerator) {
+        if let g = gens { return g }
+        let w = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first(where: \.isKeyWindow)
+        let g: (UIImpactFeedbackGenerator, UISelectionFeedbackGenerator, UIImpactFeedbackGenerator, UINotificationFeedbackGenerator)
+        if #available(iOS 17.5, *), let w {
+            g = (UIImpactFeedbackGenerator(style: .soft, view: w), UISelectionFeedbackGenerator(view: w),
+                 UIImpactFeedbackGenerator(style: .medium, view: w), UINotificationFeedbackGenerator(view: w))
+        } else {
+            g = (UIImpactFeedbackGenerator(style: .soft), UISelectionFeedbackGenerator(),
+                 UIImpactFeedbackGenerator(style: .medium), UINotificationFeedbackGenerator())
+        }
+        if w != nil { gens = g }
+        return g
+    }
+    /// where the finger is (the window's points): view-made generators play there
+    static var at: CGPoint?
+    static func ready() { let g = made; g.soft.prepare(); g.pick.prepare(); g.pop.prepare() }
     /// a hold bringing up a menu: the firmer tap a context menu gives
-    static func pop() { popper.impactOccurred(intensity: 0.75) }
+    static func pop() { TouchLog.note("haptic pop"); fire(made.pop, 0.75) }
     /// something finished well (added to the library, the speed check done)
-    static func done() { note.notificationOccurred(.success) }
+    static func done() {
+        TouchLog.note("haptic done")
+        if #available(iOS 17.5, *), let p = at { made.note.notificationOccurred(.success, at: p) } else { made.note.notificationOccurred(.success) }
+    }
     /// a button: a soft tap
-    static func soft(_ k: CGFloat = 0.7) { soft.impactOccurred(intensity: k) }
+    static func soft(_ k: CGFloat = 0.7) { TouchLog.note("haptic soft \(k)"); fire(made.soft, k) }
     /// a switch or a choice in a list: the lighter click a picker gives
-    static func select() { pick.selectionChanged() }
+    static func select() {
+        TouchLog.note("haptic select")
+        if #available(iOS 17.5, *), let p = at { made.pick.selectionChanged(at: p) } else { made.pick.selectionChanged() }
+    }
+    private static func fire(_ g: UIImpactFeedbackGenerator, _ k: CGFloat) {
+        if #available(iOS 17.5, *), let p = at { g.impactOccurred(intensity: k, at: p) } else { g.impactOccurred(intensity: k) }
+    }
     #else
     static func ready() {}
     static func soft(_ k: CGFloat = 0.7) {}
@@ -55,13 +98,18 @@ enum Haptics {
 }
 
 extension View {
-    /// a tap on this very view (not one under it on a hidden page) ticks
-    @ViewBuilder func tapTick(_ choice: Bool = false, on: Bool = true) -> some View {
-        #if os(iOS)
-        simultaneousGesture(TapGesture().onEnded { if !on { return }; if choice { Haptics.select() } else { Haptics.soft() } })
-        #else
-        self
-        #endif
+    /// the view's own tap, with the tick that fits it (one gesture: a tick gesture inside a row would
+    /// win over the row's tap and swallow it). nil = no tick (a line with nothing to do)
+    func onTap(_ kind: Haptics.Kind? = .soft, perform: @escaping () -> Void) -> some View {
+        onTapGesture {
+            TouchLog.note("tap \(String(describing: kind))")
+            switch kind {
+            case .soft: Haptics.soft()
+            case .select: Haptics.select()
+            case nil: break
+            }
+            perform()
+        }
     }
 
     /// keeps `box` on the view's place on screen (FingerDown.on(box) = pressed)
@@ -153,7 +201,13 @@ final class PageScroll {
     func fling(_ v: CGFloat) {
         guard let now = y else { return }
         goal = max(0, min(end, now - v * 0.32))
-        withAnimation(.timingCurve(0.15, 0.75, 0.3, 1, duration: 0.7)) { y = goal }
+        let dist = abs(goal - now)
+        guard dist > 0.5, abs(v) > 1 else { return }
+        // it leaves at the finger's own speed and slows to a stop (a short way to the end: sooner,
+        // never faster than the finger was)
+        let d = min(1.1, max(0.3, 3 * dist / abs(v)))
+        let slope = abs(v) * d / dist
+        withAnimation(.timingCurve(0.2, min(1, 0.2 * slope), 0.4, 1, duration: d)) { y = goal }
     }
     /// the keys on the scrolled page: row i comes in whole, the top row ends it
     func reveal(_ i: Int) {

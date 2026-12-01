@@ -442,7 +442,7 @@ struct DetailsView: View {
                         .onContinuousHover { phase in
                             if case .active = phase, Input.hoverLive { if model.zone != .actions { model.zone = .actions }; if model.action != i { model.action = i } }
                         }
-                        .onTapGesture { model.zone = .actions; model.action = i; model.act(a) }
+                        .onTap { model.zone = .actions; model.action = i; model.act(a) }
                 }
             }
         }
@@ -707,7 +707,6 @@ struct GlassButton: View {
         .animation(.easeOut(duration: 0.16), value: lit)
         #if !os(macOS)
         .pressBox($box)
-        .tapTick()
         #endif
     }
 }
@@ -764,7 +763,6 @@ struct RoundButton: View {
             .onContinuousHover { phase in
                 if case .active = phase { hover = true } else { hover = false }
             }
-            .onTapGesture(perform: action)
-            .tapTick()
+            .onTap(perform: action)
     }
 }

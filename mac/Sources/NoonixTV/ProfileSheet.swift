@@ -182,7 +182,7 @@ struct ProfileSheetView: View {
                             SettingsRow(line: l, focused: model.index == i, u: u, grow: 1)
                                 .opacity(model.busy ? 0.5 : 1)
                                 .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
-                                .onTapGesture { model.index = i; model.toggle(l.act) }
+                                .onTap(.select) { model.index = i; model.toggle(l.act) }
                         }
                     }
                 }
@@ -196,7 +196,7 @@ struct ProfileSheetView: View {
                         GlassButton(text: b.text, primary: b.primary, focused: model.index == opts.count && model.button == i, u: u, flat: true)
                             .opacity(model.busy ? 0.5 : 1)
                             .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != opts.count { model.index = opts.count }; if model.button != i { model.button = i } } }
-                            .onTapGesture { model.act(b.act, app: app) }
+                            .onTap { model.act(b.act, app: app) }
                     }
                 }
                 .padding(.top, 4 * u)

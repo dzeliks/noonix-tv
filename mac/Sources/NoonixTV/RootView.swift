@@ -282,7 +282,7 @@ struct TopNav: View {
                         .animation(Theme.lift, value: hover)
                         .contentShape(.circle)
                         .hover { inside in hover = inside ? -1 : hover == -1 ? nil : hover }
-                        .onTapGesture { app.openPicker() }
+                        .onTapGesture { if Theme.touch { Haptics.soft(0.6) }; app.openPicker() }
                 }
                 Spacer()
                 TimelineView(.everyMinute) { ctx in
@@ -380,6 +380,8 @@ struct TopNav: View {
     }
 
     private func pick(_ i: Int, _ p: Page) {
+        TouchLog.note("tab pick \(i)")
+        if Theme.touch { if app.navIndex != i { Haptics.select() } else { Haptics.soft(0.5) } }
         app.navFocused = true
         if app.navIndex != i { app.choose(p) } else { app.navFocused = false }
     }

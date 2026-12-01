@@ -189,7 +189,7 @@ struct FolderPickerView: View {
                                 SettingsRow(line: l, focused: model.index == i, u: u, grow: 1)
                                     .opacity(model.busy ? 0.5 : 1)
                                     .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
-                                    .onTapGesture { model.index = i; model.run(l, app: app) }
+                                    .onTap { model.index = i; model.run(l, app: app) }
                                     .id(i)
                             }
                             if lines.isEmpty && !model.busy {

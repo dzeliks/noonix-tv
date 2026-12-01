@@ -191,7 +191,7 @@ struct KeyEntryView: View {
                     PasteKey(u: u) { model.text += $0.trimmingCharacters(in: .whitespacesAndNewlines); model.status = "" }
                     #endif
                     GlassButton(text: L("Done"), primary: true, focused: false, u: u)
-                        .onTapGesture { model.submit() }
+                        .onTap { model.submit() }
                 }
                 if !ime {
                     Text(L("⌘V pastes, Return is done, Esc closes this."))

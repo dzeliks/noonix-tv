@@ -120,7 +120,7 @@ struct ProfilePicker: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .alignmentGuide(.bottom) { $0[.top] - (app.short ? 24 : 64) * u }
                     .onContinuousHover { phase in if case .active = phase, Input.hoverLive, !editing { if !model.onAuto { model.onAuto = true } } }
-                    .onTapGesture { app.setAutoLogin(!app.autoLogin) }
+                    .onTap(.select) { app.setAutoLogin(!app.autoLogin) }
             }
         }
     }
@@ -306,7 +306,7 @@ struct ProfileEditView: View {
             if !osk {
                 // the phone's or a real keyboard: no done of ours on it (does what a click beside the card does)
                 GlassButton(text: model.editId != 0 ? L("Save") : L("Create"), primary: true, focused: false, u: u)
-                    .onTapGesture { model.create() }
+                    .onTap { model.create() }
                 if !ime {
                     Text(Platform.ios ? L("Click a colour above.") : L("Click a colour or a picture above. Pictures: PNG or JPG files in %1", model.dir))
                         .font(Theme.text(22 * u)).foregroundStyle(Theme.fg3)
@@ -478,7 +478,7 @@ struct TraktChoiceView: View {
                         SettingsRow(line: l, focused: model.index == i, u: u, grow: 1)
                             .opacity(model.busy ? 0.5 : 1)
                             .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
-                            .onTapGesture { model.index = i; model.pick(i, app: app) }
+                            .onTap { model.index = i; model.pick(i, app: app) }
                     }
                 }
                 Text(model.busy ? L("Sending it to Trakt…") : L("Back changes nothing"))

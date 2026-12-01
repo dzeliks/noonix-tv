@@ -249,7 +249,7 @@ struct SourcesView: View {
             Spacer()
             GlassButton(text: L("Torrents?"), focused: model.zone == .torrents, u: u, height: 60 * u, flat: true)
                 .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.zone != .torrents { model.zone = .torrents } } }
-                .onTapGesture { model.zone = .torrents; model.askTorrentsNow(app: app) }
+                .onTap { model.zone = .torrents; model.askTorrentsNow(app: app) }
         }
         .frame(height: 64 * u)
     }
@@ -262,7 +262,7 @@ struct SourcesView: View {
             Spacer()
             GlassButton(text: L("Advanced"), focused: model.zone == .advanced, u: u, height: 60 * u, flat: true)
                 .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.zone != .advanced { model.zone = .advanced } } }
-                .onTapGesture { model.zone = .advanced; model.toggleTemplate() }
+                .onTap { model.zone = .advanced; model.toggleTemplate() }
         }
         .frame(height: 64 * u)
     }
@@ -287,7 +287,7 @@ struct SourcesView: View {
                 GlassButton(text: model.copied ? L("Copied") : L("Copy"), icon: "doc.on.doc", focused: model.zone == .copy, u: u, height: 56 * u, flat: true)
                     .padding(18 * u)
                     .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.zone != .copy { model.zone = .copy } } }
-                    .onTapGesture { model.zone = .copy; model.copyTemplate() }
+                    .onTap { model.zone = .copy; model.copyTemplate() }
             }
         }
     }
@@ -312,7 +312,7 @@ struct SourcesView: View {
                             .onContinuousHover { phase in
                                 if case .active = phase, Input.hoverLive { if model.zone != .list { model.zone = .list }; if model.index != i { model.index = i } }
                             }
-                            .onTapGesture {
+                            .onTap {
                                 if let pick = model.pick(i) { app.sources = nil; app.play(model.target, stream: pick) }
                             }
                             .contextMenu {
@@ -488,7 +488,6 @@ struct SourceRow: View {
         .padding(.horizontal, 28 * u)
         #if !os(macOS)
         .pressBox($box)
-        .tapTick()
         #endif
     }
 }

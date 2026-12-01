@@ -1072,19 +1072,19 @@ struct TimingSheet: View {
                     switch step {
                     case .ear:
                         RoundButton(icon: "chevron.left", u: u) { osd.nudge(-0.1) }
-                        GlassButton(text: L("Close"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.closeTiming(save: false) }
-                        GlassButton(text: L("Heard It"), primary: true, focused: false, u: u * 0.85, flat: true).onTapGesture { osd.heardIt() }
+                        GlassButton(text: L("Close"), focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: false) }
+                        GlassButton(text: L("Heard It"), primary: true, focused: false, u: u * 0.85, flat: true).onTap { osd.heardIt() }
                         RoundButton(icon: "chevron.right", u: u) { osd.nudge(0.1) }
                     case .which:
-                        GlassButton(text: L("On Screen"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.pickLine(0) }
-                        GlassButton(text: L("Not Up Yet"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.pickLine(1) }
+                        GlassButton(text: L("On Screen"), focused: false, u: u * 0.85, flat: true).onTap { osd.pickLine(0) }
+                        GlassButton(text: L("Not Up Yet"), focused: false, u: u * 0.85, flat: true).onTap { osd.pickLine(1) }
                     case .wait:
-                        GlassButton(text: L("Back"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.timingBack() }
+                        GlassButton(text: L("Back"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingBack() }
                     case .set:
                         RoundButton(icon: "chevron.left", u: u) { osd.nudge(-0.1) }
-                        GlassButton(text: L("By Ear"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.timingStep = .ear }
-                        GlassButton(text: L("Undo"), focused: false, u: u * 0.85, flat: true).onTapGesture { osd.closeTiming(save: false) }
-                        GlassButton(text: L("Keep"), primary: true, focused: false, u: u * 0.85, flat: true).onTapGesture { osd.closeTiming(save: true) }
+                        GlassButton(text: L("By Ear"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingStep = .ear }
+                        GlassButton(text: L("Undo"), focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: false) }
+                        GlassButton(text: L("Keep"), primary: true, focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: true) }
                         RoundButton(icon: "chevron.right", u: u) { osd.nudge(0.1) }
                     }
                 }
@@ -1485,8 +1485,7 @@ struct OsdView: View {
                     if Input.pointerLive { osd.point(b) }
                 } else if osd.hover == b { osd.hover = nil }
             }
-            .onTapGesture { osd.act(b) }
-            .tapTick()
+            .onTap { osd.act(b) }
     }
 }
 
@@ -1569,8 +1568,7 @@ private struct TransportKey: View {
                     if Input.pointerLive { osd.point(b) }
                 } else if osd.hover == b { osd.hover = nil }
             }
-            .onTapGesture { osd.act(b) }
-            .tapTick()
+            .onTap { osd.act(b) }
             #if !os(macOS)
             .pressBox($box)
             #endif
@@ -1646,8 +1644,7 @@ struct SkipPill: View {
         .animation(.easeOut(duration: 0.26), value: next)
         .contentShape(.rect)
         .hover { osd.hoverPill = $0 }
-        .onTapGesture { osd.skipAction() }
-        .tapTick()
+        .onTap { osd.skipAction() }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .padding(.trailing, Theme.margin(u))
         .padding(.bottom, (osd.shown ? 300 : 150) * u)
@@ -1879,7 +1876,7 @@ struct TrackPicker: View {
                                         focused: osd.pickerIndex == i, u: u, grow: 1)
                                 .id(i)
                                 .onContinuousHover { phase in if case .active = phase, Input.hoverLive, osd.pickerIndex != i { osd.pickerIndex = i } }
-                                .onTapGesture { osd.pickerIndex = i; osd.pick(i) }
+                                .onTap(.select) { osd.pickerIndex = i; osd.pick(i) }
                         }
                     }
                 }

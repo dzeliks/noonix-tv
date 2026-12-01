@@ -69,7 +69,7 @@ struct LibraryPage: View {
                             .onContinuousHover { phase in
                                 if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.head { m.head = true }; if m.headIndex != i { m.headIndex = i } }
                             }
-                            .onTapGesture { m.pickSection(s) }
+                            .onTap(.select) { m.pickSection(s) }
                     }
                 }
             }
