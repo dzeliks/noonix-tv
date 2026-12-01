@@ -10,6 +10,38 @@ private struct SheetFloor: View {
     }
 }
 
+/// a popup's contents (qml: the option lists clamp and flick): as they are when they fit, else a scroll view
+/// up to maxHeight with soft edges that keeps the lit row (its .id) in view. rows carry .id(index)
+struct FitList<Content: View>: View {
+    let maxHeight: CGFloat
+    var focus: Int?
+    let u: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content()
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) { content() }
+                    .scrollIndicators(.never)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .mask {
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18 * u)
+                            Color.black
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28 * u)
+                        }
+                    }
+                    .onChange(of: focus, initial: true) {
+                        guard let f = focus, !Input.pointerHolds else { return }
+                        withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(f, anchor: .center) }
+                    }
+            }
+        }
+        .frame(maxHeight: maxHeight)
+    }
+}
+
 /// one line of text (qml Marquee): elided at rest, scrolls through while active if it doesn't fit.
 /// the second copy follows the first round, so the loop has no jump
 struct Marquee: View {
@@ -109,6 +141,7 @@ struct ChoicesView: View {
         let u = app.u
         ZStack {
             SheetFloor { app.choices = nil }
+            FitList(maxHeight: app.size.height - 2 * max(24 * u, Theme.safeBottom) - 76 * u, focus: model.index, u: u) {
             VStack(alignment: .leading, spacing: 8 * u) {
                 Text(model.title).font(Theme.display(40 * u, .bold)).foregroundStyle(Theme.fg)
                     .padding(.horizontal, 30 * u)
@@ -136,7 +169,9 @@ struct ChoicesView: View {
                     .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
                     .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
                     .onTapGesture { model.choose(i, app: app) }
+                    .id(i)
                 }
+            }
             }
             .padding(.horizontal, 28 * u)
             .padding(.top, 48 * u)
@@ -388,6 +423,7 @@ final class SpeedCheckModel {
             let d = await json("bench.device", args)
             guard request == generation else { return }
             dev = (d?["score"] as? NSNumber).map { .value($0.doubleValue) } ?? .failed(L("Couldn't measure"))
+            if Theme.touch { Haptics.done() }
             measured()
         }
     }

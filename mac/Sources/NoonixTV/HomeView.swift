@@ -299,7 +299,7 @@ struct Backdrop: View {
 
     var body: some View {
         ZStack {
-            Color.black
+            Dusk()
             if let under { picture(under) }
             if let shown {
                 picture(shown).transition(.asymmetric(insertion: .opacity, removal: .identity))

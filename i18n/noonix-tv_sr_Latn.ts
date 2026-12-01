@@ -642,6 +642,10 @@
             <translation>Pusti od početka</translation>
         </message>
         <message>
+            <source>Go to Movie</source>
+            <translation>Idi na film</translation>
+        </message>
+        <message>
             <source>Checking Library…</source>
             <translation>Proveravam biblioteku…</translation>
         </message>

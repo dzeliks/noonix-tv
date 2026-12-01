@@ -596,11 +596,25 @@ struct SettingsPage: View {
                     VStack(spacing: 8 * u) {
                         ForEach(Array(SettingsModel.sections.enumerated()), id: \.offset) { i, s in
                             SettingsRow(line: .init(label: s.name, value: "›"), focused: active && !m.inPage && m.section == i, u: u)
-                                .opacity(m.section == i || (active && !m.inPage) ? 1 : 0.6)
+                                // a finger sees no focus: the open section keeps a quiet fill (an ipad sidebar's)
+                                .background {
+                                    if Theme.touch, m.section == i, s.id != "search" {
+                                        RoundedRectangle(cornerRadius: 24 * u).fill(Color.white.opacity(0.12))
+                                    }
+                                }
+                                .opacity(Theme.touch || m.section == i || (active && !m.inPage) ? 1 : 0.6)
                                 .onContinuousHover { phase in
                                     if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if m.inPage { m.inPage = false }; if m.section != i { m.section = i } }
                                 }
-                                .onTapGesture { m.section = i; m.showNow(); if s.id == "search" { m.openSearch(app: app) } }
+                                .contentShape(.rect)
+                                .onTapGesture {
+                                    if app.navFocused { app.navFocused = false }
+                                    m.inPage = false
+                                    if m.section != i { Haptics.select() }
+                                    m.section = i
+                                    m.showNow()
+                                    if s.id == "search" { m.openSearch(app: app) }
+                                }
                                 .id(i)
                         }
                     }

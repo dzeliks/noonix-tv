@@ -10,6 +10,8 @@ final class CardMenu {
     /// the card's art in the window (qml menuAt): the menu sits above it
     let at: CGRect?
     var index = 0
+    /// its rows don't fit the screen and scroll (a drag scrolls them instead of closing it)
+    @ObservationIgnored var scrolls = false
     var library = -1          // -1 asking, -2 failed, 0 no, 1 in the library
 
     init(item: Item, row: RowModel?, at: CGRect? = nil) {
@@ -31,6 +33,8 @@ final class CardMenu {
         var o: [(String, Act)] = []
         if episode { o.append((L("Go to Show"), .open)) } else if item.isMovie { o.append((L("Play"), .play)) }
         if (episode || item.isMovie), (item.progress ?? 0) > 0.01 { o.append((L("Play from Beginning"), .restart)) }
+        // a movie card plays on a press: its page is one menu away
+        if item.isMovie { o.append((L("Go to Movie"), .open)) }
         o.append((library == -1 ? L("Checking Library…") : library == -2 ? L("Retry Library") : library == 1 ? L("Remove from Library") : L("Add to Library"), .library))
         let rm = ["upnext": L("Remove from Up Next"), "continue": L("Remove from Continue Watching"),
                   "continue-movie": L("Remove from Continue Watching"), "recent": L("Remove from Recently Played")][row?.row.id ?? ""]
@@ -69,7 +73,9 @@ final class CardMenu {
         let it = item
         switch a {
         case .open:
-            if let show = it.show {
+            if it.isMovie {
+                app.detailStack.append(DetailsModel(item: it, app: app))
+            } else if let show = it.show {
                 app.detailStack.append(DetailsModel(item: Item.show(show, title: it.showTitle, backdrop: it.backdrop, poster: it.poster), app: app))
             }
         case .play:
@@ -98,6 +104,7 @@ final class CardMenu {
                     app.toast(on ? L("Couldn't add it") : L("Couldn't remove it"))
                     return
                 }
+                if on { Haptics.done() }
                 app.toast(on ? L("Added to Library") : L("Removed from Library"), action: L("Undo"), run: {
                     var back = args
                     back["on"] = !on
@@ -151,6 +158,8 @@ struct CardMenuView: View {
     let model: CardMenu
     /// the row under the mouse: only that one is lit for it
     @State private var overAt: Int?
+    /// the panel as drawn (the rows' text can make it taller than the sum says)
+    @State private var panelH: CGFloat = 0
 
     var body: some View {
         let u = app.u
@@ -160,7 +169,10 @@ struct CardMenuView: View {
         // card: the margin, above the middle
         let at = model.at ?? CGRect(x: Theme.margin(u), y: H / 2, width: 440 * u, height: 0)
         let w = max(440 * u, at.width)
-        let h = (64 + 32) * u + opts.reduce(0) { $0 + ($1.1 == .dismiss ? 108 : 84) * u }
+        // a short screen (a phone on its side): the rows scroll inside what fits
+        let rowsH = opts.reduce(0) { $0 + ($1.1 == .dismiss ? 108 : 84) * u }
+        let rowsMax = H - (120 + 40 + 64 + 32 + 40) * u - Theme.safeBottom
+        let h = panelH > 0 ? panelH : (64 + 32) * u + min(rowsH, rowsMax)
         let x = max(40 * u, min(at.minX, W - w - 40 * u))
         let y = max(120 * u, min(H - h - 40 * u, at.minY - h - 20 * u > 120 * u ? at.minY - h - 20 * u : at.maxY + 20 * u))
         ZStack(alignment: .topLeading) {
@@ -170,6 +182,8 @@ struct CardMenuView: View {
                     .font(Theme.display(24 * u, .semibold)).foregroundStyle(Theme.fg2).lineLimit(1)
                     .padding(.horizontal, 30 * u)
                     .frame(height: 64 * u)
+                FitList(maxHeight: rowsMax, focus: model.index, u: u) {
+                VStack(spacing: 0) {
                 ForEach(Array(opts.enumerated()), id: \.offset) { i, o in
                     let foc = Theme.lit(model.index == i, overAt == i)
                     Text(o.0)
@@ -183,10 +197,15 @@ struct CardMenuView: View {
                         .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
                         .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
                         .onTapGesture { model.run(o.1, app: app) }
+                        .id(i)
+                }
+                }
                 }
             }
             .padding(16 * u)
+            .onChange(of: rowsH * 1.1 > rowsMax, initial: true) { model.scrolls = rowsH * 1.1 > rowsMax }
             .frame(width: w)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelH = $0 }
             .panelGlass(40 * u, u: u)
             .offset(x: x, y: y)
         }

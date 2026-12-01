@@ -46,6 +46,7 @@ FocusScope {
             width: parent.width - 56 * ch.u
             spacing: 10 * ch.u
             Text {
+                id: titleText
                 x: 30 * ch.u
                 width: parent.width - 60 * ch.u
                 text: ch.title
@@ -54,6 +55,7 @@ FocusScope {
                 font { family: Theme.display; pixelSize: 36 * ch.u; weight: Font.Bold }
             }
             Text {
+                id: detailText
                 visible: text !== ""
                 x: 30 * ch.u
                 width: parent.width - 60 * ch.u
@@ -66,8 +68,13 @@ FocusScope {
             ListView {
                 id: list
                 width: parent.width
-                height: contentHeight
-                interactive: false
+                // a short screen (a phone on its side): the rows flick inside what's left
+                readonly property real room: ch.height - 2 * Math.max(24 * ch.u, Theme.safeBottom) - (44 + 28) * ch.u
+                                             - titleText.height - (detailText.visible ? detailText.height + body.spacing : 0) - body.spacing
+                height: Math.min(contentHeight, Math.max(84 * ch.u, room))
+                interactive: contentHeight > height + 1
+                clip: interactive
+                boundsBehavior: Flickable.StopAtBounds
                 model: ch.options
                 keyNavigationEnabled: true
                 delegate: Toggle {

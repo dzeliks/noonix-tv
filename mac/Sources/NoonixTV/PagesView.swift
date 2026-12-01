@@ -7,12 +7,21 @@ import SwiftUI
 
 /// the frosted wallpaper the tv app puts behind library, search and settings: here the mac's own
 /// desktop picture
+/// what shows where there's no picture (qml WallGlass): a quiet purple dusk, never flat black
+struct Dusk: View {
+    var body: some View {
+        LinearGradient(colors: [Color(red: 0x1b / 255, green: 0x16 / 255, blue: 0x30 / 255),
+                                Color(red: 0x05 / 255, green: 0x05 / 255, blue: 0x08 / 255)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+}
+
 struct Wallpaper: View {
     @State private var img: NSImage?
 
     var body: some View {
         ZStack {
-            Color.black
+            Dusk()
             if let img {
                 Image(nsImage: img).resizable().scaledToFill()
                     .blur(radius: 70)

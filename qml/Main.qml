@@ -459,6 +459,8 @@ Window {
         // resume is the default everywhere (apple tv); starting over is one menu away
         if ((it.kind === "episode" || it.kind === "movie") && (it.progress || 0) > 0.01)
             o.push({ label: qsTr("Play from Beginning"), act: "restart" })
+        // a movie card plays on a press: its page is one menu away
+        if (it.kind === "movie") o.push({ label: qsTr("Go to Movie"), act: "open" })
         o.push({ label: libraryState === -1 ? qsTr("Checking Library…") : libraryState === -2 ? qsTr("Retry Library") : libraryState === 1 ? qsTr("Remove from Library") : qsTr("Add to Library"), act: "library" })
         var rm = { upnext: qsTr("Remove from Up Next"), "continue": qsTr("Remove from Continue Watching"), "continue-movie": qsTr("Remove from Continue Watching"), recent: qsTr("Remove from Recently Played") }[menuRow]
         if (rm) o.push({ label: rm, act: "dismiss" })
@@ -498,7 +500,7 @@ Window {
         menuPopup.visible = false
         focusPage()
         if (o.act === "open") {
-            detailStack = detailStack.concat([{ kind: "show", id: it.show, title: it.showTitle, backdrop: it.backdrop, poster: it.poster }])
+            detailStack = detailStack.concat([it.kind === "movie" ? it : { kind: "show", id: it.show, title: it.showTitle, backdrop: it.backdrop, poster: it.poster }])
         } else if (o.act === "play") {
             startPlay({ kind: "movie", tmdb: it.id }, null, it)
         } else if (o.act === "restart") {
@@ -1001,8 +1003,12 @@ Window {
             x: optPanel.x + 16 * win.u
             y: optHead.y + optHead.height
             width: optPanel.width - 32 * win.u
-            height: win.menuOptions.reduce(function (h, o) { return h + (o.act === "dismiss" ? 108 : 84) * win.u }, 0)
-            interactive: false
+            // a short screen (a phone on its side): the rows flick inside what fits
+            readonly property real full: win.menuOptions.reduce(function (h, o) { return h + (o.act === "dismiss" ? 108 : 84) * win.u }, 0)
+            height: Math.min(full, win.height - (120 + 40 + 64 + 32 + 40) * win.u - Theme.safeBottom)
+            interactive: full > height + 1
+            clip: interactive
+            boundsBehavior: Flickable.StopAtBounds
             model: win.menuOptions
             keyNavigationEnabled: true
             delegate: Toggle {

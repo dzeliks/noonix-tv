@@ -34,7 +34,13 @@ enum Haptics {
     #if os(iOS)
     private static let soft = UIImpactFeedbackGenerator(style: .soft)
     private static let pick = UISelectionFeedbackGenerator()
-    static func ready() { soft.prepare(); pick.prepare() }
+    private static let popper = UIImpactFeedbackGenerator(style: .medium)
+    private static let note = UINotificationFeedbackGenerator()
+    static func ready() { soft.prepare(); pick.prepare(); popper.prepare() }
+    /// a hold bringing up a menu: the firmer tap a context menu gives
+    static func pop() { popper.impactOccurred(intensity: 0.75) }
+    /// something finished well (added to the library, the speed check done)
+    static func done() { note.notificationOccurred(.success) }
     /// a button: a soft tap
     static func soft(_ k: CGFloat = 0.7) { soft.impactOccurred(intensity: k) }
     /// a switch or a choice in a list: the lighter click a picker gives
@@ -43,6 +49,8 @@ enum Haptics {
     static func ready() {}
     static func soft(_ k: CGFloat = 0.7) {}
     static func select() {}
+    static func pop() {}
+    static func done() {}
     #endif
 }
 
@@ -566,6 +574,18 @@ enum DevKeys {
     /// the simulator is shot from outside (simctl io)
     @MainActor static func shot(_ path: String) {}
     #endif
+    #if os(iOS)
+    @MainActor static func hit(_ arg: String) {
+        let parts = arg.split(separator: ":", maxSplits: 1).map(String.init)
+        let p = parts.first?.split(separator: ",").compactMap { Double($0) } ?? []
+        guard parts.count == 2, p.count == 2, let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .flatMap(\.windows).first(where: \.isKeyWindow) else { return }
+        var out = ""
+        var v = w.hitTest(CGPoint(x: p[0], y: p[1]), with: nil)
+        while let x = v { out += "\(type(of: x)) \(x.convert(x.bounds, to: w))\n"; v = x.superview }
+        try? out.write(toFile: parts[1], atomically: true, encoding: .utf8)
+    }
+    #endif
 
     static func install(_ send: @escaping @MainActor (Key) -> Bool, typed: @escaping @MainActor (Typed) -> Bool) {
         guard let path = ProcessInfo.processInfo.environment["NOONIX_KEYS"] else { return }
@@ -588,6 +608,11 @@ enum DevKeys {
                             if line.hasPrefix("fling:"), let v = Double(line.dropFirst(6)) { AppModel.current?.fling(v); return }
                             if line.hasPrefix("kind:") { withAnimation(.easeOut(duration: 0.24)) { AppModel.current?.search.kind = String(line.dropFirst(5)) }; return }
                             if line.hasPrefix("page:"), let p = Page(rawValue: String(line.dropFirst(5))) { Input.touched(); AppModel.current?.choose(p); AppModel.current?.navFocused = false; return }
+                            // what a finger at x,y (window points) would land on: hit:<x>,<y>:<file>
+                            if line.hasPrefix("hit:") { hit(String(line.dropFirst(4))); return }
+                            // a title page pulled back by x points (pull:<x>), let go (pullend:1 goes back, 0 springs home)
+                            if line.hasPrefix("pull:"), let x = Double(line.dropFirst(5)) { AppModel.current?.backDrag = x; return }
+                            if line.hasPrefix("pullend:") { AppModel.current?.endPull(commit: line.hasSuffix("1")); return }
                             #endif
                             #if os(macOS)
                             if line == "fullscreen" { WindowState.shared.toggle(); return }

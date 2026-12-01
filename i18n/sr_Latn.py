@@ -295,6 +295,7 @@ T = {
     "Options": "Opcije",
     # ---- main
     "Go to Show": "Idi na seriju",
+    "Go to Movie": "Idi na film",
     "Play from Beginning": "Pusti od početka",
     "Checking Library…": "Proveravam biblioteku…",
     "Retry Library": "Ponovo proveri biblioteku",

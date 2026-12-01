@@ -348,7 +348,7 @@ struct DetailsView: View {
         }
         .frame(width: W, height: H, alignment: .topLeading)
         .clipped()
-        .background(Color.black)
+        .background { Dusk() }
     }
 
     // identity on the left, the story on the right (room for the whole plot)
