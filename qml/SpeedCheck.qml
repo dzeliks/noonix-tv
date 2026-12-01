@@ -71,9 +71,11 @@ FocusScope {
             sc.levels = d.levels || []
             if (!sc.net && d.mbps !== null && d.mbps !== undefined) sc.net = { mbps: d.mbps }
             if (!sc.dev && d.device !== null && d.device !== undefined) sc.dev = { score: d.device }
-            if (auto) sc.run()
+            // the sheet fades in first: the download and the decode test start once it's still
+            if (auto) runSoon.restart()
         })
     }
+    Timer { id: runSoon; interval: 350; onTriggered: sc.run() }
     function close() { opacity = 0; closed() }
     // no internet worth waiting for: straight on to the device
     function skip() {

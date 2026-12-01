@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Shapes
 
 // playback controls, tv osc layout on the 1080 grid: logo/title + episode line bottom
 // left, seek bar, times, then a liquid glass row: subtitles + audio left, -10 / play / +10
@@ -370,10 +371,81 @@ FocusScope {
                     // the first tap of the pair toggled the controls: keep them up while jumping
                     Player.seek(side * 10)
                     osd.show()
+                    jumpFlash.hit(side)
                     return
                 }
                 if (osd.shown) osd.hide()
                 else osd.show()
+            }
+        }
+    }
+
+    // a double tap's jump: a soft glow from that edge, the arrow and how far (taps in a row add up)
+    Item {
+        id: jumpFlash
+        property int side: 1
+        property int secs: 10
+        property int n: 0
+        width: osd.width * 0.36
+        height: osd.height
+        x: side < 0 ? 0 : osd.width - width
+        clip: true
+        opacity: 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        function hit(s) {
+            secs = opacity > 0.01 && side === s ? secs + 10 : 10
+            side = s
+            n++
+            opacity = 1
+            pop.restart()
+            fade.restart()
+        }
+        Timer { id: fade; interval: 800; onTriggered: jumpFlash.opacity = 0 }
+        Shape {
+            width: 900 * osd.u; height: 1100 * osd.u
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: jumpFlash.side * 260 * osd.u
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeWidth: -1
+                fillGradient: RadialGradient {
+                    centerX: 450 * osd.u; centerY: 550 * osd.u; centerRadius: 420 * osd.u
+                    focalX: centerX; focalY: centerY
+                    GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.16) }
+                    GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
+                }
+                startX: 0; startY: 0
+                PathLine { x: 900 * osd.u; y: 0 }
+                PathLine { x: 900 * osd.u; y: 1100 * osd.u }
+                PathLine { x: 0; y: 1100 * osd.u }
+                PathLine { x: 0; y: 0 }
+            }
+        }
+        Column {
+            anchors.centerIn: parent
+            spacing: 10 * osd.u
+            Symbol {
+                id: jumpIcon
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 64 * osd.u; height: width
+                weight: 2.2
+                color: Theme.fg
+                name: jumpFlash.side < 0 ? "back10" : "fwd10"
+                SequentialAnimation on scale {
+                    id: pop
+                    running: false
+                    NumberAnimation { to: 1.18; duration: 110; easing.type: Easing.OutCubic }
+                    NumberAnimation { to: 1; duration: 220; easing.type: Easing.OutBack }
+                }
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: jumpFlash.side < 0 ? qsTr("%1 s back").arg(jumpFlash.secs) : qsTr("%1 s ahead").arg(jumpFlash.secs)
+                color: Theme.fg
+                font { family: Theme.text; pixelSize: 28 * osd.u; weight: Font.DemiBold; features: { "tnum": 1 } }
+                layer.enabled: true
+                layer.effect: MultiEffect { shadowEnabled: true; shadowColor: Qt.rgba(0, 0, 0, 0.5); shadowBlur: 0.6 }
             }
         }
     }
@@ -670,7 +742,10 @@ FocusScope {
         // the row at H-86: glass at rest, white when focused
         Row {
             id: leftRow
-            x: osd.phone ? transport.x + transport.width + 18 * osd.u : Theme.margin
+            // a phone with nothing on the right (no volume, no full screen): the track buttons take that
+            // side, the transport stays under the left thumb
+            readonly property bool toRight: osd.phone && !osd.mouse && !osd.fullButton
+            x: toRight ? parent.width - Theme.margin - width : osd.phone ? transport.x + transport.width + 18 * osd.u : Theme.margin
             y: parent.height - 86 * osd.u - height / 2
             spacing: 18 * osd.u
             RowButton { id: subsBtn; key: "subs"; icon: "subtitles"; text: chrome.compact ? "" : osd.subLabel }
@@ -683,16 +758,15 @@ FocusScope {
             x: osd.phone ? Theme.margin : Math.max((parent.width - width) / 2, leftRow.x + leftRow.width + 18 * osd.u)
             y: parent.height - 86 * osd.u - height / 2
             // 14 round the 76 circles and 10 round play: the end circles sit concentric in the capsule.
-            // android tv: as tall as the other buttons (76), 6 round its 64 play. phones: a size up for a thumb
-            readonly property bool small: Theme.android && !osd.phone
-            readonly property bool thumb: osd.phone
-            width: tRow.width + (small ? 12 : thumb ? 16 : 28) * osd.u
-            height: (small ? 76 : thumb ? 92 : 104) * osd.u
+            // android: as tall as the other buttons (76), 6 round its 64 play
+            readonly property bool small: Theme.android
+            width: tRow.width + (small ? 12 : 28) * osd.u
+            height: (small ? 76 : 104) * osd.u
             Glass { anchors.fill: parent; kind: "chip"; radius: height / 2 }
             Row {
                 id: tRow
                 anchors.centerIn: parent
-                spacing: (transport.small ? 4 : transport.thumb ? 6 : 10) * osd.u
+                spacing: (transport.small ? 4 : 10) * osd.u
                 Repeater {
                     model: ["rew", "play", "fwd"]
                     Item {
@@ -700,8 +774,7 @@ FocusScope {
                         // touch: play is the white one, the others light while pressed
                         readonly property bool foc: Theme.touch ? modelData === "play" || tp.down
                                                                 : Theme.lit(osd.zone === "row" && osd.buttons[osd.rowIndex] === modelData, tp)
-                        width: (transport.small ? (modelData === "play" ? 64 : 58) : transport.thumb ? (modelData === "play" ? 76 : 70)
-                                                                                    : (modelData === "play" ? 84 : 76)) * osd.u
+                        width: (transport.small ? (modelData === "play" ? 64 : 58) : (modelData === "play" ? 84 : 76)) * osd.u
                         height: width
                         anchors.verticalCenter: parent.verticalCenter
                         Rectangle {
@@ -714,7 +787,7 @@ FocusScope {
                         }
                         Symbol {
                             anchors.centerIn: parent
-                            width: (modelData === "play" ? 46 : 38) * (transport.small ? 0.76 : transport.thumb ? 0.92 : 1) * osd.u; height: width
+                            width: (modelData === "play" ? 46 : 38) * (transport.small ? 0.76 : 1) * osd.u; height: width
                             weight: 2.2
                             color: parent.foc ? Theme.focusFg : Theme.fg
                             name: modelData === "play" ? (Player.paused ? "play" : "pause") : modelData === "rew" ? "back10" : "fwd10"

@@ -127,6 +127,11 @@ FocusScope {
             out.push({ label: qsTr("Add Profile"), checkable: false, value: "+", act: "add" })
         } else if (name === "videos") {
             out = out.concat(flow.lines, flow.debridLines, flow.torrentLines)
+            // adding a source sits right under the library switch, not at the end of the list
+            var add = out.filter(function (l) { return l.act === "src:url" || l.act === "src:file" })
+            out = out.filter(function (l) { return l.act !== "src:url" && l.act !== "src:file" })
+            var at = out.findIndex(function (l) { return l.act === "lib:on" })
+            if (at >= 0) out.splice.apply(out, [at + 1, 0].concat(add)); else out = out.concat(add)
             if (acc.tmdb && !acc.tmdb.builtin) {
                 out.push({ header: true, label: qsTr("Movie and show info") })
                 out.push({ label: qsTr("TMDB key"), detail: acc.tmdb.set ? qsTr("Set up") : qsTr("A free API key from themoviedb.org › Settings › API. Without it home stays empty"),
@@ -309,6 +314,17 @@ FocusScope {
         }
         if (name === "terms") Api.call("setup.agree", {}, function () { if (setup.termsOnly) finish.start() })
         if (termsOnly) return
+        // no addon or extension: say plainly what that leaves, once. neutral on purpose: own videos
+        // are a full answer, nothing here points anywhere
+        if (name === "videos" && !flow.addons.length && !flow.exts.length && !noSourceSure) {
+            skipAsk.open({ title: qsTr("Continue without an addon or extension?"),
+                           detail: qsTr("Noonix TV will play only the videos in your folders. You can add an addon or extension any time in Settings › Sources."),
+                           ok: qsTr("Continue"), cancel: qsTr("Add One"),
+                           yes: function () { setup.noSourceSure = true; setup.next() },
+                           // back or a tap outside land here too: only the focus moves to the add line
+                           no: function () { setup.focusAct("src:url") } })
+            return
+        }
         // on without a reading: say what that risks, once
         if (name === "benchmark" && !speed.running && !speed.netDone && !speed.devDone && !skipSure) {
             skipAsk.open({ title: qsTr("Skip the speed check?"),
@@ -339,12 +355,26 @@ FocusScope {
     property int target: 0
     property bool benchAsked: false
     property bool skipSure: false
+    property bool noSourceSure: false
+    // the focus onto a line of this step (after a sheet over it has closed and let go of it)
+    function focusAct(a) {
+        Qt.callLater(function () {
+            var i = setup.lines.findIndex(function (l) { return l.act === a })
+            if (i < 0) return
+            list.currentIndex = i
+            setup.keepIndex = i
+            list.forceActiveFocus()
+            list.positionViewAtIndex(i, ListView.Contain)
+        })
+    }
     function loadQuality() { Api.call("quality.options", {}, function (ok, d) { if (ok) setup.quality = d }) }
     onNameChanged: {
         scroller.contentY = 0
-        // comes up by itself once, while the step slides in
-        if (name === "benchmark" && !benchAsked) { benchAsked = true; speed.open(true) }
         if (name === "quality") loadQuality()
+    }
+    // after the slide: the speed check's sheet and its work don't fight the step coming in
+    function entered() {
+        if (name === "benchmark" && !benchAsked) { benchAsked = true; speed.open(true) }
     }
     function go(n) {
         if (turn.running) return
@@ -366,6 +396,7 @@ FocusScope {
             NumberAnimation { target: pane; property: "opacity"; to: 1; duration: 280; easing.type: Easing.OutCubic }
             NumberAnimation { target: shift; property: "x"; to: 0; duration: 340; easing.type: Easing.OutCubic }
         }
+        ScriptAction { script: setup.entered() }
     }
     // done: the words go, the app's window zooms in to the whole screen and sharpens
     SequentialAnimation {

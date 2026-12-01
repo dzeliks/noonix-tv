@@ -372,7 +372,7 @@ FocusScope {
                         readonly property real over: Math.max(0, tall - height)
                         layer.enabled: over > 1
                         // at rest only whole lines show (no sliver of the next one), soft edges while it moves
-                        property real open: rollAnim.running ? 1 : 0
+                        property real open: rollAnim.running || (hand && plotRoll.y < -0.5) ? 1 : 0
                         Behavior on open { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
                         layer.effect: ShaderEffect {
                             readonly property real edge: plot.pad / plot.height
@@ -398,7 +398,30 @@ FocusScope {
                             }
                         }
                         // read, roll down, wait, come back: one animator at a time, the timer in between idles
-                        readonly property bool rolling: on && over > 1 && page.visible
+                        readonly property bool rolling: on && over > 1 && page.visible && !hand
+                        // the wheel or a finger moves the story itself (not the page); it stays where it was put
+                        property bool hand: false
+                        function take() { if (!hand) { hand = true; rollAnim.stop(); rollWait.stop() } }
+                        function moveTo(y) { plotRoll.y = Math.max(-over, Math.min(0, y)) }
+                        WheelHandler {
+                            enabled: plot.over > 1
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: function (e) {
+                                plot.take()
+                                plot.moveTo(plotRoll.y + (e.pixelDelta.y !== 0 ? e.pixelDelta.y : e.angleDelta.y / 120 * 60 * page.u))
+                                e.accepted = true
+                            }
+                        }
+                        DragHandler {
+                            enabled: plot.over > 1
+                            target: null
+                            xAxis.enabled: false
+                            acceptedDevices: PointerDevice.TouchScreen
+                            grabPermissions: PointerHandler.CanTakeOverFromAnything
+                            property real from: 0
+                            onActiveChanged: if (active) { plot.take(); from = plotRoll.y }
+                            onTranslationChanged: if (active) plot.moveTo(from + translation.y)
+                        }
                         property bool atEnd: false
                         YAnimator {
                             id: rollAnim
@@ -417,6 +440,7 @@ FocusScope {
                             }
                         }
                         onRollingChanged: {
+                            if (hand) return
                             rollAnim.stop()
                             rollWait.stop()
                             atEnd = false
@@ -424,7 +448,7 @@ FocusScope {
                             if (rolling) rollWait.start()
                         }
                         property bool on: true
-                        function reset() { on = false; Qt.callLater(function () { plot.on = true }) }
+                        function reset() { hand = false; on = false; Qt.callLater(function () { plot.on = true }) }
                         onOverChanged: reset()
                         Connections { target: plotText; function onTextChanged() { plot.reset() } }
                     }
