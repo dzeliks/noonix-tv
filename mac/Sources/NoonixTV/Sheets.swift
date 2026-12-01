@@ -22,7 +22,8 @@ struct FitList<Content: View>: View {
         ViewThatFits(in: .vertical) {
             content()
             ScrollViewReader { proxy in
-                ScrollView(.vertical) { content() }
+                // the fades cover only what's scrolled under them: at rest the first and last rows are whole
+                ScrollView(.vertical) { content().padding(.top, 18 * u).padding(.bottom, 28 * u) }
                     .scrollIndicators(.never)
                     .scrollBounceBehavior(.basedOnSize)
                     .mask {
@@ -38,7 +39,31 @@ struct FitList<Content: View>: View {
                     }
             }
         }
-        .frame(maxHeight: maxHeight)
+        .modifier(UpTo(maxHeight))
+    }
+}
+
+/// as tall as what's inside, up to `max` (a plain maxHeight frame takes all it's offered: empty
+/// space above and below a short list)
+private struct UpTo: ViewModifier {
+    let max: CGFloat
+    init(_ max: CGFloat) { self.max = max }
+    func body(content: Content) -> some View { UpToLayout(max: max) { content } }
+}
+
+private struct UpToLayout: Layout {
+    let max: CGFloat
+    private func height(_ p: ProposedViewSize, _ s: Subviews) -> CGFloat {
+        let ideal = s.first?.sizeThatFits(.init(width: p.width, height: nil)).height ?? 0
+        return Swift.max(0, Swift.min(ideal, max, p.height ?? .infinity))
+    }
+    func sizeThatFits(proposal p: ProposedViewSize, subviews s: Subviews, cache: inout ()) -> CGSize {
+        let h = height(p, s)
+        let w = s.first?.sizeThatFits(.init(width: p.width, height: h)).width ?? 0
+        return CGSize(width: p.width ?? w, height: h)
+    }
+    func placeSubviews(in b: CGRect, proposal p: ProposedViewSize, subviews s: Subviews, cache: inout ()) {
+        s.first?.place(at: b.origin, proposal: .init(width: b.width, height: b.height))
     }
 }
 
@@ -265,12 +290,12 @@ struct BindSheetView: View {
                     GlassButton(text: L("Back"), icon: "arrow.left", focused: model.zone == 1 && model.choice == 0, u: u, flat: true)
                         .contentShape(.capsule)
                         .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.zone != 1 { model.zone = 1 }; if model.choice != 0 { model.choice = 0 } } }
-                        .onTapGesture { model.close(app: app) }
+                        .onTap { model.close(app: app) }
                     GlassButton(text: L("Clear Slot %1", model.slot + 1), focused: model.zone == 1 && model.choice == 1, u: u, flat: true)
                         .contentShape(.capsule)
                         .opacity(model.bound.indices.contains(model.slot) ? 1 : 0.45)
                         .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.zone != 1 { model.zone = 1 }; if model.choice != 1 { model.choice = 1 } } }
-                        .onTapGesture { model.clearSlot(app: app) }
+                        .onTap { model.clearSlot(app: app) }
                 }
                 .padding(.top, 30 * u)
             }
@@ -594,11 +619,11 @@ struct SpeedCheckView: View {
                         .contentShape(.capsule)
                         .opacity(model.running && !live ? 0.45 : 1)
                         .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.choice != 0 { model.choice = 0 } } }
-                        .onTapGesture { model.left(app: app) }
+                        .onTap { model.left(app: app) }
                     GlassButton(text: L("Done"), primary: true, focused: model.choice == 1, u: u, flat: true)
                         .contentShape(.capsule)
                         .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.choice != 1 { model.choice = 1 } } }
-                        .onTapGesture { app.speed = nil }
+                        .onTap { app.speed = nil }
                 }
                 .padding(.top, 44 * u)
             }
