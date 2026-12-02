@@ -132,7 +132,7 @@ extension GridModel {
         picked = true
         guard section != s else { return }
         section = s
-        items = []
+        items = cache[s] ?? []
         index = 0
         Task { await load() }
     }

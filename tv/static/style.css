@@ -290,8 +290,17 @@ html, body {
 
 .details .episodes { position: relative; height: 317px; margin-top: 34px; }
 .details .episodes .track { top: 0; }
+.details .episodes { transition: opacity 0.2s ease-out; }
 .card.wide { width: 400px; height: auto; margin-right: 44px; }
 .card.wide .art { height: 225px; border-radius: 18px; }
+/* the episodes' end: the next season */
+.card.wide.next { width: 240px; }
+.card.next .art {
+    display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
+    -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+    background-color: rgba(255, 255, 255, 0.14); color: #fff; font-size: 26px; font-weight: 600;
+}
+.card.next .art .ico { margin-bottom: 14px; }
 .card.wide .label {
     margin-top: 16px; font-size: 25px; font-weight: 600;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

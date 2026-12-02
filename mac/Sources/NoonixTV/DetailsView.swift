@@ -72,6 +72,12 @@ final class DetailsModel: Identifiable {
         if let i = s.episodes.firstIndex(where: { $0.season == t.season && $0.episode == t.episode }) { episodeIndex = i } else { episodeIndex = 0 }
     }
 
+    /// the season after the one shown, if the show has one
+    var nextSeason: SeasonInfo? {
+        guard let i = seasons.firstIndex(where: { $0.number == (season?.number ?? seasonNo) }) else { return nil }
+        return seasons[safe: i + 1]
+    }
+
     /// past the row's end: the next season from its first episode, before the start: the one before from its last
     private var landAt: Bool?
     @discardableResult func stepSeason(_ dir: Int) -> Bool {
@@ -507,7 +513,7 @@ struct DetailsView: View {
 
     private func episodes(u: CGFloat, W: CGFloat, height: CGFloat) -> some View {
         let eps = model.season?.episodes ?? []
-        return CardStrip(items: eps, style: "episode", index: model.episodeIndex, focused: app.sources == nil && model.zone == .episodes, u: u, width: W,
+        return ZStack(alignment: .topLeading) { CardStrip(items: eps, style: "episode", index: model.episodeIndex, focused: app.sources == nil && model.zone == .episodes, u: u, width: W,
                          restSlot: 1, spacing: 44 * u,
                          labels: { e in
                              let n = e.episode ?? 0
@@ -516,9 +522,16 @@ struct DetailsView: View {
                          },
                          badge: { $0.watched == true },
                          pastEnd: { model.stepSeason($0) },
+                         tail: model.nextSeason.map { _ in L("Next Season") },
+                         tailTap: { model.stepSeason(1) },
                          point: { i in if model.zone != .episodes { model.zone = .episodes }; if model.episodeIndex != i { model.episodeIndex = i } },
                          activate: { i in model.playEpisode(i) })
-            .frame(height: height, alignment: .top)
+            // another season: the whole row crossfades in at its start, no card slides across from the old one
+            .id(model.season?.number ?? -1)
+            .transition(.opacity)
+        }
+        .animation(.easeInOut(duration: 0.22), value: model.season?.number)
+        .frame(height: height, alignment: .top)
     }
 }
 

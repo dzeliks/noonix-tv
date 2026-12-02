@@ -220,8 +220,8 @@ function boot(): void {
         showBack()
         setInterval(showBack, 300)
     }
-    // dev builds: tests open the player straight away
-    if (__DEV__) (window as any).noonixDev = { play: app.play, ready: function () { return ready } }
+    // dev builds: tests open the player or a title straight away
+    if (__DEV__) (window as any).noonixDev = { play: app.play, open: app.open, ready: function () { return ready } }
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot)

@@ -5,6 +5,8 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- 1.3.1: episodes end on the next season
+    "Next Season": "Sledeća sezona",
     # ---- 1.0.1: iphone pass
     "Continue without an addon or extension?": "Nastaviti bez addona ili ekstenzije?",
     "Noonix TV will play only the videos in your folders. You can add an addon or extension any time in Settings › Sources.": "Noonix TV će puštati samo snimke iz tvojih foldera. Addon ili ekstenziju možeš dodati bilo kad u Podešavanja › Izvori.",

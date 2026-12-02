@@ -269,18 +269,36 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     let seasonRequest = 0
     /** a season's episodes; land: the card to rest on (-1: the last) */
     function loadSeason(n: number, land: number): void {
+        // another season: the row fades and comes back in its place, no cards sliding across
+        const swap = episodes.items.length > 0 && n !== seasonNo
         seasonNo = n
         const request = ++seasonRequest
+        if (swap) episodesEl.style.opacity = "0"
         tmdb.season(item.id, n).then(function (s) {
             if (!alive || request !== seasonRequest) return
             episodes.at = land < 0 ? Math.max(0, s.episodes.length - 1) : land
+            episodes.tail = nextSeason(n) ? h("div.card.wide.next", null, h("div.art", null, icon("chevronright", 34), h("div", { text: tr("Next Season") }))) : null
             episodes.fill(s.episodes)
             episodesEl.style.display = s.episodes.length ? "" : "none"
             if (!s.episodes.length && part === "episodes") part = "seasons"
+            const track = episodes.track
+            if (swap) track.style.transition = track.style.webkitTransition = "none"
             layout()
             place()
-        }, function (e) { console.warn("season " + n + ": " + e) })
+            if (swap) {
+                void track.offsetWidth
+                track.style.transition = track.style.webkitTransition = ""
+                episodesEl.style.opacity = ""
+            }
+        }, function (e) { episodesEl.style.opacity = ""; console.warn("season " + n + ": " + e) })
         place()
+    }
+
+    /** the season after n, if the show has one */
+    function nextSeason(n: number): { number: number } | undefined {
+        const list = (details && details.seasons) || []
+        for (let i = 0; i < list.length; i++) if (list[i].number === n) return list[i + 1]
+        return undefined
     }
 
     function seasonIndex(): number {
@@ -380,6 +398,11 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         if (i >= 0) { part = "seasons"; seasonAt = i; place(); return action("ok") }
         i = indexIn(t, episodes.cards)
         if (i >= 0) { part = "episodes"; episodes.at = i; place(); return action(how === "menu" ? "menu" : "ok") }
+        if (episodes.tail && episodes.tail.contains(t)) {
+            const s = nextSeason(seasonNo)
+            if (s) { part = "episodes"; loadSeason(s.number, 0) }
+            return true
+        }
         i = indexIn(t, more.cards)
         if (i >= 0) { part = "more"; more.at = i; place(); return action("ok") }
         return false

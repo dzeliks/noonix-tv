@@ -79,9 +79,13 @@ struct RootView: View {
                 .offset(x: covered ? under : 0)
                 .overlay { if slides, covered { Color.black.opacity(0.25 * (1 - app.backDrag / max(1, W))).allowsHitTesting(false) } }
 
-                if !covered || (app.detailStack.count == 1 && app.backDrag > 0) {
-                    TopNav().transition(.opacity)
+                // the bar goes with its page: a title page slides in over both (kept while it does),
+                // and back they come in together
+                if !covered || (app.detailStack.count == 1 && (app.backDrag > 0 || (slides && app.stackPushing))) {
+                    TopNav()
+                        .transition(!slides ? .opacity : .asymmetric(insertion: .offset(x: -0.3 * W), removal: .identity))
                         .offset(x: covered ? under : 0)
+                        .opacity(slides && covered ? 0.75 + 0.25 * app.backDrag / max(1, W) : 1)
                 }
 
                 ForEach(app.detailStack) { d in
@@ -228,11 +232,14 @@ private struct SetupWindow: ViewModifier {
 
     func body(content: Content) -> some View {
         if let r = reveal {
+            // a phone: the steps fill the screen, so no window in the middle (its edges cut through
+            // the safe area in landscape), the whole app just blurs and darkens behind them
+            let win = !Platform.phone
             content
                 .blur(radius: 32 * u * (1 - r))
-                .clipShape(RoundedRectangle(cornerRadius: 60 * u * (1 - r)))
-                .overlay { Color.black.opacity(0.62 * (1 - r)) }
-                .scaleEffect(0.84 + 0.16 * r)
+                .clipShape(RoundedRectangle(cornerRadius: win ? 60 * u * (1 - r) : 0))
+                .overlay { Color.black.opacity(0.62 * (1 - r)).ignoresSafeArea() }
+                .scaleEffect(win ? 0.84 + 0.16 * r : 1)
                 .allowsHitTesting(false)
         } else {
             content

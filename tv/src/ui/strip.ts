@@ -30,6 +30,8 @@ export interface Strip<T> {
     step: number
     /** the screen draws again after a finger moved the row (its place()) */
     onSlide?: () => void
+    /** one more tile after the cards (the episodes: the next season), kept through fill() */
+    tail: HTMLElement | null
 }
 
 /** the strips by their track: a finger on one moves that row (pointer.ts) */
@@ -48,7 +50,8 @@ export function strip<T>(kind: StripKind<T>): Strip<T> {
         at: 0,
         first: 0,
         step,
-        maxFirst(): number { return Math.max(0, s.cards.length - Math.floor((room + kind.gap) / step)) },
+        tail: null,
+        maxFirst(): number { return Math.max(0, s.cards.length + (s.tail ? 1 : 0) - Math.floor((room + kind.gap) / step)) },
         fill(items: T[]): void {
             while (track.firstChild) track.removeChild(track.firstChild)
             s.items = items
@@ -58,6 +61,7 @@ export function strip<T>(kind: StripKind<T>): Strip<T> {
                 track.appendChild(card)
                 return card
             })
+            if (s.tail) track.appendChild(s.tail)
         },
         place(lit: boolean, near: boolean): void {
             const first = Math.max(0, Math.min(s.at - restSlot, s.maxFirst()))

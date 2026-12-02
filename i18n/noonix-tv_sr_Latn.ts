@@ -132,6 +132,10 @@
             <translation>Epizoda %1</translation>
         </message>
         <message>
+            <source>Next Season</source>
+            <translation>Sledeća sezona</translation>
+        </message>
+        <message>
             <source>More Like This</source>
             <translation>Slično ovome</translation>
         </message>

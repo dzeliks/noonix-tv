@@ -159,6 +159,14 @@ enum InputMode {
     static func pick() -> String { Platform.tv || remote ? "osk" : Theme.touch ? "ime" : "keys" }
 }
 
+/// every withAnimation in the app goes through here (it shadows swiftui's): a promotion iphone runs
+/// what it starts at 120 hz, finger or not. a spring can run past its nominal time, so a second
+@discardableResult
+func withAnimation<R>(_ animation: Animation? = .default, _ body: () throws -> R) rethrows -> R {
+    if animation != nil, Thread.isMainThread { MainActor.assumeIsolated { Frames.shared.boost(1.0) } }
+    return try SwiftUI.withAnimation(animation, body)
+}
+
 /// one display link for every glide (ios: up to 120 hz on promotion screens). a step returns false once done
 @MainActor
 final class Frames: NSObject {

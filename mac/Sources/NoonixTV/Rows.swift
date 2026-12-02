@@ -175,6 +175,9 @@ struct CardStrip: View {
     var posterW: CGFloat? = nil
     /// a row that runs on past its end: the last stretch fades out
     var fadeEnd: CGFloat = 0
+    /// a tile after the last card (the episodes: the next season), and what tapping it does
+    var tail: String? = nil
+    var tailTap: (() -> Void)? = nil
     let point: (Int) -> Void
     let activate: (Int) -> Void
 
@@ -194,8 +197,10 @@ struct CardStrip: View {
     @State private var trail: Range<Int>?
     private var pointer: PointerMode { .shared }
 
+    private var tailW: CGFloat { tail == nil ? 0 : 240 * u + spacing }
+
     private var lastFirst: Int {
-        let end = CGFloat(items.count) * step - spacing + 2 * margin - width
+        let end = CGFloat(items.count) * step - spacing + tailW + 2 * margin - width
         return Int((max(0, end) / step - 0.01).rounded(.up))
     }
 
@@ -234,6 +239,20 @@ struct CardStrip: View {
             }
         }
         .animation(.easeOut(duration: 0.18), value: show)
+    }
+
+    /// the next season: a glass tile as tall as a still, reached by scrolling to the end
+    private func tailTile(_ text: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 28 * u, style: .continuous)
+        return VStack(spacing: 14 * u) {
+            Image(systemName: "chevron.right").font(.system(size: 34 * u, weight: .semibold))
+            Text(text).font(Theme.text(26 * u, .semibold)).multilineTextAlignment(.center)
+        }
+        .foregroundStyle(Theme.fg)
+        .frame(width: 240 * u, height: 400 * u * 9 / 16)
+        .nxGlass(.regular, in: shape, interactive: Theme.touch)
+        .contentShape(shape)
+        .onTapGesture { if !PageScroll.caught { tailTap?() } }
     }
 
     var body: some View {
@@ -276,6 +295,11 @@ struct CardStrip: View {
                     .geometryGroup()
                     .offset(x: margin + CGFloat(i) * step - px)
                     .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(x: -36 * u))))
+            }
+            if let tail, range.upperBound == items.count, !items.isEmpty {
+                tailTile(tail)
+                    .offset(x: margin + CGFloat(items.count) * step - px)
+                    .transition(.opacity)
             }
         }
         .frame(width: width, height: cardH + 30 * u, alignment: .topLeading)
@@ -351,6 +375,9 @@ struct MediaRowView: View {
     var posterW: CGFloat? = nil
     var title: String? = nil
     var fadeEnd: CGFloat = 0
+    /// a tile after the last card (the episodes: the next season), and what tapping it does
+    var tail: String? = nil
+    var tailTap: (() -> Void)? = nil
     let point: (Int) -> Void
     let activate: (Int) -> Void
 

@@ -614,6 +614,7 @@ final class AppModel {
         await loadProfiles()
         rails = [.home: Rails(.home), .movies: Rails(.movies), .shows: Rails(.shows)]
         library.items = []
+        library.cache = [:]
         choose(page)
         navFocused = true
         warm()
@@ -1112,9 +1113,17 @@ final class GridModel {
     /// the wheel on the grid (rowsTop: a line's height, height: the grid's)
     let scroll = PageScroll()
 
+    /// each tab's last list: switching back shows it at once (no placeholders), then it refreshes
+    @ObservationIgnored var cache: [String: [Item]] = [:]
+
     func load() async {
         loading = true
-        items = (try? await Core.shared.call("library.list", ["section": section], as: LibraryList.self))?.items ?? []
+        let s = section
+        let got = (try? await Core.shared.call("library.list", ["section": s], as: LibraryList.self))?.items ?? []
+        cache[s] = got
+        // another tab was picked meanwhile: that one's answer fills the grid
+        guard s == section else { return }
+        if got != items { items = got }
         index = min(index, max(0, items.count - 1))
         if items.isEmpty { head = true }
         loading = false
@@ -1132,6 +1141,7 @@ final class GridModel {
     func removeLocal(_ it: Item) {
         guard section == "watchlist" else { return }
         items.removeAll { $0.id == it.id }
+        cache[section] = items
         index = min(index, max(0, items.count - 1))
         if items.isEmpty { head = true }
     }

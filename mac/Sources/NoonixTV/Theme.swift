@@ -349,10 +349,17 @@ extension View {
 
     /// the tv's panel glass (qml Glass kind "panel"): a touch lighter than what's behind (below 0:
     /// darker, over video), lit like the tv's
-    func panelGlass(_ radius: CGFloat, u: CGFloat, lift: Double = 0.025) -> some View {
+    /// tall: a panel many screens high (a long list in a scrolling page) gets a plain fill and a rim
+    /// without the blurred glint: glass and the blur over its whole height made every slide stutter
+    @ViewBuilder func panelGlass(_ radius: CGFloat, u: CGFloat, lift: Double = 0.025, tall: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return nxGlass(.tinted(lift >= 0 ? .white.opacity(lift) : .black.opacity(-lift)), in: shape)
-            .overlay { GlassRim(shape: shape, u: u) }
+        if tall {
+            background { shape.fill(Color(red: 0.16, green: 0.16, blue: 0.19).opacity(0.72)) }
+                .overlay { GlassRim(shape: shape, u: u, glint: false) }
+        } else {
+            nxGlass(.tinted(lift >= 0 ? .white.opacity(lift) : .black.opacity(-lift)), in: shape)
+                .overlay { GlassRim(shape: shape, u: u) }
+        }
     }
 }
 

@@ -349,7 +349,11 @@ Window {
             width: parent.width
             page: win.page
             profile: win.profile
-            visible: !win.detailStack.length
+            // a title opening: the bar fades with the page going, not gone in one frame
+            opacity: win.detailStack.length ? 0 : 1
+            visible: opacity > 0
+            enabled: !win.detailStack.length
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             // the page behind changes, focus stays in the bar until down
             onChosen: function (p) { Desktop.mark("page " + p); win.page = p; nav.forceActiveFocus() }
             onProfileRequested: profilePicker.open()

@@ -144,8 +144,12 @@ FocusScope {
     function loadSeason(n) {
         seasonNo = n
         var request = revision
+        // another season: the row fades out and comes back at its start, no cards sliding across
+        var swap = page.season && page.season.number !== n
+        if (swap) { epIn.stop(); epOut.restart() }
         Api.call("tmdb.season", { show: tmdbId, season: n }, function (ok, d) {
             if (!ok || request !== page.revision || n !== page.seasonNo) return
+            if (swap) { epOut.stop(); episodes.opacity = 0 }
             page.season = d
             var t = page.playTarget()
             var eps = d.episodes || []
@@ -164,7 +168,22 @@ FocusScope {
             }
             if (page.comeBack && page.comeBack.zone === "episodes") episodes.currentIndex = Math.min(page.comeBack.episode, eps.length - 1)
             if (page.comeBack) page.landBack()
+            if (swap) Qt.callLater(function () {
+                // where the keys would rest it, at once, then the fade
+                var step = page.cardW + episodes.spacing
+                var end = episodes.originX + episodes.contentWidth - episodes.width + episodes.rightMargin
+                episodes.contentX = Math.min(end, episodes.originX - episodes.leftMargin + Math.max(0, episodes.currentIndex - 1) * step)
+                epIn.restart()
+            })
         })
+    }
+    NumberAnimation { id: epOut; target: episodes; property: "opacity"; to: 0; duration: 120; easing.type: Easing.InQuad }
+    NumberAnimation { id: epIn; target: episodes; property: "opacity"; to: 1; duration: 220; easing.type: Easing.OutCubic }
+    // the season after the one shown (the episodes' end tile)
+    readonly property var nextSeason: {
+        var all = seasonsRow.seasons || []
+        for (var i = 0; i < all.length; ++i) if (season && all[i].number === season.number) return all[i + 1] || null
+        return null
     }
     // past a season's last episode (or before its first): the season next to it
     property string landAt: ""
@@ -668,6 +687,35 @@ FocusScope {
                 Keys.onDownPressed: more.forceActiveFocus()
                 Keys.onRightPressed: function (e) { e.accepted = currentIndex === count - 1 && page.stepSeason(1) }
                 Keys.onLeftPressed: function (e) { e.accepted = currentIndex === 0 && page.stepSeason(-1) }
+                // scrolled to the end: the next season, a tap away
+                footer: Item {
+                    width: page.nextSeason ? 240 * page.u + episodes.spacing : 0
+                    height: episodes.height
+                    visible: page.nextSeason !== null
+                    // a flat fill like the buttons at rest (glass in the scene would blur itself back in)
+                    Rectangle {
+                        id: nextTile
+                        x: episodes.spacing
+                        width: 240 * page.u
+                        height: page.cardW * 9 / 16
+                        radius: 28 * page.u
+                        color: nextTap.pressed ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.14)
+                        scale: nextTap.pressed ? 1.04 : 1
+                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 14 * page.u
+                            Symbol { anchors.horizontalCenter: parent.horizontalCenter; width: 34 * page.u; height: width; name: "chevronright"; weight: 2.4; color: Theme.fg }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: qsTr("Next Season")
+                                color: Theme.fg
+                                font { family: Theme.text; pixelSize: 26 * page.u; weight: Font.DemiBold }
+                            }
+                        }
+                        TapHandler { id: nextTap; onTapped: page.stepSeason(1) }
+                    }
+                }
                 // a finger pulling on past either end
                 onDragEnded: {
                     if (horizontalOvershoot > 90 * page.u) page.stepSeason(1)

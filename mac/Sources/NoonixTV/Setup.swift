@@ -51,7 +51,7 @@ final class SetupModel {
     var paneOpacity: Double = 1
     var shift: CGFloat = 0
     var reveal: CGFloat = 0
-    @ObservationIgnored private var turning = false
+    @ObservationIgnored private(set) var turning = false
 
     var name: String { steps[step] }
     var acc: [String: Any] { info?["accounts"] as? [String: Any] ?? [:] }
@@ -424,6 +424,9 @@ final class SetupModel {
             button = 0
             index = firstLine(app: app)
             shift = 70 * dir
+            // the new step lays out while hidden, then slides: a long list built in the slide's first
+            // frame made it hitch
+            try? await Task.sleep(for: .milliseconds(34))
             withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.28)) { paneOpacity = 1 }
             withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.34)) { shift = 0 }
             try? await Task.sleep(for: .milliseconds(340))
@@ -531,7 +534,7 @@ struct SetupView: View {
                         .scrollIndicators(.never)
                         // each step starts at its top
                         .id(model.step)
-                        .onChange(of: model.index) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
+                        .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
                     }
                     buttons(u)
                         .frame(width: 1100 * u, alignment: .leading)
@@ -627,7 +630,7 @@ struct SetupView: View {
             // subtitles step has a switch per language, all of them at once made it stutter in
             LazyVStack(spacing: 0) { rows(lines, u) }
                 .padding(16 * u)
-                .panelGlass(40 * u, u: u)
+                .panelGlass(40 * u, u: u, tall: lines.count > 9)
         } else {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
@@ -636,7 +639,7 @@ struct SetupView: View {
                 }
                 .scrollIndicators(.never)
                 .frame(height: min(530 * u, listH))
-                .onChange(of: model.index) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
+                .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
             }
             .padding(16 * u)
             .panelGlass(40 * u, u: u)

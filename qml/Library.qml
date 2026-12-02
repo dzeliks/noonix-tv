@@ -13,6 +13,8 @@ FocusScope {
     property bool offline: false
     property int request: 0
     property bool ready: false
+    // each tab's last list: switching back shows it at once (no placeholders), then it refreshes
+    property var cache: ({})
     readonly property real u: Theme.u
     readonly property bool history: section === "history"
     readonly property bool files: section === "files"
@@ -25,14 +27,15 @@ FocusScope {
 
     function load() {
         if (!ready) return
-        var wanted = ++request
+        var wanted = ++request, s = section
         busy = true; failed = false; offline = false
-        Api.call("library.list", { section: section }, function (ok, d) {
+        Api.call("library.list", { section: s }, function (ok, d) {
+            if (ok) library.cache[s] = d.items
             if (wanted !== library.request) return
             library.busy = false
             library.failed = !ok
             if (ok) {
-                library.setItems(d.items)
+                if (JSON.stringify(d.items) !== JSON.stringify(library.items)) library.setItems(d.items)
                 library.offline = d.traktUnavailable
             }
         })
@@ -53,9 +56,10 @@ FocusScope {
         if (section !== "watchlist") return
         var key = item.kind + ":" + item.id
         setItems(items.filter(function (x) { return x.kind + ":" + x.id !== key }))
+        cache[section] = items
     }
-    onSectionChanged: { items = []; load() }
-    onProfileIdChanged: { items = []; load() }
+    onSectionChanged: { items = cache[section] || []; load() }
+    onProfileIdChanged: { cache = {}; items = []; load() }
     onVisibleChanged: if (visible) Qt.callLater(load)
     Component.onCompleted: {
         Api.call("library.status", {}, function (ok, d) { if (ok && d.files > 0 && !library.picked) library.section = "files" })
