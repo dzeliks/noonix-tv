@@ -795,11 +795,18 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     /** the preferred language when the file has none of it */
     /** the audio language from settings, when the file has it and doesn't start in it */
     function autoAudio(): void {
-        const choice = subtitles.audio()
-        if (!choice) return
         const list = video.audioTracks()
-        if (list.some(function (t) { return t.on && subtitles.trackIn(choice, t) })) return
-        for (let i = 0; i < list.length; i++) if (subtitles.trackIn(choice, list[i])) { video.setAudio(list[i].id); return }
+        const orig = req.item.originalLanguage || ""
+        // the first language in the order the file has: its track, if it isn't on already
+        const order = subtitles.audios()
+        for (let k = 0; k < order.length; k++) {
+            const want = order[k] === "original" ? orig : order[k]
+            if (!want) continue
+            const hit = list.filter(function (t) { return subtitles.trackIn(want, t) })
+            if (!hit.length) continue
+            if (!hit.some(function (t) { return t.on })) video.setAudio(hit[0].id)
+            return
+        }
     }
 
     function autoSubs(): void {

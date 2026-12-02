@@ -1,15 +1,29 @@
-// first run (qml Setup, cut to a tv): language, welcome, the terms, an addon, trakt, done
+// first run (qml Setup, cut to a tv): language, welcome, the terms, who watches, sources, trakt, the
+// audio and subtitle languages, picture quality from a speed check, done. a window in the middle over
+// the brand's pink; each step slides in from the side it comes from. every step works with the remote:
+// up/down through the lines, ok on a line, down to the buttons
 import { indexIn } from "./pointer"
-import { h, clear } from "./dom"
-import { tr, setLanguage } from "../i18n"
+import { h, clear, nextFrame } from "./dom"
+import { tr, trn, setLanguage } from "../i18n"
 import { Action } from "../keys"
-import { App, Screen } from "./app"
+import { App, Screen, MenuEntry } from "./app"
 import { inputScreen } from "./input"
-import { traktScreen } from "./settings"
+import { addByLink } from "./addsource"
+import * as extensions from "../data/extensions"
+import * as engine from "../data/engine"
+import * as library from "../data/library"
+import { libraryScreen, librarySummary } from "./library"
+import { traktScreen, qualityName } from "./settings"
+import { profileName } from "./profiles"
+import { icon } from "./icons"
+import * as look from "./look"
 import * as settings from "../data/settings"
 import * as sources from "../data/sources"
 import * as store from "../data/store"
 import * as trakt from "../data/trakt"
+import * as profiles from "../data/profiles"
+import * as subtitles from "../data/subs"
+import * as speed from "../data/speed"
 
 // bumped when the terms change: everyone agrees again
 const termsVersion = 1
@@ -17,140 +31,334 @@ const termsVersion = 1
 export function needed(): boolean { return store.get<number>("setup", 0) < termsVersion }
 
 interface Button { label: string; run(): void }
+interface Line { label: string; detail?: string; value?: string; checked?: boolean; run(): void }
+
+// a line and the gap under it; a list longer than the room scrolls, the lit one a couple in from the edges
+const lineH = 76 + 8
+// the window's height, and the buttons' top from its bottom
+const winH = 960
+const buttonsTop = 56 + 80 + 34
 
 export function setupScreen(app: App, done: () => void): Screen {
-    const steps = ["language", "welcome", "terms", "sources"].concat(trakt.available() ? ["trakt"] : [], ["done"])
-    // a language pick reloads the app: it comes back on the next step
+    const steps = ["language", "welcome", "terms", "profiles", "sources"].concat(trakt.available() ? ["trakt"] : [],
+        ["audio", "subtitles", "quality", "done"])
+    // a language pick reloads the app: it comes back on the same step
     let step = Math.max(0, Math.min(steps.length - 1, store.get<number>("setupStep", 0)))
-    let at = 0
     let buttons: Button[] = []
-    const count = h("div.sstep")
-    const title = h("div.stitle")
-    const sub = h("div.ssub")
-    const body = h("div.sbody")
-    const row = h("div.sbuttons")
-    const el = h("div.setup", null, h("div.sbox", null, count, title, sub, body, row))
+    let lines: Line[] = []
+    /** where the focus is: a line, or a button */
+    let zone: "lines" | "buttons" = "buttons"
+    let line = 0
+    let at = 0
+    // the speed check running on the quality step: mbit/s so far (-1: starting)
+    let checking: number | null = null
+    // lines in view at once: as many as fit above the buttons
+    let shown = 5
+
+    let pane = h("div.spane")
+    const win = h("div.swin", null, pane)
+    const el = h("div.setup", null, h("div.sbg"), h("div.sblob.a"), h("div.sblob.b"), h("div.sdim"), win)
+    if (look.lowMemory) el.className += " still"
+    // the window comes in once the splash has lifted
+    nextFrame(function () { el.className += " in" })
+    let els = { count: h("div"), title: h("div"), sub: h("div"), body: h("div"), list: h("div"), track: h("div"), row: h("div"), bar: h("div"), thumb: h("div") }
 
     /** the no-addon question is up on the sources step; asked and answered once */
     let noSource = false
     let noSourceSure = false
+
     function go(n: number): void {
+        const dir = n > step ? 1 : -1
         noSource = false
         step = n
         store.set("setupStep", n)
         at = 0
-        draw()
+        line = 0
+        zone = "buttons"
+        // the old step slides out to the side it came from, the new one in from the other
+        const old = pane
+        pane = h("div.spane")
+        win.appendChild(pane)
+        draw(true)
+        move(pane, dir * 300, 0, "")
+        void pane.offsetWidth
+        move(pane, 0, 1, "opacity 0.3s ease 0.1s")
+        move(old, -dir * 300, 0, "opacity 0.18s ease")
+        setTimeout(function () { if (old.parentNode) old.parentNode.removeChild(old) }, 420)
+    }
+    function move(p: HTMLElement, x: number, o: number, fade: string): void {
+        const t = fade ? fade + ", -webkit-transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none"
+        p.style.webkitTransition = p.style.transition = t
+        p.style.webkitTransform = p.style.transform = "translate3d(" + x + "px,0,0)"
+        p.style.opacity = String(o)
     }
     function next(): void {
         if (step < steps.length - 1) { go(step + 1); return }
         store.set("setup", termsVersion)
         store.remove("setupStep")
-        done()
+        el.className += " out"
+        setTimeout(done, 380)
     }
     function back(): void { if (step > 0) go(step - 1) }
 
-    function draw(): void {
+    function profilesMenu(p: profiles.Profile): void {
+        const entries: MenuEntry[] = [{ label: tr("Rename"), run: function () {
+            app.push(inputScreen(tr("Rename"), profileName(p), p.name, function (v) { if (v) profiles.rename(p.id, v) }, app.pop), false)
+        } }]
+        if (profiles.list().length > 1) entries.push({ label: tr("Remove"), run: function () {
+            const was = profiles.current().id === p.id
+            profiles.remove(p.id)
+            if (was) profiles.use(profiles.list()[0].id)
+            draw(false)
+        } })
+        app.menu(profileName(p), entries)
+    }
+
+    // the language steps (qml Setup's): every language, the chosen ones first in their order as the
+    // step opened (a line doesn't jump away while it's ticked); ok ticks one on, last in the order, or off
+    let snap: string[] | null = null
+    function langLines(subs: boolean): Line[] {
+        const get = subs ? subtitles.choices : subtitles.audios
+        const set = subs ? subtitles.setChoices : subtitles.setAudios
+        const cur = get()
+        const opts = subtitles.options(subs)
+        if (!snap) snap = cur.slice()
+        const first = snap
+        const order = first.map(function (c) { return opts.filter(function (o) { return o.code === c })[0] })
+            .filter(function (o) { return !!o }).concat(opts.filter(function (o) { return first.indexOf(o.code) < 0 }))
+        return order.map(function (o): Line {
+            const n = cur.indexOf(o.code)
+            return { label: o.name, checked: n >= 0, value: n >= 0 && cur.length > 1 ? String(n + 1) : "",
+                run: function () { set(subtitles.toggled(get(), o.code)); draw(false) } }
+        })
+    }
+
+    function runSpeed(): void {
+        if (checking !== null) return
+        checking = -1
+        draw(false)
+        const mine = step
+        speed.run(function (m) { checking = m; if (step === mine) draw(false) }).then(function () {
+            checking = null
+            if (step === mine) draw(false)
+        }, function () {
+            checking = null
+            if (step === mine) draw(false)
+            app.toast(tr("Couldn't reach the speed test"))
+        })
+    }
+
+    /** the step into the pane: fresh (a new pane) or in place (something on it changed) */
+    function draw(fresh: boolean): void {
+        if (fresh || !pane.firstChild) {
+            clear(pane)
+            els = { count: h("div.sstep"), title: h("div.stitle"), sub: h("div.ssub"), body: h("div.sbody"), list: h("div.slist"), track: h("div.strack"), row: h("div.sbuttons"),
+                bar: h("div.sbar"), thumb: h("div.sthumb") }
+            els.list.appendChild(els.track)
+            els.bar.appendChild(els.thumb)
+            pane.appendChild(h("div.shead", null, els.count, els.title, els.sub))
+            pane.appendChild(els.body)
+            pane.appendChild(els.list)
+            pane.appendChild(els.bar)
+            pane.appendChild(els.row)
+        }
         const name = steps[step]
-        count.textContent = tr("Step %1 of %2", step + 1, steps.length)
-        clear(body)
+        if (fresh) snap = null
+        els.count.textContent = tr("Step %1 of %2", step + 1, steps.length)
+        clear(els.body)
+        lines = []
         const added = sources.addons()
         const user = trakt.user()
+        const s = settings.all()
         if (name === "language") {
-            title.textContent = tr("Choose your language")
-            sub.textContent = tr("You can change it any time in Settings.")
+            els.title.textContent = tr("Choose your language")
+            els.sub.textContent = tr("You can change it any time in Settings.")
             const pick = function (l: "en" | "sr") {
                 return function () {
-                    store.set("setupStep", step + 1)
-                    if (settings.all().language === l) { go(step + 1); return }
+                    if (s.language === l) return
                     settings.put("language", l)
                     setLanguage(l)
                     location.reload()
                 }
             }
-            buttons = [{ label: "English", run: pick("en") }, { label: "Srpski", run: pick("sr") }]
-            if (settings.all().language === "sr") at = 1
+            // each in its own words, never translated
+            lines = [{ label: "English", checked: s.language !== "sr", run: pick("en") }, { label: "Srpski", checked: s.language === "sr", run: pick("sr") }]
+            buttons = [{ label: tr("Continue"), run: next }]
         } else if (name === "welcome") {
-            title.textContent = tr("Welcome to Noonix TV")
-            sub.textContent = tr("Your own movies and shows, and the sources you add, on this TV. A few steps and you're watching.")
+            els.title.textContent = tr("Welcome to Noonix TV")
+            els.sub.textContent = tr("Your own movies and shows, and the sources you add, on this TV. A few steps and you're watching.")
             buttons = [{ label: tr("Get Started"), run: next }]
         } else if (name === "terms") {
-            title.textContent = tr("Before you start")
-            sub.textContent = tr("Please read this, then agree to go on.")
-            body.appendChild(h("div.sterms", null,
+            els.title.textContent = tr("Before you start")
+            els.sub.textContent = tr("Please read this, then agree to go on.")
+            els.body.appendChild(h("div.sterms", null,
                 h("p", { text: tr("Noonix TV is only a player. It comes with no videos and no sources: it plays the files on your device and whatever addons or extensions you add yourself.") }),
                 h("p", { text: tr("You're responsible for what you watch and download with it. Only use videos you have the right to, and follow the laws where you live.") }),
                 h("p.small", { text: tr("Noonix TV is free software (GNU GPL 3.0) and comes with no warranty. Full terms: github.com/dzeliks/noonix-tv › TERMS.md") })))
             buttons = [{ label: tr("I Agree"), run: next }]
+        } else if (name === "profiles") {
+            els.title.textContent = tr("Who watches here?")
+            els.sub.textContent = tr("Everyone gets their own Up Next, progress and Trakt.")
+            const cur = profiles.current()
+            lines = profiles.list().map(function (p): Line {
+                return { label: profileName(p), detail: p.id === cur.id ? tr("This one starts") : "", value: "›", run: function () { profilesMenu(p) } }
+            })
+            lines.push({ label: tr("Add Profile"), value: "+", run: function () {
+                app.push(inputScreen(tr("Add a profile"), tr("A name"), "", function (v) { if (v) profiles.add(v) }, app.pop), false)
+            } })
+            buttons = [{ label: tr("Continue"), run: next }]
         } else if (name === "sources" && noSource) {
             // no addon: say plainly what that leaves, once. neutral on purpose, own videos are a full answer
-            title.textContent = tr("Continue without an addon or extension?")
-            sub.textContent = tr("Noonix TV will play only the videos on your network shares. You can add an addon or extension any time in Settings › Sources.")
+            els.title.textContent = tr("Continue without an addon or extension?")
+            els.sub.textContent = engine.onTv() ? tr("Noonix TV will play only the videos on your network shares. You can add an addon or extension any time in Settings › Sources.")
+                : tr("Without one, there's nothing to play here yet. You can add an addon or extension any time in Settings › Sources.")
             buttons = [
                 { label: tr("Continue"), run: function () { noSource = false; noSourceSure = true; next() } },
-                { label: tr("Add One"), run: function () { noSource = false; at = 0; draw() } },
+                { label: tr("Add One"), run: function () { noSource = false; at = 0; zone = "lines"; line = lines.length; draw(false) } },
             ]
         } else if (name === "sources") {
-            title.textContent = tr("Your videos")
-            sub.textContent = tr("Sources come from Stremio addons: a debrid one plays best on a TV")
-            body.appendChild(h("div.snote", { text: added.length ? added.map(function (a) { return a.name }).join("  ·  ")
-                : tr("Its manifest link, e.g. from your debrid addon's configure page") }))
-            buttons = [
-                { label: tr("Add an addon"), run: function () {
-                    app.push(inputScreen(tr("Add an addon"), tr("The manifest link (…/manifest.json)"), "https://", function (v) {
-                        if (!v || v === "https://") return
-                        app.toast(tr("Reading the addon…"))
-                        sources.addAddon(v).then(function (a) { app.toast(tr("Added %1", a.name)); draw() }, function (e) {
-                            app.toast(tr("Not added: %1", String(e.message || e)))
-                        })
-                    }, app.pop), false)
-                } },
-                { label: added.length ? tr("Continue") : tr("Skip for Now"), run: function () {
-                    if (added.length || noSourceSure) { next(); return }
-                    noSource = true
-                    at = 0
-                    draw()
-                } },
-            ]
-            if (added.length) at = 1
+            els.title.textContent = tr("Your videos")
+            els.sub.textContent = tr("Add a Stremio addon or a Noonix TV extension by its link. A debrid one plays best on a TV.")
+            lines = extensions.list().map(function (e): Line {
+                return { label: e.name, detail: tr("Extension") + "  ·  " + trn("%n addon(s)", e.added.length), value: "›", run: function () {
+                    app.menu(e.name, [{ label: tr("Remove"), run: function () { extensions.remove(e.id); app.toast(tr("Removed %1", e.name)); draw(false) } }])
+                } }
+            }).concat(added.filter(function (a) { return !a.ext }).map(function (a): Line {
+                return { label: a.name, value: "›", run: function () {
+                    app.menu(a.name, [{ label: tr("Remove"), run: function () { sources.removeAddon(a.url); app.toast(tr("Removed %1", a.name)); draw(false) } }])
+                } }
+            }))
+            lines.push({ label: tr("Add an addon or extension by link"), detail: tr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension"),
+                value: "+", run: function () { addByLink(app, function () { draw(false) }) } })
+            // the tv's own way in: folders on a nas or another computer (the browser can't reach them)
+            if (engine.onTv()) lines.push({ label: tr("Library"), detail: tr("Movies and shows on a NAS or another computer: SMB, WebDAV or FTP"),
+                value: librarySummary(), run: function () { app.push(libraryScreen(app), false) } })
+            buttons = [{ label: added.length ? tr("Continue") : tr("Skip for Now"), run: function () {
+                if (added.length || noSourceSure || (engine.onTv() && library.folders().length)) { next(); return }
+                noSource = true
+                at = 0
+                zone = "buttons"
+                draw(false)
+            } }]
         } else if (name === "trakt") {
-            title.textContent = "Trakt"
-            sub.textContent = tr("Optional: Trakt keeps what you watched in sync.")
-            body.appendChild(h("div.snote", { text: user ? tr("Signed in as %1", user) : tr("Not signed in") }))
-            buttons = user ? [{ label: tr("Continue"), run: next }]
-                : [{ label: tr("Sign in"), run: function () { app.push(traktScreen(app), false) } }, { label: tr("Skip for Now"), run: next }]
+            els.title.textContent = "Trakt"
+            els.sub.textContent = tr("Optional: Trakt keeps what you watched in sync.")
+            lines = [{ label: profileName(profiles.current()), detail: user ? tr("Signed in as %1", user) : tr("Not signed in"),
+                value: user ? tr("Sign out") : tr("Sign in"), run: function () {
+                    if (user) { trakt.signOut(); draw(false) } else app.push(traktScreen(app), false)
+                } }]
+            buttons = [{ label: user ? tr("Continue") : tr("Skip for Now"), run: next }]
+        } else if (name === "audio") {
+            els.title.textContent = tr("Audio languages")
+            els.sub.textContent = tr("The languages you like to hear, best first. Noonix TV picks the audio track in this order. Right jumps to Continue.")
+            lines = langLines(false)
+            buttons = [{ label: tr("Continue"), run: next }]
+        } else if (name === "subtitles") {
+            els.title.textContent = tr("Subtitles")
+            els.sub.textContent = tr("Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't. Right jumps to Continue.")
+            lines = langLines(true)
+            buttons = [{ label: tr("Continue"), run: next }]
+        } else if (name === "quality") {
+            els.title.textContent = tr("Picture quality")
+            els.sub.textContent = tr("Picked from the speed check. Higher ones may stutter here, lower ones always play smoothly. Sources above it still show, last and marked. You can change it in Settings.")
+            const l = speed.last()
+            lines = [{ label: tr("Speed check"),
+                detail: checking !== null ? "" : l ? tr("%1 Mbit/s: up to %2", String(l.mbps), qualityName(speed.fits(l.mbps))) : tr("How fast this TV's internet is"),
+                value: checking !== null ? (checking < 0 ? tr("Checking…") : tr("%1 Mbit/s…", String(checking))) : l ? tr("Again") : tr("Check"),
+                run: runSpeed }]
+            const pick = function (q: settings.Quality): Line {
+                return { label: q === "auto" ? tr("Auto") + " (" + qualityName(sources.maxResolution()) + ")" : qualityName(parseInt(q, 10)),
+                    checked: s.quality === q, run: function () { settings.put("quality", q); draw(false) } }
+            }
+            lines = lines.concat([pick("auto"), pick("2160"), pick("1080"), pick("720")])
+            buttons = [{ label: tr("Continue"), run: next }]
+            // the first time here: it measures by itself
+            if (fresh && !l && checking === null) setTimeout(runSpeed, 500)
         } else {
-            title.textContent = tr("You're all set")
-            sub.textContent = added.length ? tr("That's everything. You can change any of it later in Settings.")
+            els.title.textContent = tr("You're all set")
+            els.sub.textContent = added.length ? tr("That's everything. You can change any of it later in Settings.")
                 : tr("Almost there. You can start now and add the rest later in Settings.")
             buttons = [{ label: tr("Start Watching"), run: next }]
         }
-        if (step > 0 && name !== "done" && !noSource) buttons.push({ label: tr("Back"), run: back })
+        if (step > 0 && !noSource) buttons.push({ label: tr("Back"), run: back })
+        if (fresh) {
+            // the focus starts on the chosen line, or on the first button
+            const ci = lines.map(function (x) { return !!x.checked }).indexOf(true)
+            if (name === "language" && ci >= 0) { zone = "lines"; line = ci }
+        }
+        if (!lines.length) zone = "buttons"
+        line = Math.max(0, Math.min(line, lines.length - 1))
         at = Math.min(at, buttons.length - 1)
+        els.list.style.display = lines.length ? "" : "none"
+        clear(els.track)
+        lines.forEach(function (l) {
+            const mark = l.checked !== undefined ? h("span.scheck", null, l.checked ? icon("check", 34) : null) : null
+            const text = h("div.stext", null, h("div.slabel", { text: l.label }), l.detail ? h("div.sdetail", { text: l.detail }) : null)
+            els.track.appendChild(h("div.sline" + (l.detail ? ".two" : ""), null, mark, text, l.value ? h("span.svalue", { text: l.value }) : null))
+        })
+        fit()
         light()
+        // laid out first time round: measured on the next frame
+        if (!pane.offsetParent) nextFrame(function () { fit(); light() })
+    }
+
+    function fit(): void {
+        if (pane.offsetParent) shown = Math.max(2, Math.floor((winH - buttonsTop - els.list.offsetTop) / lineH))
+        els.list.style.height = Math.min(lines.length, shown) * lineH + "px"
+        // a longer list than the room: a bar beside it says how much more there is
+        els.bar.style.display = lines.length > shown ? "" : "none"
+        els.bar.style.top = els.list.offsetTop + "px"
+        els.bar.style.height = (shown * lineH - 8) + "px"
+        els.thumb.style.height = Math.max(36, (shown / Math.max(1, lines.length)) * (shown * lineH - 8)) + "px"
     }
 
     function light(): void {
-        clear(row)
-        buttons.forEach(function (b, i) { row.appendChild(h("div.button" + (i === at ? ".lit" : ""), { text: b.label })) })
+        const ls = els.track.childNodes
+        for (let i = 0; i < ls.length; i++) {
+            (ls[i] as HTMLElement).className = "sline" + (lines[i].detail ? " two" : "") + (zone === "lines" && i === line ? " lit" : "")
+        }
+        const first = Math.max(0, Math.min(line - 2, lines.length - shown))
+        els.track.style.webkitTransform = els.track.style.transform = "translate3d(0," + (-first * lineH) + "px,0)"
+        if (lines.length > shown) {
+            const room = shown * lineH - 8 - Math.max(36, (shown / lines.length) * (shown * lineH - 8))
+            els.thumb.style.webkitTransform = els.thumb.style.transform = "translate3d(0," + Math.round(room * first / Math.max(1, lines.length - shown)) + "px,0)"
+        }
+        clear(els.row)
+        buttons.forEach(function (b, i) { els.row.appendChild(h("div.button" + (zone === "buttons" && i === at ? ".lit" : ""), { text: b.label })) })
     }
 
-    draw()
+    draw(true)
     return {
         el,
         action(a: Action): boolean {
-            if (a === "left" && at > 0) at--
-            else if (a === "right" && at < buttons.length - 1) at++
-            else if (a === "ok") { buttons[at].run(); return true }
-            // back on the question: the step as it was
-            else if (a === "back") { if (noSource) { noSource = false; at = 0; draw() } else back(); return true }
+            if (a === "back") {
+                // back on the question: the step as it was
+                if (noSource) { noSource = false; at = 0; draw(false) } else back()
+                return true
+            }
+            if (zone === "lines") {
+                if (a === "up" && line > 0) line--
+                else if (a === "down" && line < lines.length - 1) line++
+                // down past the last line, or right: the buttons
+                else if (a === "down" || a === "right") { zone = "buttons"; at = 0 }
+                else if (a === "ok") { lines[line].run(); return true }
+            } else {
+                if (a === "left" && at > 0) at--
+                else if (a === "right" && at < buttons.length - 1) at++
+                else if (a === "up" && lines.length) zone = "lines"
+                else if (a === "ok") { buttons[at].run(); return true }
+            }
             light()
             return true
         },
-        // back from the keyboard or the trakt code: what changed shows
-        shown(): void { draw() },
+        // back from the keyboard, a menu or the trakt code: what changed shows
+        shown(): void { draw(false) },
         point(t: HTMLElement): boolean {
-            const i = indexIn(t, row.childNodes)
+            const li = indexIn(t, els.track.childNodes)
+            if (li >= 0 && lines[li]) { zone = "lines"; line = li; light(); lines[li].run(); return true }
+            const i = indexIn(t, els.row.childNodes)
             if (i < 0 || !buttons[i]) return false
+            zone = "buttons"
             at = i
             buttons[i].run()
             return true

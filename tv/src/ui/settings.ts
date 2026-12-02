@@ -14,6 +14,8 @@ import * as sources from "../data/sources"
 import * as engine from "../data/engine"
 import * as speed from "../data/speed"
 import * as profiles from "../data/profiles"
+import * as extensions from "../data/extensions"
+import { addByLink } from "./addsource"
 import * as store from "../data/store"
 import * as trakt from "../data/trakt"
 import * as subtitles from "../data/subs"
@@ -36,7 +38,10 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
     const track = h("div.ltrack")
     const hint = h("div.lhint")
     const titleEl = h("div.ltitle", { text: title })
-    const el = h("div.list", null, titleEl, h("div.lbox", null, track), hint)
+    // a list longer than the box: a bar beside it says how much more there is
+    const thumb = h("div.lthumb")
+    const bar = h("div.lbar", null, thumb)
+    const el = h("div.list", null, titleEl, h("div.lbox", null, track), bar, hint)
     function redraw(): void {
         current = rows()
         at = Math.max(0, Math.min(at, current.length - 1))
@@ -47,6 +52,12 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
         hint.textContent = (current[at] && current[at].hint) || ""
         const first = Math.max(0, Math.min(at - 3, current.length - 8))
         track.style.transform = track.style.webkitTransform = "translate3d(0," + (-first * 104) + "px,0)"
+        bar.style.display = current.length > 8 ? "" : "none"
+        if (current.length > 8) {
+            const th = Math.max(48, 8 / current.length * 824)
+            thumb.style.height = th + "px"
+            thumb.style.transform = thumb.style.webkitTransform = "translate3d(0," + Math.round((824 - th) * first / (current.length - 8)) + "px,0)"
+        }
     }
     redraw()
     return {
@@ -78,6 +89,24 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
     }
 }
 
+/** the audio or subtitle languages (qml Setup's language steps): ok ticks one on, last in the order, or off */
+export function languagesScreen(subs: boolean): ListScreen {
+    const get = subs ? subtitles.choices : subtitles.audios
+    const set = subs ? subtitles.setChoices : subtitles.setAudios
+    // the chosen ones first, in their order, as it opened: a line doesn't jump away while it's ticked
+    const first = get()
+    const opts = subtitles.options(subs)
+    const order = first.map(function (c) { return opts.filter(function (o) { return o.code === c })[0] })
+        .filter(function (o) { return !!o }).concat(opts.filter(function (o) { return first.indexOf(o.code) < 0 }))
+    return listScreen(subs ? tr("Subtitles") : tr("Audio languages"), function (): Row[] {
+        const cur = get()
+        return order.map(function (o): Row {
+            return { label: o.name, value: function () { const n = cur.indexOf(o.code); return n >= 0 ? "✓  " + (n + 1) : "" },
+                ok: function () { set(subtitles.toggled(get(), o.code)) } }
+        })
+    })
+}
+
 // the qml PatternField as a line of text: commas between them
 function patternRow(app: App, key: "preferred" | "hidden", label: string, none: string): Row {
     return {
@@ -95,7 +124,7 @@ function patternRow(app: App, key: "preferred" | "hidden", label: string, none: 
     }
 }
 
-function qualityName(r: number): string { return r >= 2160 ? "4K" : r + "p" }
+export function qualityName(r: number): string { return r >= 2160 ? "4K" : r + "p" }
 
 // what github said this run: undefined while it's asked
 let latestSeen: string | null | undefined
@@ -113,34 +142,12 @@ export function settingsScreen(app: App): Screen {
                 ok: function () { app.push(profilesScreen(app), false) } },
             { label: tr("Language"), value: function () { return language() === "sr" ? "Srpski" : "English" },
                 ok: function () { settings.put("language", s.language === "sr" ? "en" : "sr"); location.reload() } },
-            { label: tr("Audio"), value: function () { const c = subtitles.audio(); return c ? subtitles.languageName(c) : tr("Automatic") },
-                hint: tr("When a video has more than one language"),
-                ok: function () {
-                    const cur = subtitles.audio()
-                    app.menu(tr("Audio"), [{ label: tr("Automatic"), icon: cur ? undefined : "check", run: function () { subtitles.setAudio("") } }]
-                        .concat(subtitles.languages.map(function (l) {
-                            return { label: l.name, icon: cur === l.code ? "check" : undefined, run: function () { subtitles.setAudio(l.code) } }
-                        })))
-                } },
-            { label: tr("Subtitles"), value: function () { const c = subtitles.preferred(); return c ? subtitles.languageName(c) : tr("Off") },
-                hint: tr("Turned on when a video has them, found online when it doesn't (OpenSubtitles)"),
-                ok: function () {
-                    const cur = subtitles.preferred()
-                    app.menu(tr("Subtitles"), [{ label: tr("Off"), icon: cur ? undefined : "check", run: function () { subtitles.setPreferred("") } }]
-                        .concat(subtitles.languages.map(function (l) {
-                            return { label: l.name, icon: cur === l.code ? "check" : undefined, run: function () { subtitles.setPreferred(l.code) } }
-                        })))
-                } },
-            { label: tr("Second subtitles"), value: function () { const c = subtitles.second(); return c ? subtitles.languageName(c) : tr("None") },
-                hint: tr("For videos without the first language"),
-                ok: function () {
-                    const first = subtitles.preferred(), cur = subtitles.second()
-                    if (!first) { app.toast(tr("Choose the first language above")); return }
-                    app.menu(tr("Second subtitles"), [{ label: tr("None"), icon: cur ? undefined : "check", run: function () { subtitles.setSecond("") } }]
-                        .concat(subtitles.languages.filter(function (l) { return l.code !== first }).map(function (l) {
-                            return { label: l.name, icon: cur === l.code ? "check" : undefined, run: function () { subtitles.setSecond(l.code) } }
-                        })))
-                } },
+            { label: tr("Audio languages"), value: function () { return subtitles.summary(subtitles.audios(), tr("Automatic")) },
+                hint: tr("The languages you like to hear, best first. Noonix TV picks the audio track in this order."),
+                ok: function () { app.push(languagesScreen(false), false) } },
+            { label: tr("Subtitles"), value: function () { return subtitles.summary(subtitles.choices(), tr("Off")) },
+                hint: tr("Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't."),
+                ok: function () { app.push(languagesScreen(true), false) } },
             { label: tr("Picture quality"), value: function () {
                     return s.quality === "auto" ? tr("Auto") + " (" + qualityName(sources.maxResolution()) + ")" : qualityName(parseInt(s.quality, 10))
                 },
@@ -346,18 +353,30 @@ function profilesScreen(app: App): Screen {
 function addonsScreen(app: App): Screen {
     return listScreen(tr("Addons"), function (): Row[] {
         const rows: Row[] = [{
-            label: tr("Add an addon"), value: function () { return "" }, hint: tr("Its manifest link, e.g. from your debrid addon's configure page"),
-            ok: function () {
-                app.push(inputScreen(tr("Add an addon"), tr("The manifest link (…/manifest.json)"), "https://", function (v) {
-                    if (!v || v === "https://") return
-                    app.toast(tr("Reading the addon…"))
-                    sources.addAddon(v).then(function (a) { app.toast(tr("Added %1", a.name)) }, function (e) {
-                        app.toast(tr("Not added: %1", String(e.message || e)))
-                    })
-                }, app.pop), false)
-            },
+            label: tr("Add an addon or extension by link"), value: function () { return "+" },
+            hint: tr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension"),
+            ok: function () { addByLink(app) },
         }]
+        // an extension: one line for all it added
+        extensions.list().forEach(function (e) {
+            rows.push({
+                label: e.name, value: function () { return (e.on ? tr("On") : tr("Off")) + "  ·  " + trn("%n addon(s)", e.added.length) },
+                hint: [tr("Extension"), e.version, e.author].filter(function (x) { return !!x }).join("  ·  "),
+                ok: function () {
+                    const entries: MenuEntry[] = [{ label: e.on ? tr("Turn off") : tr("Turn on"), run: function () { extensions.toggle(e.id) } }]
+                    if (e.url) entries.push({ label: tr("Update"), run: function () {
+                        app.toast(tr("Reading it…"))
+                        extensions.preview(e.url).then(function (p) {
+                            return extensions.apply(p).then(function (n) { app.toast(tr("Updated %1", n)) })
+                        }).catch(function (err) { app.toast(tr("Not updated: %1", String((err && err.message) || err))) })
+                    } })
+                    entries.push({ label: tr("Remove"), run: function () { extensions.remove(e.id); app.toast(tr("Removed %1", e.name)) } })
+                    app.menu(e.name, entries)
+                },
+            })
+        })
         sources.addons().forEach(function (a) {
+            if (a.ext) return
             rows.push({
                 label: a.name, value: function () { return a.on ? tr("On") : tr("Off") }, hint: a.url.replace(/^https?:\/\//, "").slice(0, 60) + "…",
                 ok: function () {

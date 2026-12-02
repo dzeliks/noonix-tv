@@ -10,14 +10,16 @@ function f(label: string, w: number, v: string): Key { return { t: label, w: w, 
 function g(w: number): Key { return { t: "", w: w, k: "gap", v: "" } }
 function chars(s: string): Key[] { return s.split(" ").map(c) }
 
-function pages(enter: string): { [name: string]: Key[][] } {
+function pages(enter: string, url: boolean): { [name: string]: Key[][] } {
     const last = function (page: Key): Key[] { return [page, f(tr("space"), 4.5, "space"), f(tr("clear"), 1.5, "clear"), f(enter, 2.5, "enter")] }
+    // an address: what it's made of in place of the space bar, no page switching for a link
+    const lastUrl = function (page: Key): Key[] { return [page, c("/"), c(":"), c("."), f(".com", 1.5, "type:.com"), f(tr("clear"), 1.5, "clear"), f(enter, 2.5, "enter")] }
     return {
         abc: [
             chars("q w e r t y u i o p"),
             [g(0.5)].concat(chars("a s d f g h j k l"), [g(0.5)]),
             [f("⇧", 1.5, "shift")].concat(chars("z x c v b n m"), [f("⌫", 1.5, "backspace")]),
-            last(f("123", 1.5, "page:123")),
+            (url ? lastUrl : last)(f("123", 1.5, "page:123")),
         ],
         "123": [
             chars("1 2 3 4 5 6 7 8 9 0"),
@@ -44,10 +46,11 @@ export interface Keyboard {
 }
 
 /** typed: a character; special: backspace, clear, enter; the unit is a key's width in px */
-export function keyboard(unit: number, enter: string, typed: (s: string) => void, special: (name: string) => void): Keyboard {
+/** url: keys for an address on the first page */
+export function keyboard(unit: number, enter: string, typed: (s: string) => void, special: (name: string) => void, url?: boolean): Keyboard {
     const gap = 10
     const keyH = Math.round(unit * 1.3)
-    const all = pages(enter)
+    const all = pages(enter, !!url)
     let page = "abc"
     let shift = false
     let row = 2
@@ -117,6 +120,7 @@ export function keyboard(unit: number, enter: string, typed: (s: string) => void
             if (shift) { shift = false; build() }
         } else if (k.v === "shift") { shift = !shift; build() }
         else if (k.v === "space") typed(" ")
+        else if (k.v.indexOf("type:") === 0) typed(k.v.slice(5))
         else if (k.v.indexOf("page:") === 0) { page = k.v.slice(5); shift = false; build() }
         else special(k.v)
     }

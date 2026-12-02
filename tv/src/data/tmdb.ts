@@ -273,7 +273,28 @@ function brief(e: any): EpisodeBrief | null {
     return e ? { season: e.season_number, episode: e.episode_number, title: e.name, airDate: e.air_date || null } : null
 }
 
+// this run's details, parsed: a title seen (or fetched ahead) draws at once
+const known: { [key: string]: Details } = {}
+const knownKeys: string[] = []
+
+/** the details already here, or null */
+export function detailsNow(kind: Kind, id: number): Details | null { return known[kind + ":" + id] || null }
+
 export function details(kind: Kind, id: number): Promise<Details> {
+    const k = kind + ":" + id
+    if (known[k]) return Promise.resolve(known[k])
+    return fetchDetails(kind, id).then(function (d) {
+        if (!known[k]) {
+            knownKeys.push(k)
+            // a few hundred: each is small, the oldest go
+            if (knownKeys.length > 300) delete known[knownKeys.shift() as string]
+        }
+        known[k] = d
+        return d
+    })
+}
+
+function fetchDetails(kind: Kind, id: number): Promise<Details> {
     const append = kind === "movie"
         ? "images,external_ids,credits,release_dates,recommendations,alternative_titles"
         : "images,external_ids,credits,content_ratings,recommendations,alternative_titles"

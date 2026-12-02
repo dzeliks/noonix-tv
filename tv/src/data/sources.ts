@@ -22,6 +22,8 @@ export interface Addon {
     types: string[]
     idPrefixes: string[]
     on: boolean
+    /** the extension that added it (removed with it) */
+    ext?: string
 }
 
 export interface Stream {
@@ -69,7 +71,7 @@ function save(list: Addon[]): void {
 }
 
 /** reads the manifest and keeps the addon (a stremio link works too) */
-export function addAddon(raw: string): Promise<Addon> {
+export function addAddon(raw: string, ext?: string): Promise<Addon> {
     let url = address(raw)
     if (!/manifest\.json$/.test(url.split("?")[0])) url = url.replace(/\/$/, "") + "/manifest.json"
     return json({ url: url, timeout: 15 }).then(function (m: any) {
@@ -79,7 +81,8 @@ export function addAddon(raw: string): Promise<Addon> {
             url: url, id: m.id, name: m.name || m.id, resources: resources,
             types: m.types || [], idPrefixes: m.idPrefixes || [], on: true,
         }
-        if (resources.indexOf("stream") < 0) throw new Error("this addon has no sources")
+        if (ext) a.ext = ext
+        if (resources.indexOf("stream") < 0 && resources.indexOf("subtitles") < 0) throw new Error("this addon has no sources")
         const list = addons().filter(function (x) { return x.url !== url })
         list.push(a)
         save(list)
@@ -264,8 +267,10 @@ function releaseText(s: Stream): string { return (s.filename || "") + "\n" + s.t
 export function rank(list: Stream[]): Stream[] {
     const seen: { [k: string]: boolean } = {}
     const set = settings.all()
-    const hidden = set.hidden.map(pattern).filter(function (r): r is RegExp { return !!r })
-    const liked = set.preferred.map(pattern).filter(function (r): r is RegExp { return !!r })
+    // the user's own patterns, then the ones of the extensions that are on
+    const ext = store.get<{ preferred: string[]; excluded: string[] }>("extPatterns", { preferred: [], excluded: [] })
+    const hidden = set.hidden.concat(ext.excluded).map(pattern).filter(function (r): r is RegExp { return !!r })
+    const liked = set.preferred.concat(ext.preferred).map(pattern).filter(function (r): r is RegExp { return !!r })
     const out = list.filter(function (s) {
         const k = (s.filename || s.title) + "|" + s.size
         if (seen[k]) return false

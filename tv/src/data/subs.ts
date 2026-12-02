@@ -3,61 +3,103 @@
 import { json, send } from "./http"
 import * as store from "./store"
 import * as sources from "./sources"
+import { tr } from "../i18n"
 
 export interface Found { id: string; lang: string; url: string; name: string; addon: string }
 export interface Cue { start: number; end: number; text: string }
 
 const opensubs = "https://opensubtitles-v3.strem.io"
 
-// the ones offered in settings: iso 639-2 as the addons send them
-export const languages: { code: string; name: string }[] = [
-    { code: "eng", name: "English" }, { code: "srp", name: "Srpski / Hrvatski / Bosanski" }, { code: "ger", name: "Deutsch" },
-    { code: "spa", name: "Español" }, { code: "fre", name: "Français" }, { code: "ita", name: "Italiano" },
-    { code: "por", name: "Português" }, { code: "dut", name: "Nederlands" }, { code: "pol", name: "Polski" },
-    { code: "rus", name: "Русский" }, { code: "tur", name: "Türkçe" }, { code: "gre", name: "Ελληνικά" },
-    { code: "hun", name: "Magyar" }, { code: "rum", name: "Română" }, { code: "slv", name: "Slovenščina" },
-    { code: "mac", name: "Македонски" }, { code: "bul", name: "Български" }, { code: "ara", name: "العربية" },
+// the languages (core stremio.rs LANGUAGE_NAMES, the same list and order as the other builds), as
+// 639-1 codes; "balkan" counts serbian, croatian, bosnian and montenegrin as one, "original" (audio
+// only) is the title's own language
+const names: [string, string][] = [
+    ["en", "English"], ["sr", "Serbian"], ["hr", "Croatian"], ["bs", "Bosnian"], ["de", "German"], ["fr", "French"],
+    ["es", "Spanish"], ["it", "Italian"], ["pt", "Portuguese"], ["ru", "Russian"], ["uk", "Ukrainian"], ["pl", "Polish"],
+    ["hi", "Hindi"], ["ja", "Japanese"], ["ko", "Korean"], ["zh", "Chinese"], ["tr", "Turkish"], ["cs", "Czech"],
+    ["hu", "Hungarian"], ["nl", "Dutch"], ["sv", "Swedish"], ["da", "Danish"], ["no", "Norwegian"], ["fi", "Finnish"],
+    ["el", "Greek"], ["ro", "Romanian"], ["bg", "Bulgarian"], ["sl", "Slovenian"], ["mk", "Macedonian"],
+    ["lt", "Lithuanian"], ["ar", "Arabic"], ["he", "Hebrew"], ["th", "Thai"], ["vi", "Vietnamese"],
 ]
+// what files and addons call them (core stremio.rs LANGS + iso639_tags)
+const tags: { [code: string]: string[] } = {
+    en: ["eng", "english"], sr: ["srp", "scc", "serbian", "srpski"], hr: ["hrv", "scr", "croatian"], bs: ["bos", "bosnian"],
+    de: ["ger", "deu", "german"], fr: ["fre", "fra", "french", "vff", "truefrench"], es: ["spa", "spanish", "latino", "castellano"],
+    it: ["ita", "italian"], pt: ["por", "pob", "portuguese"], ru: ["rus", "russian"], uk: ["ukr", "ukrainian"], pl: ["pol", "polish"],
+    hi: ["hin", "hindi"], ja: ["jpn", "japanese"], ko: ["kor", "korean"], zh: ["chi", "zho", "chinese", "mandarin"],
+    tr: ["tur", "turkish"], cs: ["cze", "ces", "czech"], hu: ["hun", "hungarian"], nl: ["dut", "nld", "dutch"],
+    sv: ["swe", "swedish"], da: ["dan", "danish"], no: ["nor", "nob", "norwegian"], fi: ["fin", "finnish"],
+    el: ["gre", "ell", "greek"], ro: ["rum", "ron", "romanian"], bg: ["bul", "bulgarian"], sl: ["slv", "slovenian"],
+    mk: ["mac", "mkd", "macedonian"], lt: ["lit", "lithuanian"], ar: ["ara", "arabic"], he: ["heb", "hebrew"],
+    th: ["tha", "thai"], vi: ["vie", "vietnamese"],
+}
+tags.balkan = ["cnr", "montenegrin"].concat(tags.sr, tags.hr, tags.bs, ["sr", "hr", "bs"])
 
-// one choice, the neighbours count too (balkan mode is always on here)
-// (files often carry the two letter codes)
-const same: { [code: string]: string[] } = {
-    srp: ["srp", "scc", "hrv", "scr", "bos", "cnr", "sr", "hr", "bs"], ger: ["ger", "deu", "de"], fre: ["fre", "fra", "fr"],
-    dut: ["dut", "nld", "nl"], gre: ["gre", "ell", "el"], rum: ["rum", "ron", "ro"], mac: ["mac", "mkd", "mk"],
-    por: ["por", "pob", "pt"], eng: ["eng", "en"], spa: ["spa", "es"], ita: ["ita", "it"], pol: ["pol", "pl"],
-    rus: ["rus", "ru"], tur: ["tur", "tr"], hun: ["hun", "hu"], slv: ["slv", "sl"], bul: ["bul", "bg"], ara: ["ara", "ar"],
+/** the lines to pick from, in the order the other builds show them: the top ones, then a to z */
+export function options(subtitles: boolean): { code: string; name: string }[] {
+    const top = ["en"].concat(subtitles ? [] : ["original"], ["balkan"])
+    const rest = names.filter(function (n) { return top.indexOf(n[0]) < 0 })
+        .map(function (n) { return { code: n[0], name: tr(n[1]) } })
+        .sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0 })
+    return top.map(function (c) { return { code: c, name: languageName(c) } }).concat(rest)
 }
 
 export function matches(choice: string, lang: string): boolean {
-    return (same[choice] || [choice]).indexOf(lang) >= 0
+    const l = lang.toLowerCase()
+    return l === choice || (tags[choice] || []).indexOf(l) >= 0
 }
 
 export function languageName(lang: string): string {
-    for (let i = 0; i < languages.length; i++) if (matches(languages[i].code, lang)) return languages[i].name.split(" / ")[0]
+    if (lang === "original") return tr("Original language")
+    if (lang === "balkan") return tr("Balkan (Serbian, Bosnian, Croatian)")
+    for (let i = 0; i < names.length; i++) if (matches(names[i][0], lang)) return tr(names[i][1])
     return lang.toUpperCase()
 }
 
 /** a file's own track in that language: by its code, else by the name in its label */
 export function trackIn(choice: string, t: { label: string; lang: string }): boolean {
     const l = t.label.toLowerCase()
-    return matches(choice, t.lang.split(/[^a-z]/)[0]) || matches(choice, l.split(/[^a-z]/)[0]) || l.indexOf(languageName(choice).toLowerCase()) >= 0
+    if (matches(choice, t.lang.split(/[^a-z]/)[0]) || matches(choice, l.split(/[^a-z]/)[0])) return true
+    // by name, in english too ("Serbian" in a label on a tv set to serbian)
+    const n = names.filter(function (x) { return x[0] === choice })[0]
+    return l.indexOf(languageName(choice).toLowerCase()) >= 0 || (!!n && l.indexOf(n[1].toLowerCase()) >= 0)
 }
 
-/** the audio language to start in, "" as the file plays it */
-export function audio(): string { return store.get<string>("audioLang", "") }
-export function setAudio(code: string): void { store.set("audioLang", code) }
-
-/** "" is off */
-export function preferred(): string { return store.get<string>("subLang", "") }
-export function setPreferred(code: string): void {
-    store.set("subLang", code)
-    if (!code || second() === code) setSecond("")
+/** the pick before 1.4.0 (one, as a 639-2 code) as a code of this list */
+function fromOld(old: string): string {
+    if (!old) return ""
+    if (old === "srp") return "balkan"
+    for (const c in tags) if (c !== "balkan" && (c === old || tags[c].indexOf(old) >= 0)) return c
+    return ""
 }
-/** a second choice, for videos without the first (qml: in order of preference) */
-export function second(): string { return store.get<string>("subLang2", "") }
-export function setSecond(code: string): void { store.set("subLang2", code) }
-/** the choices in order, none when off */
-export function choices(): string[] { return [preferred(), second()].filter(function (c) { return !!c }) }
+
+/** the audio languages, best first: the first a video has plays. none: as the file starts */
+export function audios(): string[] {
+    const l = store.get<string[] | null>("audioLangs", null)
+    if (l) return l
+    const old = fromOld(store.get<string>("audioLang", ""))
+    return old ? [old] : []
+}
+export function setAudios(l: string[]): void { store.set("audioLangs", l) }
+
+/** the subtitle languages, best first: the first one a video has (or can get) turns on. none: off */
+export function choices(): string[] {
+    const l = store.get<string[] | null>("subLangs", null)
+    if (l) return l
+    return [fromOld(store.get<string>("subLang", "")), fromOld(store.get<string>("subLang2", ""))].filter(function (c, i, a) { return !!c && a.indexOf(c) === i })
+}
+export function setChoices(l: string[]): void { store.set("subLangs", l) }
+
+/** ticks a language on (last in the order) or off */
+export function toggled(l: string[], code: string): string[] {
+    const i = l.indexOf(code)
+    return i >= 0 ? l.filter(function (c) { return c !== code }) : l.concat([code])
+}
+
+/** "English, Original language" */
+export function summary(l: string[], none: string): string {
+    return l.length ? l.map(languageName).join(", ") : none
+}
 
 /** every subtitle the addons know for it; a slow or broken addon is left out */
 export function find(t: sources.Target): Promise<Found[]> {

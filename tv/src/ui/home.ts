@@ -16,6 +16,11 @@ import { App, Screen } from "./app"
 import { icon } from "./icons"
 import * as frost from "./frost"
 import { textShade, CLOCK_SHADE } from "./textshade"
+import { ident, ahead } from "./ident"
+import { face, pickerScreen } from "./profiles"
+import { inputScreen } from "./input"
+import * as profiles from "../data/profiles"
+import * as engine from "../data/engine"
 
 // where the focused row's title rests on the 1080 page, and a row's height (qml MediaRow: title,
 // the gap the grown card needs, the card, room; the rows 8 apart)
@@ -81,7 +86,10 @@ export function homeScreen(app: App): Screen {
     })
     const clock = h("div.clock")
     const pill = h("div.pill", null, ...tabEls)
-    const nav = h("div.nav", null, pill, clock)
+    // who's watching, top left (qml TopNav's avatar): left from search, ok opens the picker
+    const avatar = face(profiles.current(), "avatar")
+    let onFace = false
+    const nav = h("div.nav", null, avatar, pill, clock)
     const clockShade = textShade(nav, function () { return [clock] }, 0.17, CLOCK_SHADE)
     frost.glass(pill)
 
@@ -96,8 +104,10 @@ export function homeScreen(app: App): Screen {
     const overview = h("div.overview")
     const extra = h("div.extra")
     const side = h("div.side", null, overview, extra)
-    const hero = h("div.hero", null, h("div.story", null, logo, title, sub, meta), side)
+    const idbox = h("div.idbox", null, logo, title)
+    const hero = h("div.hero", null, h("div.story", null, idbox, sub, meta), side)
     const sideShade = textShade(hero, function () { return [overview, extra] }, 0.32)
+    const name = ident(idbox, logo, title)
 
     const rowsEl = h("div.rows")
     const emptyEl = h("div.homeempty")
@@ -118,12 +128,15 @@ export function homeScreen(app: App): Screen {
     let page = "home"
     let shown = ""
     let detailTimer = 0
+    let sideTimer = 0
 
     // ---- pages: home, movies, shows (each its own rows, built fresh, the first ones asked for first)
 
     const pages: { [id: string]: () => home.RowDef[] } = { home: home.rows, movies: home.movieRows, shows: home.showRows, library: home.libraryRows }
 
-    function build(defs: home.RowDef[]): void {
+    function build(all: home.RowDef[]): void {
+        // the rows of files on network shares: only where there's an engine to reach them (not a browser)
+        const defs = all.filter(function (d) { return engine.onTv() || !/^files/.test(d.id) })
         clear(rowsEl)
         const mine = rows = defs.map(function (def): Row {
             const wide = def.style !== "poster"
@@ -264,8 +277,9 @@ export function homeScreen(app: App): Screen {
             if (rows[i].more && st.items.length && Math.max(st.at, st.first + 6) >= st.items.length - 4) loadMore(rows[i])
         }
         for (let t = 0; t < tabEls.length; t++) {
-            tabEls[t].className = "tab" + (tabs[t].icon ? " icon " + tabs[t].icon : "") + (t === tab ? " on" : "") + (inNav && t === tab ? " lit" : "")
+            tabEls[t].className = "tab" + (tabs[t].icon ? " icon " + tabs[t].icon : "") + (t === tab ? " on" : "") + (inNav && !onFace && t === tab ? " lit" : "")
         }
+        avatar.className = "face avatar" + (inNav && onFace ? " lit" : "")
         const any = rows.some(function (x) { return x.strip.items.length > 0 })
         const settled = rows.every(function (x) { return x.done })
         hint.style.opacity = inNav || !any ? "0" : "1"
@@ -283,31 +297,54 @@ export function homeScreen(app: App): Screen {
         if (key === shown) return
         shown = key
         clearTimeout(detailTimer)
+        clearTimeout(sideTimer)
         if (!it) return
         setBackdrop(look.backdrop(it.backdrop))
-        logo.style.display = "none"
-        title.style.display = ""
-        title.textContent = it.title
         sub.textContent = ""
+        // the titles either side of it, fetched ahead
+        const r = rows[current]
+        if (r) ahead([r.strip.items[r.strip.at + 1], r.strip.items[r.strip.at - 1], r.strip.items[r.strip.at + 2], r.strip.items[r.strip.at + 3]])
+        const known = tmdb.detailsNow(it.kind, it.id)
+        if (known) { fill(it, known, false); return }
+        // not here yet: the logo's place waits (a spinner if it takes), the story comes all at once
+        name.set(key, it.title, undefined)
         metaLine(meta, it, null)
-        overview.textContent = it.overview
-        extra.textContent = ""
+        side.className = "side"
+        overview.textContent = ""
+        clear(extra)
         sideShade.update()
+        // the list's own words if the rest is slow
+        sideTimer = window.setTimeout(function () {
+            if (shown !== key) return
+            overview.textContent = it.overview
+            side.className = "side on fade"
+            sideShade.update()
+        }, 1500)
+        // moving fast fetches nothing
         detailTimer = window.setTimeout(function () {
             tmdb.details(it.kind, it.id).then(function (d) {
+                if (shown === key) fill(it, d, true)
+            }, function () {
                 if (shown !== key) return
-                if (d.logo) {
-                    logo.onload = function () { if (shown === key) { logo.style.display = ""; title.style.display = "none" } }
-                    logo.src = d.logo
-                }
-                metaLine(meta, it, d)
-                const cast = d.cast.slice(0, 3).map(function (c) { return c.name }).join(", ")
-                clear(extra)
-                if (cast) extra.appendChild(h("div", { text: tr("Starring %1", cast) }))
-                if (d.network) extra.appendChild(h("div.network", { text: d.network }))
+                name.set(key, it.title, null)
+                overview.textContent = it.overview
+                side.className = "side on fade"
                 sideShade.update()
-            }, function () { /* the list's own words stay */ })
+            })
         }, 350)
+    }
+
+    function fill(it: tmdb.Item, d: tmdb.Details, fade: boolean): void {
+        clearTimeout(sideTimer)
+        name.set(shown, it.title, d.logo)
+        metaLine(meta, it, d)
+        overview.textContent = it.overview || d.overview
+        const cast = d.cast.slice(0, 3).map(function (c) { return c.name }).join(", ")
+        clear(extra)
+        if (cast) extra.appendChild(h("div", { text: tr("Starring %1", cast) }))
+        if (d.network) extra.appendChild(h("div.network", { text: d.network }))
+        side.className = "side on" + (fade ? " fade" : "")
+        sideShade.update()
     }
 
     function setBackdrop(url: string | null): void {
@@ -337,9 +374,35 @@ export function homeScreen(app: App): Screen {
 
     // ---- keys
 
+    function openPicker(): void {
+        app.push(pickerScreen(function (p) {
+            if (p.id === profiles.current().id) { app.pop(); return }
+            profiles.use(p.id)
+            location.reload()
+        }, {
+            add: function () {
+                app.push(inputScreen(tr("Add a profile"), tr("A name"), "", function (v) {
+                    if (!v) return
+                    profiles.use(profiles.add(v).id)
+                    location.reload()
+                }, app.pop), false)
+            },
+            close: app.pop,
+        }), true)
+    }
+
     function action(a: Action): boolean {
+        if (inNav && onFace) {
+            if (a === "right") onFace = false
+            else if (a === "ok") { openPicker(); return true }
+            else if (a === "down") { onFace = false; if (rows.some(function (r) { return r.strip.items.length > 0 })) inNav = false }
+            else return a !== "back"
+            place()
+            return true
+        }
         if (inNav) {
-            if (a === "left" && tab > 0) { tab--; choose(tabs[tab].id) }
+            if (a === "left" && tab === 0) onFace = true
+            else if (a === "left" && tab > 0) { tab--; choose(tabs[tab].id) }
             else if (a === "right" && tab < tabs.length - 1) { tab++; choose(tabs[tab].id) }
             else if ((a === "down" || a === "ok") && !pages[tabs[tab].id]) app.page(tabs[tab].id)
             else if (a === "down" || a === "ok") { if (rows.some(function (r) { return r.strip.items.length > 0 })) inNav = false }
@@ -362,6 +425,7 @@ export function homeScreen(app: App): Screen {
 
     /** the browser version: a tab opens its page, a card opens its title (a right click: its options) */
     function point(t: HTMLElement, how: "click" | "menu"): boolean {
+        if (avatar.contains(t)) { openPicker(); return true }
         const ti = indexIn(t, tabEls)
         if (ti >= 0) {
             tab = ti
@@ -393,6 +457,6 @@ export function homeScreen(app: App): Screen {
         action,
         point,
         shown(): void { tick(); sideShade.update(); refreshLocal() },
-        closed(): void { clearInterval(ticker); clearTimeout(detailTimer); window.removeEventListener("online", backOnline); window.removeEventListener("offline", backOnline) },
+        closed(): void { clearInterval(ticker); clearTimeout(detailTimer); clearTimeout(sideTimer); window.removeEventListener("online", backOnline); window.removeEventListener("offline", backOnline) },
     }
 }

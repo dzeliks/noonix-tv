@@ -25,35 +25,31 @@ html, body {
     transform-origin: 0 0;
 }
 
-.splash {
-    position: absolute;
-    left: 0; top: 0; right: 0; bottom: 0;
-    background: #000;
-    opacity: 0;
-    transition: opacity 0.45s ease;
+.splash { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+/* the brand card (the overlay's brand.frag): pink to plum corner to corner, a soft light top left */
+.splash .sbg, .setup .sbg {
+    position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0;
+    background: radial-gradient(95% 95% at 22% 0, rgba(255, 194, 225, 0.14), rgba(255, 194, 225, 0.06) 45%, rgba(255, 194, 225, 0) 100%),
+        linear-gradient(to bottom right, #d93d8a, #4a0e2f);
 }
-.splash.in { opacity: 1; }
-.splash.out { opacity: 0; }
-.splash .lockup {
-    position: absolute;
-    left: 50%; top: 50%;
-    -webkit-transform: translate(-50%, -50%);
-    transform: translate(-50%, -50%);
-    white-space: nowrap;
+.splash .sclip { position: absolute; top: 0; width: 1400px; height: 1080px; overflow: hidden; }
+.splash .sname {
+    position: absolute; top: 472px;
+    font-size: 132px; font-weight: 700; letter-spacing: -3px; line-height: 1; white-space: nowrap;
 }
-.splash .icon {
-    width: 168px; height: 168px;
-    vertical-align: middle;
-    border-radius: 38px;
-}
-.splash .name {
-    display: inline-block;
-    vertical-align: middle;
-    margin-left: 30px;
-    font-size: 88px;
-    font-weight: 700;
-    letter-spacing: -1px;
-}
+.splash .skitty { position: absolute; }
+.splash .slift, .splash .szoom { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.kpart { position: absolute; }
+.kpart.eye { -webkit-transform-origin: 50% 50%; transform-origin: 50% 50%; }
+.kpart.smile { -webkit-transform-origin: 50% 0; transform-origin: 50% 0; }
+/* the antennas sway about their knobs from the glide, mirrored, and settle */
+.kpart.ant { -webkit-transform-origin: 50% 100%; transform-origin: 50% 100%; }
+.kpart.ant.swing { -webkit-animation: swing 1840ms ease-in-out both; animation: swing 1840ms ease-in-out both; }
+.kpart.ant.r.swing { -webkit-animation-name: swingr; animation-name: swingr; }
+@-webkit-keyframes swing { 0% { -webkit-transform: rotate(0); } 16.8% { -webkit-transform: rotate(-7deg); } 40.2% { -webkit-transform: rotate(9deg); } 57.6% { -webkit-transform: rotate(-5deg); } 72.8% { -webkit-transform: rotate(2.5deg); } 87% { -webkit-transform: rotate(-1deg); } 100% { -webkit-transform: rotate(0); } }
+@keyframes swing { 0% { transform: rotate(0); } 16.8% { transform: rotate(-7deg); } 40.2% { transform: rotate(9deg); } 57.6% { transform: rotate(-5deg); } 72.8% { transform: rotate(2.5deg); } 87% { transform: rotate(-1deg); } 100% { transform: rotate(0); } }
+@-webkit-keyframes swingr { 0% { -webkit-transform: rotate(0); } 16.8% { -webkit-transform: rotate(7deg); } 40.2% { -webkit-transform: rotate(-9deg); } 57.6% { -webkit-transform: rotate(5deg); } 72.8% { -webkit-transform: rotate(-2.5deg); } 87% { -webkit-transform: rotate(1deg); } 100% { -webkit-transform: rotate(0); } }
+@keyframes swingr { 0% { transform: rotate(0); } 16.8% { transform: rotate(7deg); } 40.2% { transform: rotate(-9deg); } 57.6% { transform: rotate(5deg); } 72.8% { transform: rotate(-2.5deg); } 87% { transform: rotate(1deg); } 100% { transform: rotate(0); } }
 .splash .version {
     position: absolute;
     left: 0; right: 0; bottom: 64px;
@@ -123,7 +119,10 @@ html, body {
 .hero .sub:empty { display: none; }
 .hero .meta { font-size: 24px; color: #adadb0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hero .meta b { color: #fff; font-weight: 600; }
-.hero .side { position: absolute; left: 1017px; top: 246px; width: 806px; }
+/* the story sits on the meta line's level, like the pc's (it grows upwards); it comes all at once */
+.hero .side { position: absolute; left: 1017px; bottom: -8px; width: 806px; opacity: 0; }
+.hero .side.on { opacity: 1; }
+.hero .side.on.fade { transition: opacity 0.3s ease-out; }
 .hero .overview {
     font-size: 24px; line-height: 1.42; color: rgba(255, 255, 255, 0.93);
     display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden;
@@ -252,7 +251,9 @@ html, body {
 }
 .details .meta { font-size: 24px; color: #adadb0; white-space: nowrap; overflow: hidden; }
 .details .meta b { color: #fff; font-weight: 600; }
-.details .story { position: relative; width: 691px; }
+.details .story { position: relative; width: 691px; opacity: 0; }
+.details .story.on { opacity: 1; }
+.details .story.on.fade { transition: opacity 0.3s ease-out; }
 .details .tagline { font-size: 26px; font-weight: 600; margin-bottom: 14px; }
 .details .tagline:empty { display: none; }
 .details .plot {
@@ -629,19 +630,63 @@ html, body {
 .pcard.lit .pname { color: #fff; }
 
 /* ---- first run */
-.setup { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #0b0b0d; }
-.setup .sbox { position: absolute; left: 260px; right: 260px; top: 190px; text-align: center; }
-.setup .sstep { font-size: 24px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: #ef6f9b; margin-bottom: 26px; }
-.setup .stitle { font-size: 68px; font-weight: 800; margin-bottom: 26px; }
-.setup .ssub { font-size: 32px; line-height: 1.4; color: rgba(255, 255, 255, 0.7); margin: 0 auto; max-width: 1100px; }
-.setup .sbody { margin: 46px auto 0; max-width: 1150px; }
-.setup .sterms { text-align: left; padding: 40px 50px; border-radius: 36px; background: rgba(255, 255, 255, 0.07);
-    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.1); }
-.setup .sterms p { margin: 0 0 22px; font-size: 28px; line-height: 1.4; color: rgba(255, 255, 255, 0.85); }
-.setup .sterms p.small { margin: 0; font-size: 24px; color: rgba(255, 255, 255, 0.55); }
-.setup .snote { font-size: 28px; color: rgba(255, 255, 255, 0.55); }
-.setup .sbuttons { margin-top: 64px; white-space: nowrap; }
-.setup .sbuttons .button { width: auto; min-width: 260px; padding: 0 44px; }
+/* first run: the brand's pink, two soft glows drifting through it, a window in the middle */
+.setup { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+.setup .sbg { opacity: 1; }
+.setup .sblob { position: absolute; border-radius: 50%; }
+.setup .sblob.a {
+    left: -360px; top: -420px; width: 1500px; height: 1300px;
+    background: radial-gradient(closest-side, rgba(255, 155, 207, 0.55), rgba(255, 155, 207, 0));
+    -webkit-animation: drifta 26s ease-in-out infinite alternate; animation: drifta 26s ease-in-out infinite alternate;
+}
+.setup .sblob.b {
+    left: 900px; top: 380px; width: 1400px; height: 1100px;
+    background: radial-gradient(closest-side, rgba(120, 30, 160, 0.5), rgba(120, 30, 160, 0));
+    -webkit-animation: driftb 31s ease-in-out infinite alternate; animation: driftb 31s ease-in-out infinite alternate;
+}
+.setup.still .sblob { -webkit-animation: none; animation: none; }
+@-webkit-keyframes drifta { to { -webkit-transform: translate3d(320px, 180px, 0) scale(1.15); } }
+@keyframes drifta { to { transform: translate3d(320px, 180px, 0) scale(1.15); } }
+@-webkit-keyframes driftb { to { -webkit-transform: translate3d(-380px, -160px, 0) scale(0.9); } }
+@keyframes driftb { to { transform: translate3d(-380px, -160px, 0) scale(0.9); } }
+.setup .sdim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(12, 4, 10, 0.38); }
+.setup .swin {
+    position: absolute; left: 330px; top: 60px; width: 1260px; height: 960px; overflow: hidden;
+    border-radius: 56px; background: rgba(22, 10, 20, 0.62);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.12), 0 40px 120px rgba(0, 0, 0, 0.35);
+    opacity: 0; -webkit-transform: scale(0.96); transform: scale(0.96);
+    transition: opacity 0.5s ease, -webkit-transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.setup.in .swin { opacity: 1; -webkit-transform: none; transform: none; }
+.setup.out .swin { opacity: 0; -webkit-transform: scale(1.04); transform: scale(1.04); }
+.setup.out { opacity: 0; transition: opacity 0.38s ease 0.05s; }
+.setup .spane { position: absolute; left: 0; top: 0; width: 1260px; height: 960px; text-align: center; }
+.setup .shead { padding: 64px 90px 0; }
+.setup .sstep { font-size: 22px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: #ff9bcf; margin-bottom: 20px; }
+.setup .stitle { font-size: 60px; font-weight: 800; line-height: 1.1; margin-bottom: 20px; }
+.setup .ssub { font-size: 28px; line-height: 1.4; color: rgba(255, 255, 255, 0.72); margin: 0 auto; max-width: 1020px; }
+.setup .sbody { margin: 36px auto 0; width: 1080px; }
+.setup .sbody:empty { display: none; }
+.setup .sterms { text-align: left; padding: 34px 44px; border-radius: 32px; background: rgba(255, 255, 255, 0.07); }
+.setup .sterms p { margin: 0 0 20px; font-size: 26px; line-height: 1.4; color: rgba(255, 255, 255, 0.85); }
+.setup .sterms p.small { margin: 0; font-size: 22px; color: rgba(255, 255, 255, 0.55); }
+.setup .slist { position: relative; margin: 34px auto 0; width: 1000px; overflow: hidden; }
+.setup .strack { transition: -webkit-transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.setup .sline {
+    position: relative; height: 76px; margin-bottom: 8px; padding: 0 32px; border-radius: 24px;
+    display: -webkit-box; display: -webkit-flex; display: flex; -webkit-box-align: center; -webkit-align-items: center; align-items: center;
+    text-align: left; background: rgba(255, 255, 255, 0.06); transition: background-color 0.16s ease, color 0.16s ease;
+}
+.setup .sline.lit { background: #fff; color: #1c1c1e; }
+.setup .scheck { width: 34px; height: 34px; margin-right: 22px; }
+.setup .stext { -webkit-box-flex: 1; -webkit-flex: 1; flex: 1; min-width: 0; }
+.setup .slabel { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setup .sdetail { margin-top: 2px; font-size: 21px; color: rgba(255, 255, 255, 0.58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setup .sline.lit .sdetail { color: rgba(28, 28, 30, 0.62); }
+.setup .svalue { margin-left: 24px; font-size: 27px; font-weight: 600; color: rgba(255, 255, 255, 0.62); white-space: nowrap; }
+.setup .sline.lit .svalue { color: rgba(28, 28, 30, 0.7); }
+.setup .sbuttons { position: absolute; left: 0; right: 0; bottom: 56px; white-space: nowrap; }
+.setup .sbuttons .button { width: auto; min-width: 250px; padding: 0 44px; }
 
 /* ---- part watched */
 .card { position: relative; }
@@ -714,7 +759,7 @@ canvas.tshade { position: absolute; z-index: -1; pointer-events: none; transitio
 body.web .card, body.web .mrow, body.web .lrow, body.web .srcrow, body.web .button, body.web .gbutton, body.web .season,
 body.web .tab, body.web .key:not(.gap), body.web .suggestion, body.web .pcard, body.web .ochip, body.web .oround,
 body.web .tbtn, body.web .oback, body.web .skipbtn.on, body.web .nextcard, body.web .tchoice, body.web .webback,
-body.web .turl, body.web .player .bar { cursor: pointer; }
+body.web .turl, body.web .player .bar, body.web .nav .avatar, body.web .setup .sline { cursor: pointer; }
 body.web .lrow.inert { cursor: default; }
 body.web .mrow:not(.lit):hover, body.web .lrow:not(.lit):not(.inert):hover, body.web .srcrow:not(.lit):hover,
 body.web .suggestion:not(.lit):hover, body.web .key:not(.lit):not(.gap):hover, body.web .season:not(.lit):hover,
@@ -742,3 +787,34 @@ body.finger .oback:active, body.finger .tbtn:active, body.finger .tchoice:active
     -webkit-transition-duration: 0.12s; transition-duration: 0.12s;
 }
 body.finger .card:active { -webkit-transform: scale(0.97); transform: scale(0.97); }
+
+/* a title's logo or its name (ident.ts): a slow logo keeps a small spinner in its place, then fades in */
+.idbox { position: relative; }
+.idbox .logo, .idbox .title { opacity: 0; }
+.idbox.shown .logo, .idbox.shown .title { opacity: 1; }
+.idbox.fade.shown .logo, .idbox.fade.shown .title { transition: opacity 0.35s ease-out; }
+.idbox.wait { height: 130px; }
+.idbox .ispin { position: absolute; left: 24px; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity 0.2s ease; }
+.idbox .ispin.on { opacity: 1; }
+.idbox .ispin .spinner { width: 40px; height: 40px; margin: -20px 0 0 0; border-width: 4px; }
+.hero .title.long, .details .title.long { font-size: 66px; letter-spacing: -0.5px; }
+
+/* who's watching, top left on home */
+.nav .face.avatar {
+    position: absolute; left: 96px; top: 46px; width: 74px; height: 74px; border-radius: 37px;
+    font-size: 34px; font-weight: 700; line-height: 74px; text-align: center; color: #fff;
+    transition: -webkit-transform 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.nav .face.avatar.lit { -webkit-transform: scale(1.1); transform: scale(1.1); box-shadow: 0 0 0 5px #fff; }
+/* the picker from home: over it, a card to add one */
+.picker.over { background: rgba(8, 8, 10, 0.9); }
+.pcard.add .face { background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.2); font-weight: 400; }
+
+/* the bars beside long lists (the language lists): how much more there is, and where */
+.setup .sbar, .list .lbar { position: absolute; width: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.setup .sbar { left: 1148px; }
+.list .lbar { left: 1396px; top: 204px; height: 824px; }
+.setup .sthumb, .list .lthumb {
+    width: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.62);
+    transition: -webkit-transform 0.2s ease-out, transform 0.2s ease-out;
+}

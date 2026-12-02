@@ -7,6 +7,7 @@ import * as look from "./look"
 import { icon } from "./icons"
 import * as frost from "./frost"
 import { textShade } from "./textshade"
+import { ident } from "./ident"
 import { metaLine, length, day } from "./meta"
 import { strip, step } from "./strip"
 import { posterKind } from "./home"
@@ -29,17 +30,28 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     let part: Part = "actions"
     let button = 0
     let alive = true
+    const opened = Date.now()
 
     const back = h("img.backdrop", { alt: "" }) as HTMLImageElement
     const logo = h("img.logo", { alt: "" }) as HTMLImageElement
     const title = h("div.title", { text: item.title })
     const meta = h("div.meta")
     const tagline = h("div.tagline")
-    const plot = h("div.plot", { text: item.overview })
+    const plot = h("div.plot")
     const starring = h("div.starring")
     const facts = h("div.facts")
-    const identity = h("div.identity", null, h("div.logobox", null, logo, title), meta)
+    const logobox = h("div.logobox.idbox", null, logo, title)
+    const identity = h("div.identity", null, logobox, meta)
+    const name = ident(logobox, logo, title)
+    name.set("t", item.title, undefined)
+    // the story comes all at once (nothing jumps as its lines arrive); the list's words if that's slow
     const story = h("div.story", null, tagline, plot, starring, facts)
+    const storyLate = window.setTimeout(function () {
+        if (details || !alive) return
+        plot.textContent = item.overview
+        story.className = "story on fade"
+        storyShade.update()
+    }, 1500)
     const spacer = h("div.spacer")
     const info = h("div.info", null, identity, story)
     const storyShade = textShade(info, function () { return [tagline, plot, starring, facts] }, 0.32)
@@ -98,10 +110,8 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         if (!alive) return
         details = d
         setBackdrop(d.backdrop || item.backdrop)
-        if (d.logo) {
-            logo.onload = function () { logo.style.display = "block"; title.style.display = "none" }
-            logo.src = d.logo
-        }
+        clearTimeout(storyLate)
+        name.set("t", item.title, d.logo)
         metaLine(meta, item, d)
         tagline.textContent = d.tagline || ""
         plot.textContent = d.overview || item.overview
@@ -110,6 +120,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         const cast = d.cast.slice(0, 4).map(function (c) { return c.name }).join(", ")
         starring.textContent = cast ? tr("Starring %1", cast) : ""
         facts.textContent = factLine(d)
+        story.className = "story on" + (story.className.indexOf(" on") < 0 && Date.now() - opened > 120 ? " fade" : "")
         storyShade.update()
         if (d.seasons && d.seasons.length) {
             buildSeasons(d.seasons)
@@ -125,6 +136,12 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         place()
     }, function (e) {
         console.warn("details " + item.kind + " " + item.id + ": " + e)
+        if (!alive) return
+        clearTimeout(storyLate)
+        name.set("t", item.title, null)
+        plot.textContent = item.overview
+        story.className = "story on fade"
+        storyShade.update()
     })
 
     function factLine(d: tmdb.Details): string {

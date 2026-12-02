@@ -16,7 +16,7 @@ export function inputScreen(title: string, hint: string, value: string, done: (t
         if (name === "backspace") set(text.slice(0, -1))
         else if (name === "clear") set("")
         else if (name === "enter") { close(); done(text.trim()) }
-    })
+    }, /^https?:\/\/$/.test(value))
     kb.setActive(true)
     const el = h("div.input", null,
         h("div.ibox", null, h("div.ititle", { text: title }), h("div.ihint", { text: hint }), field, kb.el))
