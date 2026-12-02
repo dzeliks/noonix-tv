@@ -27,6 +27,8 @@ class Input : public QObject
     // a mouse is in use (it moved, and no remote or pad key came since; a keyboard beside it keeps
     // it): the pointer's own controls show (back, fullscreen, volume), the remote's layout otherwise
     Q_PROPERTY(bool mouseMode READ mouseMode NOTIFY mouseModeChanged)
+    // the system says there's no network at all (no way to tell = online)
+    Q_PROPERTY(bool online READ online NOTIFY onlineChanged)
 public:
     explicit Input(Remote *remote, QObject *parent = nullptr);
     ~Input() override;
@@ -43,6 +45,7 @@ public:
     bool pointing() const { return m_pointing; }
     bool okHeld() const { return m_okHeld; }
     bool mouseMode() const { return m_mouseMode; }
+    bool online() const { return m_online; }
     void setMouseMode(bool on) { if (m_mouseMode != on) { m_mouseMode = on; emit mouseModeChanged(); } }
     // the wheel moves a page: from now on the mouse is in charge, even if it hasn't moved yet
     Q_INVOKABLE void setPointing(bool on);
@@ -77,6 +80,7 @@ signals:
     void pointingChanged();
     void okHeldChanged();
     void mouseModeChanged();
+    void onlineChanged();
     void captured(const QString &what, const QString &name);
     void picturePicked(const QString &path);
     void filePicked(const QString &tag, const QString &path);
@@ -106,6 +110,7 @@ private:
     bool m_escFired = false;
     bool m_pointing = false;
     bool m_mouseMode = false;
+    bool m_online = true;
     int m_keyboardPosted = 0;         // keys a keyboard's binding posted (they keep the mouse's mode)
     bool m_holdKey = false;
 

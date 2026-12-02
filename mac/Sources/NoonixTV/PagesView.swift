@@ -179,9 +179,11 @@ struct PosterGrid: View {
         // the focused line stays in view, a line's worth of room above it once it moved down
         let maxScroll = max(0, CGFloat(lines) * cellH - height + 40 * u)
         let keyed = min(maxScroll, max(0, CGFloat(heldLine ?? line) * cellH - cellH * 0.6))
-        let scroll = model.scroll.y ?? keyed
-        let first = max(0, Int(scroll / cellH) - 1) * cols
+        // the wheel's y moves the cells through ScrollShift; only the line it's on decides what's built
+        let atLine = model.scroll.free ? model.scroll.bucket : Int(keyed / cellH)
+        let first = max(0, atLine - 1) * cols
         let last = min(model.items.count, first + (Int(height / cellH) + 3) * cols)
+        ScrollShift(scroll: model.scroll, base: keyed) {
         ZStack(alignment: .topLeading) {
             ForEach(first..<last, id: \.self) { i in
                 let it = model.items[i]
@@ -201,16 +203,18 @@ struct PosterGrid: View {
                     #endif
                     .zIndex(active && model.index == i ? 1 : 0)
                     .geometryGroup()
-                    .offset(x: CGFloat(i % cols) * cellW + 20 * u, y: CGFloat(i / cols) * cellH + 20 * u - scroll)
+                    .offset(x: CGFloat(i % cols) * cellW + 20 * u, y: CGFloat(i / cols) * cellH + 20 * u)
             }
         }
         .frame(width: CGFloat(cols) * cellW, height: height, alignment: .topLeading)
+        }
+        .frame(width: CGFloat(cols) * cellW, height: height, alignment: .topLeading)
         .clipped()
-        .animation(model.scroll.y == nil ? Theme.slide : nil, value: scroll)
         // the pointer moving the focus doesn't scroll the grid (the wheel does)
         .onChange(of: model.index) { old, _ in heldLine = Input.pointerHolds ? heldLine ?? old / max(1, cols) : nil }
         .onChange(of: PointerMode.shared.on) { _, on in if !on { heldLine = nil } }
-        .onChange(of: keyed + maxScroll, initial: true) {
+        .onChange(of: keyed + maxScroll + cellH, initial: true) {
+            model.scroll.bucketH = cellH
             model.scroll.start = keyed
             model.scroll.end = maxScroll
             model.scroll.rowsTop = cellH
@@ -324,6 +328,9 @@ struct SearchPage: View {
         #endif
         ZStack(alignment: .topLeading) {
             Wallpaper()
+                // a tap on nothing: the phone's keyboard goes
+                .contentShape(.rect)
+                .onTapGesture { if keyboardUp { Platform.hideKeyboard() } }
             if !squeezed {
                 // shows, then movies (the column with the keyboard cuts them off on the right)
                 VStack(alignment: .leading, spacing: sectionGap) {
@@ -340,6 +347,10 @@ struct SearchPage: View {
                     }
                 }
                 .frame(width: areaRight, height: bottomY - areaTop, alignment: .topLeading)
+                #if os(iOS)
+                // looking through the results: the phone's keyboard steps out of the way
+                .simultaneousGesture(DragGesture(minimumDistance: 12 * u).onChanged { _ in if keyboardUp { Platform.hideKeyboard() } })
+                #endif
                 // cut off at the keyboard column; without it the cards keep their lift room
                 .mask { Rectangle().padding(osk ? 0 : -300 * u) }
                 .offset(y: areaTop)
@@ -376,7 +387,19 @@ struct SearchPage: View {
             }
             // nothing found: say so where the results would be
             let none = s.shows.items.isEmpty && s.movies.items.isEmpty
-            if s.typing && !s.busy && (squeezed ? s.grid.items.isEmpty : none) && !tight {
+            let offline = !Net.shared.online
+            if offline && (none || s.typing) && !tight {
+                // no network: that, not "no results" (the page picks up again once it's back)
+                VStack(spacing: 22 * u) {
+                    Image(systemName: "wifi.slash").font(.system(size: 64 * u, weight: .light)).foregroundStyle(Theme.fg3)
+                    Text(L("You're offline")).font(Theme.display(34 * u, .semibold)).foregroundStyle(Theme.fg)
+                    Text(L("Search needs the internet. It picks up again once you're back online."))
+                        .font(Theme.text(25 * u)).foregroundStyle(Theme.fg2).multilineTextAlignment(.center)
+                        .frame(maxWidth: areaRight - 2 * margin)
+                }
+                .frame(width: areaRight)
+                .offset(y: areaTop + (squeezed ? 40 : 160) * u)
+            } else if s.typing && !s.busy && (squeezed ? s.grid.items.isEmpty : none) && !tight {
                 let q = s.query.trimmingCharacters(in: .whitespaces)
                 VStack(spacing: 22 * u) {
                     Image(systemName: "magnifyingglass").font(.system(size: 64 * u, weight: .light)).foregroundStyle(Theme.fg3)
@@ -445,6 +468,12 @@ struct SearchPage: View {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12 * u) {
+                            // the suggestions on their way: chip shaped placeholders
+                            if sugs.isEmpty && s.suggestionsLoading {
+                                ForEach([190, 150, 230, 170, 140], id: \.self) { w in
+                                    Capsule().fill(Theme.skeleton).frame(width: w * u, height: chipsH)
+                                }
+                            }
                             ForEach(Array(sugs.enumerated()), id: \.offset) { i, t in
                                 SearchChip(text: t, focused: !ime && active && s.zone == "chips" && s.chip == i, u: u, height: chipsH)
                                     .id(i)
@@ -462,6 +491,16 @@ struct SearchPage: View {
                 .offset(y: chipsY - 8 * u)
             }
             if osk {
+                if sugs.isEmpty && s.suggestionsLoading {
+                    SearchSection(text: L("Suggestions"), u: u).offset(x: columnX, y: sugY)
+                    // the suggestions on their way: their places, as tall as they'll be
+                    let n = max(1, min(6, Int((sugH - titleH - 12 * u + 8 * u) / (54 * u + 8 * u))))
+                    ForEach(0..<n, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 14 * u).fill(Theme.skeleton)
+                            .frame(width: columnW, height: 54 * u)
+                            .offset(x: columnX, y: sugY + titleH + 12 * u + CGFloat(i) * 62 * u)
+                    }
+                }
                 if !sugs.isEmpty {
                     SearchSection(text: L("Suggestions"), u: u).offset(x: columnX, y: sugY)
                     ForEach(Array(sugs.prefix(fits).enumerated()), id: \.offset) { i, t in
@@ -502,11 +541,28 @@ struct SearchPage: View {
             if s.osk, s.zone == "field" || s.zone == "chips" { s.zone = "keys" }
             // opened by touch: typing is what search is for. not when the page is only built again under
             // a title (back from the player): the keyboard came up over the details
-            if s.ime, app.detailStack.isEmpty, !app.playing { DispatchQueue.main.async { imeOpen += 1 } }
+            // after the page's fade: the keyboard's slide and the fade don't share frames
+            if s.ime, app.detailStack.isEmpty, !app.playing { DispatchQueue.main.asyncAfter(deadline: .now() + AppModel.pageFade) { if app.page == .search { imeOpen += 1 } } }
+        }
+        // back online: what didn't come while offline
+        .onChange(of: Net.shared.online) { _, on in
+            guard on else { return }
+            Task { await s.popular(); if s.typing { await s.run() } }
         }
         // a remote or a pad taking over (the top bar has the keys, or no key came this way)
         .onChange(of: InputMode.remote) { _, r in if r, app.page == .search { s.remoteTookOver() } }
         .onChange(of: app.detailStack.isEmpty) { _, none in if !none { Platform.hideKeyboard() } }
+        // the profile button, a card's options, a popup: the keyboard doesn't stay up behind them
+        .background { CoverWatch() }
+    }
+}
+
+/// hides the phone's keyboard once something covers the page. its own view: what it reads (every sheet
+/// the app has) would otherwise lay the whole search page out again on each of them
+private struct CoverWatch: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        Color.clear.onChange(of: app.pageCovered) { _, on in if on { Platform.hideKeyboard() } }
     }
 }
 

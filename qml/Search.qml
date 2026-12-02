@@ -109,13 +109,32 @@ FocusScope {
 
     Component.onCompleted: {
         if (win.page === "search") pickKeyboard()
-        Api.call("home.row", { id: "popular-tv" }, function (ok, t) {
-            search.popTv = ok ? t : []
-            Api.call("home.row", { id: "popular-movie" }, function (ok2, m) {
-                search.popMovies = ok2 ? m : []
-                search.popularKnown = true
-            })
-        })
+        loadPopular()
+    }
+    // the page before typing, both rows asked at once. nothing came while offline: it stays unknown, and
+    // coming back online asks again
+    function loadPopular() {
+        if (popularKnown) return
+        var got = 0, t = null, m = null
+        var done = function () {
+            if (++got < 2) return
+            if (t === null && m === null && !Input.online) return
+            search.popTv = t || []
+            search.popMovies = m || []
+            search.popularKnown = true
+        }
+        Api.call("home.row", { id: "popular-tv" }, function (ok, d) { t = ok ? d : null; done() })
+        Api.call("home.row", { id: "popular-movie" }, function (ok, d) { m = ok ? d : null; done() })
+    }
+    // the suggestions (trending titles) on their way: placeholders where they'll be
+    readonly property bool suggestionsLoading: !searching && !popularKnown && Input.online
+    Connections {
+        target: Input
+        function onOnlineChanged() {
+            if (!Input.online) return
+            search.loadPopular()
+            if (search.searching) debounce.restart()
+        }
     }
     function focusField() {
         zone = "field"
@@ -222,6 +241,8 @@ FocusScope {
             optionsEnabled: true
             menuItem: search.menuItem
             onActiveFocusChanged: if (activeFocus) { search.zone = "rows"; search.lastRow = 0 }
+            // looking through the results: the phone's keyboard steps out of the way
+            onMovingChanged: if (moving && search.ime) Qt.inputMethod.hide()
             onActivated: function (it) { search.open(it) }
             onMenu: function (it, index, at) { search.menu(it, "", at) }
             Keys.onUpPressed: search.upFromRows()
@@ -242,6 +263,8 @@ FocusScope {
             optionsEnabled: true
             menuItem: search.menuItem
             onActiveFocusChanged: if (activeFocus) { search.zone = "rows"; search.lastRow = 1 }
+            // looking through the results: the phone's keyboard steps out of the way
+            onMovingChanged: if (moving && search.ime) Qt.inputMethod.hide()
             onActivated: function (it) { search.open(it) }
             onMenu: function (it, index, at) { search.menu(it, "", at) }
             Keys.onUpPressed: if (!search.focusRows(0) || !showsRow.visible) search.upFromRows()
@@ -259,6 +282,14 @@ FocusScope {
         }
     }
 
+    // a tap on nothing (not the field): the phone's keyboard goes
+    TapHandler {
+        enabled: Theme.touch && search.ime && Qt.inputMethod.visible
+        onTapped: function (ep) {
+            var p = field.mapFromItem(search, ep.position.x, ep.position.y)
+            if (!field.contains(p)) Qt.inputMethod.hide()
+        }
+    }
     // ---- a docked phone keyboard: one row of both, sideways, right above it
     ListWheel { view: grid; cards: true }
     GridView {
@@ -316,9 +347,37 @@ FocusScope {
         visible: search.busy && search.results.length === 0 && !search.tight
         running: visible && search.visible
     }
+    // no network: that, not "no results" (the page picks up again once it's back)
+    Column {
+        visible: !Input.online && (search.searching || search.results.length === 0 && !search.popularKnown) && !search.tight
+        x: (search.areaRight - width) / 2
+        y: search.areaTop + (search.squeezed ? 40 : 160) * search.u
+        spacing: 22 * search.u
+        Symbol {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 96 * search.u; height: width
+            name: "wifioff"; weight: 1.6
+            color: Theme.fg3
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("You're offline")
+            color: Theme.fg
+            font { family: Theme.display; pixelSize: 34 * search.u; weight: Font.DemiBold }
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(implicitWidth, search.areaRight - 2 * Theme.margin)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: qsTr("Search needs the internet. It picks up again once you're back online.")
+            color: Theme.fg2
+            font { family: Theme.text; pixelSize: 25 * search.u }
+        }
+    }
     // nothing found: say so where the results would be
     Column {
-        visible: search.searching && !search.busy && (search.squeezed ? search.shown.length : search.results.length) === 0 && !search.tight
+        visible: Input.online && search.searching && !search.busy && (search.squeezed ? search.shown.length : search.results.length) === 0 && !search.tight
         x: (search.areaRight - width) / 2
         y: search.areaTop + (search.squeezed ? 40 : 160) * search.u
         spacing: 22 * search.u
@@ -504,7 +563,7 @@ FocusScope {
     // without the keyboard column: the suggestions as one row of chips under the field
     ListView {
         id: chips
-        visible: search.flat && search.suggestions.length > 0
+        visible: search.flat && (search.suggestions.length > 0 || search.suggestionsLoading)
         y: field.y + field.height + 18 * search.u
         width: search.width
         leftMargin: Theme.margin
@@ -515,6 +574,16 @@ FocusScope {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: visible ? search.suggestions : []
+        // the suggestions on their way: chip shaped placeholders
+        header: Row {
+            spacing: chips.spacing
+            visible: search.suggestionsLoading && search.suggestions.length === 0
+            width: visible ? implicitWidth : 0
+            Repeater {
+                model: [190, 150, 230, 170, 140]
+                Rectangle { required property var modelData; width: modelData * search.u; height: chips.height; radius: height / 2; color: Theme.skeleton }
+            }
+        }
         keyNavigationEnabled: true
         highlightRangeMode: Input.pointing ? ListView.NoHighlightRange : ListView.ApplyRange
         preferredHighlightBegin: Theme.margin
@@ -562,7 +631,19 @@ FocusScope {
         // as many as fit (all six when there's room)
         readonly property int fits: Math.max(1, Math.min(search.suggestions.length, Math.floor((height - sugTitle.height - 12 * search.u + 8 * search.u) / (46 * search.u + 8 * search.u))))
         readonly property real chipH: Math.min(62 * search.u, (height - sugTitle.height - 12 * search.u - (fits - 1) * 8 * search.u) / fits)
-        Section { id: sugTitle; text: qsTr("Suggestions"); visible: search.suggestions.length > 0 }
+        Section { id: sugTitle; text: qsTr("Suggestions"); visible: search.suggestions.length > 0 || search.suggestionsLoading }
+        // the suggestions on their way: their places, as tall as they'll be
+        Repeater {
+            model: search.suggestionsLoading && search.suggestions.length === 0
+                ? Math.max(1, Math.min(6, Math.floor((sugBox.height - sugTitle.height - 12 * search.u + 8 * search.u) / (62 * search.u)))) : 0
+            Rectangle {
+                required property int index
+                y: sugTitle.height + 12 * search.u + index * 62 * search.u
+                width: sugBox.width; height: 54 * search.u
+                radius: 14 * search.u
+                color: Theme.skeleton
+            }
+        }
         Repeater {
             model: search.suggestions.slice(0, sugBox.fits)
             KeyCap {

@@ -259,6 +259,8 @@ struct TextShade {
 @available(macOS 15, iOS 18, tvOS 18, *)
 struct ShadeBars: TextRenderer {
     let shade: TextShade
+    // the text's own size, said outright: swiftui's default asks dyld for the sdk version on every layout
+    func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize { text.sizeThatFits(proposal) }
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
         for line in layout {
             let r = line.typographicBounds.rect

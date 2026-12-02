@@ -59,6 +59,10 @@ interface Row {
     strip: Strip<tmdb.Item>
     done: boolean
     top: number
+    /** catalog rows come a page at a time: the last one asked, more to come, asking now */
+    page: number
+    more: boolean
+    busy: boolean
 }
 
 export type { Screen } from "./app"
@@ -121,7 +125,7 @@ export function homeScreen(app: App): Screen {
 
     function build(defs: home.RowDef[]): void {
         clear(rowsEl)
-        const mine = rows = defs.map(function (def) {
+        const mine = rows = defs.map(function (def): Row {
             const wide = def.style !== "poster"
             const s = strip<tmdb.Item>(wide ? wideKind : posterKind)
             s.onSlide = function () { place() }
@@ -129,7 +133,7 @@ export function homeScreen(app: App): Screen {
             for (let k = 0; k < 8; k++) s.track.appendChild(h("div.card.skel" + (wide ? ".wide" : ""), null, h("div.art")))
             const rowEl = h("div.row", null, h("div.rowtitle", { text: tr(def.title) }), s.track)
             rowsEl.appendChild(rowEl)
-            return { def, el: rowEl, h: wide ? wideRowH : posterRowH, strip: s, done: false, top: 0 }
+            return { def, el: rowEl, h: wide ? wideRowH : posterRowH, strip: s, done: false, top: 0, page: 1, more: false, busy: false }
         })
         current = 0
         shown = ""
@@ -139,6 +143,9 @@ export function homeScreen(app: App): Screen {
                 if (rows !== mine) return
                 home.row(r.def.id).then(function (items) {
                     if (rows !== mine) return
+                    r.more = !home.isLocal(r.def.id) && items.length > 0
+                    // the next page on its way: a spinner where the next card comes
+                    r.strip.tail = r.more ? h("div.card.more", null, h("div.spinner")) : null
                     r.strip.fill(items)
                     loaded(r)
                 }, function (e) {
@@ -148,6 +155,25 @@ export function homeScreen(app: App): Screen {
             }, i < 3 ? 0 : 300 + i * 80)
         })
         place()
+    }
+
+    /** the end of a row coming near: its next page (tmdb pages overlap a little, so only new titles) */
+    function loadMore(r: Row): void {
+        if (!r.more || r.busy) return
+        r.busy = true
+        const mine = rows
+        home.row(r.def.id, r.page + 1).then(function (items) {
+            if (rows !== mine) return
+            r.busy = false
+            r.page++
+            const have: { [k: string]: boolean } = {}
+            r.strip.items.forEach(function (x) { have[x.kind + ":" + x.id] = true })
+            const fresh = items.filter(function (x) { return !have[x.kind + ":" + x.id] })
+            r.more = items.length > 0 && r.page < home.rowPages
+            if (!r.more && r.strip.tail) { r.strip.tail.parentNode && r.strip.tail.parentNode.removeChild(r.strip.tail); r.strip.tail = null }
+            if (fresh.length) r.strip.append(fresh)
+            place()
+        }, function () { r.busy = false })
     }
 
     function loaded(r: Row): void {
@@ -234,6 +260,8 @@ export function homeScreen(app: App): Screen {
         for (let i = 0; i < rows.length; i++) {
             rows[i].el.className = "row" + (i < current ? " gone" : i === current && !inNav ? " on" : "")
             rows[i].strip.place(!inNav && i === current, Math.abs(i - current) <= (look.lowMemory ? 1 : 2))
+            const st = rows[i].strip
+            if (rows[i].more && st.items.length && Math.max(st.at, st.first + 6) >= st.items.length - 4) loadMore(rows[i])
         }
         for (let t = 0; t < tabEls.length; t++) {
             tabEls[t].className = "tab" + (tabs[t].icon ? " icon " + tabs[t].icon : "") + (t === tab ? " on" : "") + (inNav && t === tab ? " lit" : "")
@@ -242,7 +270,8 @@ export function homeScreen(app: App): Screen {
         const settled = rows.every(function (x) { return x.done })
         hint.style.opacity = inNav || !any ? "0" : "1"
         emptyEl.textContent = settled && !any
-            ? page === "library" ? tr("Nothing here yet: hold OK on a title to add it to My List") : tr("Nothing came: is the TV online?") : ""
+            ? page === "library" ? tr("Nothing here yet: hold OK on a title to add it to My List")
+            : navigator.onLine === false ? tr("You're offline") : tr("Nothing came: is the TV online?") : ""
         if (!any && settled) inNav = true
         show(r && r.strip.current())
     }
@@ -298,6 +327,13 @@ export function homeScreen(app: App): Screen {
     function tick(): void { clock.textContent = hhmm(new Date()); clockShade.update() }
     tick()
     const ticker = setInterval(tick, 15000)
+    // back online: the rows that came empty while it was off are asked again
+    const backOnline = function (): void {
+        if (rows.some(function (r) { return r.done && !r.strip.items.length && !home.isLocal(r.def.id) })) build(pages[page]())
+        else place()
+    }
+    window.addEventListener("online", backOnline)
+    window.addEventListener("offline", backOnline)
 
     // ---- keys
 
@@ -357,6 +393,6 @@ export function homeScreen(app: App): Screen {
         action,
         point,
         shown(): void { tick(); sideShade.update(); refreshLocal() },
-        closed(): void { clearInterval(ticker); clearTimeout(detailTimer) },
+        closed(): void { clearInterval(ticker); clearTimeout(detailTimer); window.removeEventListener("online", backOnline); window.removeEventListener("offline", backOnline) },
     }
 }

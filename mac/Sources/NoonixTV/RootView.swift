@@ -117,6 +117,9 @@ struct RootView: View {
             .modifier(SetupWindow(reveal: app.setup?.reveal, u: app.u))
             }
 
+            if !Net.shared.online && !app.playing && app.setup == nil && app.splash == nil {
+                OfflinePill().transition(.opacity).zIndex(1.5)
+            }
             if let s = app.sources {
                 SourcesView(model: s).transition(.opacity).zIndex(2)
             }

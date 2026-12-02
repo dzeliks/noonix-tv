@@ -746,6 +746,62 @@
             <translation>Nema drugih titlova na tvojim jezicima</translation>
         </message>
         <message>
+            <source>You're offline</source>
+            <translation>Nisi povezan na internet</translation>
+        </message>
+        <message>
+            <source>Noonix TV can't reach the internet right now. Check the connection, then try again.</source>
+            <translation>Noonix TV trenutno ne može da pristupi internetu. Proveri vezu, pa pokušaj ponovo.</translation>
+        </message>
+        <message>
+            <source>Try again</source>
+            <translation>Pokušaj ponovo</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Zatvori</translation>
+        </message>
+        <message>
+            <source>None of your sources has this one right now. New releases often show up a little later.</source>
+            <translation>Nijedan tvoj izvor ovo trenutno nema. Novi naslovi se često pojave malo kasnije.</translation>
+        </message>
+        <message>
+            <source>Show sources</source>
+            <translation>Prikaži izvore</translation>
+        </message>
+        <message>
+            <source>Every other source for this one was tried already. Pick one from the full list, or keep watching this one.</source>
+            <translation>Svi drugi izvori za ovo su već isprobani. Izaberi neki sa cele liste ili nastavi da gledaš ovaj.</translation>
+        </message>
+        <message>
+            <source>Keep watching</source>
+            <translation>Nastavi gledanje</translation>
+        </message>
+        <message>
+            <source>Couldn't play this</source>
+            <translation>Ovo nije moglo da se pusti</translation>
+        </message>
+        <message>
+            <source>This file is in a format that can't be played here. Another source usually works.</source>
+            <translation>Ovaj fajl je u formatu koji ovde ne može da se pusti. Drugi izvor obično radi.</translation>
+        </message>
+        <message>
+            <source>This device couldn't play the picture or sound of this file. Another source usually works.</source>
+            <translation>Ovaj uređaj nije mogao da pusti sliku ili zvuk ovog fajla. Drugi izvor obično radi.</translation>
+        </message>
+        <message>
+            <source>Nobody is sharing this torrent right now. Another source usually works.</source>
+            <translation>Niko trenutno ne deli ovaj torent. Drugi izvor obično radi.</translation>
+        </message>
+        <message>
+            <source>The source stopped answering or its link ran out. Another source usually works.</source>
+            <translation>Izvor je prestao da odgovara ili mu je link istekao. Drugi izvor obično radi.</translation>
+        </message>
+        <message>
+            <source>Pick another source</source>
+            <translation>Izaberi drugi izvor</translation>
+        </message>
+        <message>
             <source>Switching source…</source>
             <translation>Menjam izvor…</translation>
         </message>
@@ -772,10 +828,6 @@
         <message>
             <source>That source didn't play, trying another</source>
             <translation>Taj izvor ne radi, probam drugi</translation>
-        </message>
-        <message>
-            <source>Couldn't play this source</source>
-            <translation>Ovaj izvor ne može da se pusti</translation>
         </message>
         <message>
             <source>Add a subtitle file</source>
@@ -1338,6 +1390,14 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Popular Movies</source>
             <translation>Popularni filmovi</translation>
+        </message>
+        <message>
+            <source>You're offline</source>
+            <translation>Nisi povezan na internet</translation>
+        </message>
+        <message>
+            <source>Search needs the internet. It picks up again once you're back online.</source>
+            <translation>Za pretragu treba internet. Nastavlja se čim se ponovo povežeš.</translation>
         </message>
         <message>
             <source>No shows for “%1”</source>

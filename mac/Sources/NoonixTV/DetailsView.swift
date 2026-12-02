@@ -287,8 +287,9 @@ struct DetailsView: View {
             case .more: max(0, yMore - H * 0.3)
             }
         }
-        // the pointer moving the focus doesn't scroll the page (the wheel does)
-        let contentY = model.scroll.y ?? heldY ?? yFor(model.zone)
+        // the pointer moving the focus doesn't scroll the page (the wheel does). the wheel's own y is read
+        // only by ScrollShift and ScrollShade: a frame of scrolling doesn't lay this page out again
+        let keyedY = heldY ?? yFor(model.zone)
         let d = model.details
 
         ZStack(alignment: .topLeading) {
@@ -307,6 +308,7 @@ struct DetailsView: View {
             }
             .frame(width: W, height: H)
 
+            ScrollShift(scroll: model.scroll, base: keyedY) {
             VStack(alignment: .leading, spacing: sp) {
                 Color.clear.frame(width: 1, height: top)
                 info(u: u, W: W, margin: margin, top: top)
@@ -325,17 +327,16 @@ struct DetailsView: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageH = $0 }
             .geometryGroup()
-            .offset(y: -contentY)
-            .animation(model.scroll.y == nil ? Theme.slide : nil, value: contentY)
+            }
 
             // the way back, top left in line with play wherever the page is scrolled (keys reach it going up
             // from the buttons, like the player's). scrolled, the page slides under a shade like under a toolbar
-            LinearGradient(stops: [.init(color: .black.opacity(0.92), location: 0), .init(color: .black.opacity(0.7), location: 0.6),
-                                   .init(color: .black.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                .frame(width: W, height: 190 * u)
-                .opacity(contentY > 20 * u ? 1 : 0)
-                .animation(.easeOut(duration: 0.18), value: contentY > 20 * u)
-                .allowsHitTesting(false)
+            ScrollShade(scroll: model.scroll, base: keyedY, past: 20 * u) {
+                LinearGradient(stops: [.init(color: .black.opacity(0.92), location: 0), .init(color: .black.opacity(0.7), location: 0.6),
+                                       .init(color: .black.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(width: W, height: 190 * u)
+            }
+            .allowsHitTesting(false)
             RoundButton(icon: "chevron.left", u: u, size: 72, lit: app.sources == nil && model.zone == .back && !Input.pointing) {
                 _ = app.key(.back)
             }
@@ -344,6 +345,8 @@ struct DetailsView: View {
         }
         .onChange(of: model.zone) { old, _ in heldY = Input.pointerHolds ? heldY ?? yFor(old) : nil }
         .onChange(of: PointerMode.shared.on) { _, on in if !on { heldY = nil } }
+        // back online: what didn't come while it was off
+        .onChange(of: Net.shared.online) { _, on in if on, model.details == nil || (model.hasSeasons && model.season == nil) { model.reload() } }
         .onChange(of: [yFor(.more) + (heldY ?? yFor(model.zone)), pageH, model.more.items.isEmpty ? 0 : 1], initial: true) {
             model.scroll.start = heldY ?? yFor(model.zone)
             model.zoneTops = (shows ? [(DetailsModel.Zone.actions, yActions), (.seasons, ySeasons), (.episodes, yEpisodes)] : [(.actions, yActions)])

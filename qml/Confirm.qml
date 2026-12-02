@@ -65,6 +65,8 @@ FocusScope {
             TextMetrics { id: okM; text: cf.okText; font { family: Theme.display; pixelSize: 27 * cf.u; weight: Font.DemiBold } }
             TextMetrics { id: noM; text: cf.noText; font: okM.font }
             GlassButton {
+                // no ok text: a notice with one button
+                visible: cf.okText !== ""
                 width: buttons.bw
                 text: cf.okText
                 focused: cf.activeFocus && cf.choice === 0
@@ -83,7 +85,7 @@ FocusScope {
         }
     }
 
-    Keys.onLeftPressed: choice = 0
+    Keys.onLeftPressed: if (okText !== "") choice = 0
     Keys.onRightPressed: choice = 1
     Keys.onReturnPressed: choice === 0 ? yes() : close()
     Keys.onEnterPressed: choice === 0 ? yes() : close()

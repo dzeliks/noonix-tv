@@ -38,7 +38,10 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
             _ => home::rows(),
         }),
         // before the first profile (setup) the catalog rows still load: setup sits over them
-        "home.row" => home::row(current_profile().await.unwrap_or(0), arg_str(args, "id")?).await,
+        "home.row" => {
+            let page = args.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
+            home::row(current_profile().await.unwrap_or(0), arg_str(args, "id")?, page).await
+        }
         "home.dismiss" => {
             let Dismiss { item, undo } = parse(args)?;
             home::dismiss(request_profile(args).await?, &item, undo).await?;

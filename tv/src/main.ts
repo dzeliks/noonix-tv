@@ -93,8 +93,21 @@ function boot(): void {
         if (s.closed) s.closed()
     }
 
+    // the network's gone: a small capsule at the bottom of the browse pages (qml offlinePill), not over
+    // the player or the first run; toasts move up over it
+    const offlinePill = h("div.offlinepill", null, icon("wifioff", 30), h("span", { text: tr("You're offline") }))
+    stage.appendChild(offlinePill)
+    function pillCheck(): void {
+        const on = navigator.onLine === false && !screens.some(function (x) { return /\b(player|setup)\b/.test(x.el.className) })
+        offlinePill.classList.toggle("on", on)
+        stage.classList.toggle("offline", on)
+    }
+    window.addEventListener("online", pillCheck)
+    window.addEventListener("offline", pillCheck)
+
     // the page the panels' glass copies (frost.ts): the top one that isn't a panel
     function glassBase(): void {
+        pillCheck()
         for (let i = screens.length - 1; i >= 0; i--) if (!overs[i]) { frost.setBase(screens[i].el); return }
         frost.setBase(null)
     }

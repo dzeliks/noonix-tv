@@ -5,6 +5,20 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- 1.3.2: playback problems in a popup, offline
+    "You're offline": "Nisi povezan na internet",
+    "Noonix TV can't reach the internet right now. Check the connection, then try again.": "Noonix TV trenutno ne može da pristupi internetu. Proveri vezu, pa pokušaj ponovo.",
+    "None of your sources has this one right now. New releases often show up a little later.": "Nijedan tvoj izvor ovo trenutno nema. Novi naslovi se često pojave malo kasnije.",
+    "Show sources": "Prikaži izvore",
+    "Every other source for this one was tried already. Pick one from the full list, or keep watching this one.": "Svi drugi izvori za ovo su već isprobani. Izaberi neki sa cele liste ili nastavi da gledaš ovaj.",
+    "Keep watching": "Nastavi gledanje",
+    "Couldn't play this": "Ovo nije moglo da se pusti",
+    "This file is in a format that can't be played here. Another source usually works.": "Ovaj fajl je u formatu koji ovde ne može da se pusti. Drugi izvor obično radi.",
+    "This device couldn't play the picture or sound of this file. Another source usually works.": "Ovaj uređaj nije mogao da pusti sliku ili zvuk ovog fajla. Drugi izvor obično radi.",
+    "Nobody is sharing this torrent right now. Another source usually works.": "Niko trenutno ne deli ovaj torent. Drugi izvor obično radi.",
+    "The source stopped answering or its link ran out. Another source usually works.": "Izvor je prestao da odgovara ili mu je link istekao. Drugi izvor obično radi.",
+    "Pick another source": "Izaberi drugi izvor",
+    "Search needs the internet. It picks up again once you're back online.": "Za pretragu treba internet. Nastavlja se čim se ponovo povežeš.",
     # ---- 1.3.1: episodes end on the next season
     "Next Season": "Sledeća sezona",
     # ---- 1.0.1: iphone pass

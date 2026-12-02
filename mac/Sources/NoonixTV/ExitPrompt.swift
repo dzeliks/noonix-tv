@@ -143,7 +143,8 @@ struct ConfirmView: View {
                         .padding(.top, 26 * u)
                 }
                 HStack(spacing: 28 * u) {
-                    ForEach(Array([model.ok, model.cancel].enumerated()), id: \.offset) { i, t in
+                    // no ok text: a notice with one button
+                    ForEach(Array([model.ok, model.cancel].enumerated()).filter { !$0.element.isEmpty }, id: \.offset) { i, t in
                         GlassButton(text: t, focused: model.choice == i, u: u, flat: true, width: bw)
                             .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.choice != i { model.choice = i } } }
                             .onTap { i == 0 ? app.confirmYes() : (app.confirm = nil) }
@@ -162,7 +163,7 @@ extension AppModel {
     func confirmKey(_ k: Key) {
         guard let c = confirm else { return }
         switch k {
-        case .left: c.choice = 0
+        case .left: if !c.ok.isEmpty { c.choice = 0 }
         case .right: c.choice = 1
         case .ok: if c.choice == 0 { confirmYes() } else { confirm = nil }
         case .back: confirm = nil

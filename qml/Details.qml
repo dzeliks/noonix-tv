@@ -114,6 +114,11 @@ FocusScope {
         }
         return { kind: "show", tmdb: tmdbId, season: n ? n.season : 1, episode: n ? n.episode : 1 }
     }
+    // back online: what didn't come while it was off
+    Connections {
+        target: Input
+        function onOnlineChanged() { if (Input.online && page.tmdbId && (!page.details || !page.isMovie && !page.season)) page.refresh() }
+    }
     // back from playback: progress, watched marks and the next episode, without blanking the page
     function refresh() {
         var request = revision

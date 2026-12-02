@@ -1,4 +1,5 @@
 #include "input.h"
+#include <QNetworkInformation>
 #include "remote.h"
 
 #ifdef NOONIX_DBUS
@@ -153,6 +154,16 @@ Input::Input(Remote *remote, QObject *parent)
     : QObject(parent)
     , m_remote(remote)
 {
+    // only "disconnected" counts: a captive or limited network may still reach what we need
+    if (QNetworkInformation::loadBackendByFeatures(QNetworkInformation::Feature::Reachability)) {
+        auto *ni = QNetworkInformation::instance();
+        auto update = [this, ni] {
+            const bool on = ni->reachability() != QNetworkInformation::Reachability::Disconnected;
+            if (on != m_online) { m_online = on; emit onlineChanged(); }
+        };
+        connect(ni, &QNetworkInformation::reachabilityChanged, this, update);
+        update();
+    }
     m_poll.setInterval(10);
     connect(&m_poll, &QTimer::timeout, this, &Input::poll);
     m_repeat.setSingleShot(true);

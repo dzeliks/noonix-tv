@@ -23,6 +23,7 @@ import * as engine from "../data/engine"
 import * as shares from "../data/shares"
 import * as platform from "../platform"
 import * as frost from "./frost"
+import { askPrompt } from "./exitprompt"
 
 /** shorter than this and not the title (tmdb says longer): an error clip */
 const DUD_SECS = 90
@@ -180,8 +181,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 at = 0
                 if (!list.length) {
                     spinner.style.display = "none"
-                    say(!imdb ? tr("This title has no imdb id: addons can't look it up")
-                        : sources.addons().length ? tr("No sources found") : tr("No addons yet: add one in Settings"))
+                    if (!imdb) say(tr("This title has no imdb id: addons can't look it up"))
+                    else { say(""); problem("nosources") }
                     return
                 }
                 start()
@@ -189,8 +190,37 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         }).catch(function (e) {
             if (!alive) return
             spinner.style.display = "none"
+            if (navigator.onLine === false) { say(""); problem("offline"); return }
             say(String(e.message || e))
         })
+    }
+
+    /** a playback problem, said in a popup over the player (qml playProblem): what happened and the way on.
+     * kind: offline | nosources | failed | noneleft; why: what went wrong (failed) */
+    function problem(kind: string, why?: string): void {
+        if (kind !== "noneleft" && navigator.onLine === false) kind = "offline"
+        const r = req, w = String(why || "").toLowerCase()
+        // the prompt goes, then the player for every answer but "keep watching"
+        const done = function (then?: () => void) { return function () { app.pop(); app.pop(); if (then) then() } }
+        const toSources = done(function () { app.sources({ item: r.item, season: r.season, episode: r.episode, imdb: r.imdb }) })
+        let p: Screen
+        if (kind === "offline")
+            p = askPrompt(tr("You're offline"), [tr("Noonix TV can't reach the internet right now. Check the connection, then try again.")],
+                tr("Try again"), tr("Close"), function () { app.pop(); load(r) }, done())
+        else if (kind === "nosources")
+            p = askPrompt(tr("No sources found"), [sources.addons().length
+                ? tr("None of your sources has this one right now. New releases often show up a little later.")
+                : tr("No addons yet: add one in Settings")], tr("Show sources"), tr("Close"), toSources, done())
+        else if (kind === "noneleft")
+            p = askPrompt(tr("No other source left"), [tr("Every other source for this one was tried already. Pick one from the full list, or keep watching this one.")],
+                tr("Show sources"), tr("Keep watching"), toSources, function () { app.pop() })
+        else
+            p = askPrompt(tr("Couldn't play this"), [/format|nothing to play|no audio or video|decode|src_not_supported/.test(w)
+                ? tr("This file is in a format that can't be played here. Another source usually works.")
+                : /torrent|peer/.test(w) ? tr("Nobody is sharing this torrent right now. Another source usually works.")
+                : tr("The source stopped answering or its link ran out. Another source usually works.")],
+                tr("Pick another source"), tr("Close"), toSources, done())
+        app.push(p, true)
     }
 
     function imdbOf(r: PlayReq): Promise<string | null> {
@@ -210,7 +240,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         const s = list[at]
         if (!s) {
             spinner.style.display = "none"
-            say(tr("None of the sources played here"))
+            say("")
+            problem("failed", lastWhy)
             return
         }
         say(at ? tr("Trying another source…") : "")
@@ -259,10 +290,11 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 memory.like(req.item.kind, req.item.id, s)
                 app.toast(tr("Good match · saved"))
             } },
-            { label: tr("Picture or sound problem"), run: function () { memory.report(s); playedGroup = null; otherSource() } },
+            // only when another source is left to move to
+            at + 1 < list.length ? { label: tr("Picture or sound problem"), run: function () { memory.report(s); playedGroup = null; otherSource() } } : null,
             { label: tr("Wrong subtitles"), run: findMenu },
             { label: tr("Subtitles out of sync"), run: function () { if (ext) timing(""); else findMenu() } },
-        ], above)
+        ].filter(function (x) { return x !== null }) as MenuEntry[], above)
     }
 
     /** tmdb lists this title as a couple of minutes at most (a short film, a mini episode) */
@@ -280,7 +312,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
 
     /** another source, from the same spot */
     function otherSource(): void {
-        if (at + 1 >= list.length) { app.toast(tr("No sources found")); return }
+        if (at + 1 >= list.length) { problem("noneleft"); return }
         save(false)
         req.start = video.time()
         started = false
@@ -289,8 +321,10 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         start()
     }
 
+    let lastWhy = ""
     function fail(why: string): void {
         if (!alive) return
+        lastWhy = why
         console.warn("source " + (at + 1) + "/" + list.length + " failed: " + why)
         at++
         start()

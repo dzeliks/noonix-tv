@@ -21,6 +21,8 @@ export interface Strip<T> {
     cards: HTMLElement[]
     at: number
     fill(items: T[]): void
+    /** more cards at the end (the next page), the ones there stay */
+    append(items: T[]): void
     /** lit: the focused card shows it; near: this strip is close enough to the view to keep art */
     place(lit: boolean, near: boolean): void
     current(): T | undefined
@@ -62,6 +64,14 @@ export function strip<T>(kind: StripKind<T>): Strip<T> {
                 return card
             })
             if (s.tail) track.appendChild(s.tail)
+        },
+        append(items: T[]): void {
+            items.forEach(function (it) {
+                const card = h("div.card" + (kind.cls ? "." + kind.cls : ""), null, h("div.art"), ...(kind.lines ? kind.lines(it) : []))
+                track.insertBefore(card, s.tail && s.tail.parentNode === track ? s.tail : null)
+                s.cards.push(card)
+                s.items.push(it)
+            })
         },
         place(lit: boolean, near: boolean): void {
             const first = Math.max(0, Math.min(s.at - restSlot, s.maxFirst()))

@@ -146,12 +146,12 @@ export function popular(kind: Kind, page?: number): Promise<Item[]> {
         .then(function (v) { return results(kind, v) })
 }
 
-export function trending(kind: Kind): Promise<Item[]> {
-    return get("/trending/" + pathKind(kind) + "/week", [], ttlList).then(function (v) { return results(kind, v) })
+export function trending(kind: Kind, page?: number): Promise<Item[]> {
+    return get("/trending/" + pathKind(kind) + "/week", [["page", page || 1]], ttlList).then(function (v) { return results(kind, v) })
 }
 
-export function topRated(kind: Kind): Promise<Item[]> {
-    return get("/" + pathKind(kind) + "/top_rated", [["region", region]], ttlList).then(function (v) { return results(kind, v) })
+export function topRated(kind: Kind, page?: number): Promise<Item[]> {
+    return get("/" + pathKind(kind) + "/top_rated", [["page", page || 1], ["region", region]], ttlList).then(function (v) { return results(kind, v) })
 }
 
 /** discover with optional watch providers and genre */

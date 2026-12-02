@@ -37,7 +37,9 @@ FocusScope {
             out.push({ id: "sync", icon: "sync", label: qsTr("Subtitles out of sync"), detail: qsTr("Try others, then set the timing") })
             out.push({ id: "wrong", icon: "subtitles", label: qsTr("Wrong subtitles"), detail: qsTr("Another episode, language or cut") })
         }
-        out.push({ id: "av", icon: "film", label: qsTr("Picture or sound problem"), detail: qsTr("Another source, from the same spot") })
+        // only when another source is left to move to
+        if (!info || info.others !== false)
+            out.push({ id: "av", icon: "film", label: qsTr("Picture or sound problem"), detail: qsTr("Another source, from the same spot") })
         if (subOn)
             out.push({ id: "timing", icon: "sliders", label: qsTr("Subtitle timing"),
                        detail: Player.subDelay !== 0 ? Theme.signedSecs(Player.subDelay) + "  ·  " + (Player.subDelay > 0 ? qsTr("later") : qsTr("earlier")) : qsTr("Move them earlier or later") })

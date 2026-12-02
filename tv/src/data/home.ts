@@ -105,7 +105,13 @@ function files(kind?: tmdb.Kind): Promise<tmdb.Item[]> {
     })
 }
 
-export function row(id: string): Promise<tmdb.Item[]> {
+/** pages a catalog row goes to (tmdb's 20 each): 100 titles */
+export const rowPages = 5
+
+/** one page of a row; the tv's own rows come whole on page 1 */
+export function row(id: string, page?: number): Promise<tmdb.Item[]> {
+    const p = page || 1
+    if (p > 1 && (isLocal(id) || p > rowPages)) return Promise.resolve([])
     if (id === "continue") return continuing()
     if (id === "files") return files()
     if (id === "files-movie") return files("movie")
@@ -135,13 +141,13 @@ export function row(id: string): Promise<tmdb.Item[]> {
     const parts = id.split("-")
     const kind: tmdb.Kind = parts[1] === "tv" ? "show" : "movie"
     switch (parts[0]) {
-        case "popular": return tmdb.popular(kind)
-        case "trending": return tmdb.trending(kind)
-        case "toprated": return tmdb.topRated(kind)
+        case "popular": return tmdb.popular(kind, p)
+        case "trending": return tmdb.trending(kind, p)
+        case "toprated": return tmdb.topRated(kind, p)
         // tmdb watch providers: 8 netflix, 1899 max
-        case "netflix": return tmdb.discover(kind, [8], null)
-        case "max": return tmdb.discover(kind, [1899], null)
-        case "genre": return tmdb.discover(kind, [], parseInt(parts[2], 10))
+        case "netflix": return tmdb.discover(kind, [8], null, p)
+        case "max": return tmdb.discover(kind, [1899], null, p)
+        case "genre": return tmdb.discover(kind, [], parseInt(parts[2], 10), p)
     }
     return Promise.reject(new Error("unknown row " + id))
 }

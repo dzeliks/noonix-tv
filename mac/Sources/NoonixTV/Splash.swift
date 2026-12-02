@@ -25,7 +25,7 @@ final class SplashModel {
     @ObservationIgnored private var playAsked = false
     @ObservationIgnored private var skipAsked = SplashModel.fast
 
-    static var enabled: Bool { ProcessInfo.processInfo.environment["NOONIX_SPLASH"] != "0" }
+    static let enabled = ProcessInfo.processInfo.environment["NOONIX_SPLASH"] != "0"
     /// settings › fast intro, kept beside the app's settings too: the splash is up before the core answers
     static var fast: Bool {
         get { UserDefaults.standard.bool(forKey: "fast_intro") }

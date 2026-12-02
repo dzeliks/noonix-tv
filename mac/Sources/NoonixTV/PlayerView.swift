@@ -874,15 +874,16 @@ extension Osd {
         defer { if player.state != .opening { stopSwitch() } }
         guard let data = try? await Core.shared.raw("match.nextSource", ["position": player.exactPosition, "addon": ""]),
               let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            app?.toast(L("No other source left"))
+            app?.problem(.noneLeft)
             return
         }
         guard let stream = d["stream"] as? [String: Any], let t = d["target"] as? [String: Any], let app else {
             if keepIfNone { app?.toast(L("No other version left: the colours may look off")); return }
-            app?.toast(L("No other source left"))
-            if let t = app?.playTarget { app?.openSources(t) }
+            app?.problem(.noneLeft)
             return
         }
+        // a switch that doesn't play goes to the popup, not to the first pick's runners-up
+        app.retried = true
         let cur = app.playTarget
         let target = PlayTarget(kind: t["kind"] as? String ?? cur?.kind ?? "movie",
                                 tmdb: (t["tmdb"] as? NSNumber)?.intValue ?? cur?.tmdb ?? 0,
@@ -1001,7 +1002,10 @@ final class MatchModel {
             out.append(Line(id: "sync", icon: "arrow.triangle.2.circlepath", label: L("Subtitles out of sync"), detail: L("Try others, then set the timing")))
             out.append(Line(id: "wrong", icon: "captions.bubble", label: L("Wrong subtitles"), detail: L("Another episode, language or cut")))
         }
-        out.append(Line(id: "av", icon: "film", label: L("Picture or sound problem"), detail: L("Another source, from the same spot")))
+        // only when another source is left to move to
+        if info["others"] as? Bool != false {
+            out.append(Line(id: "av", icon: "film", label: L("Picture or sound problem"), detail: L("Another source, from the same spot")))
+        }
         if on { out.append(Line(id: "timing", icon: "slider.horizontal.3", label: L("Subtitle timing"), detail: L("Move them earlier or later"))) }
         return out
     }
@@ -1187,12 +1191,6 @@ struct PlayerView: View {
                 .frame(width: W, height: split?.top ?? app.size.height)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            if case .failed(let why) = player.state {
-                VStack(spacing: 18 * app.u) {
-                    Text("Can't play this one").font(Theme.display(34 * app.u, .semibold))
-                    Text(why).font(Theme.text(24 * app.u)).foregroundStyle(Theme.fg2)
-                }
-            }
             if let osd {
                 // gone, not just see-through, while hidden: glass over a moving picture is redrawn by the
                 // system every frame (cpu, battery) even at opacity 0, and nothing follows the position
@@ -1319,6 +1317,7 @@ struct PlayerView: View {
             osd?.pillCheck()
             if player.state != .opening { osd?.stopSwitch() }
             if player.state == .playing { osd?.show(5); app.scheduleTip(); player.setSubtitleLift(true) }
+            if case .failed(let why) = player.state { app.playFailed(why); return }
             guard player.state == .ended else { return }
             if player.next != nil { osd?.show(); osd?.zone = .skip } else { app.stopPlayback() }
         }

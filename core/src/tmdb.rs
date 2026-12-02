@@ -160,13 +160,13 @@ pub async fn popular(kind: &str, page: u32) -> Result<Value> {
     Ok(results(kind, &v))
 }
 
-pub async fn trending(kind: &str) -> Result<Value> {
-    let v = get(&format!("/trending/{}/week", path_kind(kind)), &[], TTL_LIST).await?;
+pub async fn trending(kind: &str, page: u32) -> Result<Value> {
+    let v = get(&format!("/trending/{}/week", path_kind(kind)), &[("page", page.to_string())], TTL_LIST).await?;
     Ok(results(kind, &v))
 }
 
-pub async fn top_rated(kind: &str) -> Result<Value> {
-    let v = get(&format!("/{}/top_rated", path_kind(kind)), &[("region", REGION.into())], TTL_LIST).await?;
+pub async fn top_rated(kind: &str, page: u32) -> Result<Value> {
+    let v = get(&format!("/{}/top_rated", path_kind(kind)), &[("page", page.to_string()), ("region", REGION.into())], TTL_LIST).await?;
     Ok(results(kind, &v))
 }
 

@@ -63,29 +63,63 @@ export function searchScreen(open: (it: tmdb.Item) => void): Screen {
             place()
             return
         }
+        if (navigator.onLine === false) { suggestions = []; offline(); place(); return }
+        sugLoading = !suggestions.length
+        place()
         timer = window.setTimeout(function () {
             tmdb.suggest(q).then(function (list) {
                 if (!alive || mine !== request) return
+                sugLoading = false
                 suggestions = list.slice(0, 6)
                 place()
-            }, function () { /* the results still come */ })
+            }, function () { if (alive && mine === request) { sugLoading = false; place() } })
             tmdb.search(q).then(function (items) {
                 if (!alive || mine !== request) return
                 fill(items.filter(function (x) { return x.kind === "show" }), items.filter(function (x) { return x.kind === "movie" }), false)
                 empty.textContent = items.length ? "" : tr("No results for “%1”", q.trim())
-            }, function (e) { console.warn("search: " + e) })
+            }, function (e) {
+                console.warn("search: " + e)
+                if (alive && mine === request && navigator.onLine === false) offline()
+            })
         }, 350)
     }
+
+    /** no network: that, not "no results"; it picks up again once the tv is back online */
+    function offline(): void {
+        showStrip.fill([]); movieStrip.fill([])
+        empty.textContent = tr("You're offline") + "\n" + tr("Search needs the internet. It picks up again once you're back online.")
+        place()
+    }
+    const backOnline = function (): void { if (alive) setQuery(query) }
+    window.addEventListener("online", backOnline)
+    window.addEventListener("offline", backOnline)
+    // the suggestions on their way: placeholders where they'll be
+    let sugLoading = false
 
     let popular: { shows: tmdb.Item[]; movies: tmdb.Item[] } | null = null
     function showPopular(): void {
         empty.textContent = ""
         if (popular) { fill(popular.shows, popular.movies, true); return }
+        if (navigator.onLine === false) { offline(); return }
+        // grey cards until they come (qml Skeleton)
+        titles[0].textContent = tr("Popular Shows")
+        titles[1].textContent = tr("Popular Movies")
+        rows.forEach(function (r) {
+            r.fill([])
+            for (let k = 0; k < 8; k++) r.track.appendChild(h("div.card.small.skel", null, h("div.art")))
+        })
+        skeletons = true
         Promise.all([tmdb.popular("show"), tmdb.popular("movie")]).then(function (v) {
             popular = { shows: v[0], movies: v[1] }
+            skeletons = false
             if (alive && query.trim().length < 2) fill(v[0], v[1], true)
-        }, function (e) { console.warn("popular: " + e) })
+        }, function (e) {
+            console.warn("popular: " + e)
+            skeletons = false
+            if (alive && query.trim().length < 2) { if (navigator.onLine === false) offline(); else fill([], [], true) }
+        })
     }
+    let skeletons = false
 
     function fill(shows: tmdb.Item[], movies: tmdb.Item[], pop: boolean): void {
         showStrip.at = movieStrip.at = 0
@@ -106,9 +140,10 @@ export function searchScreen(open: (it: tmdb.Item) => void): Screen {
         suggestions.forEach(function (s, i) {
             sugEl.appendChild(h("div.suggestion" + (zone === "suggestions" && i === sugAt ? ".lit" : ""), { text: s }))
         })
+        if (sugLoading && !suggestions.length) for (let k = 0; k < 3; k++) sugEl.appendChild(h("div.sugskel"))
         let y = 0
         for (let i = 0; i < rows.length; i++) {
-            const has = rows[i].items.length > 0
+            const has = rows[i].items.length > 0 || skeletons
             rowEls[i].style.display = has ? "" : "none"
             rowEls[i].style.top = y + "px"
             // a title sits nearer its own posters (26 px) than the row above (43 px)
@@ -174,5 +209,10 @@ export function searchScreen(open: (it: tmdb.Item) => void): Screen {
     }
 
     setQuery("")
-    return { el, action, point, text: typed, closed(): void { alive = false; clearTimeout(timer) } }
+    return { el, action, point, text: typed, closed(): void {
+        alive = false
+        clearTimeout(timer)
+        window.removeEventListener("online", backOnline)
+        window.removeEventListener("offline", backOnline)
+    } }
 }

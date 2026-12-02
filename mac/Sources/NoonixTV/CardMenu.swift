@@ -241,3 +241,25 @@ struct ToastView: View {
         .padding(.trailing, Theme.margin(u))
     }
 }
+
+/// the network's gone: a small capsule at the bottom of the browse pages (saved rows still show), gone once
+/// it's back. playback and popups say it their own way
+struct OfflinePill: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let u = app.u
+        HStack(spacing: 16 * u) {
+            Image(systemName: "wifi.slash").font(.system(size: 24 * u, weight: .semibold))
+            Text(L("You're offline")).font(Theme.display(26 * u, .semibold))
+        }
+        .foregroundStyle(Theme.fg)
+        .padding(.horizontal, 32 * u)
+        .frame(height: 64 * u)
+        .nxGlass(.tinted(.black.opacity(0.3)), in: .capsule)
+        .overlay { GlassRim(shape: Capsule(), u: u) }
+        .allowsHitTesting(false)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .padding(.bottom, max(30 * u, Theme.safeBottom + 8 * u))
+    }
+}

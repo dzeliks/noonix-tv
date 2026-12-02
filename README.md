@@ -157,6 +157,8 @@ Bunny, Caminandes, Cosmos Laundromat, Sprite Fright, Charge and Wing It!, © Ble
 [blender.org](https://www.blender.org), under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 or [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
+<br>
+
 <img src="qml/assets/credits/tmdb.svg" height="18" alt="TMDB">
 
 This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by

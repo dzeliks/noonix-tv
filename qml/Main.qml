@@ -682,6 +682,32 @@ Window {
             else toast.show(qsTr("No other subtitles in your languages"))
         })
     }
+    // kind: offline | nosources | failed | noneleft. raw: the player's own words (failed), known: a sources
+    // list that came back empty (nosources)
+    function playProblem(kind, raw, known) {
+        var t = playTarget
+        if (kind !== "noneleft" && !Input.online) kind = "offline"
+        var why = String(raw || "").toLowerCase()
+        var o
+        if (kind === "offline")
+            o = { title: qsTr("You're offline"), detail: qsTr("Noonix TV can't reach the internet right now. Check the connection, then try again."),
+                  ok: qsTr("Try again"), cancel: qsTr("Close"), yes: function () { if (t) win.startPlay(t, null, win.playFrom) } }
+        else if (kind === "nosources")
+            o = { title: qsTr("No sources found"), detail: qsTr("None of your sources has this one right now. New releases often show up a little later."),
+                  ok: qsTr("Show sources"), cancel: qsTr("Close"), yes: function () { if (t) win.openSources(t, known || null) } }
+        else if (kind === "noneleft")
+            o = { title: qsTr("No other source left"), detail: qsTr("Every other source for this one was tried already. Pick one from the full list, or keep watching this one."),
+                  ok: qsTr("Show sources"), cancel: qsTr("Keep watching"), yes: function () { if (t) win.openSources(t) } }
+        else
+            o = { title: qsTr("Couldn't play this"),
+                  detail: /format|nothing to play|no audio or video/.test(why) ? qsTr("This file is in a format that can't be played here. Another source usually works.")
+                        : /output|decod/.test(why) ? qsTr("This device couldn't play the picture or sound of this file. Another source usually works.")
+                        : /torrent|peer/.test(why) ? qsTr("Nobody is sharing this torrent right now. Another source usually works.")
+                        : qsTr("The source stopped answering or its link ran out. Another source usually works."),
+                  ok: qsTr("Pick another source"), cancel: qsTr("Close"), yes: function () { if (t) win.openSources(t) } }
+        problem.back = win.activeFocusItem
+        problem.open(o)
+    }
     function nextSource(why, keepIfNone) {
         // why: the app's own reason (an error clip); a report needs none. keepIfNone: nothing else
         // left keeps this one playing (dolby vision 5 still plays, only the colours are off)
@@ -696,9 +722,8 @@ Window {
             } else {
                 switching.stop()
                 if (keepIfNone) { toast.show(qsTr("No other version left: the colours may look off")); return }
-                toast.show(qsTr("No other source left"))
                 if (d && d.target) win.playTarget = d.target
-                if (win.playTarget) win.openSources(win.playTarget)
+                win.playProblem("noneleft")
             }
         })
     }
@@ -726,8 +751,7 @@ Window {
             var list = ok && d ? d.streams || [] : []
             if (!list.length) {
                 finder.close()
-                toast.show(qsTr("No sources found"))
-                openSources(t, ok && d && d.done ? d : null)
+                win.playProblem("nosources", "", ok && d && d.done ? d : null)
                 return
             }
             win.fallbacks = list.slice(1, 4)
@@ -795,9 +819,9 @@ Window {
                     win.begin(next)
                 } else {
                     finder.close()
-                    toast.show(qsTr("Couldn't play this source"))
+                    var raw = Player.errorText
                     win.stopPlayback()
-                    if (win.playTarget) win.openSources(win.playTarget)
+                    win.playProblem("failed", raw)
                 }
             }
         }
@@ -817,7 +841,7 @@ Window {
     // the glass can't frost this picture: a sheet over it would show the line through it
     SubText {
         anchors.fill: parent
-        covered: tracks.visible || subPick.visible || sources.visible || matchSheet.visible || matchTip.visible || switching.visible
+        covered: tracks.visible || subPick.visible || sources.visible || matchSheet.visible || matchTip.visible || switching.visible || problem.visible
     }
 
     Osd {
@@ -1376,6 +1400,14 @@ Window {
     }
 
     // a tv asking for this computer's torrents: over everything, focus goes back where it was
+    // a playback problem, said in a popup: what happened and the way on from it
+    Confirm {
+        id: problem
+        property Item back: null
+        anchors.fill: parent
+        z: 9
+        onClosed: { if (back && back.visible) back.forceActiveFocus(); else win.focusPage(); back = null }
+    }
     Confirm {
         id: tvAsk
         property Item back: null
@@ -1389,6 +1421,33 @@ Window {
         anchors.fill: parent
         z: 9
         onChosen: win.refreshLists()
+    }
+    // the network's gone: a small capsule at the bottom of the browse pages (saved rows still show), gone
+    // once it's back. playback and popups say it their own way
+    Item {
+        id: offlinePill
+        z: 8
+        readonly property bool on: !Input.online && !win.playing && !setupView.visible && !splash.visible
+        opacity: on ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+        width: offRow.width + 64 * Theme.u
+        height: 64 * Theme.u
+        x: (win.width - width) / 2
+        y: win.height - height - Math.max(30 * Theme.u, Theme.safeBottom + 8 * Theme.u)
+        Glass { anchors.fill: parent; kind: "panel"; radius: height / 2 }
+        Row {
+            id: offRow
+            anchors.centerIn: parent
+            spacing: 16 * Theme.u
+            Symbol { anchors.verticalCenter: parent.verticalCenter; width: 30 * Theme.u; height: width; name: "wifioff"; weight: 2; color: Theme.fg }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("You're offline")
+                color: Theme.fg
+                font { family: Theme.display; pixelSize: 26 * Theme.u; weight: Font.DemiBold }
+            }
+        }
     }
     Toast {
         id: toast

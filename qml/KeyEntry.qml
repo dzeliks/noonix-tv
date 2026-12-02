@@ -75,9 +75,14 @@ FocusScope {
         id: sheet
         anchors.fill: parent
         opacity: Math.min(1, ke.reveal * 1.6)
-        // a docked phone keyboard: up above it
-        readonly property real lift: Math.max(0, ke.height / 2 + card.height / 2 + 24 * ke.u - ke.mapFromItem(null, 0, ime.keyboardTop).y)
-        transform: Translate { y: (1 - ke.reveal) * 280 * ke.u - sheet.lift }
+        // a docked phone keyboard: up above it, smaller when it doesn't fit there (never cut off under it)
+        readonly property real room: Math.min(ke.height, ke.mapFromItem(null, 0, ime.keyboardTop).y)
+        readonly property real fit: card.height > 0 ? Math.min(1, (room - 48 * ke.u) / card.height) : 1
+        readonly property real lift: Math.max(0, ke.height / 2 + card.height * fit / 2 + 24 * ke.u - room)
+        transform: [
+            Scale { origin.x: sheet.width / 2; origin.y: sheet.height / 2; xScale: sheet.fit; yScale: sheet.fit },
+            Translate { y: (1 - ke.reveal) * 280 * ke.u - sheet.lift }
+        ]
     Glass {
         id: card
         anchors.centerIn: parent
@@ -104,6 +109,9 @@ FocusScope {
             visible: ke.hint !== ""
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
+            // a phone's keyboard leaves little room: the hint gives up lines before everything shrinks
+            maximumLineCount: Theme.touch && ime.keyboardTop < (Window.window ? Window.window.height : 100000) ? 2 : 100
+            elide: Text.ElideRight
             text: ke.hint
             color: Theme.fg2
             font { family: Theme.text; pixelSize: 24 * ke.u }

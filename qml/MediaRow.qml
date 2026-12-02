@@ -11,7 +11,14 @@ FocusScope {
     property bool loading: false
     property bool optionsEnabled: false
     property var menuItem: null
+    // a row that loads on (catalog rows, a page at a time): a spinner after the last card while there's more
+    property bool more: false
+    signal needMore()
+    readonly property bool nearEnd: more && items.length > 0 && (list.currentIndex >= items.length - 4
+        || list.contentX + list.width >= list.originX + list.contentWidth - 3 * (cardW + list.spacing))
+    onNearEndChanged: if (nearEnd) needMore()
     property alias currentIndex: list.currentIndex
+    readonly property bool moving: list.moving
     readonly property var current: items.length ? items[Math.min(list.currentIndex, items.length - 1)] : null
     readonly property real u: Theme.u
     // a poster's width on the 1080 grid (search's two rows draw them smaller)
@@ -70,6 +77,8 @@ FocusScope {
         restoring = true
         sync()
         restore()
+        // a page that brought nothing new: still at the end, ask on
+        if (nearEnd) Qt.callLater(needMore)
     }
     Component.onCompleted: sync()
     // a narrower or wider row (search's keyboard column comes or goes): the cards settle back to
@@ -172,6 +181,18 @@ FocusScope {
         highlightMoveVelocity: -1
         boundsBehavior: Flickable.StopAtBounds
         model: cards
+        // the next page on its way: a spinner where the next card comes
+        footer: Item {
+            width: row.more ? 120 * row.u + list.spacing : 0
+            height: row.style === "poster" ? row.cardH : row.cardW * 9 / 16
+            Spinner {
+                visible: row.more
+                x: list.spacing + (120 * row.u - width) / 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: 44 * row.u; height: width
+                color: Theme.fg2
+            }
+        }
         readonly property real moreRight: contentX < originX + contentWidth + rightMargin - width - 1 ? 1 : 0
         property real fadeAmount: moreRight
         Behavior on fadeAmount { NumberAnimation { duration: 260 } }

@@ -152,7 +152,8 @@ struct KeyEntryView: View {
     /// the phone's keyboard: up each time this changes
     @State private var open = 0
     @State private var cardH: CGFloat = 0
-    private func fit(_ u: CGFloat) -> CGFloat { cardH > 0 ? min(1, (app.size.height - 32 * u) / cardH) : 1 }
+    /// the room it has: the screen, or what's above a docked keyboard (never cut off under it)
+    private func fit(_ u: CGFloat) -> CGFloat { cardH > 0 ? min(1, (min(app.size.height, app.keyboardTop) - 48 * u) / cardH) : 1 }
 
     var body: some View {
         let u = app.u
@@ -160,12 +161,14 @@ struct KeyEntryView: View {
         let inner = Theme.keyboardW * u
         let ime = model.mode == "ime", osk = model.mode == "osk"
         // a docked phone keyboard: up above it
-        let lift = max(0, app.size.height / 2 + cardH / 2 + 24 * u - app.keyboardTop)
+        let lift = max(0, app.size.height / 2 + cardH * fit(u) / 2 + 24 * u - app.keyboardTop)
+        // a phone's keyboard leaves little room: the hint gives up lines before everything shrinks
+        let short = Platform.phone && app.keyboardTop.isFinite
         VStack(spacing: 22 * u) {
             Text(model.title).font(Theme.display(40 * u, .bold)).foregroundStyle(Theme.fg)
             if !model.hint.isEmpty {
                 Text(model.hint).font(Theme.text(24 * u)).foregroundStyle(Theme.fg2)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center).lineLimit(short ? 2 : nil).fixedSize(horizontal: false, vertical: true)
             }
             // a finger: the phone's own field in the capsule (select, copy, paste from its menu)
             EntryField(text: model.text, placeholder: model.placeholder, secret: model.secret, active: model.isOpen, size: 26 * u, u: u,

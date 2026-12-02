@@ -720,6 +720,7 @@ pub async fn match_state() -> Result<Value> {
         })),
         "releaseMark": matches::state_json(rm),
         "subMark": matches::state_json(sm),
+        "others": other_sources().await,
     }))
 }
 
@@ -826,24 +827,27 @@ pub async fn match_next_sub(args: &Value) -> Result<Value> {
     }
 }
 
-/// "picture or sound problem": the next source for this title, past every one tried here.
-/// {stream, start} or {stream: null}
-pub async fn match_next_source(args: &Value) -> Result<Value> {
+/// sources of the playing title not tried yet (this one counts as tried). mark: remember this file as tried
+async fn sources_left(mark: bool) -> Result<(Vec<Stream>, Item, f64)> {
     let (profile, item, file, copy, pos) = {
         let g = SESSION.lock().await;
         let s = g.as_ref().context("nothing is playing")?;
-        // the player's own position: the session's lags up to a progress report behind
-        let live = args.get("position").and_then(Value::as_f64).filter(|p| *p > 0.0);
-        (s.profile, s.item.clone(), s.rel.file.clone(), s.stream.size.map(|n| (s.stream.resolution, n)), live.unwrap_or(s.position))
+        (s.profile, s.item.clone(), s.rel.file.clone(), s.stream.size.map(|n| (s.stream.resolution, n)), s.position)
     };
     let (tried, copies) = {
         let mut t = TRIED_SOURCES.lock().await;
         if t.0 != item.key() {
             *t = (item.key(), HashSet::new(), Vec::new());
         }
-        t.1.insert(file);
-        t.2.extend(copy);
-        (t.1.clone(), t.2.clone())
+        let mut tried = t.1.clone();
+        let mut copies = t.2.clone();
+        tried.insert(file.clone());
+        copies.extend(copy);
+        if mark {
+            t.1.insert(file);
+            t.2.extend(copy);
+        }
+        (tried, copies)
     };
     let q = Query {
         req: "reroll".into(),
@@ -862,6 +866,24 @@ pub async fn match_next_source(args: &Value) -> Result<Value> {
         // the list only has torrents when they're allowed
         .filter(|s| (s.url.is_some() || s.info_hash.is_some()) && !s.off_title && !tried.contains(&matches::file_key(s)) && !same_copy(s, &copies))
         .collect();
+    Ok((left, item, pos))
+}
+
+/// is there another source to move to? the sheet hides "picture or sound problem" when not.
+/// the list is cached from the pick; a slow refetch counts as yes (the move itself says when none is left)
+async fn other_sources() -> bool {
+    match tokio::time::timeout(std::time::Duration::from_millis(1500), sources_left(false)).await {
+        Ok(Ok((left, _, _))) => !left.is_empty(),
+        _ => true,
+    }
+}
+
+/// "picture or sound problem": the next source for this title, past every one tried here.
+/// {stream, start} or {stream: null}
+pub async fn match_next_source(args: &Value) -> Result<Value> {
+    let (left, item, pos) = sources_left(true).await?;
+    // the player's own position: the session's lags up to a progress report behind
+    let pos = args.get("position").and_then(Value::as_f64).filter(|p| *p > 0.0).unwrap_or(pos);
     // picked from the sources list with one addon shown: its next one, the rest when it has none
     let addon = args.get("addon").and_then(Value::as_str).unwrap_or("");
     let next = left.iter().find(|s| !addon.is_empty() && s.addon == addon).or(left.first());

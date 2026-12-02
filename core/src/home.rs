@@ -55,9 +55,18 @@ pub fn show_rows() -> Value {
     ])
 }
 
-pub async fn row(profile: i64, id: &str) -> Result<Value> {
+/// pages a catalog row goes to (tmdb's 20 each): 100 titles
+pub const ROW_PAGES: u32 = 5;
+
+/// one page of a row. the personal rows and the library come whole on page 1; past it they're empty
+pub async fn row(profile: i64, id: &str, page: u32) -> Result<Value> {
     let kind = |k: &str| if k == "tv" { "show" } else { "movie" };
     if profile == 0 && matches!(id, "upnext" | "continue" | "continue-movie" | "recent") {
+        return Ok(json!([]));
+    }
+    let page = page.max(1);
+    let catalog = !matches!(id, "upnext" | "continue" | "continue-movie" | "recent" | "library" | "library-movie" | "library-show");
+    if page > 1 && (!catalog || page > ROW_PAGES) {
         return Ok(json!([]));
     }
     Ok(match id {
@@ -71,13 +80,13 @@ pub async fn row(profile: i64, id: &str) -> Result<Value> {
         _ => {
             let parts: Vec<&str> = id.split('-').collect();
             match parts.as_slice() {
-                ["popular", k] => tmdb::popular(kind(k), 1).await?,
-                ["trending", k] => tmdb::trending(kind(k)).await?,
-                ["toprated", k] => tmdb::top_rated(kind(k)).await?,
+                ["popular", k] => tmdb::popular(kind(k), page).await?,
+                ["trending", k] => tmdb::trending(kind(k), page).await?,
+                ["toprated", k] => tmdb::top_rated(kind(k), page).await?,
                 // tmdb watch providers: 8 netflix, 1899 max
-                ["netflix", k] => tmdb::discover(kind(k), &[8], None, 1).await?,
-                ["max", k] => tmdb::discover(kind(k), &[1899], None, 1).await?,
-                ["genre", k, g] => tmdb::discover(kind(k), &[], g.parse().ok(), 1).await?,
+                ["netflix", k] => tmdb::discover(kind(k), &[8], None, page).await?,
+                ["max", k] => tmdb::discover(kind(k), &[1899], None, page).await?,
+                ["genre", k, g] => tmdb::discover(kind(k), &[], g.parse().ok(), page).await?,
                 _ => bail!("unknown row {id}"),
             }
         }

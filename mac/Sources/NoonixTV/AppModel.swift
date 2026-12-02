@@ -74,13 +74,41 @@ final class RowModel: Identifiable {
         }
     }
 
+    /// a catalog row comes a page at a time (core home.row, 5 pages of 20): more to ask for, and asking now
+    var more = false
+    var fetching = false
+    @ObservationIgnored private var page = 1
+    @ObservationIgnored var pages = false
+
     func load(force: Bool = false) async {
         guard !loaded || force else { return }
-        let got = (try? await Core.shared.call("home.row", ["id": row.id], as: [Item].self)) ?? []
+        let answer = try? await Core.shared.call("home.row", ["id": row.id], as: [Item].self)
+        // nothing because there's no network: placeholders still, asked again once it's back
+        if answer == nil, !Net.shared.online, !loaded { return }
+        let got = answer ?? []
         let key = current?.id
         items = got
         loaded = true
+        page = 1
+        more = pages && !got.isEmpty
         if let key, let i = got.firstIndex(where: { $0.id == key }) { index = i } else { index = min(index, max(0, got.count - 1)) }
+    }
+
+    /// the next page, once the row's end comes near; tmdb pages overlap a little, so only new titles
+    func loadMore() {
+        guard more, !fetching else { return }
+        fetching = true
+        let next = page + 1
+        Task {
+            let got = (try? await Core.shared.call("home.row", ["id": row.id, "page": next], as: [Item].self))
+            fetching = false
+            guard let got else { return }
+            let have = Set(items.map(\.id))
+            let fresh = got.filter { !have.contains($0.id) }
+            page = next
+            more = !got.isEmpty && next < 5
+            if !fresh.isEmpty { items += fresh }
+        }
     }
 
     /// cards: the focus rests on the 2nd slot (3rd for posters) and the row slides under it
@@ -112,6 +140,7 @@ final class Rails {
         guard rows.isEmpty else { return }
         let specs = (try? await Core.shared.call("home.rows", ["page": page.rawValue], as: [Row].self)) ?? []
         rows = specs.map(RowModel.init)
+        for r in rows where !Rails.personal.contains(r.id) { r.pages = true }
         known = true
         focusedId = rows.first?.id
         for r in rows { Task { await r.load(); self.keepFocus() } }
@@ -240,6 +269,12 @@ final class AppModel {
             if !Task.isCancelled { self?.stackPushing = false }
         }
     }
+    /// something without a text field of its own is over the page (the phone's keyboard has no business there)
+    var pageCovered: Bool {
+        picker != nil || profileSheet != nil || menu != nil || confirm != nil || sources != nil || playing || finder != nil
+            || choices != nil || traktChoice != nil || trakt != nil || site != nil || help != nil || folderPicker != nil
+            || exitChoice != nil || setup != nil
+    }
     /// pages slide like a navigation stack (not apple tv: a fade there)
     static let slides = !Platform.tv
     /// a title page can be pulled back now: on top, nothing over it
@@ -324,8 +359,12 @@ final class AppModel {
 
     func start() async {
         AppModel.current = self
+        _ = Net.shared
         Core.shared.start()
         splash?.onDone = { [weak self] in self?.splash = nil }
+        // the phone's keyboard loads the first time it's asked for (a stall on the way into search): once
+        // under the splash instead
+        if splash != nil, Theme.touch { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Platform.warmKeyboard() } }
         // what's underneath gets its content first; anyway after 3 s
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -758,7 +797,8 @@ final class AppModel {
     func warm() {
         warming?.cancel()
         warming = Task {
-            for p in [Page.movies, .shows, .library, .search] {
+            // search first: it's the one opened soonest, and its first build is the heaviest
+            for p in [Page.search, .movies, .shows, .library] {
                 try? await Task.sleep(for: .seconds(1))
                 if Task.isCancelled { return }
                 // not while a video plays or before a profile is picked
@@ -803,9 +843,15 @@ final class AppModel {
     // ---- playback: the finder looks for the best source unless one was picked
     var playTarget: PlayTarget?
 
+    /// the next ranked sources when the first one doesn't play (one more try, then the problem popup)
+    @ObservationIgnored var fallbacks: [[String: Any]] = []
+    @ObservationIgnored var retried = false
+
     func play(_ t: PlayTarget, stream: [String: Any]? = nil) {
         removals["\(t.kind):\(t.tmdb)"] = nil
         playTarget = t
+        retried = false
+        fallbacks = []
         let f = FinderModel(target: t)
         finder = f
         if let stream { begin(stream); return }
@@ -821,9 +867,10 @@ final class AppModel {
             let list = (o?["streams"] as? [[String: Any]]) ?? []
             guard let first = list.first else {
                 finder = nil
-                openSources(t, known: (o?["done"] as? Bool) == true ? data : nil)
+                problem(.noSources, known: (o?["done"] as? Bool) == true ? data : nil)
                 return
             }
+            fallbacks = Array(list.dropFirst().prefix(3))
             begin(first)
         }
     }
@@ -851,6 +898,53 @@ final class AppModel {
 
     func openSources(_ t: PlayTarget, known: Data? = nil) {
         sources = SourcesModel(target: t, known: known)
+    }
+
+    /// the player said no: one of the next ranked sources once, then the popup
+    func playFailed(_ why: String) {
+        if !retried, !fallbacks.isEmpty {
+            retried = true
+            toast(L("That source didn't play, trying another"))
+            begin(fallbacks.removeFirst())
+            return
+        }
+        stopPlayback()
+        problem(.failed, raw: why)
+    }
+
+    enum Problem { case offline, noSources, failed, noneLeft }
+
+    /// a playback problem, said in a popup (qml playProblem): what happened and the way on from it
+    func problem(_ kind: Problem, raw: String = "", known: Data? = nil) {
+        let t = playTarget
+        let k = kind != .noneLeft && !Net.shared.online ? .offline : kind
+        let why = raw.lowercased()
+        switch k {
+        case .offline:
+            confirm = ConfirmModel(title: L("You're offline"), detail: L("Noonix TV can't reach the internet right now. Check the connection, then try again."),
+                                   ok: L("Try again"), cancel: L("Close"), yes: { [weak self] in if let t { self?.play(t) } })
+        case .noSources:
+            confirm = ConfirmModel(title: L("No sources found"), detail: L("None of your sources has this one right now. New releases often show up a little later."),
+                                   ok: L("Show sources"), cancel: L("Close"), yes: { [weak self] in if let t { self?.openSources(t, known: known) } })
+        case .noneLeft:
+            confirm = ConfirmModel(title: L("No other source left"), detail: L("Every other source for this one was tried already. Pick one from the full list, or keep watching this one."),
+                                   ok: L("Show sources"), cancel: L("Keep watching"), yes: { [weak self] in
+                                       guard let self, let t else { return }
+                                       // the list lives under the player
+                                       if self.playing { self.stopPlayback() }
+                                       self.openSources(t)
+                                   })
+        case .failed:
+            let detail = ["format", "nothing to play", "no audio or video"].contains(where: why.contains)
+                ? L("This file is in a format that can't be played here. Another source usually works.")
+                : ["output", "decod"].contains(where: why.contains)
+                ? L("This device couldn't play the picture or sound of this file. Another source usually works.")
+                : ["torrent", "peer"].contains(where: why.contains)
+                ? L("Nobody is sharing this torrent right now. Another source usually works.")
+                : L("The source stopped answering or its link ran out. Another source usually works.")
+            confirm = ConfirmModel(title: L("Couldn't play this"), detail: detail, ok: L("Pick another source"), cancel: L("Close"),
+                                   yes: { [weak self] in if let t { self?.openSources(t) } })
+        }
     }
 
     func stopPlayback() {
@@ -1220,8 +1314,11 @@ final class SearchModel {
     @ObservationIgnored var upFromTop: () -> Void = {}
     /// the touch path: bring up the phone's keyboard
     @ObservationIgnored var imeOpen: () -> Void = {}
-    /// the suggestion chips are showing (no column, something to suggest)
-    var chipsShown: Bool { !osk && !suggestions.isEmpty }
+    /// the suggestion chips are showing (no column, something to suggest, or skeletons while it comes)
+    var chipsShown: Bool { !osk && (!suggestions.isEmpty || suggestionsLoading) }
+    /// trending answered (the suggestions before typing)
+    var trendingKnown = false
+    var suggestionsLoading: Bool { !typing && !trendingKnown && Net.shared.online }
 
     init() {
         kb.enterLabel = L("search")
@@ -1314,13 +1411,22 @@ final class SearchModel {
         return true
     }
 
+    /// the page before typing: popular shows + movies and the trending suggestions, all asked at once.
+    /// nothing came while offline: it stays unknown, and coming back online asks again
     func popular() async {
-        if !popularKnown {
-            popShows = (try? await Core.shared.call("home.row", ["id": "popular-tv"], as: [Item].self)) ?? []
-            popMovies = (try? await Core.shared.call("home.row", ["id": "popular-movie"], as: [Item].self)) ?? []
+        async let ps = popularKnown ? nil : try? Core.shared.call("home.row", ["id": "popular-tv"], as: [Item].self)
+        async let pm = popularKnown ? nil : try? Core.shared.call("home.row", ["id": "popular-movie"], as: [Item].self)
+        async let tr = trendingKnown ? nil : try? Core.shared.call("home.row", ["id": "trending-tv"], as: [Item].self)
+        let (s, m, t) = await (ps, pm, tr)
+        if !popularKnown, s != nil || m != nil || Net.shared.online {
+            popShows = s ?? []
+            popMovies = m ?? []
             popularKnown = true
         }
-        if trending.isEmpty { trending = (try? await Core.shared.call("home.row", ["id": "trending-tv"], as: [Item].self)) ?? [] }
+        if !trendingKnown, t != nil || Net.shared.online {
+            trending = t ?? []
+            trendingKnown = true
+        }
         if !typing { show(popShows, popMovies) }
     }
 

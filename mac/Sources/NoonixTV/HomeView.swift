@@ -21,22 +21,26 @@ struct RailsPage: View {
         let cur = min(rails.current, max(0, shown.count - 1))
         let top = min(held ?? cur, cur)
         let keyed = heights.prefix(top).reduce(0, +)
-        // the wheel: hero and rows are one page
-        let wheelY = rails.scroll.y
-        let before = wheelY ?? keyed
+        // the wheel: hero and rows are one page. its y is read only by the ScrollShifts and the shade, so a
+        // frame of scrolling doesn't lay the rows out again; free flips only when it starts and ends
+        let free = rails.scroll.free
         let current = rails.focusedRow?.current
         let pageActive = !app.navFocused && app.detailStack.isEmpty
 
         ZStack(alignment: .topLeading) {
-            Hero(item: current, u: u, size: size, band: max(size.height * 0.475, rowsH))
-                .offset(y: -(wheelY ?? 0))
+            ScrollShift(scroll: rails.scroll, base: 0, slides: false) {
+                Hero(item: current, u: u, size: size, band: max(size.height * 0.475, rowsH))
+            }
 
+            ScrollShift(scroll: rails.scroll, base: keyed, slides: false) {
+            ZStack(alignment: .topLeading) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
-                let y = rowsTop + heights.prefix(i).reduce(0, +) - before
+                let y = rowsTop + heights.prefix(i).reduce(0, +)
                 MediaRowView(model: row, active: pageActive && i == cur, u: u, width: size.width,
                              point: { idx in
                                  // a row behind the hero or fading out under the bar doesn't take the pointer
-                                 guard wheelY != nil || i >= top, y + heights[i] / 2 >= 210 * u else { return }
+                                 let wheelY = rails.scroll.y
+                                 guard wheelY != nil || i >= top, y - (wheelY ?? keyed) + heights[i] / 2 >= 210 * u else { return }
                                  if app.navFocused { app.navFocused = false }
                                  rails.point(row, idx)
                              },
@@ -47,25 +51,17 @@ struct RailsPage: View {
                     // (only the fade: the move stays on the page's slide like every other row)
                     // (a phone: the next one starts under the home bar, it doesn't peek in)
                     .animation(i < top ? .easeOut(duration: 0.1) : .easeIn(duration: 0.45)) {
-                        $0.opacity(wheelY == nil && (i < top || (app.short && y >= size.height - Theme.safeBottom - 1)) ? 0 : 1)
+                        $0.opacity(!free && (i < top || (app.short && y - keyed >= size.height - Theme.safeBottom - 1)) ? 0 : 1)
                     }
                     // one piece: its cards don't trail its title on the way
                     .geometryGroup()
                     .offset(y: y)
             }
-            // scrolled: the page goes blurrier and darker all the way up, the screen's top row is black
-            let amount = min(1, max(0, (wheelY ?? 0) / (560 * u)))
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.75), location: 0.4),
-                                                 .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.61), location: 0.25),
-                                       .init(color: .black.opacity(0.31), location: 0.5), .init(color: .black.opacity(0.1), location: 0.75),
-                                       .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
             }
-            .frame(width: size.width, height: 340 * u)
-            .opacity(amount * amount * (3 - 2 * amount))
-            .allowsHitTesting(false)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            }
+            // scrolled: the page goes blurrier and darker all the way up, the screen's top row is black
+            ScrollFade(scroll: rails.scroll, u: u, width: size.width)
             // the rows before the page has them: placeholders where they'll be
             if !rails.known {
                 ForEach(Array(Rails.placeholders.enumerated()), id: \.offset) { i, row in
@@ -85,6 +81,10 @@ struct RailsPage: View {
         }
         .onChange(of: PointerMode.shared.on) { _, on in if !on { held = nil } }
         .onChange(of: current?.id) { aheadOfFocus() }
+        // back online: the rows that didn't come
+        .onChange(of: Net.shared.online) { _, on in
+            if on { for r in rails.rows where !r.loaded { Task { await r.load(); rails.keepFocus() } } }
+        }
         .onAppear { aheadOfFocus() }
         .onChange(of: heights, initial: true) { _, hs in
             var tops: [CGFloat] = [], y: CGFloat = 0
@@ -112,6 +112,30 @@ struct RailsPage: View {
                 if shown.indices.contains(r) { app.prefetch(shown[r].current) }
             }
         }
+    }
+}
+
+/// scrolled: the page goes blurrier and darker all the way up, the screen's top row is black (reads y on its own)
+private struct ScrollFade: View {
+    let scroll: PageScroll
+    let u: CGFloat
+    let width: CGFloat
+
+    var body: some View {
+        let amount = min(1, max(0, (scroll.y ?? 0) / (560 * u)))
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.75), location: 0.4),
+                                             .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.61), location: 0.25),
+                                   .init(color: .black.opacity(0.31), location: 0.5), .init(color: .black.opacity(0.1), location: 0.75),
+                                   .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+        }
+        .frame(width: width, height: 340 * u)
+        .opacity(amount * amount * (3 - 2 * amount))
+        // nothing to draw (the material samples the page every frame otherwise)
+        .opacity(amount > 0 ? 1 : 0)
+        .allowsHitTesting(false)
     }
 }
 

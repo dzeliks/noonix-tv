@@ -301,6 +301,9 @@ html, body {
     background-color: rgba(255, 255, 255, 0.14); color: #fff; font-size: 26px; font-weight: 600;
 }
 .card.next .art .ico { margin-bottom: 14px; }
+/* a row's next page on its way */
+.card.more { width: 120px; position: relative; }
+.card.more .spinner { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-width: 4px; }
 .card.wide .label {
     margin-top: 16px; font-size: 25px; font-weight: 600;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -362,6 +365,13 @@ html, body {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .searchpage .suggestion.lit { background: #fff; color: #1c1c1e; }
+.searchpage .sugskel {
+    height: 44px; margin: 8px 22px 0 0; border-radius: 22px; background: rgba(255, 255, 255, 0.1);
+    -webkit-animation: skel 1.6s ease-in-out infinite; animation: skel 1.6s ease-in-out infinite;
+}
+.searchpage .sugskel:nth-child(2) { width: 70%; }
+.searchpage .sugskel:nth-child(3) { width: 55%; }
+.searchpage .empty { white-space: pre-line; }
 
 /* ---- home with nothing in it (an empty library) */
 .home .homeempty { position: absolute; left: 96px; top: 640px; font-size: 32px; color: rgba(255, 255, 255, 0.62); }
@@ -539,6 +549,16 @@ html, body {
     opacity: 0; transition: opacity 0.2s ease, -webkit-transform 0.2s ease, transform 0.2s ease; z-index: 10;
 }
 .toast.on { opacity: 1; -webkit-transform: translate(-50%, 0); transform: translate(-50%, 0); }
+.offline .toast { bottom: 140px; }
+.offlinepill {
+    position: absolute; left: 50%; bottom: 40px; height: 64px; padding: 0 32px; border-radius: 32px;
+    -webkit-transform: translate(-50%, 0); transform: translate(-50%, 0);
+    background: rgba(40, 40, 44, 0.96); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+    font-size: 26px; font-weight: 600; line-height: 64px; white-space: nowrap; z-index: 9;
+    opacity: 0; transition: opacity 0.2s ease; pointer-events: none;
+}
+.offlinepill.on { opacity: 1; }
+.offlinepill .ico { display: inline-block; vertical-align: middle; margin: -4px 16px 0 0; }
 
 /* ---- typing a line (qml TextEntry) */
 .input { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #0b0b0d; }

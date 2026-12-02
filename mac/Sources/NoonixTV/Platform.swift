@@ -1,4 +1,5 @@
 import SwiftUI
+import Network
 #if !os(macOS)
 import UIKit
 #else
@@ -27,13 +28,14 @@ enum Platform {
     static let ios = true
     static let tv = false
     /// a phone (not an ipad): touch first, its own hints (dev: NOONIX_PHONE=1|0 forces it, like qml)
-    static var phone: Bool {
+    /// worked out once: views read it all the time and the environment is a fresh dictionary per read
+    static let phone: Bool = {
         switch ProcessInfo.processInfo.environment["NOONIX_PHONE"] {
         case "1": return true
         case "0": return false
         default: return UIDevice.current.userInterfaceIdiom == .phone
         }
-    }
+    }()
     /// the lines' word for this device
     static func nameDevice() { UILang.deviceWord = phone ? "iPhone" : "iPad" }
     #elseif os(tvOS)
@@ -52,8 +54,9 @@ enum Platform {
     /// how much larger than the 1920x1080 grid (qml Desktop.boost; dev: NOONIX_SCALE). a phone-sized
     /// screen only (under 600 pt across, android's rule): iphone duo's inner one is an ipad mini's
     /// size and is drawn like an ipad, more titles across. folding swaps it with the screen
+    private static let scaleOverride = ProcessInfo.processInfo.environment["NOONIX_SCALE"].flatMap(Double.init) ?? 0
     static func boost(_ size: CGSize) -> CGFloat {
-        if let s = ProcessInfo.processInfo.environment["NOONIX_SCALE"].flatMap(Double.init), s > 0 { return s }
+        if scaleOverride > 0 { return scaleOverride }
         return phone && min(size.width, size.height) < 600 ? 1.4 : 1
     }
 
@@ -77,6 +80,19 @@ enum Platform {
     }
 
     /// the system keyboard goes away (ios)
+    /// a field that takes the keys and lets them go in one turn: the keyboard loads without showing
+    static func warmKeyboard() {
+        #if os(iOS)
+        guard let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first(where: \.isKeyWindow) else { return }
+        let f = UITextField(frame: CGRect(x: -100, y: -100, width: 10, height: 10))
+        f.autocorrectionType = .no
+        w.addSubview(f)
+        f.becomeFirstResponder()
+        f.resignFirstResponder()
+        f.removeFromSuperview()
+        #endif
+    }
+
     static func hideKeyboard() {
         #if os(iOS)
         for w in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows) { w.endEditing(true) }
@@ -166,5 +182,21 @@ extension View {
         #else
         onHover(perform: f)
         #endif
+    }
+}
+
+/// the system's word on the network (qml Input.online): only "no path at all" counts as offline
+@MainActor @Observable
+final class Net {
+    static let shared = Net()
+    private(set) var online = true
+    @ObservationIgnored private let monitor = NWPathMonitor()
+
+    private init() {
+        monitor.pathUpdateHandler = { path in
+            let on = path.status != .unsatisfied
+            Task { @MainActor in if Net.shared.online != on { Net.shared.online = on } }
+        }
+        monitor.start(queue: DispatchQueue(label: "net"))
     }
 }

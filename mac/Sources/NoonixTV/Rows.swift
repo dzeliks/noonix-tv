@@ -178,6 +178,9 @@ struct CardStrip: View {
     /// a tile after the last card (the episodes: the next season), and what tapping it does
     var tail: String? = nil
     var tailTap: (() -> Void)? = nil
+    /// a row that loads on: more to come (a spinner after the last card), and the ask for it
+    var more = false
+    var loadMore: (() -> Void)? = nil
     let point: (Int) -> Void
     let activate: (Int) -> Void
 
@@ -197,7 +200,7 @@ struct CardStrip: View {
     @State private var trail: Range<Int>?
     private var pointer: PointerMode { .shared }
 
-    private var tailW: CGFloat { tail == nil ? 0 : 240 * u + spacing }
+    private var tailW: CGFloat { tail != nil ? 240 * u + spacing : more ? 120 * u + spacing : 0 }
 
     private var lastFirst: Int {
         let end = CGFloat(items.count) * step - spacing + tailW + 2 * margin - width
@@ -259,11 +262,13 @@ struct CardStrip: View {
         let keyed = held.map { min($0, lastFirst) } ?? firstShown(index)
         // moved by a finger or the wheel: free, every card in view stays (out to the screen's edge,
         // like a native row); keys keep the tv's look, the cards past the margin gone
-        let free = side.y != nil
-        let first = side.y.map { Int(($0 / step).rounded(.down)) } ?? keyed
-        let px = side.y ?? CGFloat(first) * step
+        // the finger's own px is read only by ScrollShift: a frame of a drag moves one offset, the cards are
+        // built again only when the first one in view changes (side.bucket, a card apart)
+        let free = side.free
+        let first = free ? side.bucket : keyed
         let base = max(0, first - 3)..<min(items.count, first + visible + 3)
         let range = trail.map { min($0.lowerBound, base.lowerBound)..<min(items.count, max($0.upperBound, base.upperBound)) } ?? base
+        ScrollShift(scroll: side, base: CGFloat(keyed) * step, slides: false, sideways: true) {
         ZStack(alignment: .topLeading) {
             ForEach(range.map { ($0, items[$0]) }, id: \.1.id) { i, it in
                 let l = labels?(it)
@@ -293,15 +298,25 @@ struct CardStrip: View {
                     .animation(trail == nil ? .easeInOut(duration: 0.22) : .easeIn(duration: 0.55), value: first)
                     .zIndex(focused && i == index ? 1 : 0)
                     .geometryGroup()
-                    .offset(x: margin + CGFloat(i) * step - px)
+                    .offset(x: margin + CGFloat(i) * step)
                     .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(x: -36 * u))))
             }
             if let tail, range.upperBound == items.count, !items.isEmpty {
                 tailTile(tail)
-                    .offset(x: margin + CGFloat(items.count) * step - px)
+                    .offset(x: margin + CGFloat(items.count) * step)
+                    .transition(.opacity)
+            } else if more, range.upperBound == items.count, !items.isEmpty {
+                // the next page on its way: a spinner where the next card comes
+                Spinner(size: 44 * u, color: Theme.fg2)
+                    .frame(width: 120 * u, height: style == "poster" ? cardH : 400 * u * 9 / 16)
+                    .offset(x: margin + CGFloat(items.count) * step)
                     .transition(.opacity)
             }
         }
+        .frame(width: width, height: cardH + 30 * u, alignment: .topLeading)
+        }
+        // the end coming into view asks for the next page before it gets there
+        .onChange(of: more && range.upperBound >= items.count - 2, initial: true) { _, near in if near { loadMore?() } }
         .frame(width: width, height: cardH + 30 * u, alignment: .topLeading)
         .mask {
             // the end in view: no fade
@@ -333,9 +348,13 @@ struct CardStrip: View {
         }
         .onDisappear { if Touch.testing { Touch.testRows[ObjectIdentifier(side)] = nil } }
         #endif
-        .animation(side.y == nil ? Theme.slide : nil, value: first)
+        .animation(!side.free ? Theme.slide : nil, value: first)
         // the end follows the cards: a row that fills in after it's built (more like this) scrolls all the way
-        .onChange(of: [CGFloat(first), CGFloat(lastFirst), width], initial: true) { side.start = CGFloat(first) * step; side.end = CGFloat(lastFirst) * step }
+        .onChange(of: [CGFloat(first), CGFloat(lastFirst), width, step], initial: true) {
+            side.bucketH = step
+            side.start = CGFloat(first) * step
+            side.end = CGFloat(lastFirst) * step
+        }
         // one gone left of the view: the view stays on its cards, nothing moves. one handler for both: a new
         // list and its new index come in one go
         .onChange(of: StripState(ids: items.map(\.id), index: index)) { old, new in
@@ -434,7 +453,8 @@ struct MediaRowView: View {
                 } else {
                     CardStrip(items: model.items, style: style, index: model.index, focused: active, u: u, width: width,
                               restSlot: model.restSlot, spacing: spacing, undoable: Rails.undoable.contains(model.id),
-                              posterW: posterW, fadeEnd: fadeEnd, point: point, activate: activate)
+                              posterW: posterW, fadeEnd: fadeEnd, more: model.more, loadMore: { model.loadMore() },
+                              point: point, activate: activate)
                 }
             }
             .frame(width: width, height: MediaRowView.height(style, u: u, posterW: posterW) - 31 * u * 1.2 - Self.gap(u, style, posterW: posterW), alignment: .topLeading)

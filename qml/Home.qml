@@ -116,12 +116,36 @@ FocusScope {
         }
     }
     property bool marked: false
+    // catalog rows come a page at a time (core home.row, 5 pages of 20): id -> { page, more, busy }
+    property var paging: ({})
+    function loadMore(id) {
+        var p = paging[id]
+        if (!p || !p.more || p.busy) return
+        p.busy = true
+        var request = generation
+        Api.call("home.row", { id: id, page: p.page + 1 }, function (ok, d) {
+            if (request !== home.generation || home.paging[id] !== p) return
+            p.busy = false
+            if (!ok) return
+            // tmdb pages overlap a little: only new titles
+            var have = {}, old = home.cache[id] || []
+            old.forEach(function (x) { have[win.itemKey(x)] = true })
+            var fresh = (d || []).filter(function (x) { return !have[win.itemKey(x)] })
+            p.page++
+            p.more = !!d && d.length > 0 && p.page < 5
+            var c = home.cache
+            c[id] = fresh.length ? old.concat(fresh) : old
+            home.cache = c
+            home.version++
+        })
+    }
     function loadRow(id) {
         var request = generation
         Api.call("home.row", { id: id }, function (ok, d) {
             if (!ok || request !== home.generation) return
             if (!home.marked && d && d.length) { home.marked = true; Desktop.mark("first row: " + home.page) }
             Desktop.mark("row " + id)
+            home.paging[id] = { page: 1, more: home.personal.indexOf(id) < 0 && !!d && d.length > 0, busy: false }
             var c = home.cache
             c[id] = d
             home.cache = c
@@ -134,6 +158,14 @@ FocusScope {
         for (var i = 0; i < specs.length; ++i) loadRow(specs[i].id)
         details = {}; detailsVersion++
         Qt.callLater(preloadAround)
+    }
+    // back online: the rows that didn't come
+    Connections {
+        target: Input
+        function onOnlineChanged() {
+            if (!Input.online) return
+            for (var i = 0; i < home.specs.length; ++i) if (home.cache[home.specs[i].id] === undefined) home.loadRow(home.specs[i].id)
+        }
     }
     // after playback or a dismiss: the personal rows change, the catalog ones don't
     function refreshPersonal() {
@@ -297,6 +329,8 @@ FocusScope {
             style: modelData.style
             items: (home.version, home.cache[modelData.id] || [])
             loading: (home.version, home.cache[modelData.id] === undefined)
+            more: (home.version, !!home.paging[modelData.id] && home.paging[modelData.id].more)
+            onNeedMore: home.loadMore(modelData.id)
             // rows above the focus hide behind the hero: one leaving is gone at once, one coming
             // back fades in with its slide (a behavior would pick the duration of the old state)
             // only once the page has carried it up there: a held key runs the selection ahead of the

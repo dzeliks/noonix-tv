@@ -217,9 +217,55 @@ final class Frames: NSObject {
 /// the wheel on a page, a grid or a row (qml PageWheel): pixels, it moves as one, the focus stays
 /// with the mouse. nil = where the keys have it. glides run frame by frame (never a swiftui animation
 /// on y: the rows only build the cards in view, and a finger must be able to stop one where it is)
+/// a page's content moved by its wheel: only this reads y, so a frame of scrolling lays out nothing but
+/// an offset (the page around it, its rows and cards stay as they were)
+struct ScrollShift<Content: View>: View {
+    let scroll: PageScroll
+    /// where the keys have it (y nil)
+    var base: CGFloat = 0
+    /// the keys' moves slide (off: whoever holds this animates base itself)
+    var slides = true
+    /// a row: y is how far it moved sideways
+    var sideways = false
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        let y = scroll.y ?? base
+        content
+            .offset(x: sideways ? -y : 0, y: sideways ? 0 : -y)
+            .animation(scroll.y == nil && slides ? Theme.slide : nil, value: y)
+    }
+}
+
+/// shown once the page is scrolled past a point (a shade under the top bar); reads y on its own
+struct ScrollShade<Content: View>: View {
+    let scroll: PageScroll
+    var base: CGFloat = 0
+    let past: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        let on = (scroll.y ?? base) > past
+        content
+            .opacity(on ? 1 : 0)
+            .animation(.easeOut(duration: 0.18), value: on)
+    }
+}
+
 @MainActor @Observable
 final class PageScroll {
-    var y: CGFloat?
+    var y: CGFloat? {
+        didSet {
+            if (y != nil) != free { free = y != nil }
+            if bucketH > 0, let y { let b = Int(y / bucketH); if b != bucket { bucket = b } }
+        }
+    }
+    /// a grid builds the lines near y: it reads this (a line's height apart), not y
+    @ObservationIgnored var bucketH: CGFloat = 0
+    private(set) var bucket = 0
+    /// y is set (a finger or the wheel moved the page): flips only at the edges, so a page reads this
+    /// instead of y and isn't laid out again for every frame of a scroll
+    private(set) var free = false
     @ObservationIgnored var start: CGFloat = 0
     @ObservationIgnored var end: CGFloat = 0
     @ObservationIgnored var tops: [CGFloat] = []
