@@ -223,11 +223,17 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         }
         for (let i = 0; i < shownActs.length; i++) {
             const b = buttonEls[i]
-            clear(b)
-            b.appendChild(icon(shownActs[i].icon(), 30))
-            b.appendChild(h("span", { text: shownActs[i].label() }))
-            b.className = "gbutton" + (part === "actions" && i === button ? " lit" : "")
-            frost.glass(b)
+            // built again (and its glass drawn) only when its words or icon change: not on every key
+            const sig = shownActs[i].icon() + "|" + shownActs[i].label()
+            if (b.getAttribute("data-sig") !== sig) {
+                b.setAttribute("data-sig", sig)
+                clear(b)
+                b.appendChild(icon(shownActs[i].icon(), 30))
+                b.appendChild(h("span", { text: shownActs[i].label() }))
+                frost.glass(b)
+            }
+            const cls = "gbutton" + (part === "actions" && i === button ? " lit" : "")
+            if (b.className !== cls) b.className = cls
         }
     }
 

@@ -11,9 +11,11 @@ export function apply(): void {
     lowMemory = mode === "on" || (mode === "auto" && platform.lowMemoryDefault)
     const root = document.documentElement
     const blur = !lowMemory && (cssSupports("backdrop-filter", "blur(2px)") || cssSupports("-webkit-backdrop-filter", "blur(2px)"))
-    // no real blur: the cheap copy of the backdrop under each panel (frost.ts)
-    frost.enable(!blur)
-    root.className = [platform.os, lowMemory ? "low" : "", blur ? "blur" : "frost"].filter(function (c) { return !!c }).join(" ")
+    // no real blur: the copy of the backdrop under each panel (frost.ts). low memory mode leaves it out too:
+    // drawing those copies is main thread work an old tv feels; the panels are plain tinted glass then
+    const copies = !blur && !lowMemory
+    frost.enable(copies)
+    root.className = [platform.os, lowMemory ? "low" : "", blur ? "blur" : copies ? "frost" : "flat"].filter(function (c) { return !!c }).join(" ")
 }
 
 function cssSupports(prop: string, value: string): boolean {

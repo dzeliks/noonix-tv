@@ -1,6 +1,8 @@
 // a soft shade behind text over artwork (qml TextShade): each row of text a rounded bar its own length,
 // a logo by its own shape, blurred together once into a small canvas. nothing works while a frame draws
 
+import * as looks from "./look"
+
 const SCALE = 4
 // the bars reach a little past the words, the blur takes them out smoothly from there
 const PAD_X = 18
@@ -22,6 +24,8 @@ export interface TextShade {
 export function textShade(host: HTMLElement, parts: () => HTMLElement[], strength: number, look?: ShadeLook): TextShade {
     const k = { padX: PAD_X, padY: PAD_Y, blur: BLUR, ...(look || {}) }
     const el = document.createElement("canvas")
+    // low memory mode: none drawn (the pages' own dark gradients and a light text shadow do it)
+    if (looks.lowMemory) return { el, update: function () { /* none */ } }
     el.className = "tshade"
     el.style.opacity = String(strength)
     host.style.zIndex = "0"

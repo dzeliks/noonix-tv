@@ -311,15 +311,13 @@ html, body {
 }
 .card.wide .sublabel { margin-top: 4px; font-size: 21px; color: rgba(255, 255, 255, 0.62); }
 /* the art grows, the lines under it only step down (qml Card lifted) */
-.card.wide, .card.wide .label { transition: margin-top 0.2s ease; }
-.card.wide .art, .card.wide .pbar, .card.wide .pdone { transition: -webkit-transform 0.22s cubic-bezier(0.3, 1.4, 0.5, 1), transform 0.22s cubic-bezier(0.3, 1.4, 0.5, 1); }
+/* the lines under a lit card step down with a transform: no layout per frame on an old tv */
+.card.wide .lines { transition: -webkit-transform 0.2s ease, transform 0.2s ease; }
+.card.wide .art { transition: -webkit-transform 0.22s cubic-bezier(0.3, 1.4, 0.5, 1), transform 0.22s cubic-bezier(0.3, 1.4, 0.5, 1); }
 .card.wide.lit { -webkit-transform: none; transform: none; }
-.card.wide.lit .art, .card.wide.lit .pbar, .card.wide.lit .pdone { -webkit-transform: scale(1.1); transform: scale(1.1); }
-.card.wide.lit .label { margin-top: 30px; }
+.card.wide.lit .art { -webkit-transform: scale(1.1); transform: scale(1.1); }
+.card.wide.lit .lines { -webkit-transform: translate3d(0, 14px, 0); transform: translate3d(0, 14px, 0); }
 .card.wide.skel { height: 225px; }
-/* scaled about the art's middle like the art */
-.card.wide .pbar { top: 205px; bottom: auto; -webkit-transform-origin: 186px -92.5px; transform-origin: 186px -92.5px; }
-.card.wide .pdone { top: 12px; -webkit-transform-origin: -146px 100.5px; transform-origin: -146px 100.5px; }
 
 .details .more { position: relative; height: 439px; margin-top: 34px; }
 
@@ -664,8 +662,10 @@ html, body {
 .setup .shead { padding: 64px 90px 0; }
 .setup .sstep { font-size: 22px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: #ff9bcf; margin-bottom: 20px; }
 .setup .stitle { font-size: 60px; font-weight: 800; line-height: 1.1; margin-bottom: 20px; }
-.setup .ssub { font-size: 28px; line-height: 1.4; color: rgba(255, 255, 255, 0.72); margin: 0 auto; max-width: 1020px; }
-.setup .sbody { margin: 36px auto 0; width: 1080px; }
+.setup .ssub { font-size: 28px; line-height: 1.4; color: rgba(255, 255, 255, 0.72); margin: 0 auto; }
+/* the words never wider than the list under them */
+.setup .sstep, .setup .stitle, .setup .ssub { max-width: 1000px; margin-left: auto; margin-right: auto; }
+.setup .sbody { margin: 36px auto 0; width: 1000px; }
 .setup .sbody:empty { display: none; }
 .setup .sterms { text-align: left; padding: 34px 44px; border-radius: 32px; background: rgba(255, 255, 255, 0.07); }
 .setup .sterms p { margin: 0 0 20px; font-size: 26px; line-height: 1.4; color: rgba(255, 255, 255, 0.85); }
@@ -818,3 +818,11 @@ body.finger .card:active { -webkit-transform: scale(0.97); transform: scale(0.97
     width: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.62);
     transition: -webkit-transform 0.2s ease-out, transform 0.2s ease-out;
 }
+
+/* low memory mode: no shade canvases behind text (textshade.ts), a light shadow instead; the episode
+   lines don't step down */
+.low .hero .side, .low .hero .story, .low .details .info, .low .clock, .low .player .ologo { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 16px rgba(0, 0, 0, 0.6); }
+.low .card.wide .lines { transition: none; }
+.low .card.wide.lit .lines { -webkit-transform: none; transform: none; }
+/* and no bounce past the size: a slow tv shows that as a stutter */
+.low .card, .low .card.wide .art { -webkit-transition-timing-function: ease-out; transition-timing-function: ease-out; }

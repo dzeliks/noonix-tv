@@ -59,7 +59,7 @@ export function strip<T>(kind: StripKind<T>): Strip<T> {
             s.items = items
             s.at = Math.min(s.at, Math.max(0, items.length - 1))
             s.cards = items.map(function (it) {
-                const card = h("div.card" + (kind.cls ? "." + kind.cls : ""), null, h("div.art"), ...(kind.lines ? kind.lines(it) : []))
+                const card = makeCard(kind, it)
                 track.appendChild(card)
                 return card
             })
@@ -67,7 +67,7 @@ export function strip<T>(kind: StripKind<T>): Strip<T> {
         },
         append(items: T[]): void {
             items.forEach(function (it) {
-                const card = h("div.card" + (kind.cls ? "." + kind.cls : ""), null, h("div.art"), ...(kind.lines ? kind.lines(it) : []))
+                const card = makeCard(kind, it)
                 track.insertBefore(card, s.tail && s.tail.parentNode === track ? s.tail : null)
                 s.cards.push(card)
                 s.items.push(it)
@@ -81,7 +81,9 @@ export function strip<T>(kind: StripKind<T>): Strip<T> {
             const base = "card" + (kind.cls ? " " + kind.cls : "")
             for (let i = 0; i < s.cards.length; i++) {
                 const c = s.cards[i]
-                c.className = base + (lit && i === s.at ? " lit" : "")
+                // only the ones that change: an old engine restyles a card even when it's told the same
+                const cls = base + (lit && i === s.at ? " lit" : "")
+                if (c.className !== cls) c.className = cls
                 const box = c.firstChild as HTMLElement
                 const url = near && i >= s.at - keep && i <= s.at + keep ? kind.art(s.items[i]) : null
                 const has = box.getAttribute("data-src")
@@ -98,6 +100,21 @@ export function strip<T>(kind: StripKind<T>): Strip<T> {
     }
     byTrack.set(track, s)
     return s
+}
+
+// a card: the art with its badges (progress, watched) inside it, the text lines in one box under it.
+// lit, the art and the lines each move as one piece: two layers a card, not one per badge and line
+function makeCard<T>(kind: { cls?: string, lines?: (it: T) => HTMLElement[] }, it: T): HTMLElement {
+    const art = h("div.art")
+    const text: HTMLElement[] = []
+    const parts = kind.lines ? kind.lines(it) : []
+    for (let i = 0; i < parts.length; i++) {
+        if (/\b(pbar|pdone)\b/.test(parts[i].className)) art.appendChild(parts[i])
+        else text.push(parts[i])
+    }
+    const card = h("div.card" + (kind.cls ? "." + kind.cls : ""), null, art)
+    if (text.length) card.appendChild(h("div.lines", null, ...text))
+    return card
 }
 
 /** a finger moved the row n cards on: the focus goes along, so the row rests there */
