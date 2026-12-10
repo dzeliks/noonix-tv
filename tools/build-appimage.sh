@@ -43,7 +43,7 @@ glibc="$(newest GLIBC)"
 echo "needs $glibc, $(newest GLIBCXX)"
 if [[ -n "${NOONIX_GLIBC_MAX:-}" && "$(printf '%s\n' "GLIBC_$NOONIX_GLIBC_MAX" "$glibc" | sort -V | tail -1)" != "GLIBC_$NOONIX_GLIBC_MAX" ]]; then
     echo "needs $glibc, newer than the base's $NOONIX_GLIBC_MAX:" >&2
-    elves | while read -r f; do objdump -T "$f" 2>/dev/null | grep -q "$glibc" && echo "  ${f#"$appdir"/}" >&2; done
+    elves | while read -r f; do grep -q "$glibc" < <(objdump -T "$f" 2>/dev/null) && echo "  ${f#"$appdir"/}" >&2; done
     exit 1
 fi
 

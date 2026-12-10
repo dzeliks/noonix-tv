@@ -46,7 +46,7 @@ PY
 echo "== ui (headless weston)"
 export XDG_RUNTIME_DIR="$tmp/run"; mkdir -m 700 "$XDG_RUNTIME_DIR"
 # weston < 10 (ubuntu 22.04) names its backends by module file
-backend=headless; weston --help 2>&1 | grep -q 'headless-backend.so' && backend=headless-backend.so
+backend=headless; grep -q 'headless-backend.so' <<<"$(weston --help 2>&1)" && backend=headless-backend.so
 weston --backend=$backend --socket=wl-smoke --width=1920 --height=1080 --idle-time=0 > "$tmp/weston.log" 2>&1 &
 for _ in $(seq 50); do [[ -S "$XDG_RUNTIME_DIR/wl-smoke" ]] && break; sleep 0.1; done
 export WAYLAND_DISPLAY=wl-smoke QT_QPA_PLATFORM=wayland NOONIX_WINDOWED=1 NOONIX_MUTE=1 NOONIX_TEST=1 QT_FORCE_STDERR_LOGGING=1

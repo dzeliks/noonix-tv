@@ -51,7 +51,7 @@ run() {
         fi
         $cdp shot "$out/$name-$4.png" > /dev/null 2>&1 || true
     }
-    for ((i = 0; i < 60; i++)); do curl -fs "localhost:$port/json/list" | grep -q '"page"' && break; sleep 0.5; done
+    for ((i = 0; i < 60; i++)); do grep -q '"page"' <<<"$(curl -fs "localhost:$port/json/list")" && break; sleep 0.5; done
 
     step "first run screen" '!!document.querySelector(".setup")' 30 setup
     # past the first run: home under it
