@@ -179,7 +179,7 @@ struct Hero: View {
         let logoH = max(app.short ? 40 : 96, min(190, room - 95 - (cur?.kind == "episode" ? 45 : 0))) * u
         // the info left, the story right: each 42 %, or half the room between the margins on a narrow
         // screen (iphone duo's outer one, its island at a side) so they never run into each other
-        let col = min(size.width * 0.42, (size.width - margin - Theme.plainMargin(u) - 40 * u) / 2)
+        let col = min(size.width * 0.42, (size.width - margin - Theme.rightMargin(u) - 40 * u) / 2)
         ZStack(alignment: .bottomLeading) {
             Backdrop(url: wanted)
                 .frame(width: size.width, height: size.height)
@@ -269,7 +269,7 @@ struct Hero: View {
         .frame(maxHeight: max(0, height), alignment: .bottom)
         .textShade(TextShade(u: u))
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.trailing, Theme.plainMargin(u))
+        .padding(.trailing, Theme.rightMargin(u))
         .padding(.bottom, infoBottom)
         .opacity(overview.isEmpty || lines < 1 ? 0 : textOpacity)
     }
@@ -288,7 +288,7 @@ struct Hero: View {
             }
             .frame(width: size.width * 0.42, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.trailing, Theme.plainMargin(u))
+            .padding(.trailing, Theme.rightMargin(u))
         }
         .padding(.bottom, infoBottom)
         .transition(.opacity)

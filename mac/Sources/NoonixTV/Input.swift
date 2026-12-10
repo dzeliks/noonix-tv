@@ -819,6 +819,18 @@ enum DevKeys {
             }
         }
     }
+    /// the window's size, insets, turn and the camera's area (private, only asked here): safe:<file>
+    @MainActor static func safe(_ name: String) {
+        guard let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first,
+              let sc = w.windowScene else { return }
+        let i = w.safeAreaInsets
+        var out = "size \(w.bounds.size) l=\(i.left) r=\(i.right) t=\(i.top) b=\(i.bottom) turn=\(sc.effectiveGeometry.interfaceOrientation.rawValue)\n"
+        let sel = NSSelectorFromString("_exclusionArea")
+        if sc.screen.responds(to: sel), let v = sc.screen.value(forKey: "_exclusionArea") { out += "exclusion \(v)\n" }
+        out += "camera \(RailState.camera(w))\n"
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? out.write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
     #endif
 
     static func install(_ send: @escaping @MainActor (Key) -> Bool, typed: @escaping @MainActor (Typed) -> Bool) {
@@ -898,6 +910,7 @@ enum DevKeys {
         if line.hasPrefix("film:") { film(String(line.dropFirst(5))); return }
         if line.hasPrefix("toast:") { AppModel.current?.toast(String(line.dropFirst(6))); return }
         if line == "ime" { Input.touched(); AppModel.current?.search.imeOpen(); return }
+        if line.hasPrefix("safe:") { DevKeys.safe(String(line.dropFirst(5))); return }
         if line == "tapback" { Input.touched(); AppModel.current?.back(); return }
         // a title page pulled back by x points (pull:<x>), let go (pullend:1 goes back, 0 springs home)
         if line.hasPrefix("pull:"), let x = Double(line.dropFirst(5)) { AppModel.current?.backDrag = x; return }

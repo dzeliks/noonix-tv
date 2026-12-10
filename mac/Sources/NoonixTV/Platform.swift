@@ -57,8 +57,18 @@ enum Platform {
     private static let scaleOverride = ProcessInfo.processInfo.environment["NOONIX_SCALE"].flatMap(Double.init) ?? 0
     static func boost(_ size: CGSize) -> CGFloat {
         if scaleOverride > 0 { return scaleOverride }
-        return phone && min(size.width, size.height) < 600 ? 1.4 : 1
+        if phone && min(size.width, size.height) < 600 { return 1.4 }
+        #if os(iOS)
+        return tablet
+        #else
+        return 1
+        #endif
     }
+    #if os(iOS)
+    /// a tablet is held closer than a tv: larger, fewer titles across. a denser screen (ipad mini,
+    /// iphone duo opened: ~163 pt an inch, a big ipad's ~132) a little more, so things keep their size in the hand
+    static let tablet: CGFloat = phone || min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) < 800 ? 1.27 : 1.15
+    #endif
 
     static func open(_ url: URL) {
         #if !os(macOS)

@@ -85,7 +85,7 @@ struct DataErrorView: View {
                         .padding(.top, 56 * u)
                 }
             }
-            .padding(.horizontal, Theme.plainMargin(u))
+            .padding(.leading, Theme.plainMargin(u)).padding(.trailing, Theme.rightMargin(u))
         }
     }
 }
@@ -154,7 +154,7 @@ struct ConfirmView: View {
                 }
                 .padding(.top, 56 * u)
             }
-            .padding(.horizontal, Theme.plainMargin(u))
+            .padding(.leading, Theme.plainMargin(u)).padding(.trailing, Theme.rightMargin(u))
             .scaleEffect(shown ? 1 : 0.96)
         }
         .onAppear { withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.22)) { shown = true } }

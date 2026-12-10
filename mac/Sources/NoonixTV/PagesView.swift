@@ -57,7 +57,7 @@ struct LibraryPage: View {
         let history = m.section == "history", files = m.section == "files"
         let cellW = (history ? 440 : 254) * u, cellH = (history ? 370 : 380) * u
         // the rail's room is on the left only
-        let gridW = W - (margin - 20 * u) - (Theme.plainMargin(u) - 20 * u)
+        let gridW = W - (margin - 20 * u) - (Theme.rightMargin(u) - 20 * u)
         let cols = max(1, Int(gridW / cellW))
         let active = !app.navFocused && app.detailStack.isEmpty
         ZStack(alignment: .topLeading) {
@@ -79,7 +79,7 @@ struct LibraryPage: View {
             .offset(x: margin, y: Theme.top(260, u))
             if history {
                 Text(L("Recently watched")).font(Theme.text(23 * u)).foregroundStyle(Theme.fg3)
-                    .frame(width: W - margin, alignment: .trailing)
+                    .frame(width: W - Theme.rightMargin(u), alignment: .trailing)
                     .offset(y: Theme.top(260, u) + 25 * u)
             }
 
@@ -106,7 +106,7 @@ struct LibraryPage: View {
                            height: H - Theme.top(380, u) - 40 * u, active: active && !m.head)
                     .offset(x: margin - 20 * u, y: Theme.top(380, u))
                 KeyHint(key: "MENU", label: L("Options"), u: u * 0.82, pointLabel: Platform.ios && !Platform.phone ? L("Hold an item for options") : "")
-                    .frame(width: W - margin, alignment: .trailing)
+                    .frame(width: W - Theme.rightMargin(u), alignment: .trailing)
                     .offset(y: Theme.top(190, u))
                     .opacity(active && !m.head && !files ? 1 : 0)
             }
@@ -240,23 +240,7 @@ struct KindPill: View {
 
     var body: some View {
         let opts = [("all", L("All")), ("show", L("Shows")), ("movie", L("Movies"))]
-        #if os(iOS)
-        if native {
-            // a finger: the system's segmented control (ios 26: its pick is a lens of glass that a held
-            // finger slides between the three, popping out of the bar)
-            Picker("", selection: Binding(get: { kind }, set: { k in withAnimation(.easeOut(duration: 0.24)) { pick(k) } })) {
-                ForEach(opts, id: \.0) { id, label in Text(label).tag(id) }
-            }
-            .pickerStyle(.segmented)
-            .controlSize(.large)
-            .fixedSize()
-        } else { pill(opts) }
-        #else
-        pill(opts)
-        #endif
-    }
-
-    private func pill(_ opts: [(String, String)]) -> some View {
+        let glass = native && Theme.liveGlass
         HStack(spacing: 0) {
             ForEach(opts, id: \.0) { id, label in
                 let on = kind == id
@@ -269,7 +253,12 @@ struct KindPill: View {
                 .padding(.horizontal, 26 * u)
                 .frame(maxHeight: .infinity)
                 .background {
-                    if on { Capsule().fill(.white).matchedGeometryEffect(id: "pick", in: ns) }
+                    if on {
+                        // a finger on ios 26: the pick is a lens of glass (lit white) that swells under it
+                        Capsule().fill(.white.opacity(glass ? 0.82 : 1))
+                            .nxGlass(glass ? .tinted(.white.opacity(0.5)) : .identity, in: .capsule, interactive: glass)
+                            .matchedGeometryEffect(id: "pick", in: ns)
+                    }
                 }
                 .contentShape(.capsule)
                 .onTapGesture { withAnimation(.easeOut(duration: 0.24)) { pick(id) } }
@@ -278,8 +267,12 @@ struct KindPill: View {
         .padding(6 * u)
         .fixedSize(horizontal: true, vertical: false)
         .background {
-            Capsule().fill(Color.white.opacity(0.1))
-                .overlay { Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1 * u) }
+            if glass {
+                Capsule().fill(.clear).nxGlass(.regular, in: .capsule)
+            } else {
+                Capsule().fill(Color.white.opacity(0.1))
+                    .overlay { Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1 * u) }
+            }
         }
     }
 }
@@ -294,7 +287,7 @@ struct SearchPage: View {
         let s = app.search
         let margin = Theme.margin(u)
         let columnW = Theme.keyboardW * u
-        let columnX = W - margin - columnW
+        let columnX = W - Theme.rightMargin(u) - columnW
         let topY = Theme.top(150, u) + WindowState.shared.navDrop(u)
         let osk = s.osk
         // a finger: the phone's own keyboard types. the layout ends where it starts
@@ -303,7 +296,7 @@ struct SearchPage: View {
         let gap = 40 * u
         let titleH = 31 * u * 1.3
         let sugs = s.suggestions
-        let fullW = W - margin - Theme.plainMargin(u)   // the rail's room is on the left only
+        let fullW = W - margin - Theme.rightMargin(u)   // the rail's room is on the left only
         let fieldY = topY - 8 * u, fieldH = 64 * u
         let chipsY = fieldY + fieldH + 18 * u, chipsH = 56 * u
         // the phone's keyboard up and too little room for covers under the chips: the covers win
@@ -391,7 +384,7 @@ struct SearchPage: View {
             } else if touchGrid {
                 #if os(iOS)
                 TouchResults(chips: chipsShown || !sugs.isEmpty || s.suggestionsLoading, u: u, margin: margin,
-                             right: Theme.plainMargin(u), bottomRoom: keyboardUp ? H - app.keyboardTop : 0)
+                             right: Theme.rightMargin(u), bottomRoom: keyboardUp ? H - app.keyboardTop : 0)
                     .frame(width: W, height: H - (fieldY + fieldH + 10 * u))
                     .offset(y: fieldY + fieldH + 10 * u)
                 #endif
@@ -407,7 +400,7 @@ struct SearchPage: View {
                                     .id(i)
                             }
                         }
-                        .padding(.horizontal, margin)
+                        .padding(.leading, margin).padding(.trailing, Theme.rightMargin(u))
                         .padding(.vertical, 10 * u)
                     }
                     .onChange(of: s.grid.index) { _, i in if !Input.pointerHolds { withAnimation(Theme.slide) { proxy.scrollTo(i, anchor: .center) } } }
@@ -520,7 +513,7 @@ struct SearchPage: View {
                                     .onTapGesture { s.query = t; Platform.hideKeyboard() }
                             }
                         }
-                        .padding(.horizontal, margin)
+                        .padding(.leading, margin).padding(.trailing, Theme.rightMargin(u))
                     }
                     // a lit chip grows past the row's height: its shadow and edges aren't cut
                     .scrollClipDisabled()
@@ -632,7 +625,7 @@ private struct TouchResults: View {
                         }
                         // glass beside glass samples right only inside one container
                         .modifier(GlassGroupMod(spacing: 4 * u))
-                        .padding(.horizontal, margin)
+                        .padding(.leading, margin).padding(.trailing, right)
                         .padding(.vertical, 4 * u)
                     }
                     .scrollClipDisabled()

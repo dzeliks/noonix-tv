@@ -654,7 +654,7 @@ struct SettingsPage: View {
         let lines = m.lines(app: app)
         // the rail's room is on the left only; on a narrow screen (iphone duo's outer one) the section
         // list gives way so the lines keep a readable width
-        let rightM = Theme.plainMargin(u), avail = W - margin - rightM
+        let rightM = Theme.rightMargin(u), avail = W - margin - rightM
         let listW = min(420 * u, max(170, avail * 0.38)), gap = min(80 * u, avail * 0.06)
         let pageX = margin + listW + gap
         ZStack(alignment: .topLeading) {

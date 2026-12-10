@@ -138,7 +138,7 @@ class Desktop : public QObject
     Q_PROPERTY(bool tv READ tv CONSTANT)
     // android: the phone has a real haptic engine (settings › system › haptics shows then)
     Q_PROPERTY(bool canHaptic READ canHaptic CONSTANT)
-    // how much larger than the 1920x1080 grid (phones; dev: NOONIX_SCALE)
+    // how much larger than the 1920x1080 grid (phones, android tablets; dev: NOONIX_SCALE)
     Q_PROPERTY(double boost READ boost CONSTANT)
     // dev: NOONIX_GRIDW=1000, the narrowest grid before the ui shrinks (0 = the layouts' own)
     Q_PROPERTY(double gridW READ gridW CONSTANT)
@@ -159,7 +159,14 @@ public:
     double boost() const
     {
         const double env = qEnvironmentVariable("NOONIX_SCALE").toDouble();
-        return env > 0 ? env : phone() ? 1.4 : 1.0;
+        if (env > 0)
+            return env;
+#ifdef Q_OS_ANDROID
+        // a tablet is held closer than a tv: larger, fewer titles across (dp already evens out density)
+        if (!phone() && !tv())
+            return 1.15;
+#endif
+        return phone() ? 1.4 : 1.0;
     }
     // swaps the translation and re-reads every qsTr() on screen
     Q_INVOKABLE void setLanguage(const QString &code);

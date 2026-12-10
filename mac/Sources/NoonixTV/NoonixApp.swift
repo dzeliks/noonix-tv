@@ -156,12 +156,16 @@ final class Launch: NSObject, UIApplicationDelegate {
     /// landscape, but for the player on a big phone screen (iphone duo open): turned upright, half
     /// folded like a laptop, the video sits above the fold and the controls below it (PlayerView).
     /// with the upright pages (Upright.on) a phone turns freely and the player turns it to landscape
-    static var mask: UIInterfaceOrientationMask = .landscape
+    /// a tablet-sized screen (an ipad, iphone duo opened) turns freely: held upright it's the tablet's
+    /// pages, stretched to the height (AppModel.u)
+    static var mask: UIInterfaceOrientationMask = Launch.big(UIScreen.main.bounds.size) ? Launch.free : .landscape
+    static let free: UIInterfaceOrientationMask = Platform.phone ? .allButUpsideDown : .all
+    static func big(_ s: CGSize) -> Bool { min(s.width, s.height) >= 600 }
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask { Launch.mask }
     /// turned: playing, or on the way to it (finding a source, the sources list: landscape panels)
     static func turn(playing: Bool, turned: Bool, big: Bool) {
-        let free = Platform.phone && (big ? playing : Upright.on && !turned)
-        let m: UIInterfaceOrientationMask = free ? .allButUpsideDown : .landscape
+        let free = big || Platform.phone && Upright.on && !turned
+        let m: UIInterfaceOrientationMask = free ? Launch.free : .landscape
         guard m != mask else { return }
         mask = m
         for s in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {

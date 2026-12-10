@@ -199,7 +199,7 @@ struct CardStrip: View {
     @Environment(\.railRoom) private var railRoom
     private var margin: CGFloat { railRoom ? Theme.margin(u) : Theme.plainMargin(u) }
     /// the right side: the rail's room is on the left only (the row ends in line with the page's text)
-    private var rightMargin: CGFloat { Theme.plainMargin(u) }
+    private var rightMargin: CGFloat { Theme.rightMargin(u) }
 
     /// where the pointer left the row: it doesn't scroll for the mouse
     @State private var held: Int?

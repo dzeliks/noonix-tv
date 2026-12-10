@@ -1563,7 +1563,7 @@ struct OsdView: View {
 
     var body: some View {
         let p = osd.player
-        let W = size.width, H = size.height, margin = Theme.plainMargin(u)
+        let W = size.width, H = size.height, margin = Theme.plainMargin(u), rm = Theme.rightMargin(u)
         let pos = osd.dragT ?? osd.pos, dur = p.duration
         let picking = osd.picker != nil || osd.match != nil
         // the scrub / held-seek chip rides above the thumb: the title steps aside for it
@@ -1591,7 +1591,7 @@ struct OsdView: View {
                 }
             }
             .textShade(.clock(u: u))
-            .frame(width: W - margin, alignment: .trailing)
+            .frame(width: W - rm, alignment: .trailing)
             .padding(.top, 56 * u)
 
             // the way out, top left like every page's back (a key reaches it going up, back arms it)
@@ -1619,7 +1619,7 @@ struct OsdView: View {
 
             // under a track list it would run through the glass: gone while one is up
             SeekBar(osd: osd, u: u)
-                .frame(width: W - 2 * margin, height: 8 * u)
+                .frame(width: W - margin - rm, height: 8 * u)
                 .offset(x: margin, y: H - 224 * u)
                 .opacity(picking ? 0 : 1)
                 .animation(.easeInOut(duration: 0.16), value: picking)
@@ -1629,7 +1629,7 @@ struct OsdView: View {
                 .offset(x: margin, y: H - 180 * u)
                 .opacity(picking ? 0 : 1)
             Text("-" + Theme.time(dur - pos)).font(Theme.text(25 * u, .medium)).monospacedDigit().foregroundStyle(Theme.fg2)
-                .frame(width: W - margin, alignment: .trailing)
+                .frame(width: W - rm, alignment: .trailing)
                 .offset(y: H - 180 * u)
                 .opacity(picking ? 0 : 1)
 
@@ -1643,7 +1643,7 @@ struct OsdView: View {
                 let w = max(osd.matchSpan.w, 540 * u)
                 MatchSheet(osd: osd, model: m, u: u)
                     .frame(width: w)
-                    .offset(x: min(osd.matchSpan.w > 0 ? osd.matchSpan.x : margin, W - w - margin))
+                    .offset(x: min(osd.matchSpan.w > 0 ? osd.matchSpan.x : margin, W - w - rm))
                     .frame(width: W, height: H - 140 * u, alignment: .bottomLeading)
             }
         }
@@ -1664,7 +1664,7 @@ struct OsdView: View {
         }()
         // a narrow screen: where the row runs into the right buttons, subtitles and audio go without
         // their labels. phones: the capsule leads on the left, the rest follow it
-        let compact = margin + fullLeftW + 18 * u + transportW + 18 * u > W - margin - rightW
+        let compact = margin + fullLeftW + 18 * u + transportW + 18 * u > W - Theme.rightMargin(u) - rightW
         let phone = Platform.phone
         // a phone has nothing on the right (no volume, no full screen): the track buttons take that side,
         // the transport stays under the left thumb
@@ -1709,7 +1709,7 @@ struct OsdView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rightW = $0 }
                 }
             }
-            .padding(.horizontal, margin)
+            .padding(.leading, margin).padding(.trailing, Theme.rightMargin(u))
             .frame(width: W, height: 104 * u)
 
             // transport in one glass capsule: 14 round the 76 circles, 10 round play. iphone and ipad: as
@@ -1904,7 +1904,7 @@ struct SkipPill: View {
         .hover { osd.hoverPill = $0 }
         .onTap { osd.skipAction() }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        .padding(.trailing, Theme.plainMargin(u))
+        .padding(.trailing, Theme.rightMargin(u))
         .padding(.bottom, (osd.shown ? 300 : 150) * u)
         .animation(.easeOut(duration: 0.26), value: osd.shown)
     }
@@ -2118,7 +2118,7 @@ struct TrackPicker: View {
         let h = min(size.height - 200 * u, linesH + 32 * u)
         let g = osd.leftGroup
         let m = Theme.plainMargin(u)
-        let w = min(size.width - 2 * m, max(g.w > 0 ? g.w : 470 * u, osd.picker == "sub" ? 760 * u : 0))
+        let w = min(size.width - m - Theme.rightMargin(u), max(g.w > 0 ? g.w : 470 * u, osd.picker == "sub" ? 760 * u : 0))
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(spacing: 0) {

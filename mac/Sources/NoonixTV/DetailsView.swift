@@ -267,12 +267,12 @@ struct DetailsView: View {
     /// tight: the story's end sits beside the buttons when they leave it the room
     private var lend: CGFloat {
         let W = app.size.width
-        return tight && Theme.plainMargin(app.u) + actionsW + 40 * app.u < W - Theme.plainMargin(app.u) - W * 0.36 ? actionsH + sp : 0
+        return tight && Theme.plainMargin(app.u) + actionsW + 40 * app.u < W - Theme.rightMargin(app.u) - W * 0.36 ? actionsH + sp : 0
     }
 
     var body: some View {
         let u = app.u, W = app.size.width, H = app.size.height
-        let margin = Theme.plainMargin(u)
+        let margin = Theme.plainMargin(u), rightM = Theme.rightMargin(u)
         let sp = self.sp
         let shows = model.hasSeasons
         let episodesH = 400 * u * 9 / 16 + 150 * u
@@ -386,7 +386,8 @@ struct DetailsView: View {
         let plotLines = !tight ? 7 : !model.hasSeasons ? min(7, 4 + max(0, Int(((H * 0.2 - headroom) / (29 * u)).rounded(.down))))
             : max(2, min(7, Int(((room - 28 * u) / (29 * u)).rounded(.down))))
         // the identity column ends 40 before the story's (a narrow screen: the duo's outer one)
-        let idW = min(W * 0.44, W - 2 * margin - W * 0.36 - 40 * u)
+        let rightM = Theme.rightMargin(u)
+        let idW: CGFloat = min(W * 0.44, W - margin - rightM - W * 0.36 - 40 * u)
         return HStack(alignment: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: idSpacing) {
                 LogoBox(url: d?.item.logo, title: d?.item.title ?? model.item.showTitle ?? model.item.title ?? "",
@@ -396,7 +397,7 @@ struct DetailsView: View {
                     .padding(.bottom, logoPad)
                     .padding(.leading, backOver ? (72 + 20) * u : 0)
                 // up to the story
-                MetaLine(item: meta, details: d, u: u, maxWidth: W * 0.64 - 2 * margin - 24 * u)
+                MetaLine(item: meta, details: d, u: u, maxWidth: W * 0.64 - margin - rightM - 24 * u)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { metaH = $0 }
             }
             .frame(width: idW, alignment: .leading)
@@ -425,7 +426,7 @@ struct DetailsView: View {
             .frame(width: W * 0.36, alignment: .leading)
             .textShade(TextShade(u: u))
             .padding(.bottom, -lend)
-            .padding(.trailing, margin)
+            .padding(.trailing, rightM)
         }
         .frame(width: W)
     }
@@ -520,7 +521,8 @@ struct DetailsView: View {
         .padding(.vertical, 14 * u)
         .frame(height: pillsH + 28 * u)
         }
-        .contentMargins(.horizontal, margin, for: .scrollContent)
+        .contentMargins(.leading, margin, for: .scrollContent)
+        .contentMargins(.trailing, Theme.rightMargin(u), for: .scrollContent)
         .scrollClipDisabled()
         .scrollIndicators(.never)
         .padding(.vertical, -14 * u)

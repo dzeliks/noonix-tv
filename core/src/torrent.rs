@@ -213,4 +213,34 @@ mod live {
         println!("{url}");
         super::stop().await;
     }
+
+    // speed from a cold start: BENCH_HASH, BENCH_IDX, BENCH_TR (trackers, comma), BENCH_SECS (60)
+    // cargo test --release torrent::live::speed -- --ignored --nocapture
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn speed() {
+        let env = |k: &str| std::env::var(k).unwrap_or_default();
+        let secs: u64 = env("BENCH_SECS").parse().unwrap_or(60);
+        let tr: Vec<String> = env("BENCH_TR").split(',').filter(|t| !t.is_empty()).map(|t| format!("tracker:{t}")).collect();
+        let t0 = std::time::Instant::now();
+        let url = super::url_for(&env("BENCH_HASH"), env("BENCH_IDX").parse().ok(), &tr).await.unwrap();
+        let mut r = reqwest::Client::new().get(&url).send().await.unwrap();
+        let (mut got, mut first, mut next) = (0u64, None, 5u64);
+        while let Ok(Ok(Some(b))) = tokio::time::timeout(std::time::Duration::from_secs(secs), r.chunk()).await {
+            got += b.len() as u64;
+            first.get_or_insert(t0.elapsed());
+            let e = t0.elapsed().as_secs();
+            if e >= next {
+                println!("{e:>3} s {:>8.1} MB", got as f64 / 1e6);
+                next += 5;
+            }
+            if e >= secs {
+                break;
+            }
+        }
+        let first = first.unwrap_or_default();
+        let after = (t0.elapsed() - first).as_secs_f64();
+        println!("first byte {:.1} s, {:.1} MB in {:.0} s after it = {:.2} MB/s", first.as_secs_f64(), got as f64 / 1e6, after, got as f64 / 1e6 / after);
+        super::stop().await;
+    }
 }

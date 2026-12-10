@@ -120,10 +120,11 @@ $([[ $tv == 1 ]] || echo '    <key>UILaunchScreen</key><dict><key>UIColorName</k
     <key>UIStatusBarHidden</key><true/>
     <key>UIViewControllerBasedStatusBarAppearance</key><false/>
     <key>UIUserInterfaceStyle</key><string>Dark</string>
+    <!-- every turn: a phone's window keeps itself landscape (Launch.mask), a tablet-sized screen turns freely -->
     <key>UISupportedInterfaceOrientations</key>
-    <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+    <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationPortrait</string></array>
     <key>UISupportedInterfaceOrientations~ipad</key>
-    <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+    <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string></array>
     <key>UIApplicationSupportsIndirectInputEvents</key><true/>
     <key>UIBackgroundModes</key><array><string>audio</string></array>
     <!-- the library: videos copied into the app's folder in the files app -->

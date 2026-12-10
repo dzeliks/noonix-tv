@@ -30,6 +30,9 @@ enum Theme {
     /// a notch or the island on a side, the home bar along the bottom (ios, landscape either way):
     /// content stays clear of them
     nonisolated(unsafe) static var safeSide: CGFloat = 0
+    /// each side on its own: iphone duo's outer screen has its camera's strip on one side only
+    nonisolated(unsafe) static var safeLeft: CGFloat = 0
+    nonisolated(unsafe) static var safeRight: CGFloat = 0
     nonisolated(unsafe) static var safeBottom: CGFloat = 0
     /// the island's room over an upright phone's header
     nonisolated(unsafe) static var safeTop: CGFloat = 0
@@ -57,8 +60,10 @@ enum Theme {
     /// of its own then. 0: it doesn't fit (an iphone's 62, the island in its middle)
     nonisolated(unsafe) static var railStrip: CGFloat = 0
     static func margin(_ u: CGFloat) -> CGFloat { plainMargin(u) + (rail && railStrip == 0 ? railW + 12 : 0) }
-    /// pages the rail isn't on (a title, the player, prompts): the side margin without its room
-    static func plainMargin(_ u: CGFloat) -> CGFloat { max(96 * u, safeSide + 20 * u) }
+    /// pages the rail isn't on (a title, the player, prompts): the left margin without its room
+    static func plainMargin(_ u: CGFloat) -> CGFloat { max(96 * u, safeLeft + 20 * u) }
+    /// the right margin (the rail's room is on the left only; in the camera's strip it's either side)
+    static func rightMargin(_ u: CGFloat) -> CGFloat { max(96 * u, safeRight + 20 * u) }
     /// phones: the side rail instead of the top bar (F1 step 1, landscape; dev: NOONIX_RAIL=0 brings the bar back)
     static let railPhone = Platform.phone && ProcessInfo.processInfo.environment["NOONIX_RAIL"] != "0"
     /// the rail only at a phone's size: a tablet-sized window (iphone duo's inner screen) gets the top bar.

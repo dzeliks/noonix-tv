@@ -23,6 +23,9 @@ struct RootView: View {
                 // the notch and the home bar (qml Main safeProbe): set before the size makes it all lay out again
                 if let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first {
                     Theme.safeSide = max(w.safeAreaInsets.left, w.safeAreaInsets.right)
+                    Theme.safeLeft = w.safeAreaInsets.left
+                    Theme.safeRight = w.safeAreaInsets.right
+                    if Dev.exp.contains("stripright") { swap(&Theme.safeLeft, &Theme.safeRight) }
                     // tablet size (iphone duo's inner screen): the top bar, the rail is for a phone's size
                     Theme.rail = Theme.railPhone && min(g.size.width, g.size.height) < 600
                     Theme.railStrip = Theme.rail && Theme.safeSide >= Theme.railW + 16 ? Theme.safeSide : 0
@@ -334,7 +337,8 @@ struct TopNav: View {
                 }
                 .opacity(fit.clock ? 1 : 0)
             }
-            .padding(.horizontal, margin)
+            .padding(.leading, margin)
+            .padding(.trailing, Theme.rightMargin(u))
             .frame(height: 78 * u)
             .padding(.top, top)
 
@@ -478,8 +482,24 @@ final class RailState {
     func side(_ w: UIWindow) {
         let r = w.safeAreaInsets.right > w.safeAreaInsets.left || Dev.exp.contains("stripright")
         if r != right { right = r }
+        let c = Self.camera(w)
+        if c != camera { camera = c }
+    }
+    /// the camera's cut-out in the window, from the system's own shape for it (asked by name, so a
+    /// system without it gives nothing and the rail stays centred)
+    static func camera(_ w: UIWindow) -> CGRect {
+        guard let s = w.windowScene?.screen, s.responds(to: NSSelectorFromString("_exclusionArea")),
+              let shape = s.value(forKey: "_exclusionArea") as? NSObject, shape.responds(to: NSSelectorFromString("rect")),
+              let v = shape.value(forKey: "rect") as? NSValue, !v.cgRectValue.isEmpty else { return .zero }
+        let r = s.fixedCoordinateSpace.convert(v.cgRectValue, to: w.coordinateSpace)
+        // dev: the other turn (the simulator can't be turned without its app)
+        guard Dev.exp.contains("stripright") else { return r }
+        return CGRect(x: w.bounds.width - r.maxX, y: w.bounds.height - r.maxY, width: r.width, height: r.height)
     }
     #endif
+    /// iphone duo's outer screen: the camera sits at one end of the strip the rail is in (the top
+    /// turned one way, the bottom the other)
+    var camera = CGRect.zero
     /// the tab under a holding finger (it follows the finger, the page changes on the lift)
     var lens: Int?
     /// where the rail is in the window: a finger landing outside folds it
@@ -544,9 +564,18 @@ struct SideRail: View {
     /// the clock's line and its gap to the rail (the room kept above the rail)
     private var clockRoom: CGFloat { ceil(clockSize * 1.2) + 10 }
 
+    /// the room kept clear above and below the clock and rail: a camera in the rail's strip, and the
+    /// part of the strip past it (the group goes to the longer side, always the same one for that turn)
+    private var clear: (top: CGFloat, bottom: CGFloat) {
+        let c = rail.camera, H = app.size.height
+        let x = right ? app.size.width - Theme.railStrip : 0
+        guard Theme.railStrip > 0, !c.isEmpty, c.maxX > x, c.minX < x + Theme.railStrip else { return (0, 0) }
+        return c.midY < H / 2 ? (c.maxY + 6, 6) : (6, H - c.minY + 6)
+    }
+
     /// a tab's height: 44, less on a short screen so the clock and the rail fit with air (an se turned)
     private var tabH: CGFloat {
-        let room = app.size.height - 24 - clockRoom - (Theme.railW - 8) - 12 - 10
+        let room = app.size.height - clear.top - clear.bottom - 24 - clockRoom - (Theme.railW - 8) - 12 - 10
         return min(44, max(34, room / 6))
     }
 
@@ -727,6 +756,8 @@ struct SideRail: View {
         }
         .padding(.top, clockRoom)
         .frame(maxHeight: .infinity)
+        .padding(.top, clear.top)
+        .padding(.bottom, clear.bottom)
         // in the camera's strip when it fits there (centred in it), else just past it
         .padding(.leading, Theme.railStrip > 0 ? (Theme.railStrip - Theme.railW) / 2 : max(Theme.safeSide, 12))
         .frame(maxWidth: .infinity, alignment: .leading)

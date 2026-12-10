@@ -196,9 +196,16 @@ final class AppModel {
         // upright: the grid of the same phone turned (the prompts and sheets keep their size)
         let size = upright ? CGSize(width: self.size.height, height: self.size.width) : self.size
         let boost = Platform.boost(size)
+        #if os(iOS)
+        // a tablet held upright: a narrower grid than the tv's (fewer titles across, the same size as
+        // turned sideways), the height runs on below
+        if size.height > size.width, Launch.big(size) { return size.width / max(1150, Self.uprightGrid / boost) }
+        #endif
         let fit = boost * min(size.height / 1080, size.width / 1920)
         return Platform.phone ? fit : max(0.4 * boost, fit)
     }
+    /// a tablet upright: grid units across (before the tablet's own boost)
+    static let uprightGrid: CGFloat = 1400
     /// playing or on the way to it, and settings (no upright form yet): an upright phone turns to landscape for these
     var turned: Bool { playing || finder != nil || sources != nil || page == .settings }
     /// a phone held upright: its own layouts (Upright), not the tv-like pages
