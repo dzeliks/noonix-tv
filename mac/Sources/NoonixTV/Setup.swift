@@ -410,20 +410,28 @@ final class SetupModel {
         turning = true
         let dir: CGFloat = n > step ? 1 : -1
         Task {
-            withAnimation(.easeIn(duration: 0.15)) { paneOpacity = 0; shift = -70 * dir }
-            try? await Task.sleep(for: .milliseconds(150))
+            // a whole page's slide, no fade: fading the step's glass rows and buttons flattened them into a
+            // picture for the fade (they darkened, then lit up again as glass)
+            // reduce motion: the step just changes
+            #if canImport(UIKit)
+            let still = UIAccessibility.isReduceMotionEnabled
+            #else
+            let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            #endif
+            let far = still ? 0 : app.size.width / max(app.u, 0.01) + 60
+            withAnimation(.easeIn(duration: 0.16)) { shift = -far * dir }
+            try? await Task.sleep(for: .milliseconds(160))
             keepIndex = -1
             step = n
             onButtons = true
             button = 0
             index = firstLine(app: app)
-            shift = 70 * dir
-            // the new step lays out while hidden, then slides: a long list built in the slide's first
+            shift = far * dir
+            // the new step lays out off screen, then slides: a long list built in the slide's first
             // frame made it hitch
             try? await Task.sleep(for: .milliseconds(34))
-            withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.28)) { paneOpacity = 1 }
-            withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.34)) { shift = 0 }
-            try? await Task.sleep(for: .milliseconds(340))
+            withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.36)) { shift = 0 }
+            try? await Task.sleep(for: .milliseconds(360))
             turning = false
             // after the slide: the speed check's sheet and its work don't fight the step coming in
             entered()
@@ -508,10 +516,10 @@ struct SetupView: View {
         let u = app.u
         let lines = model.lines(app: app)
         let bottomPad = max(40 * u, Theme.safeBottom + 28 * u)
-        // a step taller than the screen: it scrolls, the buttons stay at the bottom over a shade. a
+        // a step taller than the screen: it scrolls, the buttons stay at the bottom. a
         // phone always: switching layouts by the measured height jumped the box for a frame
         let scrolls = app.short && (Platform.ios || headH + 22 * u + buttonsH + 80 * u > app.size.height)
-        let shade = buttonsH + 64 * u + bottomPad
+        let under = buttonsH + 64 * u + bottomPad
         Group {
             if scrolls {
                 ZStack(alignment: .bottom) {
@@ -520,12 +528,21 @@ struct SetupView: View {
                             head(lines, u)
                                 .frame(width: 1100 * u, alignment: .leading)
                                 // a short step sits in the middle, like the window it is elsewhere
-                                .frame(minHeight: max(0, app.size.height - 40 * u - shade), alignment: .center)
+                                .frame(minHeight: max(0, app.size.height - 40 * u - under), alignment: .center)
                                 .padding(.top, 40 * u)
-                                .padding(.bottom, shade)
+                                .padding(.bottom, under)
                                 .frame(maxWidth: .infinity)
                         }
                         .scrollIndicators(.never)
+                        // the lines fade out where the buttons start (no shade: the ground is already dark,
+                        // and a shade in the pane fading with each step pulsed the bottom of the screen)
+                        .mask {
+                            VStack(spacing: 0) {
+                                Color.black
+                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 56 * u)
+                                Color.clear.frame(height: buttonsH + bottomPad + 8 * u)
+                            }
+                        }
                         // each step starts at its top
                         .id(model.step)
                         .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
@@ -534,12 +551,6 @@ struct SetupView: View {
                         .frame(width: 1100 * u, alignment: .leading)
                         .padding(.bottom, bottomPad)
                         .frame(maxWidth: .infinity)
-                        .background(alignment: .bottom) {
-                            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: Color(red: 0.03, green: 0.03, blue: 0.05).opacity(0.88), location: 0.4),
-                                                   .init(color: Color(red: 0.03, green: 0.03, blue: 0.05).opacity(0.94), location: 1)],
-                                           startPoint: .top, endPoint: .bottom)
-                                .frame(height: shade)
-                        }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 22 * u) {

@@ -613,23 +613,29 @@ struct SideRail: View {
     }
 
     /// the lens: the tab's icon and name on a capsule of interactive glass, a little larger than the tab
-    private func lens(_ i: Int, _ f: CGRect) -> some View {
+    /// the selected tab's pill, always there: a finger holding the rail swells it into glass past the
+    /// rail's edges (the system tab bar's lens) and it follows the finger from tab to tab. one shape that
+    /// never comes or goes, so it never pops in, and it sits over the rail's glass instead of melting into it
+    private func pill(_ i: Int, _ f: CGRect, held: Bool, wide: Bool) -> some View {
         let p = Page.allCases[i]
+        let g: CGFloat = held ? 1 : 0
         return HStack(spacing: 8) {
             Image(systemName: icon(p))
-                .font(.system(size: 21, weight: .semibold))
+                .font(.system(size: held ? 21 : 19, weight: .semibold))
                 .symbolVariant(.fill)
                 .frame(width: 44)
-            Text(name(p)).font(.system(size: 17, weight: .semibold)).lineLimit(1).fixedSize()
+            if wide {
+                Text(name(p)).font(.system(size: held ? 17 : 16, weight: .semibold)).lineLimit(1).fixedSize()
+            }
         }
         .foregroundStyle(Theme.fg)
-        .padding(.leading, 4 + 9)
-        .frame(width: f.width + 18, height: f.height + 14, alignment: .leading)
+        .padding(.leading, 4 + 9 * g)
+        .frame(width: f.width + 18 * g, height: f.height + 14 * g, alignment: .leading)
+        .background { Capsule().fill(.white.opacity(held ? 0.06 : 0.16)) }
         .contentShape(.capsule)
-        .nxGlass(.tinted(.white.opacity(0.08)), in: .capsule, interactive: true)
-        .shadow(color: .black.opacity(0.32), radius: 16, y: 6)
+        .nxGlass(held ? .tinted(.white.opacity(0.08)) : .identity, in: .capsule, interactive: held)
+        .shadow(color: .black.opacity(0.32 * g), radius: 16, y: 6)
         .position(x: f.midX, y: f.midY)
-        .transition(.scale(scale: 0.8).combined(with: .opacity))
         .allowsHitTesting(false)
     }
 
@@ -671,14 +677,10 @@ struct SideRail: View {
                     }
                 }
                 .foregroundStyle(on ? Theme.fg : Theme.fg2)
-                // under the lens its copy on the lens shows instead (no double label through the glass)
-                .opacity(rail.lens == i ? 0 : 1)
+                // the pill over it shows its copy (no double label through the glass)
+                .opacity(on ? 0 : 1)
                 .padding(.leading, 4)
                 .frame(width: w - 8, height: tabH, alignment: .leading)
-                .background {
-                    // the tab's own pane (under a holding finger the lens floats over the rail instead)
-                    if on && rail.lens == nil { Capsule().fill(.white.opacity(0.16)) }
-                }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { tabs[i] = $0 }
             }
         }
@@ -741,12 +743,9 @@ struct SideRail: View {
         // around the gesture: the finger's y and the tabs' frames are in the same space
         .coordinateSpace(.named("rail"))
         .nxGlass(.tinted(.black.opacity(0.25)), in: RoundedRectangle(cornerRadius: Theme.railW / 2, style: .continuous), interactive: true)
-        // a finger holding or sliding: a lens of glass over the tab, out past the rail's edges (the
-        // system tab bar's), melting into the rail's glass where they meet
         .overlay(alignment: .topLeading) {
-            if let i = rail.lens, let f = tabs[i] { lens(i, f) }
+            if let f = tabs[sel] { pill(sel, f, held: rail.lens != nil, wide: wide) }
         }
-        .modifier(GlassGroupMod(spacing: 10))
         .shadow(color: .black.opacity(wide ? 0.35 : 0), radius: 24, x: right ? -8 : 8)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rail.frame = $0 }
         .onDisappear { rail.frame = .zero }
