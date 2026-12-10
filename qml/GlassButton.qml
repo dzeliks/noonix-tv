@@ -10,7 +10,8 @@ Item {
     property bool primary: false
     // a finger: the main button is always the white one, the rest light while pressed (no remote focus look)
     readonly property bool touch: Theme.touch
-    readonly property bool lit: touch ? primary || gbPt.down : Theme.lit(focused, gbPt)
+    // the mouse lights what it's on, focus or not (a button that leaves the focus where it is too)
+    readonly property bool lit: touch ? primary || gbPt.down : Theme.pointing ? Theme.hover(gbPt) : focused
     property bool glass: false           // real liquid glass at rest (over video), flat fill otherwise
     property GlassSource source: null    // glass inside the scene: what it refracts (never the scene itself)
     property real iconSize: 34 * u
@@ -23,39 +24,52 @@ Item {
     Keys.onReturnPressed: clicked()
     Keys.onEnterPressed: clicked()
 
+    // 0 at rest .. 1 lit, eased: the white, its shadow and the ink all ride this one value. the lift
+    // springs for keys (tvos' bounce), the mouse and a finger get the same eased step as the white
+    property real k: lit ? 1 : 0
+    Behavior on k { NumberAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
+    property real lift: lit ? 1 : 0
+    Behavior on lift { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
+    // a finger down swells it a little
+    property real press: touch && gbPt.down ? 0.75 : 0
+    Behavior on press { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
     Item {
         id: body
         anchors.fill: parent
-        // a finger down swells it a little (lit white too), it springs back on lift
-        scale: b.touch ? (gbPt.down ? 1.06 : 1) : b.lit ? 1.08 : 1
-        Behavior on scale { SpringAnimation { spring: b.touch && gbPt.down ? 9 : Theme.springK; damping: b.touch && gbPt.down ? 0.75 : b.touch ? 0.45 : Theme.springDamp; epsilon: 0.0005 } }
+        scale: 1 + 0.08 * (b.touch ? b.press : Theme.pointing ? b.k : b.lift)
         RectangularShadow {
             anchors.fill: bg
             radius: bg.radius
             offset.y: 14 * b.u
             blur: 36 * b.u
             color: Qt.rgba(0, 0, 0, 0.5)
-            opacity: b.lit ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 160 } }
+            opacity: b.k
+            visible: b.k > 0
         }
         Glass {
             anchors.fill: parent
-            visible: b.glass
+            visible: b.glass && b.k < 1
             kind: "chip"
             tint: b.primary ? 0.2 : 0.12
             backdrop: b.source ? b.source.tex : win.glassTex(b)
             frostTex: b.source ? b.source.frost : win.glassFrost(b)
             backdropOn: b.source ? 1 : win.glassHold ? -1 : win.backdropOn ? 1 : win.videoThrough ? 0.25 : 0
             radius: height / 2
-            opacity: b.lit ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: 140 } }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            visible: !b.glass
+            color: Qt.rgba(1, 1, 1, b.primary ? 0.24 : 0.14)
         }
         Rectangle {
             id: bg
             anchors.fill: parent
             radius: height / 2
-            color: b.lit ? "white" : b.glass ? "transparent" : Qt.rgba(1, 1, 1, b.primary ? 0.24 : 0.14)
-            Behavior on color { ColorAnimation { duration: 140 } }
+            color: "white"
+            opacity: b.k
+            visible: b.k > 0
         }
         Row {
             anchors.centerIn: parent
@@ -66,18 +80,19 @@ Item {
                 width: b.iconSize; height: width
                 name: b.icon
                 weight: 2.2
-                color: b.lit ? Theme.focusFg : Theme.fg
+                color: b.ink
             }
             Text {
                 id: label
                 visible: b.text !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: b.text
-                color: b.lit ? Theme.focusFg : Theme.fg
+                color: b.ink
                 font { family: Theme.display; pixelSize: 27 * b.u; weight: Font.DemiBold }
             }
         }
     }
+    readonly property color ink: Qt.tint(Theme.fg, Qt.rgba(Theme.focusFg.r, Theme.focusFg.g, Theme.focusFg.b, k))
 
     Pointer {
         id: gbPt

@@ -1,0 +1,542 @@
+import SwiftUI
+
+/// F1 step 2: a phone held upright gets layouts made for a phone (in points, native pieces) while
+/// landscape keeps the tv-like pages and the rail. off until every screen has its upright form: the
+/// title page, settings and the sheets still only come in landscape (dev: NOONIX_UPRIGHT=1)
+enum Upright {
+    #if os(iOS)
+    static let on = Platform.phone && ["1", "start"].contains(ProcessInfo.processInfo.environment["NOONIX_UPRIGHT"])
+    /// dev: turned upright at launch (a simulator can't be turned without its window)
+    static let start = on && ProcessInfo.processInfo.environment["NOONIX_UPRIGHT"] == "start"
+    #else
+    static let on = false
+    static let start = false
+    #endif
+}
+
+#if os(iOS)
+/// upright: the page, a header with its name and the profile's face, a glass tab bar at the bottom
+/// (home, movies, shows, library) with search as its own round button beside it
+struct UprightShell: View {
+    @Environment(AppModel.self) private var app
+    static let tabs: [Page] = [.home, .movies, .shows, .library]
+
+    var body: some View {
+        let top = max(Theme.safeTop, 20)
+        ZStack(alignment: .top) {
+            Group {
+                switch app.page {
+                case .home, .movies, .shows:
+                    if let r = app.rails[app.page] { UprightRails(rails: r).id(ObjectIdentifier(r)) }
+                case .library: UprightLibrary()
+                case .search: UprightSearch()
+                case .settings: SettingsPage()
+                }
+            }
+            .safeAreaPadding(.top, top + 52)
+            .safeAreaPadding(.bottom, 64 + max(Theme.safeBottom, 12))
+            .animation(.easeInOut(duration: AppModel.pageFade), value: app.page)
+
+            header.padding(.top, top)
+        }
+        .overlay(alignment: .bottom) { bar.padding(.bottom, max(Theme.safeBottom - 6, 10)) }
+    }
+
+    private var title: String {
+        switch app.page {
+        case .search: L("Search")
+        case .settings: L("Settings")
+        default: L(app.page.title)
+        }
+    }
+
+    /// the page's name large on the left, the face on the right: who's watching, or settings
+    private var header: some View {
+        HStack {
+            Text(title).font(.system(size: 32, weight: .bold)).foregroundStyle(Theme.fg)
+                .textShade(.clock(u: 0.6))
+            Spacer()
+            if let p = app.currentProfile {
+                Menu {
+                    Button { app.openPicker() } label: { Label(L("Who's watching?"), systemImage: "person.2") }
+                    Button { app.choose(.settings) } label: { Label(L("Settings"), systemImage: "gearshape") }
+                } label: {
+                    Avatar(colour: p.color, letter: String(p.name.prefix(1)).uppercased(), size: 38, image: p.avatar)
+                        .frame(width: 44, height: 44)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 52)
+    }
+
+    private var bar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 0) {
+                ForEach(Self.tabs) { p in tab(p) }
+            }
+            .padding(4)
+            .nxGlass(.tinted(.black.opacity(0.25)), in: .capsule, interactive: true)
+            Button { go(.search) } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 20, weight: app.page == .search ? .semibold : .medium))
+                    .foregroundStyle(app.page == .search ? Theme.fg : Theme.fg2)
+                    .frame(width: 56, height: 56)
+                    .background { if app.page == .search { Circle().fill(.white.opacity(0.16)).padding(4) } }
+            }
+            .buttonStyle(.plain)
+            .nxGlass(.tinted(.black.opacity(0.25)), in: .circle, interactive: true)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func tab(_ p: Page) -> some View {
+        let on = app.page == p
+        let icon = switch p { case .home: "house"; case .movies: "film"; case .shows: "tv"; default: "books.vertical" }
+        return Button { go(p) } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 18, weight: on ? .semibold : .medium)).symbolVariant(on ? .fill : .none)
+                Text(L(p.title)).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(on ? Theme.fg : Theme.fg2)
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .background { if on { Capsule().fill(.white.opacity(0.16)) } }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func go(_ p: Page) {
+        if app.page == p { Haptics.soft(0.5); return }
+        Haptics.select()
+        withAnimation(RailState.spring) { app.choose(p) }
+        app.navFocused = false
+    }
+}
+
+/// home, movies, shows upright: the first title as a tall card, then the rows sideways
+struct UprightRails: View {
+    @Environment(AppModel.self) private var app
+    let rails: Rails
+
+    var body: some View {
+        let W = app.size.width
+        let shown = rails.shown
+        let lead = shown.first?.items.first
+        ScrollView(.vertical) {
+            LazyVStack(alignment: .leading, spacing: 26) {
+                UprightHero(item: lead, row: shown.first, width: W - 32, height: min(app.size.height * 0.5, (W - 32) * 1.25))
+                    .padding(.horizontal, 16)
+                ForEach(shown) { row in
+                    UprightRow(row: row, width: W)
+                }
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .task { await rails.load() }
+    }
+}
+
+/// the lead title: its backdrop, logo, one meta line, play (or open) and details
+struct UprightHero: View {
+    @Environment(AppModel.self) private var app
+    let item: Item?
+    let row: RowModel?
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        let details = AppModel.key(item).flatMap { app.heroCache[$0] }
+        let episode = item?.kind == "episode"
+        ZStack(alignment: .bottomLeading) {
+            Art(url: details?.item.backdrop ?? item?.backdrop ?? item?.still, radius: 0, px: 1100)
+                .frame(width: width, height: height)
+            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0.35), .init(color: .black.opacity(0.85), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+            if let item {
+                VStack(alignment: .leading, spacing: 10) {
+                    LogoBox(url: details?.item.logo, title: (episode ? item.showTitle : item.title) ?? "", titleSize: 30, leading: true, bottom: true)
+                        .frame(width: width * 0.7, height: 84, alignment: .bottomLeading)
+                    if episode, let code = item.episodeCode {
+                        Text(code + (item.episodeTitle.map { "  " + $0 } ?? ""))
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                    }
+                    MetaLine(item: item, details: details, u: 0.5, maxWidth: width - 40)
+                    HStack(spacing: 10) {
+                        Button { if let row { app.activate(row, item) } else { app.open(item) } } label: {
+                            Label(row?.id == "upnext" ? L("Play") : L("Details"), systemImage: row?.id == "upnext" ? "play.fill" : "info.circle")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.focusFg)
+                                .frame(maxWidth: .infinity).frame(height: 46)
+                                .background(Capsule().fill(.white))
+                        }
+                        if row?.id == "upnext" {
+                            Button { app.open(item) } label: {
+                                Image(systemName: "info.circle").font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.fg)
+                                    .frame(width: 46, height: 46)
+                            }
+                            .nxGlass(.regular, in: .circle, interactive: true)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(18)
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(.rect(cornerRadius: 28, style: .continuous))
+        .contentShape(.rect(cornerRadius: 28))
+        .onTapGesture { if let item { app.open(item) } }
+        .task(id: item?.id) { app.prefetch(item) }
+    }
+}
+
+/// one row sideways: its name, then posters about 2.3 across (wide cards about 1.2)
+struct UprightRow: View {
+    @Environment(AppModel.self) private var app
+    let row: RowModel
+    let width: CGFloat
+
+    var body: some View {
+        let wide = row.row.style != "poster"
+        let cw = wide ? (width - 32 - 12) / 1.2 : (width - 32 - 2 * 12) / 2.3
+        VStack(alignment: .leading, spacing: 10) {
+            Text(Lc(row.row.title)).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.fg)
+                .padding(.horizontal, 16)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    if !row.loaded {
+                        ForEach(0..<4, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.08))
+                                .frame(width: cw, height: wide ? cw * 9 / 16 : cw * 1.5)
+                        }
+                    }
+                    ForEach(Array(row.items.enumerated()), id: \.element.id) { i, it in
+                        UprightTile(item: it, wide: wide, width: cw) { app.activate(row, it) }
+                            .onAppear { if i >= row.items.count - 4 { row.loadMore() } }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+            .task { await row.load() }
+        }
+    }
+}
+
+/// a cover with its name under it (and the episode line on a wide card)
+struct UprightTile: View {
+    let item: Item
+    let wide: Bool
+    let width: CGFloat
+    let tap: () -> Void
+
+    var body: some View {
+        let title = item.kind == "episode" ? item.showTitle ?? item.title ?? "" : item.title ?? ""
+        Button(action: tap) {
+            VStack(alignment: .leading, spacing: 5) {
+                ZStack(alignment: .bottom) {
+                    Art(url: wide ? (item.still ?? item.backdrop) : item.poster, radius: 14, px: wide ? 700 : 400, placeholder: title, u: 0.5)
+                        .frame(width: width, height: wide ? width * 9 / 16 : width * 1.5)
+                    if let p = item.progress, p > 0.01, p < 0.97 {
+                        Capsule().fill(.white.opacity(0.28)).frame(height: 4)
+                            .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * p) } }
+                            .padding(10)
+                    }
+                }
+                Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                if wide, let code = item.episodeCode {
+                    Text(code + (item.episodeTitle.map { "  " + $0 } ?? "")).font(.system(size: 12)).foregroundStyle(Theme.fg2).lineLimit(1)
+                }
+            }
+            .frame(width: width, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// three covers across (library, search)
+struct UprightGrid: View {
+    let items: [Item]
+    let width: CGFloat
+    let tap: (Int) -> Void
+
+    var body: some View {
+        let cw = (width - 32 - 2 * 10) / 3
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(cw), spacing: 10), count: 3), alignment: .leading, spacing: 16) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, it in
+                UprightTile(item: it, wide: false, width: cw) { tap(i) }
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+}
+
+/// the library upright: its lists as a segmented control over the grid
+struct UprightLibrary: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let m = app.library
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 16) {
+                Picker("", selection: Binding(get: { m.section }, set: { m.pickSection($0) })) {
+                    ForEach(GridModel.librarySections, id: \.self) { s in
+                        Text(s == "history" ? L("History") : s == "files" ? L("On This Mac") : L("Watchlist")).tag(s)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                if m.items.isEmpty && !m.loading {
+                    Text(L("Nothing here yet")).font(.system(size: 15)).foregroundStyle(Theme.fg2)
+                        .frame(maxWidth: .infinity).padding(.top, 60)
+                }
+                UprightGrid(items: m.items, width: app.size.width) { i in m.activate(i, app: app) }
+            }
+            .padding(.vertical, 8)
+        }
+        .scrollIndicators(.hidden)
+    }
+}
+
+/// search upright: the field, then shows and movies as one grid (popular ones until something's typed)
+struct UprightSearch: View {
+    @Environment(AppModel.self) private var app
+    @FocusState private var field: Bool
+    @State private var run: Task<Void, Never>?
+
+    var body: some View {
+        @Bindable var s = app.search
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.fg2)
+                    TextField(L("Search"), text: $s.query)
+                        .focused($field)
+                        .submitLabel(.search)
+                        .autocorrectionDisabled()
+                        .foregroundStyle(Theme.fg)
+                    if !s.query.isEmpty {
+                        Button { s.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.fg2) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 46)
+                .nxGlass(.tinted(.black.opacity(0.2)), in: .capsule, interactive: true)
+                .padding(.horizontal, 16)
+                if s.busy && s.grid.items.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+                UprightGrid(items: s.grid.items, width: app.size.width) { i in
+                    if let it = s.grid.items[safe: i] { field = false; app.open(it) }
+                }
+            }
+            .padding(.vertical, 8)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .onChange(of: s.query) {
+            run?.cancel()
+            run = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                if !Task.isCancelled { await s.run() }
+            }
+        }
+        .task { await s.popular() }
+    }
+}
+/// a title upright: the backdrop on top (it stretches when pulled down), the logo and meta line, a
+/// full-width play with round buttons beside it, the story (three lines, a tap shows all), seasons as
+/// pills over a list of episodes, the cast and more like this
+struct UprightDetails: View {
+    @Environment(AppModel.self) private var app
+    let model: DetailsModel
+    @State private var story = false
+
+    var body: some View {
+        let W = app.size.width
+        let d = model.details
+        let it = d?.item ?? model.item
+        let episode = model.item.kind == "episode"
+        ZStack(alignment: .topLeading) {
+            Dusk()
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 18) {
+                    // the picture: taller as the page is pulled past its top
+                    GeometryReader { g in
+                        let pull = max(0, g.frame(in: .scrollView).minY)
+                        Art(url: it.backdrop ?? model.item.backdrop, radius: 0, px: 1100)
+                            .frame(width: W, height: g.size.height + pull)
+                            .overlay {
+                                LinearGradient(stops: [.init(color: Dusk.deep.opacity(0), location: 0.45), .init(color: Dusk.deep, location: 1)],
+                                               startPoint: .top, endPoint: .bottom)
+                            }
+                            .offset(y: -pull)
+                    }
+                    .frame(height: W * 9 / 16 + Theme.safeTop * 0.6)
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        LogoBox(url: d?.item.logo, title: (episode ? model.item.showTitle : model.item.title) ?? "", titleSize: 30, leading: true, bottom: true)
+                            .frame(width: W * 0.72, height: 80, alignment: .bottomLeading)
+                        MetaLine(item: it, details: d, u: 0.5, maxWidth: W - 40)
+                        buttons
+                        if let o = it.overview, !o.isEmpty {
+                            Text(o).font(.system(size: 15)).foregroundStyle(Theme.fg2)
+                                .lineLimit(story ? nil : 3)
+                                .contentShape(.rect)
+                                .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { story.toggle() } }
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, -60)
+
+                    if model.hasSeasons { seasons; episodes }
+                    if let cast = d?.cast, !cast.isEmpty { castRow(cast) }
+                    if !model.more.items.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(L("More Like This")).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.fg).padding(.horizontal, 20)
+                            ScrollView(.horizontal) {
+                                LazyHStack(spacing: 12) {
+                                    ForEach(model.more.items) { m in
+                                        UprightTile(item: m, wide: false, width: (W - 32 - 24) / 2.6) { app.open(m) }
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                            }
+                            .scrollIndicators(.hidden)
+                        }
+                    }
+                }
+                .padding(.bottom, max(Theme.safeBottom, 16) + 20)
+            }
+            .scrollIndicators(.hidden)
+            .ignoresSafeArea()
+
+            Button { app.back() } label: {
+                Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.fg)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .nxGlass(.tinted(.black.opacity(0.2)), in: .circle, interactive: true)
+            .padding(.leading, 16)
+            .padding(.top, max(Theme.safeTop, 20))
+        }
+        .frame(width: W, height: app.size.height)
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 10) {
+            Button { Haptics.soft(0.6); model.act(.play) } label: {
+                Label(model.playLabel, systemImage: "play.fill")
+                    .font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    .foregroundStyle(Theme.focusFg)
+                    .frame(maxWidth: .infinity).frame(height: 48)
+                    .background(Capsule().fill(.white))
+            }
+            if model.startOver { round("arrow.counterclockwise") { model.act(.over) } }
+            round("list.bullet") { model.act(.sources) }
+            round(model.inLibrary ? "checkmark" : "plus") { Haptics.soft(0.5); model.act(.library) }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func round(_ icon: String, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.fg)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 48, height: 48)
+        }
+        .buttonStyle(.plain)
+        .nxGlass(.tinted(.white.opacity(0.12)), in: .circle, interactive: true)
+    }
+
+    private var seasons: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Array(model.seasons.enumerated()), id: \.element.id) { i, s in
+                    let on = s.number == model.seasonNo
+                    Button {
+                        Haptics.select()
+                        model.seasonIndex = i
+                        Task { await model.loadSeason(s.number) }
+                    } label: {
+                        Text(s.name.map { $0.hasPrefix("Season ") && Int($0.dropFirst(7)) != nil } == false ? s.name! : L("Season %1", s.number)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                            .foregroundStyle(on ? Theme.focusFg : Theme.fg)
+                            .padding(.horizontal, 16).frame(height: 36)
+                            .background { Capsule().fill(.white.opacity(on ? 1 : 0.12)) }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private var episodes: some View {
+        let W = app.size.width
+        let eps = model.season?.number == model.seasonNo ? model.season?.episodes ?? [] : []
+        return LazyVStack(alignment: .leading, spacing: 14) {
+            if eps.isEmpty {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.06)).frame(height: 76)
+                }
+            }
+            ForEach(Array(eps.enumerated()), id: \.element.id) { i, e in
+                Button { Haptics.soft(0.6); model.playEpisode(i) } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        ZStack(alignment: .bottom) {
+                            Art(url: e.still, radius: 10, px: 400, placeholder: "", u: 0.5)
+                                .frame(width: W * 0.36, height: W * 0.36 * 9 / 16)
+                            if let p = e.progress, p > 0.01, p < 0.97 {
+                                Capsule().fill(.white.opacity(0.28)).frame(height: 3)
+                                    .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * p) } }
+                                    .padding(6)
+                            }
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if e.watched == true {
+                                Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(.white, .black.opacity(0.5)).padding(5)
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(e.episode ?? i + 1). " + (e.episodeTitle ?? e.title ?? "")).font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.fg).lineLimit(1)
+                            if let r = e.runtime, r > 0 { Text("\(r)m").font(.system(size: 12)).foregroundStyle(Theme.fg3) }
+                            if let o = e.overview, !o.isEmpty {
+                                Text(o).font(.system(size: 12)).foregroundStyle(Theme.fg2).lineLimit(2)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private func castRow(_ cast: [Details.Person]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("Cast")).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.fg).padding(.horizontal, 20)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(Array(cast.prefix(15).enumerated()), id: \.offset) { _, p in
+                        VStack(spacing: 6) {
+                            Art(url: p.photo, radius: 36, px: 200, placeholder: "", u: 0.5).frame(width: 72, height: 72)
+                            Text(p.name ?? "").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                            Text(p.role ?? "").font(.system(size: 11)).foregroundStyle(Theme.fg3).lineLimit(1)
+                        }
+                        .frame(width: 84)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+}
+#endif

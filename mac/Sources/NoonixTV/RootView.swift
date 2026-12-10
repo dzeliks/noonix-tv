@@ -23,16 +23,32 @@ struct RootView: View {
                 // the notch and the home bar (qml Main safeProbe): set before the size makes it all lay out again
                 if let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first {
                     Theme.safeSide = max(w.safeAreaInsets.left, w.safeAreaInsets.right)
+                    // tablet size (iphone duo's inner screen): the top bar, the rail is for a phone's size
+                    Theme.rail = Theme.railPhone && min(g.size.width, g.size.height) < 600
+                    Theme.railStrip = Theme.rail && Theme.safeSide >= Theme.railW + 16 ? Theme.safeSide : 0
+                    #if os(iOS)
+                    RailState.shared.side(w)
+                    #endif
                     Theme.safeBottom = w.safeAreaInsets.bottom
+                    Theme.safeTop = w.safeAreaInsets.top
                 }
                 #endif
                 app.size = g.size
                 #if os(iOS)
-                Launch.upright(app.playing && Platform.phone && min(g.size.width, g.size.height) >= 600)
+                Launch.turn(playing: app.playing, turned: app.turned, big: min(g.size.width, g.size.height) >= 600)
                 #endif
             }
             #if os(iOS)
-            .onChange(of: app.playing) { Launch.upright(app.playing && Platform.phone && min(g.size.width, g.size.height) >= 600) }
+            // turned over (landscape to landscape): the size stays, the camera's strip changes side
+            .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+                for t in [0.05, 0.5] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+                        if let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first { RailState.shared.side(w) }
+                    }
+                }
+            }
+            .onChange(of: app.playing) { Launch.turn(playing: app.playing, turned: app.turned, big: min(g.size.width, g.size.height) >= 600) }
+            .onChange(of: app.turned) { Launch.turn(playing: app.playing, turned: app.turned, big: min(g.size.width, g.size.height) >= 600) }
             #endif
             .onChange(of: app.watchingNow, initial: true) { if app.watchingNow { app.watchStarted() } }
             .onChange(of: app.currentProfile?.id) { if app.watching { app.reloginCheck() } }
@@ -55,7 +71,9 @@ struct RootView: View {
         let W = app.size.width
         let slides = AppModel.slides
         // the page under the top title page: a third of the way out, back in as the top one leaves
-        let under = slides ? -0.3 * max(0, W - app.backDrag) : 0
+        // how far the top title page is out to the right: pulled, sliding out, or made and not in yet
+        let pull = min(W, app.backDrag + (app.entering ? W : 0))
+        let under = slides ? -0.3 * max(0, W - pull) : 0
         let covered = !app.detailStack.isEmpty
         ZStack(alignment: .topLeading) {
             // the app itself; under setup it's a blurred window in the middle (qml Setup frame).
@@ -64,6 +82,12 @@ struct RootView: View {
             ZStack(alignment: .topLeading) {
                 // a page stays built once shown or warmed, a switch only shows another one
                 // (settings is made each time: it starts over on its first section)
+                #if os(iOS)
+                if app.upright {
+                    UprightShell().offset(x: covered ? under : 0)
+                }
+                #endif
+                if !app.upright {
                 ZStack(alignment: .topLeading) {
                     ForEach(Page.allCases.filter { $0 == app.page || $0 == app.pageBehind || ($0 != .settings && app.built.contains($0)) }) { p in
                         page(p)
@@ -77,27 +101,37 @@ struct RootView: View {
                 }
                 .animation(.easeInOut(duration: AppModel.pageFade), value: app.page)
                 .offset(x: covered ? under : 0)
-                .overlay { if slides, covered { Color.black.opacity(0.25 * (1 - app.backDrag / max(1, W))).allowsHitTesting(false) } }
+                .overlay { if slides, covered { Color.black.opacity(0.25 * (1 - pull / max(1, W))).allowsHitTesting(false) } }
 
                 // the bar goes with its page: a title page slides in over both (kept while it does),
                 // and back they come in together
-                if !covered || (app.detailStack.count == 1 && (app.backDrag > 0 || (slides && app.stackPushing))) {
-                    TopNav()
-                        .transition(!slides ? .opacity : .asymmetric(insertion: .offset(x: -0.3 * W), removal: .identity))
+                if !covered || (app.detailStack.count == 1 && (pull > 0 || (slides && app.stackPushing))) {
+                    Group { if Theme.rail { SideRail() } else { TopNav() } }
+                        // (on slides it rides the page's offset: a title page now leaves before it's taken away)
+                        .transition(!slides ? .opacity : .identity)
                         .offset(x: covered ? under : 0)
-                        .opacity(slides && covered ? 0.75 + 0.25 * app.backDrag / max(1, W) : 1)
+                        .opacity(slides && covered ? 0.75 + 0.25 * pull / max(1, W) : 1)
+                }
                 }
 
                 ForEach(app.detailStack) { d in
                     let top = d === app.detailStack.last
                     // the one under the top: drawn while the top is pulled, or slides in over it
                     let below = slides && app.detailStack.count > 1 && d === app.detailStack[app.detailStack.count - 2]
-                        && (app.backDrag > 0 || app.stackPushing)
+                        && (pull > 0 || app.stackPushing)
                     if top || below {
                         // one layer: a fade would thin its shading along with the rest
-                        DetailsView(model: d)
+                        Group {
+                            #if os(iOS)
+                            if app.upright { UprightDetails(model: d) } else { DetailsView(model: d) }
+                            #else
+                            DetailsView(model: d)
+                            #endif
+                        }
+                            .environment(\.railRoom, false)
+                            .onAppear { Dev.mark("details") }
                             .compositingGroup()
-                            .overlay { if below { Color.black.opacity(0.25 * (1 - app.backDrag / max(1, W))).allowsHitTesting(false) } }
+                            .overlay { if below { Color.black.opacity(0.25 * (1 - pull / max(1, W))).allowsHitTesting(false) } }
                             // the top page's edge casts a soft shade on the one it slides over
                             .background(alignment: .leading) {
                                 if slides, top, app.detailStack.count > 0 {
@@ -105,7 +139,7 @@ struct RootView: View {
                                         .frame(width: 30 * app.u).offset(x: -30 * app.u)
                                 }
                             }
-                            .offset(x: top ? app.backDrag : under)
+                            .offset(x: top ? pull : under)
                             .allowsHitTesting(top)
                             // pushed: in from the right edge. back: the one under comes in from a third out
                             .transition(!slides ? .opacity : app.stackPushing ? .move(edge: .trailing)
@@ -132,13 +166,9 @@ struct RootView: View {
             if let m = app.menu {
                 CardMenuView(model: m).transition(.opacity).zIndex(4.5)
             }
-            // slides in from the right edge with a spring, out quickly
-            if let t = app.toastText {
-                ToastView(text: t)
-                    .transition(.asymmetric(insertion: .move(edge: .trailing).animation(.spring(response: 0.5, dampingFraction: 0.82)),
-                                            removal: .move(edge: .trailing).animation(.easeIn(duration: 0.24))))
-                    .zIndex(7)
-            }
+            // always there, off the right edge until a toast slides it in: an inserted glass capsule
+            // popped instead of travelling (its own glass transition, and three animations on one value)
+            ToastSlot().zIndex(7)
             if let p = app.picker {
                 ProfilePicker(model: p).transition(.opacity).zIndex(5)
             }
@@ -207,7 +237,6 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.18), value: app.bindSheet == nil)
         .animation(.easeOut(duration: 0.2), value: app.speed == nil)
         .animation(.easeOut(duration: 0.18), value: app.menu == nil)
-        .animation(.easeOut(duration: 0.22), value: app.toastText)
         .animation(.easeOut(duration: 0.22), value: app.trakt == nil)
         .animation(.easeOut(duration: 0.22), value: app.site == nil)
         .animation(.easeOut(duration: 0.2), value: app.profileEdit == nil)
@@ -219,7 +248,7 @@ struct RootView: View {
         .animation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.18), value: app.exitChoice == nil)
         .animation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.18), value: app.confirm == nil)
         #if os(iOS)
-        .fileImporter(isPresented: Binding(get: { app.systemFile != nil }, set: { _ in }), allowedContentTypes: [.item],
+        .fileImporter(isPresented: Binding(get: { app.systemFile != nil }, set: { _ in }), allowedContentTypes: [app.systemFile?.folder == true ? UTType.folder : UTType.item],
                       allowsMultipleSelection: false,
                       onCompletion: { r in let f = app.systemFile; app.systemFile = nil; f?.finish((try? r.get())?.first) },
                       onCancellation: { let f = app.systemFile; app.systemFile = nil; f?.finish(nil) })
@@ -414,6 +443,295 @@ struct TopNav: View {
         }
         .foregroundStyle(ink ? Theme.focusFg : on || lit ? Theme.fg : Theme.fg2)
         .modifier(TabWidth(icon: p.icon != nil, u: u))
+    }
+}
+
+/// the toast's place: the capsule keeps its last words and slides with an offset (a plain transform),
+/// a spring in and a quick ease out
+struct ToastSlot: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var words = ""
+
+    var body: some View {
+        let on = app.toastText != nil
+        ToastView(text: app.toastText ?? words)
+            .offset(x: on || still ? 0 : app.size.width)
+            .opacity(still && !on ? 0 : 1)
+            .allowsHitTesting(on)
+            .animation(on ? .spring(response: 0.5, dampingFraction: 0.82) : .easeIn(duration: 0.24), value: on)
+            .onChange(of: app.toastText) { if let t = app.toastText { words = t } }
+    }
+}
+
+/// phones (F1 step 1): a slim glass rail at the leading edge, after the notch's strip, instead of
+/// the top bar. icons only; the profile face on top opens who's watching
+/// the rail's words: out a moment after a tap (or while a finger holds it), back in by themselves or
+/// as soon as a finger lands on the page.
+@MainActor @Observable
+final class RailState {
+    static let shared = RailState()
+    var open = false
+    /// the camera's strip is on the right (the phone turned the other way): the rail goes there with it
+    var right = false
+    #if os(iOS)
+    func side(_ w: UIWindow) {
+        let r = w.safeAreaInsets.right > w.safeAreaInsets.left || Dev.exp.contains("stripright")
+        if r != right { right = r }
+    }
+    #endif
+    /// the tab under a holding finger (it follows the finger, the page changes on the lift)
+    var lens: Int?
+    /// where the rail is in the window: a finger landing outside folds it
+    @ObservationIgnored var frame = CGRect.zero
+    @ObservationIgnored private var closing: Task<Void, Never>?
+    static let spring = Animation.spring(response: 0.34, dampingFraction: 0.82)
+
+    /// out, and back in after a while unless a finger holds it
+    func show(for secs: Double = 2.4) {
+        closing?.cancel()
+        if !open { withAnimation(Self.spring) { open = true } }
+        closing = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(secs))
+            guard let self, !Task.isCancelled, self.lens == nil else { return }
+            withAnimation(Self.spring) { self.open = false }
+        }
+    }
+
+    func hold() { closing?.cancel(); if !open { withAnimation(Self.spring) { open = true } } }
+
+    func close() {
+        closing?.cancel()
+        if open { withAnimation(Self.spring) { open = false } }
+    }
+
+    /// any finger down (Touch.Down): one on the page folds the words away
+    func touched(at p: CGPoint) {
+        if open, lens == nil, !frame.contains(p) { close() }
+    }
+
+    /// a drag that starts here is the rail's (Touch: the page under it doesn't scroll along)
+    func holds(_ p: CGPoint) -> Bool {
+        Theme.rail && !frame.isEmpty && AppModel.current?.playing != true && frame.insetBy(dx: -6, dy: -6).contains(p)
+    }
+}
+
+/// phones: the pages down the left side in a glass column (the top bar's tabs), the profile on top.
+/// a tap goes to a page and shows the words for a moment; a finger held (or dragged) on it slides
+/// from tab to tab with a tick each, the words out, and the lift goes there
+struct SideRail: View {
+    @Environment(AppModel.self) private var app
+    @State private var rail = RailState.shared
+    /// the tabs' frames in the rail (the finger's tab is found by its y)
+    @State private var tabs: [Int: CGRect] = [:]
+    @State private var faceFrame = CGRect.zero
+    @State private var pressed = false
+    @State private var held: Task<Void, Never>?
+    /// the time (the status bar is hidden) above the rail: the top bar clock's face and shade, smaller and softer
+    private var clock: some View {
+        TimelineView(.everyMinute) { ctx in
+            Text(Theme.clock(ctx.date))
+                .font(Theme.rounded(clockSize, .semibold))
+                .foregroundStyle(Theme.fg.opacity(0.86))
+                .monospacedDigit()
+                .textShade(.clock(u: app.u))
+                .fixedSize()
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var clockSize: CGFloat { max(30 * app.u, 16) }
+    /// the clock's line and its gap to the rail (the room kept above the rail)
+    private var clockRoom: CGFloat { ceil(clockSize * 1.2) + 10 }
+
+    /// a tab's height: 44, less on a short screen so the clock and the rail fit with air (an se turned)
+    private var tabH: CGFloat {
+        let room = app.size.height - 24 - clockRoom - (Theme.railW - 8) - 12 - 10
+        return min(44, max(34, room / 6))
+    }
+
+    private func icon(_ p: Page) -> String {
+        switch p {
+        case .search: "magnifyingglass"
+        case .home: "house"
+        case .movies: "film"
+        case .shows: "tv"
+        case .library: "books.vertical"
+        case .settings: "gearshape"
+        }
+    }
+
+    private func name(_ p: Page) -> String {
+        switch p {
+        case .search: L("Search")
+        case .settings: L("Settings")
+        default: L(p.title)
+        }
+    }
+
+    /// the tab at y: on it (a tap), or the nearest (a finger sliding past the ends)
+    private func tab(at y: CGFloat, near: Bool) -> Int? {
+        if let hit = tabs.first(where: { y >= $0.value.minY - 1 && y <= $0.value.maxY + 1 }) { return hit.key }
+        guard near else { return nil }
+        return tabs.min(by: { abs($0.value.midY - y) < abs($1.value.midY - y) })?.key
+    }
+
+    private func go(_ i: Int) {
+        let p = Page.allCases[i]
+        guard p != app.page else { return }
+        withAnimation(RailState.spring) { app.choose(p) }
+        app.navFocused = false
+    }
+
+    /// the lens: the tab's icon and name on a capsule of interactive glass, a little larger than the tab
+    private func lens(_ i: Int, _ f: CGRect) -> some View {
+        let p = Page.allCases[i]
+        return HStack(spacing: 8) {
+            Image(systemName: icon(p))
+                .font(.system(size: 21, weight: .semibold))
+                .symbolVariant(.fill)
+                .frame(width: 44)
+            Text(name(p)).font(.system(size: 17, weight: .semibold)).lineLimit(1).fixedSize()
+        }
+        .foregroundStyle(Theme.fg)
+        .padding(.leading, 4 + 9)
+        .frame(width: f.width + 18, height: f.height + 14, alignment: .leading)
+        .contentShape(.capsule)
+        .nxGlass(.tinted(.white.opacity(0.08)), in: .capsule, interactive: true)
+        .shadow(color: .black.opacity(0.32), radius: 16, y: 6)
+        .position(x: f.midX, y: f.midY)
+        .transition(.scale(scale: 0.8).combined(with: .opacity))
+        .allowsHitTesting(false)
+    }
+
+    /// the rail on the right, in the camera's strip there
+    private var right: Bool { Theme.railStrip > 0 && rail.right }
+
+    var body: some View {
+        let wide = rail.open
+        let w = wide ? Theme.railWideW : Theme.railW
+        let sel = rail.lens ?? Page.allCases.firstIndex(of: app.page) ?? 1
+        VStack(alignment: .leading, spacing: 2) {
+            if let p = app.currentProfile {
+                HStack(spacing: 10) {
+                    Avatar(colour: p.color, letter: String(p.name.prefix(1)).uppercased(), size: 40, image: p.avatar)
+                        .frame(width: 44, height: 44)
+                    if wide {
+                        Text(p.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.fg)
+                            .lineLimit(1).transition(.opacity.combined(with: .offset(x: -8)))
+                    }
+                }
+                .padding(.leading, 4)
+                // as tall as the rail is wide less the padding: the face sits in the rail's round top
+                .frame(width: w - 8, height: Theme.railW - 12, alignment: .leading)
+                .contentShape(.rect)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { faceFrame = $0 }
+                .padding(.bottom, 2)
+            }
+            ForEach(Array(Page.allCases.enumerated()), id: \.element) { i, p in
+                let on = i == sel
+                HStack(spacing: 8) {
+                    Image(systemName: icon(p))
+                        .font(.system(size: 19, weight: on ? .semibold : .medium))
+                        .symbolVariant(on ? .fill : .none)
+                        .frame(width: 44)
+                    if wide {
+                        Text(name(p)).font(.system(size: 16, weight: on ? .semibold : .medium))
+                            .lineLimit(1).fixedSize()
+                            .transition(.opacity.combined(with: .offset(x: -8)))
+                    }
+                }
+                .foregroundStyle(on ? Theme.fg : Theme.fg2)
+                // under the lens its copy on the lens shows instead (no double label through the glass)
+                .opacity(rail.lens == i ? 0 : 1)
+                .padding(.leading, 4)
+                .frame(width: w - 8, height: tabH, alignment: .leading)
+                .background {
+                    // the tab's own pane (under a holding finger the lens floats over the rail instead)
+                    if on && rail.lens == nil { Capsule().fill(.white.opacity(0.16)) }
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { tabs[i] = $0 }
+            }
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 4)
+        .frame(width: w, alignment: .leading)
+        .contentShape(.rect)
+        // (no drags on apple tv, which never shows the rail)
+        #if !os(tvOS)
+        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("rail"))
+            .onChanged { v in
+                if !pressed {
+                    pressed = true
+                    Haptics.ready()
+                    // held still: the words out and the lens on the tab under the finger
+                    held = Task {
+                        try? await Task.sleep(for: .milliseconds(260))
+                        guard !Task.isCancelled, pressed, rail.lens == nil, let i = tab(at: v.startLocation.y, near: false) else { return }
+                        Haptics.pop()
+                        rail.hold()
+                        withAnimation(RailState.spring) { rail.lens = i }
+                    }
+                }
+                // a slide along it does the same at once
+                if rail.lens == nil, abs(v.translation.height) > 10, !faceFrame.contains(v.startLocation) {
+                    held?.cancel()
+                    rail.hold()
+                    Haptics.select()
+                    withAnimation(RailState.spring) { rail.lens = tab(at: v.location.y, near: true) }
+                } else if let now = rail.lens, let i = tab(at: v.location.y, near: true), i != now {
+                    Haptics.select()
+                    withAnimation(RailState.spring) { rail.lens = i }
+                }
+            }
+            .onEnded { v in
+                held?.cancel()
+                pressed = false
+                if let i = rail.lens {
+                    withAnimation(RailState.spring) { rail.lens = nil }
+                    go(i)
+                    rail.show(for: 1.4)
+                } else if faceFrame.contains(v.location) {
+                    Haptics.soft(0.6)
+                    rail.close()
+                    app.openPicker()
+                } else if let i = tab(at: v.location.y, near: false) {
+                    // a tap: there, and the words for a moment (on the open one: the words in or out)
+                    if Page.allCases[i] == app.page {
+                        Haptics.soft(0.5)
+                        if rail.open { rail.close() } else { rail.show() }
+                    } else {
+                        Haptics.select()
+                        go(i)
+                        // search: the field and the keyboard come up, the words stay in (they'd cover it)
+                        if Page.allCases[i] == .search { rail.close() } else { rail.show() }
+                    }
+                }
+            })
+        #endif
+        // around the gesture: the finger's y and the tabs' frames are in the same space
+        .coordinateSpace(.named("rail"))
+        .nxGlass(.tinted(.black.opacity(0.25)), in: RoundedRectangle(cornerRadius: Theme.railW / 2, style: .continuous), interactive: true)
+        // a finger holding or sliding: a lens of glass over the tab, out past the rail's edges (the
+        // system tab bar's), melting into the rail's glass where they meet
+        .overlay(alignment: .topLeading) {
+            if let i = rail.lens, let f = tabs[i] { lens(i, f) }
+        }
+        .modifier(GlassGroupMod(spacing: 10))
+        .shadow(color: .black.opacity(wide ? 0.35 : 0), radius: 24, x: right ? -8 : 8)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rail.frame = $0 }
+        .onDisappear { rail.frame = .zero }
+        // the clock over the rail's middle, the two centred together (the same room above and below)
+        .overlay(alignment: .topLeading) {
+            clock.frame(width: Theme.railW).alignmentGuide(.top) { $0[.bottom] + 10 }
+        }
+        .padding(.top, clockRoom)
+        .frame(maxHeight: .infinity)
+        // in the camera's strip when it fits there (centred in it), else just past it
+        .padding(.leading, Theme.railStrip > 0 ? (Theme.railStrip - Theme.railW) / 2 : max(Theme.safeSide, 12))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // the strip on the right: the rail mirrored there (icons on the outside, words opening inwards)
+        .environment(\.layoutDirection, right ? .rightToLeft : .leftToRight)
     }
 }
 

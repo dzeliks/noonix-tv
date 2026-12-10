@@ -1,6 +1,6 @@
 [package]
 name = "noonix_core"
-version = "1.4.0"
+version = "1.5.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
@@ -30,6 +30,8 @@ url = "2"
 bytes = "1"
 base64 = "0.23"
 futures = "0.3"
+# titlovi.com subtitles come zipped (already in the tree through reqwest)
+flate2 = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 getrandom = "0.4"
@@ -39,6 +41,10 @@ librqbit = { version = "9.1", default-features = false, features = ["rust-tls", 
 smb = { version = "0.12", default-features = false, features = ["async", "sign", "encrypt"] }
 suppaftp = { version = "13", features = ["tokio"] }
 quick-xml = "0.42"
+# usenet streams: nntps to the user's news servers (all three already in the tree through reqwest)
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false }
+rustls-platform-verifier = "0.7"
 minisign-verify = "0.3.0"
 
 [target.'cfg(windows)'.dependencies]

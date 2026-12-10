@@ -192,15 +192,35 @@ export interface Preview {
     patterns: Patterns
     /** an addon (or an extension) with this id is already in: adding updates it */
     update: boolean
+    /** plain http off this network somewhere in it */
+    unencrypted: boolean
     ext: Extension | null
     addonUrl: string
 }
 
 function fail(msg: string): never { throw new Error(msg) }
 
+/** this tv or its own network: loopback, private and link-local addresses, .local / .lan / single-label names */
+function privateHost(h: string): boolean {
+    h = h.toLowerCase().replace(/^\[|\]$/g, "")
+    // an ip only (a name like 10.example.com is a real host)
+    const ip4 = /^\d+\.\d+\.\d+\.\d+$/.test(h)
+    return ip4 && /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || h === "localhost" || h === "::1"
+        || /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h) || h.indexOf(".") < 0 && h.indexOf(":") < 0
+        || /\.(local|lan|home\.arpa|internal)$/.test(h)
+}
+
+/** plain http that leaves this network: what's asked and the address (keys in it too) can be read on the way */
+export function unencrypted(u: string): boolean {
+    const m = /^http:\/\/(\[[^\]]+\]|[^/:?#]+)/i.exec(u)
+    return !!m && !privateHost(m[1])
+}
+
 function checkAddress(a: string): string {
     const u = a.replace(/^stremio:\/\//, "https://")
-    if (!/^https:\/\//i.test(u) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(u)) fail("an addon address must use https: " + host(a))
+    if (!/^https?:\/\/[^/]/i.test(u)) fail("an addon address starts with https:// or http://: " + host(a))
+    // a key in plain http across the internet: never
+    if (placeholders(u).length && unencrypted(u)) fail("an address would send your key without encryption (http): " + host(a))
     return u
 }
 
@@ -226,7 +246,7 @@ function fromAddon(url: string, m: any): Preview {
     return {
         kind: "addon", name: String(m.name || m.id), version: String(m.version || ""), author: "", description: String(m.description || ""),
         hosts: [host(url)], needs: [], torrents: false, patterns: { preferred: [], excluded: [] },
-        update: sources.addons().some(function (a) { return a.url === url }), ext: null, addonUrl: url,
+        update: sources.addons().some(function (a) { return a.url === url }), ext: null, addonUrl: url, unencrypted: unencrypted(url),
     }
 }
 
@@ -268,6 +288,7 @@ function fromExtension(url: string, m: any): Preview {
     return {
         kind: "extension", name: name, version: ext.version, author: ext.author, description: ext.description, hosts: hosts, needs: needs,
         torrents: ext.torrents, patterns: patterns, update: list().some(function (e) { return e.id === id }), ext: ext, addonUrl: "",
+        unencrypted: addons.some(unencrypted),
     }
 }
 

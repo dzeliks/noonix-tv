@@ -16,8 +16,8 @@ struct Card: View {
     @Environment(\.pageLive) private var pageLive
     private var lifted: Bool { focused && (!PointerMode.shared.on || PointerMode.shared.onCard) }
     /// a finger resting on the cover: it sinks in a little, like a pressed button
-    @State private var box = CGRect.zero
-    private var pressed: Bool { Theme.touch && FingerDown.on(box) }
+    @State private var box = PressRect()
+    private var pressed: Bool { Theme.touch && FingerDown.on(box.r) }
 
     var wide: Bool { style != "poster" }
     var artW: CGFloat { wide ? 400 * u : posterW ?? 214 * u }
@@ -76,7 +76,7 @@ struct Card: View {
             }
             .shadow(color: .black.opacity(lifted ? 0.6 : 0.35), radius: (lifted ? 30 : 12) * u, y: (lifted ? 26 : 8) * u)
             #if !os(macOS)
-            .pressBox($box)
+            .pressBox(box)
             #endif
             .scaleEffect(lifted ? 1.1 : pressed ? 0.95 : 1)
             .animation(Theme.lift, value: lifted)
@@ -156,6 +156,15 @@ struct UndoFace: View {
 
 /// a horizontal strip of cards that slides under the focus (qml MediaRow's list): the focus rests
 /// on the row's rest slot, cards that scroll into the margin leave instead of peeking
+/// the phone rail's room in the side margin: on (the pages under the rail), off on a title's page
+private struct RailRoomKey: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+    var railRoom: Bool {
+        get { self[RailRoomKey.self] }
+        set { self[RailRoomKey.self] = newValue }
+    }
+}
+
 struct CardStrip: View {
     let items: [Item]
     let style: String
@@ -187,7 +196,10 @@ struct CardStrip: View {
     private var cardW: CGFloat { style == "poster" ? posterW ?? 214 * u : 400 * u }
     private var cardH: CGFloat { style == "poster" ? cardW * 1.5 : 400 * u * 9 / 16 + 92 * u }
     private var step: CGFloat { cardW + spacing }
-    private var margin: CGFloat { Theme.margin(u) }
+    @Environment(\.railRoom) private var railRoom
+    private var margin: CGFloat { railRoom ? Theme.margin(u) : Theme.plainMargin(u) }
+    /// the right side: the rail's room is on the left only (the row ends in line with the page's text)
+    private var rightMargin: CGFloat { Theme.plainMargin(u) }
 
     /// where the pointer left the row: it doesn't scroll for the mouse
     @State private var held: Int?
@@ -202,10 +214,11 @@ struct CardStrip: View {
 
     private var tailW: CGFloat { tail != nil ? 240 * u + spacing : more ? 120 * u + spacing : 0 }
 
-    private var lastFirst: Int {
-        let end = CGFloat(items.count) * step - spacing + tailW + 2 * margin - width
-        return Int((max(0, end) / step - 0.01).rounded(.up))
-    }
+    private var endPx: CGFloat { max(0, CGFloat(items.count) * step - spacing + tailW + margin + rightMargin - width) }
+    private var lastFirst: Int { Int((endPx / step - 0.01).rounded(.up)) }
+    /// how far the row slides for a first card: whole cards, but a row ending in the next season's
+    /// tile stops with the tile flush at the right edge (in line with the story), not a card short of it
+    private func slide(_ first: Int) -> CGFloat { tail != nil ? min(CGFloat(first) * step, endPx) : CGFloat(first) * step }
 
     /// first card left in view: the rest slot, or less once the row has hit its end
     private func firstShown(_ i: Int) -> Int { max(0, min(i - restSlot, lastFirst)) }
@@ -237,7 +250,7 @@ struct CardStrip: View {
             }
             if show && first < lastFirst {
                 RoundButton(icon: "chevron.right", u: u) { jump(first, min(lastFirst, first + page)) }
-                .offset(x: width - margin / 2 - size / 2, y: y)
+                .offset(x: width - rightMargin / 2 - size / 2, y: y)
                 .transition(.opacity)
             }
         }
@@ -246,16 +259,7 @@ struct CardStrip: View {
 
     /// the next season: a glass tile as tall as a still, reached by scrolling to the end
     private func tailTile(_ text: String) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 28 * u, style: .continuous)
-        return VStack(spacing: 14 * u) {
-            Image(systemName: "chevron.right").font(.system(size: 34 * u, weight: .semibold))
-            Text(text).font(Theme.text(26 * u, .semibold)).multilineTextAlignment(.center)
-        }
-        .foregroundStyle(Theme.fg)
-        .frame(width: 240 * u, height: 400 * u * 9 / 16)
-        .nxGlass(.regular, in: shape, interactive: Theme.touch)
-        .contentShape(shape)
-        .onTapGesture { if !PageScroll.caught { tailTap?() } }
+        TailTile(text: text, u: u) { if !PageScroll.caught { tailTap?() } }
     }
 
     var body: some View {
@@ -268,7 +272,7 @@ struct CardStrip: View {
         let first = free ? side.bucket : keyed
         let base = max(0, first - 3)..<min(items.count, first + visible + 3)
         let range = trail.map { min($0.lowerBound, base.lowerBound)..<min(items.count, max($0.upperBound, base.upperBound)) } ?? base
-        ScrollShift(scroll: side, base: CGFloat(keyed) * step, slides: false, sideways: true) {
+        ScrollShift(scroll: side, base: slide(keyed), slides: false, sideways: true) {
         ZStack(alignment: .topLeading) {
             ForEach(range.map { ($0, items[$0]) }, id: \.1.id) { i, it in
                 let l = labels?(it)
@@ -288,7 +292,7 @@ struct CardStrip: View {
                     .onContinuousHover { phase in
                         if case .active = phase, Input.hoverLive, i >= first { point(i) }
                     }
-                    .onTapGesture { if !PageScroll.caught { point(i); activate(i) } }
+                    .onTapGesture { if !PageScroll.caught { Dev.mark("tap"); point(i); activate(i) } }
                     #if os(iOS)
                     // held: its options (android's long press)
                     .onLongPressGesture(minimumDuration: 0.45) { point(i); _ = AppModel.current?.key(.menu) }
@@ -302,8 +306,9 @@ struct CardStrip: View {
                     .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .offset(x: -36 * u))))
             }
             if let tail, range.upperBound == items.count, !items.isEmpty {
+                // a short season: at the right edge of the safe area, not right after the last card
                 tailTile(tail)
-                    .offset(x: margin + CGFloat(items.count) * step)
+                    .offset(x: max(margin + CGFloat(items.count) * step, width - rightMargin - 240 * u))
                     .transition(.opacity)
             } else if more, range.upperBound == items.count, !items.isEmpty {
                 // the next page on its way: a spinner where the next card comes
@@ -332,6 +337,16 @@ struct CardStrip: View {
             .animation(.easeOut(duration: 0.25), value: on)
         }
         .overlay(alignment: .topLeading) { arrows(first) }
+        #if !os(tvOS)
+        // the episodes: a scroll bar under the cards' lines for the mouse (qml ScrollBarX)
+        .overlay(alignment: .topLeading) {
+            if tail != nil || pastEnd != nil, endPx > 0 {
+                StripBar(side: side, shown: over && Theme.mouse, viewW: width, u: u)
+                    .frame(width: width - margin - rightMargin, height: 28 * u)
+                    .offset(x: margin, y: cardH + 4 * u)
+            }
+        }
+        #endif
         .hover { inside in
             over = inside
             side.past = pastEnd
@@ -352,8 +367,8 @@ struct CardStrip: View {
         // the end follows the cards: a row that fills in after it's built (more like this) scrolls all the way
         .onChange(of: [CGFloat(first), CGFloat(lastFirst), width, step], initial: true) {
             side.bucketH = step
-            side.start = CGFloat(first) * step
-            side.end = CGFloat(lastFirst) * step
+            side.start = slide(first)
+            side.end = slide(lastFirst)
         }
         // one gone left of the view: the view stays on its cards, nothing moves. one handler for both: a new
         // list and its new index come in one go
@@ -384,8 +399,90 @@ struct CardStrip: View {
 
 private struct StripState: Equatable { var ids: [String]; var index: Int }
 
+/// the next season: a glass tile as tall as a still; under the mouse it turns white and grows like a button
+private struct TailTile: View {
+    let text: String
+    let u: CGFloat
+    let tap: () -> Void
+    @State private var over = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 28 * u, style: .continuous)
+        let lit = over && Theme.mouse
+        VStack(spacing: 14 * u) {
+            Image(systemName: "chevron.right").font(.system(size: 34 * u, weight: .semibold))
+            Text(text).font(Theme.text(26 * u, .semibold)).multilineTextAlignment(.center)
+        }
+        .foregroundStyle(lit ? Theme.focusFg : Theme.fg)
+        .frame(width: 240 * u, height: 400 * u * 9 / 16)
+        .background { shape.fill(Color.white).opacity(lit ? 1 : 0) }
+        .nxGlass(.regular, in: shape, interactive: Theme.touch)
+        .contentShape(shape)
+        .scaleEffect(lit ? 1.06 : 1)
+        .shadow(color: .black.opacity(lit ? 0.45 : 0), radius: 18 * u, y: 12 * u)
+        .animation(Theme.hoverEase, value: lit)
+        .hover { over = $0 }
+        .onTapGesture(perform: tap)
+    }
+}
+
+#if !os(tvOS)
+/// a row's scroll bar (qml ScrollBarX): a slim capsule, its thumb dragged (or the track clicked) moves the
+/// row. its own view: it reads the row's pixels, nothing else lays out again while it moves
+private struct StripBar: View {
+    let side: PageScroll
+    let shown: Bool
+    /// the row's width: the thumb is the share of the row in view
+    let viewW: CGFloat
+    let u: CGFloat
+    @State private var drag = false
+    @State private var grab: CGFloat = 0
+    @State private var overThumb = false
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            let end = max(1, side.end)
+            let at = side.y ?? side.start
+            // the thumb is the share of the row in view, never too small to grab
+            let thumbW = max(90 * u, w * min(1, viewW / (viewW + end)))
+            let x = max(0, min(1, at / end)) * (w - thumbW)
+            let h = (drag || overThumb ? 10 : 6) * u
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.12)).frame(height: h)
+                Capsule().fill(Color.white.opacity(drag || overThumb ? 0.82 : 0.5))
+                    .frame(width: thumbW, height: h)
+                    .offset(x: x)
+            }
+            .frame(height: g.size.height)
+            .contentShape(.rect)
+            .onContinuousHover { phase in
+                if case .active(let p) = phase { overThumb = p.x >= x && p.x <= x + thumbW } else { overThumb = false }
+            }
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    if !drag {
+                        drag = true
+                        // on the thumb: it keeps its place under the pointer; beside it: its middle jumps there
+                        let sx = v.startLocation.x
+                        grab = sx >= x && sx <= x + thumbW ? sx - x : thumbW / 2
+                    }
+                    let room = w - thumbW
+                    if room > 0 { side.set((v.location.x - grab) / room * end) }
+                }
+                .onEnded { _ in drag = false })
+            .animation(.easeOut(duration: 0.14), value: drag || overThumb)
+        }
+        .opacity(shown || drag ? 1 : 0)
+        .allowsHitTesting(shown || drag)
+        .animation(.easeOut(duration: shown ? 0.16 : 0.42), value: shown || drag)
+    }
+}
+#endif
+
 /// a titled row (qml MediaRow): title, then the strip; skeleton cards while it loads
 struct MediaRowView: View {
+    @Environment(\.railRoom) private var railRoom
     let model: RowModel
     let active: Bool
     let u: CGFloat
@@ -429,26 +526,26 @@ struct MediaRowView: View {
                 }
                 Spacer()
                 // the options are one key away: say so on the focused row
-                KeyHint(key: "MENU", label: L("Options"), u: u * 0.82, labelColor: Theme.fg3, pointLabel: Platform.ios ? L("Hold an item for options") : "")
+                KeyHint(key: "MENU", label: L("Options"), u: u * 0.82, labelColor: Theme.fg3, pointLabel: Platform.ios && !Platform.phone ? L("Hold an item for options") : "")
                     .opacity(active && !model.items.isEmpty ? 1 : 0)
                     .animation(.easeOut(duration: 0.22), value: active)
             }
             .frame(height: 31 * u * 1.2)
-            .padding(.horizontal, Theme.margin(u))
+            .padding(.horizontal, (railRoom ? Theme.margin(u) : Theme.plainMargin(u)))
             ZStack(alignment: .topLeading) {
                 if !model.loaded {
                     HStack(alignment: .top, spacing: spacing) {
-                        ForEach(0..<Int(((width - Theme.margin(u)) / (cardW + spacing)).rounded(.up)), id: \.self) { _ in
+                        ForEach(0..<Int(((width - (railRoom ? Theme.margin(u) : Theme.plainMargin(u))) / (cardW + spacing)).rounded(.up)), id: \.self) { _ in
                             SkeletonCard(style: style, cardW: cardW, u: u)
                         }
                     }
-                    .padding(.leading, Theme.margin(u))
+                    .padding(.leading, (railRoom ? Theme.margin(u) : Theme.plainMargin(u)))
                     .transition(.opacity)
                 } else if model.items.isEmpty {
                     Text(L("Nothing here yet"))
                         .font(Theme.text(24 * u))
                         .foregroundStyle(Theme.fg3)
-                        .padding(.leading, Theme.margin(u))
+                        .padding(.leading, (railRoom ? Theme.margin(u) : Theme.plainMargin(u)))
                         .padding(.top, 40 * u)
                 } else {
                     CardStrip(items: model.items, style: style, index: model.index, focused: active, u: u, width: width,

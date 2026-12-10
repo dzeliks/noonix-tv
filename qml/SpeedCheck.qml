@@ -62,15 +62,20 @@ FocusScope {
     }
     // only said when it's worth knowing: without internet the device alone decides
     readonly property string why: !running && netFailed && devDone ? qsTr("No internet, so it follows the device") : ""
+    property bool still: false
     function open(auto) {
         choice = 1
         opacity = 1
         forceActiveFocus()
         Api.call("quality.options", {}, function (ok, d) {
             if (!ok) return
+            // the last readings stand still where they are (a run about to start leaves them at zero): the
+            // needles only ever move while something is measured
+            sc.still = true
             sc.levels = d.levels || []
-            if (!sc.net && d.mbps !== null && d.mbps !== undefined) sc.net = { mbps: d.mbps }
-            if (!sc.dev && d.device !== null && d.device !== undefined) sc.dev = { score: d.device }
+            if (!auto && !sc.net && d.mbps !== null && d.mbps !== undefined) sc.net = { mbps: d.mbps }
+            if (!auto && !sc.dev && d.device !== null && d.device !== undefined) sc.dev = { score: d.device }
+            Qt.callLater(function () { sc.still = false })
             // the sheet fades in first: the download and the decode test start once it's still
             if (auto) runSoon.restart()
         })
@@ -168,6 +173,7 @@ FocusScope {
                     value: sc.netDone ? sc.net.mbps : sc.liveMbps
                     measuring: !!sc.net && !!sc.net.running
                     measured: sc.netDone
+                    still: sc.still
                     decided: sc.bothDone
                     chosen: sc.netZone <= sc.devZone
                     number: sc.netDone ? String(sc.net.mbps) : measuring && sc.liveMbps > 0 ? String(Math.round(sc.liveMbps)) : ""
@@ -181,6 +187,7 @@ FocusScope {
                     value: sc.devDone ? sc.dev.score : sc.liveScore
                     measuring: !!sc.dev && !!sc.dev.running
                     measured: sc.devDone
+                    still: sc.still
                     waiting: !!sc.dev && !!sc.dev.next
                     // without internet the device alone decides
                     decided: sc.bothDone || (sc.netFailed && sc.devDone)
@@ -274,7 +281,7 @@ FocusScope {
     function skipOrRun() {
         if (!(net && net.running)) { run(); return }
         skipAsk.open({ title: qsTr("Skip the internet check?"),
-                       detail: qsTr("Without it the picture quality follows this device alone, so some videos may stutter or not play at all. You can set it yourself any time in Settings › Sources › Picture quality."),
+                       detail: qsTr("Without it the picture quality follows this device alone, so some videos may stutter or not play at all. You can set it yourself any time in Settings › Quality."),
                        ok: qsTr("Skip Anyway"), cancel: qsTr("Keep Measuring"), yes: sc.skip })
     }
     function act() { if (choice === 0) skipOrRun(); else if (choice === 2) lowOn(); else close() }

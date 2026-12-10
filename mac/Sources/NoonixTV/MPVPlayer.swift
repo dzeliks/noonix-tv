@@ -169,6 +169,15 @@ final class MPVPlayer {
         ] {
             mpv_set_option_string(m, k, v)
         }
+        #if os(iOS)
+        // a phone or ipad screen is smaller than a 4k picture: it's shrunk every frame, and the careful way
+        // (in linear light, hermite) plus the hdr peak scan over the whole frame are the gpu's biggest jobs.
+        // the cheap way looks the same at this size (mpv's own "fast" profile, these parts of it)
+        for (k, v) in [("dscale", "bilinear"), ("correct-downscaling", "no"), ("linear-downscaling", "no"),
+                       ("hdr-compute-peak", "no"), ("allow-delayed-peak-detect", "yes")] {
+            mpv_set_option_string(m, k, v)
+        }
+        #endif
         // dev: NOONIX_HWDEC=no starts in software (the retry in loaded() is then seen working)
         if let h = ProcessInfo.processInfo.environment["NOONIX_HWDEC"] { mpv_set_option_string(m, "hwdec", h) }
         // fit or fill is the app's, not the title's
@@ -184,6 +193,7 @@ final class MPVPlayer {
         mpv_observe_property(m, 6, "track-list", MPV_FORMAT_NONE)
         mpv_observe_property(m, 7, "volume", MPV_FORMAT_DOUBLE)
         mpv_observe_property(m, 8, "mute", MPV_FORMAT_FLAG)
+        mpv_observe_property(m, 10, "paused-for-cache", MPV_FORMAT_FLAG)
         mpv_set_wakeup_callback(m, { ctx in
             guard let ctx else { return }
             // any mpv thread: the events are read on the main thread
@@ -248,6 +258,10 @@ final class MPVPlayer {
             set("http-header-fields", headers.joined(separator: ","))
             set("alang", r["alang"] as? String ?? "")
             set("slang", r["slang"] as? String ?? "")
+            // a picked track number outlives a file in mpv: the languages choose again, and subtitles
+            // turned off on this show's earlier episodes stay off
+            set("aid", "auto")
+            set("sid", r["subsOff"] as? Bool == true ? "no" : "auto")
             set("force-media-title", title)
             set("pause", "yes")
             let start = (r["start"] as? NSNumber)?.doubleValue ?? 0
@@ -310,7 +324,21 @@ final class MPVPlayer {
     /// subtitles above the osd while it's up (qml Osd chromeShown)
     /// 0 the whole picture (fit), 1 the screen filled (cropped); in between while it eases or a pinch runs
     func setFill(_ t: Double) { set("panscan", String(format: "%.3f", max(0, min(1, t)))) }
-    func setSubtitleLift(_ on: Bool) { set("sub-pos", on ? "77" : "100") }
+    func setSubtitleLift(_ on: Bool) { lifted = on; set("sub-pos", on ? String(Int(liftAt.rounded())) : "100") }
+    @ObservationIgnored private var lifted = false
+    /// where lifted subtitles end, in percent of the height: just above the seek bar (a phone's controls
+    /// are bigger for its size than a tv's, 77 put the line through the bar)
+    @ObservationIgnored var liftAt: Double = 77 {
+        didSet { if lifted, Int(oldValue.rounded()) != Int(liftAt.rounded()) { setSubtitleLift(true) } }
+    }
+    /// subtitle size in percent (80 / 100 / 125 / 150), kept for this title (a show: all its episodes)
+    var subSize = 100
+    func setSubSize(_ percent: Int) {
+        guard percent != subSize else { return }
+        subSize = percent
+        set("sub-scale", String(Double(percent) / 100))
+        Task { _ = try? await Core.shared.raw("playback.subSize", ["size": percent]) }
+    }
     /// a quick look while scrubbing: the nearest keyframe
     func seekPreview(_ s: Double) { command(["seek", String(s), "absolute+keyframes"]) }
     func seek(by s: Double) { command(["seek", String(s), "relative"]) }
@@ -429,6 +457,7 @@ final class MPVPlayer {
                     if abs(c - cacheAhead) >= 1 { cacheAhead = c }
                 case ("volume", MPV_FORMAT_DOUBLE): volume = data.assumingMemoryBound(to: Double.self).pointee
                 case ("mute", MPV_FORMAT_FLAG): muted = data.assumingMemoryBound(to: Int32.self).pointee != 0
+                case ("paused-for-cache", MPV_FORMAT_FLAG): cacheWait(data.assumingMemoryBound(to: Int32.self).pointee != 0)
                 case ("eof-reached", MPV_FORMAT_FLAG):
                     if data.assumingMemoryBound(to: Int32.self).pointee != 0, state == .playing {
                         position = exactPosition
@@ -438,6 +467,8 @@ final class MPVPlayer {
                     }
                 default: break
                 }
+            case MPV_EVENT_PLAYBACK_RESTART:
+                restartAt = Date()
             case MPV_EVENT_FILE_LOADED:
                 readTracks()
                 loaded()
@@ -456,6 +487,9 @@ final class MPVPlayer {
         guard let mpv else { return }
         var fps = 0.0
         mpv_get_property(mpv, "container-fps", MPV_FORMAT_DOUBLE, &fps)
+        // asked, not observed: the duration change can come after this event (the core's error clip check needs it)
+        var length = 0.0
+        if mpv_get_property(mpv, "duration", MPV_FORMAT_DOUBLE, &length) >= 0, length > 0 { duration = length }
         // the screen under the window, matched only when it's ours (full screen)
         #if os(macOS)
         let window = NSApp.keyWindow ?? NSApp.windows.first
@@ -477,8 +511,16 @@ final class MPVPlayer {
             guard mine == session else { return }
             if let r = data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) {
                 segments = Self.segments(r["segments"])
+                #if os(iOS)
+                // promotion screens change their rate as they like: resampling to it stutters. by the sound
+                set("video-sync", "audio")
+                #else
                 if let d = r["sync"] as? String { set("video-sync", d) }
+                #endif
                 refreshMatch = r["refresh"] as? Bool ?? false
+                // subtitle size: this title's own, else the default from settings
+                subSize = (r["subSize"] as? NSNumber)?.intValue ?? 100
+                set("sub-scale", String(Double(subSize) / 100))
                 // the core's pick among the file's subtitles: a track, or -1 = off
                 let pick = (r["subPick"] as? NSNumber)?.intValue ?? 0
                 if pick > 0 { set("sid", String(pick)) } else if pick == -1 { set("sid", "no") }
@@ -535,12 +577,14 @@ final class MPVPlayer {
         guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               (o["session"] as? NSNumber)?.int64Value == session, session != 0 else { return }
         let take = o["take"] as? Bool ?? false
+        // a later, better find: on only when the core says take (a viewer's off stays off)
+        let quiet = o["quiet"] as? Bool ?? false
         let on = tracks.contains { $0.type == "sub" && $0.selected }
         var first = true
         for sub in o["subs"] as? [[String: Any]] ?? [] {
             guard let path = sub["path"] as? String, !addedSubs.contains(path) else { continue }
             addedSubs.insert(path)
-            command(["sub-add", path, (take || !on) && first ? "select" : "auto", sub["title"] as? String ?? "", sub["lang"] as? String ?? ""])
+            command(["sub-add", path, (take || (!on && !quiet)) && first ? "select" : "auto", sub["title"] as? String ?? "", sub["lang"] as? String ?? ""])
             first = false
         }
     }
@@ -612,10 +656,34 @@ final class MPVPlayer {
         }
     }
 
-    private func tick(_ reason: String) {
+    private func tick(_ reason: String, stall: Double? = nil) {
         guard session != 0 else { return }
-        let args: [String: Any] = ["position": exactPosition, "duration": duration, "paused": paused, "reason": reason]
+        var args: [String: Any] = ["position": exactPosition, "duration": duration, "paused": paused, "reason": reason]
+        // how smooth it is (the core suggests a lower quality when it isn't)
+        if let mpv {
+            var a: Int64 = 0, b: Int64 = 0, f: Int64 = 0
+            mpv_get_property(mpv, "frame-drop-count", MPV_FORMAT_INT64, &a)
+            mpv_get_property(mpv, "decoder-frame-drop-count", MPV_FORMAT_INT64, &b)
+            mpv_get_property(mpv, "estimated-frame-number", MPV_FORMAT_INT64, &f)
+            args["dropped"] = a + b
+            args["frames"] = f
+        }
+        if let stall { args["stall"] = stall }
         Task { _ = try? await Core.shared.raw("playback.tick", args) }
+    }
+
+    /// waiting for data while playing (qml m_stall), and when the picture last (re)started: a wait right after a seek is the seek's
+    @ObservationIgnored private var stallAt: Date?
+    @ObservationIgnored private var restartAt = Date.distantFuture
+
+    private func cacheWait(_ on: Bool) {
+        if on, state == .playing, !paused, Date().timeIntervalSince(restartAt) > 4 {
+            stallAt = Date()
+        } else if !on, let at = stallAt {
+            stallAt = nil
+            let w = Date().timeIntervalSince(at)
+            if w >= 0.5 { tick("stall", stall: w) }
+        }
     }
 
     private func stopTicks() {

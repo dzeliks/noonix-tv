@@ -159,7 +159,9 @@ FocusScope {
             if (s.name && s.name.toLowerCase().indexOf(lang.toLowerCase()) < 0) parts.push(s.name)
             parts.push(qsTr("In the file"))
         } else {
-            parts.push(s.provider === "file" ? qsTr("Added") : "OpenSubtitles")
+            var site = { file: qsTr("Added"), opensubtitles: "OpenSubtitles", v3: "OpenSubtitles", "opensubtitles.org": "OpenSubtitles.org", titlovi: "Titlovi.com" }[s.provider]
+            // anything else: a subtitle addon, by its own name
+            parts.push(site || s.provider || "OpenSubtitles")
             if (s.group) parts.push(qsTr("made for %1").arg(s.group))
         }
         return parts.join("  ·  ")

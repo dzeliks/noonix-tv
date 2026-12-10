@@ -17,34 +17,38 @@ Item {
     readonly property bool white: hovered || lit || (Theme.touch && pt.down)
     readonly property real u: Theme.u
     width: size * u; height: width
-    scale: white ? 1.08 : 1
-    Behavior on scale { SpringAnimation { spring: Theme.touch && pt.down ? 9 : Theme.springK; damping: Theme.touch && pt.down ? 0.75 : Theme.touch ? 0.45 : Theme.springDamp; epsilon: 0.0005 } }
+    // one eased value carries the white, its shadow and the ink (GlassButton): no spring, no grey dip
+    property real k: white ? 1 : 0
+    Behavior on k { NumberAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
+    property real lift: white ? 1 : 0
+    Behavior on lift { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
+    scale: 1 + 0.08 * (Theme.pointing ? k : lift)
     RectangularShadow {
         anchors.fill: face
         radius: face.radius
         offset.y: 14 * rb.size / 76 * rb.u
         blur: 36 * rb.size / 76 * rb.u
         color: Qt.rgba(0, 0, 0, 0.5)
-        opacity: rb.white ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 160 } }
+        opacity: rb.k
+        visible: rb.k > 0
     }
     Glass {
         anchors.fill: parent
+        visible: rb.k < 1
         kind: "chip"
         tint: 0.12
         backdrop: rb.source ? rb.source.tex : win.glassTex(rb)
         frostTex: rb.source ? rb.source.frost : win.glassFrost(rb)
         backdropOn: rb.source ? 1 : win.glassHold ? -1 : win.backdropOn ? 1 : win.videoThrough ? 0.25 : 0
         radius: width / 2
-        opacity: rb.white ? 0 : 1
-        Behavior on opacity { NumberAnimation { duration: 140 } }
     }
     Rectangle {
         id: face
         anchors.fill: parent
         radius: width / 2
-        color: rb.white ? "white" : "transparent"
-        Behavior on color { ColorAnimation { duration: 140 } }
+        color: "white"
+        opacity: rb.k
+        visible: rb.k > 0
     }
     Symbol {
         anchors.centerIn: parent
@@ -53,7 +57,7 @@ Item {
         width: 34 * rb.size / 64 * rb.u; height: width
         name: rb.icon
         weight: 2.4
-        color: rb.white ? Theme.focusFg : Theme.fg
+        color: Qt.tint(Theme.fg, Qt.rgba(Theme.focusFg.r, Theme.focusFg.g, Theme.focusFg.b, rb.k))
     }
     // a pointer like a card's: the row around it takes the focus, a click is the button's
     Pointer { id: pt; okKey: false; tick: "soft"; sinks: !Theme.touch; onTapped: rb.clicked() }

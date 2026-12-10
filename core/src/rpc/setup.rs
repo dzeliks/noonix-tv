@@ -70,8 +70,7 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
                     return Err(e);
                 }
             };
-            let m = v["mbps"].clone();
-            store::with(move |c| store::set_setting(c, "app", "bench_net", &m)).await?;
+            crate::quality::keep_reading(v["mbps"].clone()).await?;
             Ok(v)
         }
         "bench.sample" => Ok(json!({ "path": crate::bench::sample().await? })),
@@ -91,13 +90,46 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
             Ok(v)
         }
         "quality.options" => Ok(crate::quality::options().await),
+        // the app is up: with auto and check-on-open, the internet is measured again (quietly: a failed
+        // reading keeps the last one, unlike the speed check's own run)
+        "quality.opened" => {
+            let o = crate::quality::options().await;
+            if o["auto"] == true && o["checkOnOpen"] == true {
+                if let Ok(v) = crate::bench::internet().await {
+                    crate::quality::keep_reading(v["mbps"].clone()).await?;
+                    let _ = store::with(|c| store::cache_drop_prefix(c, "streams:")).await;
+                }
+            }
+            Ok(crate::quality::options().await)
+        }
+        // this run only (the player's "not smooth" suggestion): {id} or {id: null}
+        "quality.session" => {
+            let id = args.get("id").and_then(Value::as_str);
+            if id.is_some_and(|i| !crate::quality::LEVELS.iter().any(|l| l.id == i)) {
+                bail!("unknown quality level");
+            }
+            crate::quality::set_session(id);
+            let _ = store::with(|c| store::cache_drop_prefix(c, "streams:")).await;
+            Ok(crate::quality::options().await)
+        }
         "quality.set" => {
             let id = arg_str(args, "id")?;
-            if !crate::quality::LEVELS.iter().any(|l| l.id == id) {
+            if id != crate::quality::AUTO && !crate::quality::LEVELS.iter().any(|l| l.id == id) {
                 bail!("unknown quality level");
             }
             let v = json!(id);
-            store::with(move |c| store::set_setting(c, "app", "quality", &v)).await?;
+            // checking on open is there to keep recommended current: a fixed level ends it
+            let fixed = id != crate::quality::AUTO;
+            store::with(move |c| {
+                store::set_setting(c, "app", "quality", &v)?;
+                if fixed {
+                    store::set_setting(c, "app", "bench_on_open", &json!(false))?;
+                }
+                Ok(())
+            })
+            .await?;
+            // a choice made for good ends the player's "lighter for now"
+            crate::quality::set_session(None);
             // the other addons' answers were ranked for the old level
             let _ = store::with(|c| store::cache_drop_prefix(c, "streams:")).await;
             crate::local::changed("quality");

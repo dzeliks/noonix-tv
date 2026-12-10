@@ -154,17 +154,9 @@ final class SetupModel {
             }
         case "subtitles":
             guard let opts = langOptions?["subtitles"] as? [[String: Any]] else { break }
-            out.append(Line(label: L("Find extra subtitles"), detail: L("For languages the video doesn't have, free through Stremio's OpenSubtitles addon"),
+            // the free sources need nothing; an opensubtitles.com key or titlovi.com account stays in settings › accounts
+            out.append(Line(label: L("Find extra subtitles"), detail: L("For languages the video doesn't have: free, from several subtitle sites"),
                             checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs"))
-            let os = account("opensubtitles"), osOn = os["set"] as? Bool == true && appS["opensubtitles"] as? Bool != false
-            out.append(Line(label: L("Use my OpenSubtitles.com account"), detail: L("Searches there first with your own API key (opensubtitles.com › Consumers). Signing in raises the daily limit"),
-                            checkable: true, checked: osOn, act: "os"))
-            if osOn {
-                out.append(Line(label: L("OpenSubtitles API key"), detail: os["preview"] as? String ?? "", value: L("Change"), act: "cred:OPENSUBTITLES_API_KEY"))
-                let user = os["user"] as? String
-                out.append(Line(label: L("Sign in (optional)"), detail: user.map { L("Signed in as %1", $0) } ?? L("Without it the limit is a few subtitles a day per home"),
-                                value: user != nil ? L("Change") : "›", act: "oslogin"))
-            }
             out.append(Line(label: L("Balkan mode"), detail: L("Treats Serbian, Croatian and Bosnian as one choice and always picks the best of them"),
                             checkable: true, checked: s["balkanOn"] as? Bool == true, act: "balkan"))
             out.append(Line(label: L("Languages"), header: true))
@@ -286,6 +278,15 @@ final class SetupModel {
         } else if a == "bench" {
             speed.measured = { [weak self] in Task { self?.quality = await self?.json("quality.options") as? [String: Any] ?? self?.quality } }
             speed.open(auto: speed.netValue == nil || speed.devValue == nil, app: app)
+        } else if a == "quality:onopen" {
+            Task {
+                // setup: no pick yet counts as recommended
+                let auto = quality?["auto"] as? Bool == true || quality?["chosen"] as? Bool != true
+                let on = !(auto && quality?["checkOnOpen"] as? Bool == true)
+                if on { _ = await json("quality.set", ["id": "auto"]) }
+                _ = await json("settings.setApp", ["key": "bench_on_open", "value": on])
+                quality = await json("quality.options") as? [String: Any] ?? quality
+            }
         } else if a.hasPrefix("quality:") {
             Task { quality = await json("quality.set", ["id": String(a.dropFirst(8))]) as? [String: Any] ?? quality }
         } else if a.hasPrefix("lang:") {
@@ -316,13 +317,6 @@ final class SetupModel {
             }
         } else if a.hasPrefix("cred:") {
             app.enterCredential(String(a.dropFirst(5))) { [weak self] in Task { await self?.refresh(app: app) } }
-        } else if a == "os" {
-            let set = account("opensubtitles")["set"] as? Bool == true
-            let on = !(set && appS["opensubtitles"] as? Bool != false)
-            setApp("opensubtitles", on)
-            if on && !set { app.enterCredential("OPENSUBTITLES_API_KEY") { [weak self] in Task { await self?.refresh() } } }
-        } else if a == "oslogin" {
-            app.enterOpenSubtitlesLogin { [weak self] in Task { await self?.refresh() } }
         } else if a.hasPrefix("app:") {
             let k = String(a.dropFirst(4))
             setApp(k, !appOn(k))
@@ -366,7 +360,7 @@ final class SetupModel {
         if name == "benchmark", !speed.running, speed.netValue == nil, speed.devValue == nil, !skipSure {
             app.confirm = ConfirmModel(
                 title: L("Skip the speed check?"),
-                detail: L("Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Sources › Picture quality."),
+                detail: L("Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Quality."),
                 ok: L("Skip Anyway"), cancel: L("Run It"),
                 yes: { [weak self, weak app] in
                     guard let self, let app else { return }
@@ -380,9 +374,9 @@ final class SetupModel {
                 })
             return
         }
-        // continuing without a pick keeps the recommended one
-        if name == "quality", let q = quality, q["chosen"] as? Bool != true, let rec = q["recommended"] as? String {
-            Task { quality = await json("quality.set", ["id": rec]) as? [String: Any] ?? quality }
+        // continuing without a pick keeps automatic: it follows the speed check from then on
+        if name == "quality", let q = quality, q["chosen"] as? Bool != true {
+            Task { quality = await json("quality.set", ["id": "auto"]) as? [String: Any] ?? quality }
         }
         if name == "audio" || name == "subtitles" {
             let l = languages, s = subtitles

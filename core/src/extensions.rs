@@ -217,6 +217,10 @@ pub fn parse(text: &str) -> Result<Manifest> {
         let probe = probe(a).filter(|p| !p.contains(['{', '}']));
         let Some(probe) = probe else { bail!("An address in the extension asks for something Noonix TV doesn't have") };
         stremio::check_url(&probe)?;
+        // a debrid key in plain http across the internet: never
+        if !placeholders(a).is_empty() && stremio::unencrypted(&probe) {
+            bail!("An address in the extension would send your key without encryption (http)");
+        }
     }
     let needs = m.needs();
     // a blank key is a shared file's empty slot: the user is asked for theirs like with no key at all
@@ -327,6 +331,8 @@ pub async fn preview(args: &Value) -> Result<Value> {
         "token": t, "kind": "addon", "name": a.name, "version": a.version,
         "description": v.get("description").and_then(Value::as_str).unwrap_or(""),
         "hosts": [host(&a.manifest_url)],
+        // plain http off this network: the sheet says it isn't encrypted
+        "unencrypted": stremio::unencrypted(&a.manifest_url),
         "resources": a.resources, "types": a.types,
         "keys": [], "torrents": false, "patterns": Patterns::default(),
         "installed": store::with({ let u = a.manifest_url.clone(); move |c| Ok(c.query_row("select 1 from addons where manifest_url = ?1", params![u], |_| Ok(())).optional()?.is_some()) }).await?,
@@ -368,6 +374,7 @@ async fn describe_extension(m: Manifest, source: String) -> Result<Value> {
         "token": t, "kind": "extension", "id": m.id, "name": m.name, "version": m.version,
         "description": m.description, "author": m.author,
         "addons": m.addons.len(), "hosts": hosts, "keys": key_lines(&m),
+        "unencrypted": m.addons.iter().any(|a| probe(a).is_some_and(|p| stremio::unencrypted(&p))),
         "torrents": m.torrents, "patterns": m.patterns,
         "installed": installed.is_some(), "installedVersion": installed,
         "source": if source == "file" { "file".to_owned() } else { config::preview(&source) },
@@ -612,7 +619,10 @@ mod tests {
     fn refuses_what_it_cant_trust() {
         assert!(parse(&SAMPLE.replace("\"noonix\": 1", "\"noonix\": 2")).is_err());
         assert!(parse(&SAMPLE.replace("example.remux-first", "Bad Id")).is_err());
-        assert!(parse(&SAMPLE.replace("https://other", "http://other")).is_err());
+        // http is fine without a key, never with one off the home network
+        assert!(parse(&SAMPLE.replace("https://other", "http://other")).is_ok());
+        assert!(parse(&SAMPLE.replace("https://addon.example.com/{torbox}", "http://addon.example.com/{torbox}")).is_err());
+        assert!(parse(&SAMPLE.replace("https://addon.example.com/{torbox}", "http://192.168.1.9:8080/{torbox}")).is_ok());
         assert!(parse(&SAMPLE.replace("{torbox}", "{premiumize}")).is_err());
         assert!(parse(&SAMPLE.replace("\"HC\"", "\"/(/\"")).is_err());
         assert!(parse("{\"name\": \"x\"}").is_err());

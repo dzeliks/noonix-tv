@@ -68,6 +68,8 @@ function previewScreen(app: App, p: extensions.Preview, after?: () => void): Scr
         const np = p.patterns.preferred.length, nx = p.patterns.excluded.length
         if (np || nx) rows.push({ label: tr("Release patterns"), value: function () { return tr("%1 preferred · %2 hidden", np, nx) },
             hint: p.patterns.preferred.concat(p.patterns.excluded).join(", "), inert: true, ok: function () { /* info */ } })
+        if (p.unencrypted) rows.push({ label: tr("Not encrypted (http)"), value: function () { return "" },
+            hint: tr("What it's asked, and its address, can be read on the way"), inert: true, ok: function () { /* info */ } })
         if (p.torrents) rows.push({ label: tr("Its sources include torrents"),
             value: function () { return settings.all().torrents ? tr("Allowed") : tr("Asks first") },
             hint: tr("Download only, at your own risk. While it's off, torrent sources stay hidden"), inert: true, ok: function () { /* info */ } })

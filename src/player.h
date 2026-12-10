@@ -46,6 +46,8 @@ class Player : public QObject
     Q_PROPERTY(QString subText READ subText NOTIFY subTextChanged)
     Q_PROPERTY(bool subLifted READ subLifted NOTIFY subTextChanged)
     Q_PROPERTY(double subLiftPos READ subLiftPos NOTIFY subTextChanged)
+    // subtitle size in percent (80 / 100 / 125 / 150): the title's own, else the default from settings
+    Q_PROPERTY(int subSize READ subSize NOTIFY subSizeChanged)
     // when the line on screen came up (seconds, timing included; -1 none): only while watchSubLine is on
     Q_PROPERTY(double subStart READ subStart NOTIFY subTextChanged)
 
@@ -58,6 +60,7 @@ public:
     QString subText() const { return m_subText; }
     bool subLifted() const { return m_subLifted; }
     double subLiftPos() const { return m_subLiftPos; }
+    int subSize() const { return m_subSize; }
     double subStart() const { return m_subStart; }
     void setVideo(VideoSurface *v) { m_video = v; }
     void setWindow(QQuickWindow *w) { m_window = w; }
@@ -119,6 +122,8 @@ public:
     // subtitles move above the controls while they're up
     // pos: where the lifted line's foot goes, in % of the height (just above the controls)
     Q_INVOKABLE void setSubtitleLift(bool on, double pos = 77);
+    // the player's size line: on at once, kept for this title (a show: all its episodes)
+    Q_INVOKABLE void setSubSize(int percent);
     Q_INVOKABLE void stop();
     // the speed check: decodes the clip the way playback does (hardware decoding, copied back) on
     // a second, silent mpv and counts frames. benchDecoded(fps, done) along the way, fps 0 = failed
@@ -141,6 +146,7 @@ signals:
     void volumeChanged();
     void subDelayChanged();
     void subTextChanged();
+    void subSizeChanged();
     void notice(const QString &text);
     void ended(bool completed);
 
@@ -148,7 +154,7 @@ private:
     void drain();
     void onFileLoaded();
     void onEnd(const QString &reason, const QString &error);
-    void tick(const QString &reason);
+    void tick(const QString &reason, double stall = -1);
     void setState(const QString &s, const QString &error = {});
     void refreshTracks();
     void subChanged();
@@ -174,12 +180,15 @@ private:
     bool m_watchLine = false;   // sub-text observed for the timing bar
     double m_subStart = -1;
     double m_subLiftPos = 77;
+    int m_subSize = 100;
     bool m_subLifted = false;   // the video has its own surface (windows hdr, android)
     bool m_renderReady = false;
     std::function<void()> m_pendingLoad;
     double m_pos = 0, m_dur = 0, m_cache = 0;
     bool m_paused = false, m_buffering = false;
     QElapsedTimer m_posEmit;
+    QElapsedTimer m_stall;    // waiting for data while playing (the core counts them: "not smooth")
+    QElapsedTimer m_restart;  // since the picture last (re)started: a wait right after a seek is the seek's
     QTimer m_tickTimer;
 #ifdef Q_OS_ANDROID
     QTimer m_firstFrame;

@@ -182,6 +182,10 @@
             <translation>Nudi %1</translation>
         </message>
         <message>
+            <source>Not encrypted (http): what it's asked, and its address, can be read on the way</source>
+            <translation>Nije šifrovano (http): šta se traži i njegova adresa mogu da se pročitaju usput</translation>
+        </message>
+        <message>
             <source>Didn't answer last time</source>
             <translation>Prošli put se nije javio</translation>
         </message>
@@ -341,7 +345,7 @@
         </message>
         <message>
             <source>Windows and macOS sharing, most NAS boxes</source>
-            <translation>Deljenje na Windows-u i macOS-u, većina NAS uređaja</translation>
+            <translation>Deljenje u Windowsu i macOS-u, većina NAS uređaja</translation>
         </message>
         <message>
             <source>Nextcloud, many NAS boxes and file apps</source>
@@ -353,11 +357,11 @@
         </message>
         <message>
             <source>The computer or NAS and its share, like 192.168.1.20/Media or nas.local/Videos</source>
-            <translation>Računar ili NAS i njegov deljeni folder, npr. 192.168.1.20/Media ili nas.local/Videos</translation>
+            <translation>Računar ili NAS i deljena fascikla, npr. 192.168.1.20/Media ili nas.local/Videos</translation>
         </message>
         <message>
             <source>Like 192.168.1.20:8080/dav, or the whole address with https:// for a secure one</source>
-            <translation>Npr. 192.168.1.20:8080/dav, ili cela adresa sa https:// za bezbednu vezu</translation>
+            <translation>Npr. 192.168.1.20:8080/dav, ili cela adresa sa https:// za zaštićenu vezu</translation>
         </message>
         <message>
             <source>Like 192.168.1.20 or nas.local:2121</source>
@@ -413,7 +417,7 @@
         </message>
         <message>
             <source>Add a network share</source>
-            <translation>Dodaj mrežni folder</translation>
+            <translation>Dodaj mrežni disk</translation>
         </message>
         <message>
             <source>SMB, WebDAV or FTP: a NAS or another computer</source>
@@ -421,11 +425,11 @@
         </message>
         <message>
             <source>Forget this share</source>
-            <translation>Zaboravi ovaj mrežni folder</translation>
+            <translation>Zaboravi ovaj disk</translation>
         </message>
         <message>
             <source>Its folders leave the library too</source>
-            <translation>Njegovi folderi izlaze i iz biblioteke</translation>
+            <translation>Njegove fascikle izlaze i iz biblioteke</translation>
         </message>
         <message>
             <source>That didn't work</source>
@@ -501,6 +505,18 @@
     <context>
         <name>KeyEntry</name>
         <message>
+            <source>Send to the TV</source>
+            <translation>Pošalji na TV</translation>
+        </message>
+        <message>
+            <source>Sent over your home network, not encrypted. This page works once.</source>
+            <translation>Šalje se preko kućne mreže, bez šifrovanja. Ova stranica radi jednom.</translation>
+        </message>
+        <message>
+            <source>Sent. Look at the TV.</source>
+            <translation>Poslato. Pogledaj TV.</translation>
+        </message>
+        <message>
             <source>Checking…</source>
             <translation>Proveravam…</translation>
         </message>
@@ -525,12 +541,24 @@
             <translation>Gotovo</translation>
         </message>
         <message>
+            <source>Or type it on your phone: scan the code, or open %1</source>
+            <translation>Ili ukucaj na telefonu: skeniraj kod ili otvori %1</translation>
+        </message>
+        <message>
             <source>A real keyboard works too, and Ctrl+V pastes. Back closes this.</source>
             <translation>Radi i prava tastatura, a Ctrl+V lepi. Nazad zatvara.</translation>
         </message>
         <message>
             <source>Ctrl+V pastes, Enter is done, Esc closes this.</source>
             <translation>Ctrl+V lepi, Enter završava, Esc zatvara.</translation>
+        </message>
+        <message>
+            <source>Or type it on your phone</source>
+            <translation>Ili ukucaj na telefonu</translation>
+        </message>
+        <message>
+            <source>Scan it with the camera, or open</source>
+            <translation>Skeniraj kamerom ili otvori</translation>
         </message>
     </context>
     <context>
@@ -802,6 +830,42 @@
             <translation>Izaberi drugi izvor</translation>
         </message>
         <message>
+            <source>Light</source>
+            <translation>Štedljivo</translation>
+        </message>
+        <message>
+            <source>Full HD</source>
+            <translation>Full HD</translation>
+        </message>
+        <message>
+            <source>4K</source>
+            <translation>4K</translation>
+        </message>
+        <message>
+            <source>Maximum</source>
+            <translation>Maksimalno</translation>
+        </message>
+        <message>
+            <source>This device is struggling with this one</source>
+            <translation>Ovaj uređaj se muči sa ovim</translation>
+        </message>
+        <message>
+            <source>Playback keeps stopping to load</source>
+            <translation>Reprodukcija stalno staje da učita</translation>
+        </message>
+        <message>
+            <source>%1 · try %2 for now?</source>
+            <translation>%1 · probaj %2 za sada?</translation>
+        </message>
+        <message>
+            <source>Switch</source>
+            <translation>Prebaci</translation>
+        </message>
+        <message>
+            <source>%1 until you quit · Settings › Quality changes it for good</source>
+            <translation>%1 dok ne izađeš · Podešavanja › Kvalitet to menja trajno</translation>
+        </message>
+        <message>
             <source>Switching source…</source>
             <translation>Menjam izvor…</translation>
         </message>
@@ -846,6 +910,10 @@
             <translation>Drugi titlovi ne odgovaraju, pa ih pomeri ovde</translation>
         </message>
         <message>
+            <source>That source took too long, trying another</source>
+            <translation>Taj izvor se predugo učitava, probam drugi</translation>
+        </message>
+        <message>
             <source>Couldn't keep the timing</source>
             <translation>Pomeranje nije sačuvano</translation>
         </message>
@@ -856,6 +924,10 @@
         <message>
             <source>Dolby Vision without HDR10 · switching to another version</source>
             <translation>Dolby Vision bez HDR10 · prebacujem na drugu verziju</translation>
+        </message>
+        <message>
+            <source>No subtitles found in your languages</source>
+            <translation>Nema titlova na tvojim jezicima</translation>
         </message>
         <message>
             <source>Who's watching?</source>
@@ -1009,7 +1081,7 @@
         </message>
         <message>
             <source>While watching: say if the source and subtitles fit</source>
-            <translation>Tokom gledanja: reci da li su izvor i titlovi dobri</translation>
+            <translation>Tokom gledanja: reci da li se izvor i titlovi poklapaju</translation>
         </message>
         <message>
             <source>Tap the screen while watching, then the speech bubble, to say if the source and subtitles fit.</source>
@@ -1491,10 +1563,6 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Pokreni</translation>
         </message>
         <message>
-            <source>Last time: %1 Mbit/s down, %2</source>
-            <translation>Prošli put: %1 Mbit/s, %2</translation>
-        </message>
-        <message>
             <source>Last time: no internet reading, %1</source>
             <translation>Prošli put: internet nije izmeren, %1</translation>
         </message>
@@ -1687,10 +1755,6 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Koristi moj OpenSubtitles.com nalog</translation>
         </message>
         <message>
-            <source>Searches there first; otherwise Stremio's free OpenSubtitles addon</source>
-            <translation>Prvo traži tamo, inače besplatni OpenSubtitles dodatak za Stremio</translation>
-        </message>
-        <message>
             <source>OpenSubtitles API key</source>
             <translation>OpenSubtitles API ključ</translation>
         </message>
@@ -1799,16 +1863,12 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Nađi dodatne titlove</translation>
         </message>
         <message>
-            <source>From OpenSubtitles, for your subtitle languages the file doesn't have</source>
-            <translation>Sa OpenSubtitles-a, za tvoje jezike koje fajl nema</translation>
-        </message>
-        <message>
             <source>Fast intro</source>
             <translation>Brz uvod</translation>
         </message>
         <message>
             <source>Opens without the launch animation</source>
-            <translation>Otvara se bez uvodne animacije</translation>
+            <translation>Otvara se bez početne animacije</translation>
         </message>
         <message>
             <source>HDR</source>
@@ -1859,6 +1919,10 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Pretraga</translation>
         </message>
         <message>
+            <source>Quality</source>
+            <translation>Kvalitet</translation>
+        </message>
+        <message>
             <source>System</source>
             <translation>Sistem</translation>
         </message>
@@ -1899,12 +1963,44 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Podešavanje</translation>
         </message>
         <message>
+            <source>Checked %1</source>
+            <translation>Provereno %1</translation>
+        </message>
+        <message>
+            <source>%1 Mbit/s down, %2</source>
+            <translation>%1 Mbit/s preuzimanje, %2</translation>
+        </message>
+        <message>
+            <source>Titlovi.com account</source>
+            <translation>Titlovi.com nalog</translation>
+        </message>
+        <message>
+            <source>Free account: more Serbian, Croatian and Bosnian subtitles</source>
+            <translation>Besplatan nalog: više srpskih, hrvatskih i bosanskih titlova</translation>
+        </message>
+        <message>
+            <source>Also searches there with your own key; the free sources work without it</source>
+            <translation>Traži i tamo, sa tvojim ključem; besplatni izvori rade i bez njega</translation>
+        </message>
+        <message>
+            <source>Subtitle size</source>
+            <translation>Veličina titlova</translation>
+        </message>
+        <message>
+            <source>For every video; the player's subtitles menu changes it for one title</source>
+            <translation>Za svaki snimak; meni titlova u plejeru je menja za jedan naslov</translation>
+        </message>
+        <message>
             <source>Skip buttons</source>
             <translation>Dugmad za preskakanje</translation>
         </message>
         <message>
             <source>How long Skip Intro and Skip Recap stay up if you don't press them</source>
             <translation>Koliko dugo Preskoči špicu i Preskoči rezime ostaju ako ih ne pritisneš</translation>
+        </message>
+        <message>
+            <source>From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have</source>
+            <translation>Sa OpenSubtitles, Titlovi.com i tvojih addona za titlove, za jezike koje fajl nema</translation>
         </message>
         <message>
             <source>Lightbar off, player light low</source>
@@ -2089,6 +2185,14 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Couldn't update</source>
             <translation>Ažuriranje nije uspelo</translation>
+        </message>
+        <message>
+            <source>Titlovi.com username</source>
+            <translation>Titlovi.com korisničko ime</translation>
+        </message>
+        <message>
+            <source>Titlovi.com password</source>
+            <translation>Titlovi.com lozinka</translation>
         </message>
         <message>
             <source>OpenSubtitles username</source>
@@ -2306,32 +2410,8 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>TMDB ključ</translation>
         </message>
         <message>
-            <source>For languages the video doesn't have, free through Stremio's OpenSubtitles addon</source>
-            <translation>Za jezike koje video nema, besplatno preko OpenSubtitles dodatka za Stremio</translation>
-        </message>
-        <message>
-            <source>Use my OpenSubtitles.com account</source>
-            <translation>Koristi moj OpenSubtitles.com nalog</translation>
-        </message>
-        <message>
-            <source>Searches there first with your own API key (opensubtitles.com › Consumers). Signing in raises the daily limit</source>
-            <translation>Prvo traži tamo, sa tvojim API ključem (opensubtitles.com › Consumers). Prijava podiže dnevno ograničenje</translation>
-        </message>
-        <message>
             <source>OpenSubtitles API key</source>
             <translation>OpenSubtitles API ključ</translation>
-        </message>
-        <message>
-            <source>Sign in (optional)</source>
-            <translation>Prijava (nije obavezna)</translation>
-        </message>
-        <message>
-            <source>Signed in as %1</source>
-            <translation>Prijava: %1</translation>
-        </message>
-        <message>
-            <source>Without it the limit is a few subtitles a day per home</source>
-            <translation>Bez nje ograničenje je par titlova dnevno po domaćinstvu</translation>
         </message>
         <message>
             <source>Balkan mode</source>
@@ -2450,28 +2530,16 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Dnevna provera nije promenjena</translation>
         </message>
         <message>
-            <source>OpenSubtitles username</source>
-            <translation>OpenSubtitles korisničko ime</translation>
-        </message>
-        <message>
-            <source>Username</source>
-            <translation>Korisničko ime</translation>
-        </message>
-        <message>
-            <source>OpenSubtitles password</source>
-            <translation>OpenSubtitles lozinka</translation>
-        </message>
-        <message>
-            <source>Password</source>
-            <translation>Lozinka</translation>
-        </message>
-        <message>
             <source>Couldn't save it</source>
             <translation>Nije sačuvano</translation>
         </message>
         <message>
             <source>TMDB API key</source>
             <translation>TMDB API ključ</translation>
+        </message>
+        <message>
+            <source>For languages the video doesn't have: free, from several subtitle sites</source>
+            <translation>Za jezike koje video nema: besplatno, sa više sajtova za titlove</translation>
         </message>
         <message>
             <source>themoviedb.org › Settings › API › API Key (the short one)</source>
@@ -2512,10 +2580,6 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Skip the speed check?</source>
             <translation>Preskočiti proveru brzine?</translation>
-        </message>
-        <message>
-            <source>Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Sources › Picture quality.</source>
-            <translation>Bez nje Noonix TV može samo da nagađa šta ova veza i ovaj uređaj mogu da puste, pa neki snimci mogu da seckaju ili da se uopšte ne puste. Kvalitet slike možeš sam da podesiš bilo kad u Podešavanja › Izvori › Kvalitet slike.</translation>
         </message>
         <message>
             <source>Skip Anyway</source>
@@ -2568,6 +2632,10 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Continue</source>
             <translation>Nastavi</translation>
+        </message>
+        <message>
+            <source>Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Quality.</source>
+            <translation>Bez nje Noonix TV može samo da pogađa šta ova veza i ovaj uređaj mogu da puste, pa neki video može da secka ili da se uopšte ne pusti. Kvalitet slike uvek možeš da podesiš u Podešavanja › Kvalitet.</translation>
         </message>
         <message>
             <source>Skip for Now</source>
@@ -2650,6 +2718,10 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>This device</source>
             <translation>Ovaj uređaj</translation>
+        </message>
+        <message>
+            <source>Usenet</source>
+            <translation>Usenet</translation>
         </message>
         <message>
             <source>%1 sharing</source>
@@ -2823,16 +2895,16 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Prošli put se nije javio</translation>
         </message>
         <message>
+            <source>Paste its address: a Stremio addon (ends in manifest.json) or a Noonix TV extension</source>
+            <translation>Nalepi njegovu adresu: Stremio addon (završava se na manifest.json) ili Noonix TV ekstenziju</translation>
+        </message>
+        <message>
             <source>Open an extension file</source>
             <translation>Otvori fajl ekstenzije</translation>
         </message>
         <message>
             <source>Add an addon or extension by link</source>
             <translation>Dodaj addon ili ekstenziju preko linka</translation>
-        </message>
-        <message>
-            <source>Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension online. Optional</source>
-            <translation>Njegova web adresa: Stremio addon (…/manifest.json) ili Noonix TV ekstenzija sa interneta. Nije obavezno</translation>
         </message>
         <message>
             <source>Open a .noonix file</source>
@@ -3070,7 +3142,7 @@ Ono što ne valja sređuje se automatski.</translation>
         </message>
         <message>
             <source>Without the internet check it follows the device. Change it any time in Settings › Sources</source>
-            <translation>Bez provere interneta važi uređaj. Promeni bilo kad u Podešavanja › Izvori</translation>
+            <translation>Bez provere interneta prati uređaj. Promeni to kad god hoćeš u Podešavanja › Izvori</translation>
         </message>
         <message>
             <source>No internet, so it follows the device. Change it any time in Settings › Sources</source>
@@ -3101,8 +3173,8 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Preskočiti proveru interneta?</translation>
         </message>
         <message>
-            <source>Without it the picture quality follows this device alone, so some videos may stutter or not play at all. You can set it yourself any time in Settings › Sources › Picture quality.</source>
-            <translation>Bez nje kvalitet slike zavisi samo od ovog uređaja, pa neki snimci mogu da seckaju ili da se uopšte ne puste. Možeš sam da ga podesiš bilo kad u Podešavanja › Izvori › Kvalitet slike.</translation>
+            <source>Without it the picture quality follows this device alone, so some videos may stutter or not play at all. You can set it yourself any time in Settings › Quality.</source>
+            <translation>Bez nje kvalitet slike prati samo ovaj uređaj, pa neki video može da secka ili da se uopšte ne pusti. Uvek ga možeš podesiti u Podešavanja › Kvalitet.</translation>
         </message>
         <message>
             <source>Skip Anyway</source>
@@ -3122,6 +3194,14 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>tomorrow</source>
             <translation>sutra</translation>
+        </message>
+        <message>
+            <source>yesterday</source>
+            <translation>juče</translation>
+        </message>
+        <message>
+            <source>%1 at %2</source>
+            <translation>%1 u %2</translation>
         </message>
         <message>
             <source>TorBox API key</source>
@@ -3188,6 +3268,34 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Sve, do netaknutih kopija od 60 GB i više</translation>
         </message>
         <message>
+            <source>%1 for now</source>
+            <translation>%1 za sada</translation>
+        </message>
+        <message>
+            <source>Until you quit, after playback kept stopping. OK goes back now</source>
+            <translation>Dok ne izađeš, jer je reprodukcija stalno stajala. OK vraća odmah</translation>
+        </message>
+        <message>
+            <source>Undo</source>
+            <translation>Poništi</translation>
+        </message>
+        <message>
+            <source>Recommended</source>
+            <translation>Preporučeno</translation>
+        </message>
+        <message>
+            <source>%1 here, from the last speed check</source>
+            <translation>%1 ovde, po poslednjoj proveri brzine</translation>
+        </message>
+        <message>
+            <source>Check the speed when the app opens</source>
+            <translation>Proveri brzinu kad se aplikacija otvori</translation>
+        </message>
+        <message>
+            <source>Measures your connection in the background and plays in the quality it suggests</source>
+            <translation>Meri tvoju vezu u pozadini i pušta u kvalitetu koji predloži</translation>
+        </message>
+        <message>
             <source>Low memory mode plays up to Full HD</source>
             <translation>Režim male memorije pušta najviše Full HD</translation>
         </message>
@@ -3202,10 +3310,6 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Not measured yet: may stutter here</source>
             <translation>Još nije izmereno: može da secka</translation>
-        </message>
-        <message>
-            <source>%1 (Recommended)</source>
-            <translation>%1 (preporučeno)</translation>
         </message>
         <message>
             <source>Unknown</source>
@@ -3259,8 +3363,20 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Titlovi kakvi su stigli</translation>
         </message>
         <message>
-            <source>OK  heard it     ◀ ▶  0.1 s     ▲ ▼  1 s     Back  close</source>
-            <translation>OK  čujem     ◀ ▶  0,1 s     ▲ ▼  1 s     Nazad  zatvori</translation>
+            <source>◀ ▶  choose     OK  press     ▲  timing</source>
+            <translation>◀ ▶  biraj     OK  pritisni     ▲  vreme</translation>
+        </message>
+        <message>
+            <source>OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  close</source>
+            <translation>OK  čujem     ◀ ▶  0,1 s     ▼  reprodukcija     Nazad  zatvori</translation>
+        </message>
+        <message>
+            <source>◀ ▶  0.1 s (hold: faster)     ▼  playback     OK  keep     Back  undo</source>
+            <translation>◀ ▶  0,1 s (drži: brže)     ▼  reprodukcija     OK  sačuvaj     Nazad  poništi</translation>
+        </message>
+        <message>
+            <source>Other Subtitles  %1/%2</source>
+            <translation>Drugi titlovi  %1/%2</translation>
         </message>
         <message>
             <source>◀ ▶  choose     OK  pick     Back  back</source>
@@ -3269,10 +3385,6 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Back  back</source>
             <translation>Nazad  nazad</translation>
-        </message>
-        <message>
-            <source>◀ ▶  0.1 s     ▲ ▼  1 s     OK  keep     Back  undo</source>
-            <translation>◀ ▶  0,1 s     ▲ ▼  1 s     OK  sačuvaj     Nazad  poništi</translation>
         </message>
         <message>
             <source>On Screen</source>
@@ -3325,17 +3437,17 @@ Ono što ne valja sređuje se automatski.</translation>
             <source>Library</source>
             <translation>Biblioteka</translation>
         </message>
+        <message>
+            <source>Search</source>
+            <translation>Pretraga</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>Podešavanja</translation>
+        </message>
     </context>
     <context>
         <name>Tracks</name>
-        <message>
-            <source>No subtitles in your languages for this one</source>
-            <translation>Nema titlova na tvojim jezicima za ovo</translation>
-        </message>
-        <message>
-            <source>OpenSubtitles isn't answering, try again in a bit</source>
-            <translation>OpenSubtitles se ne javlja, probaj ponovo malo kasnije</translation>
-        </message>
         <message>
             <source>Image</source>
             <translation>Slikovni</translation>
@@ -3368,6 +3480,14 @@ Ono što ne valja sređuje se automatski.</translation>
             <source>made for %1</source>
             <translation>za verziju %1</translation>
         </message>
+        <message numerus="yes">
+            <source>%n more, by language</source>
+            <translation>
+                <numerusform>još %n, po jeziku</numerusform>
+                <numerusform>još %n, po jeziku</numerusform>
+                <numerusform>još %n, po jeziku</numerusform>
+            </translation>
+        </message>
         <message>
             <source>Those subtitles didn't load</source>
             <translation>Ti titlovi se nisu učitali</translation>
@@ -3379,6 +3499,18 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>On</source>
             <translation>Uključeno</translation>
+        </message>
+        <message>
+            <source>Subtitle addon</source>
+            <translation>Addon za titlove</translation>
+        </message>
+        <message>
+            <source>Subtitle Size</source>
+            <translation>Veličina titlova</translation>
+        </message>
+        <message>
+            <source>For this title</source>
+            <translation>Za ovaj naslov</translation>
         </message>
         <message>
             <source>All Subtitles</source>
@@ -3393,16 +3525,32 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Pretraga titlova nije uspela</translation>
         </message>
         <message>
-            <source>No subtitles found for this one</source>
-            <translation>Nema pronađenih titlova za ovo</translation>
-        </message>
-        <message>
             <source>Other</source>
             <translation>Ostali</translation>
         </message>
         <message>
             <source>Fits this video</source>
             <translation>Odgovara ovom videu</translation>
+        </message>
+        <message>
+            <source>Small</source>
+            <translation>Mali</translation>
+        </message>
+        <message>
+            <source>Normal</source>
+            <translation>Normalni</translation>
+        </message>
+        <message>
+            <source>Large</source>
+            <translation>Veliki</translation>
+        </message>
+        <message>
+            <source>Larger</source>
+            <translation>Veći</translation>
+        </message>
+        <message>
+            <source>In the video</source>
+            <translation>U videu</translation>
         </message>
         <message>
             <source>Machine translated</source>
@@ -3417,12 +3565,12 @@ Ono što ne valja sređuje se automatski.</translation>
             </translation>
         </message>
         <message>
-            <source>Picked for you</source>
-            <translation>Izabrano za tebe</translation>
-        </message>
-        <message>
             <source>Next to the video</source>
             <translation>Pored snimka</translation>
+        </message>
+        <message>
+            <source>No subtitles in your languages</source>
+            <translation>Nema titlova na tvojim jezicima</translation>
         </message>
         <message>
             <source>Subtitle Timing</source>
@@ -3433,40 +3581,12 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Ranije ili kasnije, po sluhu ili ručno</translation>
         </message>
         <message>
-            <source>Search Subtitles</source>
-            <translation>Potraži titlove</translation>
-        </message>
-        <message>
-            <source>Looking on OpenSubtitles…</source>
-            <translation>Tražim na OpenSubtitles-u…</translation>
-        </message>
-        <message>
-            <source>Nothing new for your languages</source>
-            <translation>Ništa novo za tvoje jezike</translation>
-        </message>
-        <message>
-            <source>Added to the list</source>
-            <translation>Dodato na listu</translation>
-        </message>
-        <message>
-            <source>OpenSubtitles isn't answering</source>
-            <translation>OpenSubtitles se ne javlja</translation>
-        </message>
-        <message>
-            <source>Your languages, from OpenSubtitles</source>
-            <translation>Tvoji jezici, sa OpenSubtitles-a</translation>
-        </message>
-        <message>
             <source>Add Subtitle File</source>
             <translation>Dodaj fajl s titlom</translation>
         </message>
         <message>
             <source>An .srt or .ass file of your own</source>
             <translation>Tvoj .srt ili .ass fajl</translation>
-        </message>
-        <message>
-            <source>Everything found, by language</source>
-            <translation>Sve pronađeno, po jeziku</translation>
         </message>
     </context>
     <context>
@@ -3655,11 +3775,11 @@ Ono što ne valja sređuje se automatski.</translation>
         </message>
         <message>
             <source>That isn't a network share</source>
-            <translation>To nije mrežni folder</translation>
+            <translation>To nije mrežni disk</translation>
         </message>
         <message>
             <source>That network share isn't saved anymore</source>
-            <translation>Taj mrežni folder više nije sačuvan</translation>
+            <translation>Taj mrežni disk više nije sačuvan</translation>
         </message>
         <message>
             <source>Pick SMB, WebDAV or FTP</source>
@@ -3675,7 +3795,7 @@ Ono što ne valja sređuje se automatski.</translation>
         </message>
         <message>
             <source>The server didn't answer</source>
-            <translation>Server se nije javio</translation>
+            <translation>Server nije odgovorio</translation>
         </message>
         <message>
             <source>Couldn't open that folder</source>
@@ -3687,7 +3807,7 @@ Ono što ne valja sređuje se automatski.</translation>
         </message>
         <message>
             <source>That share isn't on the server</source>
-            <translation>Tog deljenog foldera nema na serveru</translation>
+            <translation>Ta deljena fascikla nije na serveru</translation>
         </message>
         <message>
             <source>Couldn't reach the server</source>
@@ -3695,7 +3815,7 @@ Ono što ne valja sređuje se automatski.</translation>
         </message>
         <message>
             <source>Add the share's name to the address, like nas.local/Media</source>
-            <translation>Dodaj ime deljenog foldera u adresu, npr. nas.local/Media</translation>
+            <translation>Dodaj ime deljene fascikle u adresu, npr. nas.local/Media</translation>
         </message>
         <message>
             <source>That doesn't look like a WebDAV address</source>
@@ -3703,7 +3823,7 @@ Ono što ne valja sređuje se automatski.</translation>
         </message>
         <message>
             <source>Network share</source>
-            <translation>Mrežni folder</translation>
+            <translation>Mrežni disk</translation>
         </message>
         <message>
             <source>That address didn't answer</source>
@@ -3790,8 +3910,60 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Ovaj addon ne nudi ništa što Noonix TV može da koristi</translation>
         </message>
         <message>
-            <source>Addon addresses must be https</source>
-            <translation>Adrese addona moraju biti https</translation>
+            <source>Addon addresses start with https:// or http://</source>
+            <translation>Adrese addona počinju sa https:// ili http://</translation>
+        </message>
+        <message>
+            <source>An address in the extension would send your key without encryption (http)</source>
+            <translation>Adresa u ekstenziji bi poslala tvoj ključ bez šifrovanja (http)</translation>
+        </message>
+        <message>
+            <source>This usenet source has no news server</source>
+            <translation>Ovaj usenet izvor nema news server</translation>
+        </message>
+        <message>
+            <source>This usenet release is missing parts</source>
+            <translation>Ovom usenet izdanju fale delovi</translation>
+        </message>
+        <message>
+            <source>This usenet release is split in a way Noonix TV can't read</source>
+            <translation>Ovo usenet izdanje je podeljeno na način koji Noonix TV ne može da pročita</translation>
+        </message>
+        <message>
+            <source>This usenet release has a short part</source>
+            <translation>Ovo usenet izdanje ima nepotpun deo</translation>
+        </message>
+        <message>
+            <source>No video in this usenet release</source>
+            <translation>U ovom usenet izdanju nema videa</translation>
+        </message>
+        <message>
+            <source>That isn't an nzb</source>
+            <translation>To nije nzb</translation>
+        </message>
+        <message>
+            <source>That nzb is too big</source>
+            <translation>Taj nzb je prevelik</translation>
+        </message>
+        <message>
+            <source>This archive has a password</source>
+            <translation>Ova arhiva ima lozinku</translation>
+        </message>
+        <message>
+            <source>This archive is compressed: only stored ones play</source>
+            <translation>Ova arhiva je kompresovana: puštaju se samo nekompresovane</translation>
+        </message>
+        <message>
+            <source>This archive is missing volumes</source>
+            <translation>Ovoj arhivi fale delovi</translation>
+        </message>
+        <message>
+            <source>No video in this archive</source>
+            <translation>U ovoj arhivi nema videa</translation>
+        </message>
+        <message>
+            <source>This kind of archive doesn't play here</source>
+            <translation>Ova vrsta arhive se ovde ne pušta</translation>
         </message>
         <message>
             <source>TorBox works</source>
@@ -3856,6 +4028,18 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Signed in: %1 subtitles a day</source>
             <translation>Prijavljeno: %1 titlova dnevno</translation>
+        </message>
+        <message>
+            <source>Signed in to Titlovi.com</source>
+            <translation>Prijava na Titlovi.com je uspela</translation>
+        </message>
+        <message>
+            <source>titlovi.com didn't accept that name or password</source>
+            <translation>titlovi.com nije prihvatio to ime ili lozinku</translation>
+        </message>
+        <message>
+            <source>titlovi.com didn't answer</source>
+            <translation>titlovi.com nije odgovorio</translation>
         </message>
         <message>
             <source>Removed</source>

@@ -25,6 +25,20 @@ pub const LEVELS: &[Level] = &[
 
 /// installs from before the levels keep what they had: everything
 pub const DEFAULT: &str = "max";
+/// the stored choice that follows the speed check: whatever it recommends at the time
+pub const AUTO: &str = "auto";
+
+/// the level a stored choice comes to (auto: the recommendation from the last readings)
+fn pick(stored: Option<&str>, mbps: Option<f64>, device: Option<u32>) -> &'static Level {
+    match stored {
+        Some(AUTO) => level(recommend(mbps, device)),
+        s => level(s.unwrap_or(DEFAULT)),
+    }
+}
+
+fn readings(net: &Option<Value>, dev: &Option<Value>) -> (Option<f64>, Option<u32>) {
+    (net.as_ref().and_then(Value::as_f64), dev.as_ref().and_then(Value::as_u64).map(|d| d as u32))
+}
 
 pub fn level(id: &str) -> &'static Level {
     LEVELS.iter().find(|l| l.id == id).unwrap_or_else(|| level(DEFAULT))
@@ -38,16 +52,49 @@ pub fn recommend(mbps: Option<f64>, device: Option<u32>) -> &'static str {
     if mbps.is_none() && device.is_none() && best == "max" { "4k" } else { best }
 }
 
+/// a lower level for this run only: the player kept stalling and the viewer took the suggestion.
+/// never stored, so a full quit goes back to the chosen one
+static SESSION: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
+pub fn session() -> Option<&'static str> {
+    *SESSION.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// lower of the two (a session level above the chosen one changes nothing)
+fn held(l: &'static Level) -> &'static Level {
+    let rank = |id: &str| LEVELS.iter().position(|x| x.id == id).unwrap_or(LEVELS.len());
+    match session() {
+        Some(s) if rank(s) < rank(l.id) => level(s),
+        _ => l,
+    }
+}
+
+/// the level one below what this stream is (for the suggestion): 4k -> hd, hd -> light, none under light
+pub fn below(resolution: u32, remux: bool, now: &Level) -> Option<&'static Level> {
+    let at = if remux { "max" } else if resolution > 1080 { "4k" } else if resolution > 720 { "hd" } else { "light" };
+    let at = LEVELS.iter().position(|x| x.id == at)?.min(LEVELS.iter().position(|x| x.id == now.id)?);
+    at.checked_sub(1).map(|i| &LEVELS[i])
+}
+
+/// rpc quality.session {id | null}: holds playback to that level until the app quits
+pub fn set_session(id: Option<&str>) -> Option<&'static str> {
+    let l = id.map(|i| level(i).id);
+    *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = l;
+    l
+}
+
 pub async fn current() -> &'static Level {
     let got = store::with(|c| {
         let mode = store::get_setting(c, "app", "low_memory")?;
         let low_ram = store::get_setting(c, "app", "low_ram")?;
-        Ok((store::get_setting(c, "app", "quality")?, low_memory(mode.as_ref().and_then(Value::as_str), low_ram.as_ref().and_then(Value::as_bool))))
+        let net = store::get_setting(c, "app", "bench_net")?;
+        let dev = store::get_setting(c, "app", "bench_decode")?;
+        Ok((store::get_setting(c, "app", "quality")?, low_memory(mode.as_ref().and_then(Value::as_str), low_ram.as_ref().and_then(Value::as_bool)), readings(&net, &dev)))
     })
     .await
     .ok();
-    let (v, low) = got.unwrap_or((None, false));
-    capped(level(v.as_ref().and_then(Value::as_str).unwrap_or(DEFAULT)), low)
+    let (v, low, (mbps, dev)) = got.unwrap_or((None, false, (None, None)));
+    held(capped(pick(v.as_ref().and_then(Value::as_str), mbps, dev), low))
 }
 
 /// low memory mode: "on", "off" or "auto" (the default: on where the client found little ram, low_ram)
@@ -82,18 +129,30 @@ pub fn over(s: &Stream, l: &Level, runtime_min: Option<f64>) -> bool {
 }
 
 /// what setup and settings show: the choice, the recommendation and why the ones above it may not play well
+/// a new internet reading and when it was taken (settings shows "checked <when>")
+pub async fn keep_reading(mbps: Value) -> anyhow::Result<()> {
+    let at = json!(store::now());
+    store::with(move |c| {
+        store::set_setting(c, "app", "bench_net", &mbps)?;
+        store::set_setting(c, "app", "bench_at", &at)
+    })
+    .await
+}
+
 pub async fn options() -> Value {
-    let (net, dev, cur, low) = store::with(|c| {
+    let (net, dev, cur, low, on_open, at) = store::with(|c| {
         // bench_decode: 4k hdr fps. the old bench_device (sha-256 points) is left alone
         let mode = store::get_setting(c, "app", "low_memory")?;
         let low_ram = store::get_setting(c, "app", "low_ram")?;
         let low = low_memory(mode.as_ref().and_then(Value::as_str), low_ram.as_ref().and_then(Value::as_bool));
-        Ok((store::get_setting(c, "app", "bench_net")?, store::get_setting(c, "app", "bench_decode")?, store::get_setting(c, "app", "quality")?, low))
+        let on_open = store::get_setting(c, "app", "bench_on_open")?.and_then(|v| v.as_bool()).unwrap_or(false);
+        let at = store::get_setting(c, "app", "bench_at")?.and_then(|v| v.as_i64());
+        Ok((store::get_setting(c, "app", "bench_net")?, store::get_setting(c, "app", "bench_decode")?, store::get_setting(c, "app", "quality")?, low, on_open, at))
     })
     .await
-    .unwrap_or((None, None, None, false));
-    let mbps = net.as_ref().and_then(Value::as_f64);
-    let device = dev.as_ref().and_then(Value::as_u64).map(|d| d as u32);
+    .unwrap_or((None, None, None, false, false, None));
+    let (mbps, device) = readings(&net, &dev);
+    let stored = cur.as_ref().and_then(Value::as_str);
     let rec = recommend(mbps, device);
     let levels: Vec<Value> = LEVELS
         .iter()
@@ -108,11 +167,19 @@ pub async fn options() -> Value {
         })
         .collect();
     json!({
-        "current": level(cur.as_ref().and_then(Value::as_str).unwrap_or(DEFAULT)).id,
+        // what plays: with auto, the recommendation
+        "current": pick(stored, mbps, device).id,
         "chosen": cur.is_some(),
+        "auto": stored == Some(AUTO),
+        // auto only: the internet is measured again each time the app opens (quality.opened)
+        "checkOnOpen": on_open,
+        // unix seconds of the last internet reading (none before this was kept)
+        "checkedAt": if net.as_ref().is_some_and(|v| !v.is_null()) { at } else { None },
         "recommended": rec,
         // low memory mode holds playback to this level whatever is chosen
         "lowMemory": low,
+        // this run only (the player's stall suggestion), gone on a full quit
+        "session": session(),
         "mbps": mbps,
         "device": device,
         "levels": levels,
@@ -122,6 +189,27 @@ pub async fn options() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_follows_the_readings() {
+        assert_eq!(pick(Some(AUTO), Some(30.0), Some(10)).id, "hd");
+        assert_eq!(pick(Some(AUTO), Some(200.0), Some(60)).id, "max");
+        // nothing measured: 4k, never a remux gamble
+        assert_eq!(pick(Some(AUTO), None, None).id, "4k");
+        assert_eq!(pick(Some("light"), Some(200.0), Some(60)).id, "light");
+        assert_eq!(pick(None, None, None).id, DEFAULT);
+    }
+
+    #[test]
+    fn one_below_what_plays() {
+        let max = level("max");
+        assert_eq!(below(2160, true, max).map(|l| l.id), Some("4k"));
+        assert_eq!(below(2160, false, max).map(|l| l.id), Some("hd"));
+        assert_eq!(below(1080, false, max).map(|l| l.id), Some("light"));
+        assert!(below(720, false, max).is_none());
+        // a 4k stream on an hd setting (a local file): one below the setting
+        assert_eq!(below(2160, false, level("hd")).map(|l| l.id), Some("light"));
+    }
 
     #[test]
     fn low_memory_keeps_to_1080p() {

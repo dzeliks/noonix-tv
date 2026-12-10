@@ -14,7 +14,7 @@ struct MatchTipView: View {
                 .onTapGesture { app.closeTip(forever: false) }
             VStack(spacing: 0) {
                 // the button it's about, as it looks when focused
-                Image(systemName: "text.bubble")
+                Image(systemName: "questionmark.circle")
                     .font(.system(size: 42 * u, weight: .semibold))
                     .foregroundStyle(Theme.focusFg)
                     .frame(width: 104 * u, height: 104 * u)

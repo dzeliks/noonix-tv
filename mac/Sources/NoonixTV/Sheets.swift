@@ -410,10 +410,15 @@ final class SpeedCheckModel {
         app.speed = self
         Task {
             guard let d = await json("quality.options") else { return }
-            levels = d["levels"] as? [[String: Any]] ?? []
-            if net == .none, let m = (d["mbps"] as? NSNumber)?.doubleValue { net = .value(m) }
-            if dev == .none, let s = (d["device"] as? NSNumber)?.doubleValue {
-                dev = .value(s)
+            // the last readings stand still where they are (a run about to start leaves them at zero): the
+            // needles only ever move while something is measured
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                levels = d["levels"] as? [[String: Any]] ?? []
+                guard !auto else { return }
+                if net == .none, let m = (d["mbps"] as? NSNumber)?.doubleValue { net = .value(m) }
+                if dev == .none, let s = (d["device"] as? NSNumber)?.doubleValue { dev = .value(s) }
             }
             // the sheet fades in first: the download and the decode test start once it's still
             if auto { try? await Task.sleep(for: .milliseconds(350)); run() }
@@ -465,7 +470,7 @@ final class SpeedCheckModel {
         guard net == .running else { run(); return }
         app.confirm = ConfirmModel(
             title: L("Skip the internet check?"),
-            detail: L("Without it the picture quality follows this device alone, so some videos may stutter or not play at all. You can set it yourself any time in Settings › Sources › Picture quality."),
+            detail: L("Without it the picture quality follows this device alone, so some videos may stutter or not play at all. You can set it yourself any time in Settings › Quality."),
             ok: L("Skip Anyway"), cancel: L("Keep Measuring"),
             yes: { [weak self] in self?.skip() })
     }

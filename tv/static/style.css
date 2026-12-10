@@ -72,7 +72,7 @@ html, body {
     position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
     background:
         linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.88) 62%, #000 82%),
-        linear-gradient(to right, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.25) 50%, rgba(0,0,0,0) 75%);
+        linear-gradient(to right, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.35) 50%, rgba(0,0,0,0.18) 100%);
 }
 
 .nav { position: absolute; left: 0; top: 0; width: 1920px; height: 170px; }
@@ -223,8 +223,8 @@ html, body {
 .details { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
 .details .shade-side {
     position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
-    background: -webkit-linear-gradient(left, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.5) 55%, rgba(0, 0, 0, 0.15));
-    background: linear-gradient(to right, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.5) 55%, rgba(0, 0, 0, 0.15));
+    background: -webkit-linear-gradient(left, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.6) 55%, rgba(0, 0, 0, 0.32));
+    background: linear-gradient(to right, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.6) 55%, rgba(0, 0, 0, 0.32));
 }
 .details .shade-low {
     position: absolute; left: 0; bottom: 0; width: 1920px; height: 594px;
@@ -415,13 +415,13 @@ html, body {
 .player .bar { position: absolute; left: 96px; right: 96px; top: 856px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.25); }
 .player .bar .buffered { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.22); }
 .player .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #fff; }
-.player .bar.foc .fill { background: #ef6f9b; }
+.player .bar.foc .fill { background: linear-gradient(90deg, #B8246E, #F0559F 55%, #FF9BCF); }
 .player .bar .knob {
     position: absolute; top: -9px; width: 26px; height: 26px; margin-left: -13px; border-radius: 13px; background: #fff;
     opacity: 0; -webkit-transform: scale(0.2); transform: scale(0.2); transition: opacity 0.16s ease, -webkit-transform 0.16s ease, transform 0.16s ease;
 }
 .player .bar.foc .knob, .player .bar.hov .knob, .player .bar.held .knob { opacity: 1; -webkit-transform: none; transform: none; }
-.player .bar.hov .fill, .player .bar.held .fill { background: #ef6f9b; }
+.player .bar.hov .fill, .player .bar.held .fill { background: linear-gradient(90deg, #B8246E, #F0559F 55%, #FF9BCF); }
 /* the pointer: a taller reach than the 8 px bar, a dot and the time where it points */
 .player .bar:before { content: ""; position: absolute; left: 0; right: 0; top: -24px; bottom: -24px; }
 .player .bar .hdot {
@@ -691,7 +691,7 @@ html, body {
 /* ---- part watched */
 .card { position: relative; }
 .card .pbar { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); overflow: hidden; }
-.card .pfill { height: 100%; border-radius: 3px; background: #ef6f9b; }
+.card .pfill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #B8246E, #F0559F 55%, #FF9BCF); }
 .menu .mlist { position: relative; overflow: hidden; }
 .menu .mbox.long .mlist { height: 756px; }
 /* a picker above the player's buttons: no dim, it sits over the osd's own shade */
@@ -744,7 +744,7 @@ canvas.tshade { position: absolute; z-index: -1; pointer-events: none; transitio
 .timing .twhy { font-size: 21px; font-weight: 600; color: #ef6f9b; }
 .timing .ttitle { font-size: 40px; font-weight: 700; color: #fff; }
 .timing .ttitle.big { font-size: 50px; }
-.timing .tdetail { margin-top: 2px; font-size: 23px; font-weight: 500; color: rgba(255, 255, 255, 0.72); }
+.timing .tdetail { margin-top: 8px; font-size: 23px; font-weight: 500; color: rgba(255, 255, 255, 0.72); }
 .timing .tline { margin-top: 14px; height: 68px; overflow: hidden; font-size: 27px; line-height: 34px; font-style: italic; color: #fff; }
 .timing .tline.none { font-style: normal; color: rgba(255, 255, 255, 0.4); }
 .timing .tchoices { margin-top: 12px; }
@@ -754,6 +754,26 @@ canvas.tshade { position: absolute; z-index: -1; pointer-events: none; transitio
 }
 .timing .tchoice.lit { background: #fff; color: #1c1c1e; }
 .timing .thint { margin-top: 14px; font-size: 19px; font-weight: 500; color: rgba(255, 255, 255, 0.4); white-space: pre; }
+.timing .tbar {
+    position: absolute; left: 340px; width: 1240px; bottom: 56px; height: 116px; padding: 0 22px; box-sizing: border-box;
+    border-radius: 58px; display: -webkit-box; display: flex; -webkit-box-align: center; align-items: center;
+    background: rgba(28, 28, 34, 0.62); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14); opacity: 0.82;
+}
+.timing .tbar.on { opacity: 1; }
+.timing .tbar .tbtn {
+    height: 72px; line-height: 72px; padding: 0 28px; margin-right: 14px; border-radius: 36px; font-size: 22px; font-weight: 600;
+    color: #fff; background: rgba(255, 255, 255, 0.16); white-space: nowrap;
+}
+.timing .tbar .tbtn.round { width: 72px; padding: 0; text-align: center; }
+.timing .tbar .tbtn .ico { vertical-align: middle; }
+.timing .tbar .tbtn span { margin-left: 8px; }
+.timing .tbar .tbtn.lit { background: #fff; color: #1c1c1e; }
+.timing .tclock { margin: 0 24px 0 8px; font-size: 22px; font-weight: 500; color: rgba(255, 255, 255, 0.72); white-space: nowrap; }
+.timing .ttrack { -webkit-box-flex: 1; flex: 1; height: 8px; margin-right: 24px; border-radius: 4px; background: rgba(255, 255, 255, 0.22); }
+.timing .tfill { height: 8px; border-radius: 4px; background: #fff; }
+/* the line's foot above the timing's playback row */
+.player.timed .skipbtn { visibility: hidden; }
+.player.timed .subs { -webkit-transform: translate3d(0, -130px, 0); transform: translate3d(0, -130px, 0); }
 
 /* ---- the browser version (body.web): what a mouse can press shows it, a back button on the pages */
 body.web .card, body.web .mrow, body.web .lrow, body.web .srcrow, body.web .button, body.web .gbutton, body.web .season,

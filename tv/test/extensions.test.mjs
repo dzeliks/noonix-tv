@@ -84,3 +84,15 @@ test("subtitle and audio languages", function () {
     assert.deepEqual(subs.toggled(["en", "de"], "en"), ["de"])
     assert.deepEqual(subs.toggled(["de"], "en"), ["de", "en"])
 })
+
+test("http addresses: on this network fine, across the internet marked", function () {
+    for (const u of ["http://192.168.1.20:7000/manifest.json", "http://10.0.0.5/manifest.json", "http://127.0.0.1:11470/manifest.json",
+        "http://nas.local/manifest.json", "http://box/manifest.json", "http://[fd12::1]/manifest.json", "http://media.home.arpa/x"]) {
+        assert.equal(ext.unencrypted(u), false, u)
+    }
+    for (const u of ["http://addon.example.com/manifest.json", "http://10.example.com/manifest.json", "http://8.8.8.8/manifest.json",
+        "HTTP://Addon.Example.org:8080/x/manifest.json", "http://[2001:db8::1]/manifest.json"]) {
+        assert.equal(ext.unencrypted(u), true, u)
+    }
+    assert.equal(ext.unencrypted("https://addon.example.com/manifest.json"), false)
+})

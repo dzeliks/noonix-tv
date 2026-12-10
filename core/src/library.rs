@@ -136,6 +136,18 @@ fn label(path: &str) -> String {
     if let Some(rest) = std::env::var("HOME").ok().and_then(|h| path.strip_prefix(&format!("{h}/Documents")).map(str::to_owned)) {
         return format!("Noonix TV{rest}");
     }
+    // folders picked through the system: where the files app shows them, not the container's path
+    #[cfg(target_os = "ios")]
+    for (mark, place) in [("/File Provider Storage", "On My iPhone"), ("/Mobile Documents/com~apple~CloudDocs", "iCloud Drive")] {
+        if let Some(at) = path.find(mark) {
+            return format!("{place}{}", &path[at + mark.len()..]);
+        }
+    }
+    #[cfg(target_os = "ios")]
+    if path.starts_with("/private/var/") || path.starts_with("/var/") {
+        let parts: Vec<&str> = path.trim_end_matches('/').rsplit('/').take(2).collect();
+        return parts.into_iter().rev().collect::<Vec<_>>().join("/");
+    }
     let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default();
     match path.strip_prefix(home.trim_end_matches(['/', '\\'])) {
         Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with(['/', '\\'])) => format!("~{rest}"),
@@ -159,6 +171,10 @@ pub fn browse(path: &str, files: &[String]) -> Result<Value> {
             continue;
         }
         let p = e.path();
+        // the profiles' pictures (ios keeps them in the app's own folder), not a place for videos
+        if p == crate::config::avatars() {
+            continue;
+        }
         let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
         if p.is_dir() {
             folders.push((name, p.to_string_lossy().into_owned()));
@@ -559,14 +575,15 @@ pub async fn items(kind: Option<&'static str>) -> Result<Vec<Value>> {
             return Ok(Vec::new());
         }
         let mut st = c.prepare(
-            "select case kind when 'movie' then 'movie' else 'show' end k, tmdb, max(mtime) m from library_files
+            "select case kind when 'movie' then 'movie' else 'show' end k, tmdb, max(mtime) m, max(name) from library_files
              where tmdb is not null group by k, tmdb order by m desc",
         )?;
-        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(3)?)))?;
         Ok(rows
             .filter_map(|r| r.ok())
-            .filter(|(k, _)| kind.is_none_or(|w| w == k))
-            .map(|(k, id)| json!({ "kind": k, "id": id, "onThisPc": true }))
+            .filter(|(k, _, _)| kind.is_none_or(|w| w == k))
+            // name: what the files call it (offline search, before tmdb's title is known)
+            .map(|(k, id, name)| json!({ "kind": k, "id": id, "onThisPc": true, "name": name }))
             .collect())
     })
     .await

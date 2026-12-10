@@ -136,7 +136,8 @@ pub async fn send(req: &Req) -> Result<(StatusCode, bytes::Bytes)> {
         }
         let res = res.map_err(|e| anyhow!("{}: {}", redact(&req.url), redact(&e.to_string())))?;
         let status = res.status();
-        let bytes = res.bytes().await?;
+        // a body error names the url too (a login in its query)
+        let bytes = res.bytes().await.map_err(|e| anyhow!("{}: {}", redact(&req.url), redact(&e.to_string())))?;
         return Ok((status, bytes));
     }
 }

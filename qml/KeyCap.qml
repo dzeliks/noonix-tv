@@ -24,8 +24,12 @@ Item {
     Item {
         id: cap
         anchors.fill: parent
-        scale: k.focused ? k.grow : 1.0
-        Behavior on scale { SpringAnimation { spring: 5.0; damping: 0.6; epsilon: 0.0005 } }
+        // keys: tvos' springy lift; the mouse and a finger: one eased step, like the buttons
+        property real lift: k.focused ? 1 : 0
+        Behavior on lift { enabled: !Theme.pointing; SpringAnimation { spring: 5.0; damping: 0.6; epsilon: 0.0005 } }
+        property real ease: k.focused ? 1 : 0
+        Behavior on ease { NumberAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
+        scale: 1 + (k.grow - 1) * (Theme.pointing ? ease : lift)
         transform: Scale {
             id: press
             origin.x: cap.width / 2; origin.y: cap.height / 2
@@ -39,7 +43,7 @@ Item {
             blur: 40 * k.u
             color: Qt.rgba(0, 0, 0, 0.45)
             opacity: k.focused ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 180 } }
+            Behavior on opacity { NumberAnimation { duration: Theme.hoverMs } }
         }
         Rectangle {
             id: body
@@ -58,6 +62,7 @@ Item {
             font.pixelSize: k.labelSize
             font.weight: k.fn ? Font.Medium : Font.Normal
             color: k.focused ? "#1C1C1E" : "white"
+            Behavior on color { ColorAnimation { duration: Theme.hoverMs } }
         }
         Symbol {
             anchors.centerIn: parent

@@ -10,6 +10,8 @@ final class TVApp: UIApplication {
     static func take(_ app: UIApplication) { object_setClass(app, TVApp.self) }
 
     override func sendEvent(_ event: UIEvent) {
+        // the system's keyboard is up (KeyEntry): it takes the remote itself
+        if MainActor.assumeIsolated({ SystemKeyboard.up }) { super.sendEvent(event); return }
         if let e = event as? UIPressesEvent {
             TVRemote.presses(e)
             return

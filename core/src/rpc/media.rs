@@ -81,17 +81,28 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
             annotate_episodes(&mut s, show).await;
             Ok(s)
         }
-        "tmdb.search" => tmdb::search(arg_str(args, "query")?).await,
+        "tmdb.search" => {
+            let q = arg_str(args, "query")?;
+            match tmdb::search(q).await {
+                Ok(v) => Ok(v),
+                // offline: what's on this pc still answers; nothing there, the error says why
+                Err(e) => {
+                    let local = crate::home::local_search(q).await;
+                    if local.is_empty() { Err(e) } else { Ok(Value::Array(local)) }
+                }
+            }
+        }
         "tmdb.suggest" => tmdb::suggest(arg_str(args, "query")?).await,
 
         "playback.open" => playback::open(current_profile().await?, args).await,
         "playback.loaded" => playback::loaded(args).await,
-        "playback.searchSubs" => playback::search_subs().await,
+        "playback.subSize" => playback::set_sub_size(args).await,
         "playback.importSub" => playback::import_sub(arg_str(args, "path")?).await,
         "playback.tick" => playback::tick(args).await,
         "playback.stop" => playback::stop(args).await,
         "playback.refresh" => playback::refresh(args).await,
         "playback.sub" => playback::sub_changed(args).await,
+        "playback.trackPick" => playback::track_pick(args).await,
         "playback.allSubs" => playback::all_subs(args).await,
         "playback.pickSub" => playback::pick_sub(args).await,
         "match.state" => playback::match_state().await,

@@ -67,3 +67,31 @@ export function order(kind: string, tmdb: number, list: Stream[]): Stream[] {
         .sort(function (a, b) { return a.t - b.t || a.i - b.i })
         .map(function (x) { return x.s })
 }
+
+/** a show's tracks picked by hand (core playback.rs show_tracks): its next episodes start with them */
+export interface Tracks { audio?: string; subsOff?: boolean }
+
+export function tracks(show: number): Tracks {
+    return store.get<{ [show: string]: Tracks }>(profiles.key("tracks"), {})[show] || {}
+}
+
+export function keepTracks(show: number, change: Tracks): void {
+    const all = store.get<{ [show: string]: Tracks }>(profiles.key("tracks"), {})
+    const t = all[show] || {}
+    if (change.audio) t.audio = change.audio
+    if (change.subsOff === true) t.subsOff = true
+    if (change.subsOff === false) delete t.subsOff
+    all[show] = t
+    store.set(profiles.key("tracks"), all)
+}
+
+/** subtitle size in percent per title (a show: all its episodes; core playback.rs size_key); none = the default */
+export function subSize(kind: string, id: number): number | undefined {
+    return store.get<{ [title: string]: number }>(profiles.key("subsize"), {})[kind + ":" + id]
+}
+
+export function keepSubSize(kind: string, id: number, size: number): void {
+    const all = store.get<{ [title: string]: number }>(profiles.key("subsize"), {})
+    all[kind + ":" + id] = size
+    store.set(profiles.key("subsize"), all)
+}

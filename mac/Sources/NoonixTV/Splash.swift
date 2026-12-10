@@ -25,7 +25,22 @@ final class SplashModel {
     @ObservationIgnored private var playAsked = false
     @ObservationIgnored private var skipAsked = SplashModel.fast
 
-    static let enabled = ProcessInfo.processInfo.environment["NOONIX_SPLASH"] != "0"
+    /// the iphone/ipad with fast intro: none at all, the black launch screen straight into the app (a pink
+    /// card popping up only to zoom away read as a glitch)
+    static let enabled: Bool = {
+        #if os(iOS)
+        if fast { return false }
+        #endif
+        return ProcessInfo.processInfo.environment["NOONIX_SPLASH"] != "0"
+    }()
+    /// fast intro's way out on the apple tv: from its pink launch image, slow enough to read as one move
+    static let exitMs: Double = {
+        #if os(tvOS)
+        fast ? 620 : 300
+        #else
+        300
+        #endif
+    }()
     /// settings › fast intro, kept beside the app's settings too: the splash is up before the core answers
     static var fast: Bool {
         get { UserDefaults.standard.bool(forKey: "fast_intro") }
@@ -68,9 +83,9 @@ final class SplashModel {
         if start == nil { skipAsked = true; return }
         guard start != nil, skipAt == nil else { return }
         skipAt = Date()
-        withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.3)) { uiScale = 1 }
+        withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: Self.exitMs / 1000)) { uiScale = 1 }
         Task {
-            try? await Task.sleep(for: .milliseconds(300))
+            try? await Task.sleep(for: .milliseconds(Int(Self.exitMs)))
             onDone()
         }
     }
@@ -150,10 +165,10 @@ struct SplashView: View {
         }
         v.bg = 1 - inOutSine(clamp((t - 2440) / 520))
         if let skip = m.skipAt, m.start != nil {
-            let s = now.timeIntervalSince(skip) * 1000
-            v.zoom *= 1 - inCubic(clamp(s / 300))
-            v.bg *= 1 - inOutSine(clamp(s / 300))
-            v.name = 1 - clamp(s / 150)
+            let s = now.timeIntervalSince(skip) * 1000, d = SplashModel.exitMs
+            v.zoom *= 1 - (d > 300 ? inOutSine(clamp(s / d)) : inCubic(clamp(s / d)))
+            v.bg *= 1 - inOutSine(clamp(s / d))
+            v.name = 1 - clamp(s / (d / 2))
         }
         return v
     }

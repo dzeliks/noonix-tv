@@ -7,7 +7,9 @@
 # apple tv: altstore and sidestore don't install on tvOS, so the tvos ipa isn't listed
 import argparse
 import json
+import os
 import re
+import struct
 import subprocess
 import sys
 
@@ -25,15 +27,67 @@ def minos(version):
     return "17.0" if n >= (1, 0, 1) else "26.0"
 
 
+# a release's notes cover every version; altstore shows only what changed on iphone and ipad
+IOS = re.compile(r"\b(iPhones?|iPads?|iOS|every version|all versions|everywhere|on phones|on touch)\b", re.I)
+OTHER = re.compile(r"\b(LG|Samsung|webOS|Tizen|TVs?|PCs?|Windows|Linux|macOS|Mac|Android|tvOS|browsers?|Chromebooks?|AppImage)\b")
+
+
+def other_only(text):
+    # names another platform and not the phone (the app's own name isn't a platform)
+    t = re.sub(r"Noonix TV", "", text)
+    return bool(OTHER.search(t)) and not IOS.search(t)
+
+
+def ios_only(text):
+    # the sections: a platform's own (kept for iphone/ipad, dropped for the others), or a general one
+    # whose points are dropped when they're about another platform only
+    out = []
+    for i, sec in enumerate(re.split(r"(?m)^(?=### )", text)):
+        head, _, rest = sec.partition("\n") if sec.startswith("### ") else ("", "", sec)
+        if not head:
+            # the lead paragraph speaks for every version: left out
+            continue
+        mine = bool(IOS.search(head))
+        theirs = other_only(head)
+        points = re.findall(r"(?m)^- .*(?:\n(?!- |### ).+)*", rest)
+        keep = [x for x in points if mine or (not other_only(x) if not theirs else IOS.search(x))]
+        if keep:
+            out.append(head + "\n" + "\n".join(keep))
+    return "\n\n".join(out)
+
+
 def notes(body):
-    # what's new, as plain text: past a personal preface (---), up to the download list
+    # what's new on iphone and ipad, as plain text: past a personal preface (---), up to the download list
     parts = re.split(r"(?m)^---\s*$", body or "")
     text = parts[-1] if len(parts) > 1 else parts[0]
     text = re.split(r"(?m)^### Downloads", text)[0]
+    text = ios_only(text) or "Fixes and changes for the other versions; nothing new on iPhone and iPad."
     text = re.sub(r"(?m)^#+\s*", "", text)
     text = text.replace("**", "").replace("`", "")
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def screenshots(raw_base):
+    # docs/screenshots/<device>/*.png in the checkout, in name order (altstore wants each one's size)
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "screenshots")
+    out = {}
+    for device in ("iphone", "ipad"):
+        d = os.path.join(root, device)
+        if not os.path.isdir(d):
+            continue
+        shots = []
+        for name in sorted(os.listdir(d)):
+            if not name.endswith(".png"):
+                continue
+            with open(os.path.join(d, name), "rb") as f:
+                head = f.read(24)
+            # a png's size sits in its first chunk (IHDR), right after the signature
+            w, h = struct.unpack(">II", head[16:24])
+            shots.append({"imageURL": f"{raw_base}/docs/screenshots/{device}/{name}", "width": w, "height": h})
+        if shots:
+            out[device] = shots
+    return out
 
 
 def sums(repo, tag):
@@ -98,10 +152,12 @@ def main():
             "name": "Noonix TV",
             "bundleIdentifier": BUNDLE_ID,
             "developerName": "dzeliks",
-            "subtitle": "Movies, shows and your own videos, made for the couch",
+            # the store's card cuts a subtitle past about 30 characters
+            "subtitle": "Movies, shows, your videos",
             "localizedDescription": (
                 "Noonix TV plays the videos on your network and the sources you add yourself, with a "
                 "controller-first interface that works with touch too. It comes with no sources.\n\n"
+                f"Source code, every release and the changes: https://github.com/{a.repo}\n\n"
                 "Only use videos you have the right to. See TERMS.md in the repository."
             ),
             "iconURL": f"{raw_base}/tv/static/icons/icon-512.png",
@@ -116,6 +172,9 @@ def main():
         }],
         "news": [],
     }
+    shots = screenshots(raw_base)
+    if shots:
+        source["apps"][0]["screenshots"] = shots
     with open(a.out, "w") as f:
         json.dump(source, f, indent=2, ensure_ascii=False)
         f.write("\n")

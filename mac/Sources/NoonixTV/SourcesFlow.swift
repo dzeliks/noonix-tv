@@ -75,7 +75,7 @@ final class SourcesFlow {
         out.append(Line(label: L("Use the library"),
                         detail: !on ? L("Off: only the sources below play")
                             : scanning ? L("Looking through your folders…")
-                            : folders.isEmpty ? (Platform.tv ? L("Add a share from a NAS or computer: SMB, WebDAV or FTP") : Platform.ios ? L("Copy them into the Files app › Noonix TV") : L("Pick the folders your movies and shows are in"))
+                            : folders.isEmpty ? (Platform.tv ? L("Add a share from a NAS or computer: SMB, WebDAV or FTP") : Platform.ios ? L("Add a folder, or copy videos into Files › Noonix TV") : L("Pick the folders your movies and shows are in"))
                             : Ln("%n video(s) found", files) + (unmatched > 0 ? "  ·  " + Ln("%n not recognized", unmatched) : ""),
                         checkable: true, checked: on, act: "lib:on"))
         if on {
@@ -88,6 +88,10 @@ final class SourcesFlow {
                                 value: asked ? L("Press Again to Remove") : L("Remove"), act: "lib:remove:" + path))
             }
             out.append(Line(label: Platform.tv ? L("Add a network folder") : L("Add a folder"), detail: L("Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv"), value: "+", act: "lib:add"))
+            // the system's picker has the phone's own folders; a nas or computer is added here
+            if Platform.ios && !Platform.tv {
+                out.append(Line(label: L("Add a network share"), detail: L("SMB, WebDAV or FTP: a NAS or another computer"), value: "+", act: "lib:share"))
+            }
             if !folders.isEmpty {
                 let names = lib["unmatchedNames"] as? [String] ?? []
                 out.append(Line(label: L("Look for new videos"),
@@ -112,7 +116,7 @@ final class SourcesFlow {
                             value: a["enabled"] as? Bool == true ? "›" : L("Off"), act: "addon:\(id)"))
         }
         // one online by its link, the other a file already here: the two say which is which
-        out.append(Line(label: L("Add an addon or extension by link"), detail: L("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension online. Optional"), value: "+", act: "src:url"))
+        out.append(Line(label: L("Add an addon or extension by link"), detail: L("Paste its address: a Stremio addon (ends in manifest.json) or a Noonix TV extension"), value: "+", act: "src:url"))
         // apple tv has no files to open
         if !Platform.tv {
             out.append(Line(label: L("Open a .noonix file"), detail: Platform.ios ? L("A Noonix TV extension saved on this device") : L("A Noonix TV extension saved on this Mac"),
@@ -173,6 +177,8 @@ final class SourcesFlow {
             Task { if let d = await json("library.setOn", ["on": lib["on"] as? Bool == false]) as? [String: Any] { lib = d }; changed() }
         } else if a == "lib:add" {
             pickFolder(app: app)
+        } else if a == "lib:share" {
+            ownPicker(app: app, share: true)
         } else if a.hasPrefix("lib:remove:") {
             // one press asks, the second takes it out
             let path = String(a.dropFirst(11))
@@ -183,7 +189,7 @@ final class SourcesFlow {
                 return true
             }
             removing = ""
-            Task { if let d = await json("library.removeFolder", ["path": path]) as? [String: Any] { lib = d }; changed() }
+            Task { if let d = await json("library.removeFolder", ["path": path]) as? [String: Any] { lib = d; FolderAccess.forget(path) }; changed() }
         } else if a == "lib:scan" {
             lib["scanning"] = true
             Task { if let d = await json("library.scan") as? [String: Any] { lib = d }; changed() }
@@ -266,6 +272,28 @@ final class SourcesFlow {
 
     // ---- library folders: our own picker (the remote can't drive the system's panel)
     private func pickFolder(app: AppModel) {
+        // iphone / ipad: the system's own folder picker (any folder the files app reaches)
+        if SystemFile.available {
+            app.systemFile = SystemFile.folder { [weak self, weak app] r in
+                guard let self, let app else { return }
+                switch r {
+                case .file(let path):
+                    Task {
+                        let (d, err) = await self.answer("library.addFolder", ["path": path])
+                        if let d = d as? [String: Any] { self.lib = d } else { FolderAccess.forget(path); app.toast(err ?? L("Couldn't add that folder")) }
+                        self.changed()
+                    }
+                case .none: break
+                default: app.toast(L("Couldn't open that folder"))
+                }
+            }
+            return
+        }
+        ownPicker(app: app, share: false)
+    }
+
+    /// our own picker: the remote's (folder by folder), or a network share's address and login
+    private func ownPicker(app: AppModel, share: Bool) {
         let p = FolderPickerModel()
         p.picked = { [weak self, weak app] path in
             guard let self, let app else { return }
@@ -276,7 +304,7 @@ final class SourcesFlow {
             }
         }
         app.folderPicker = p
-        p.go("", app: app)
+        if share { p.startShare(app: app) } else { p.go("", app: app) }
     }
 
     // ---- an extension file: the same picker, listing the files (the system's panel wants a mouse)
@@ -343,6 +371,7 @@ final class ExtensionSheetModel {
             let names = ["stream": L("videos"), "catalog": L("catalogs"), "meta": L("details"), "subtitles": L("subtitles")]
             let res = (d["resources"] as? [String] ?? []).map { names[$0] ?? $0 }
             if !res.isEmpty { out.append(L("Offers %1", res.joined(separator: ", "))) }
+            if d["unencrypted"] as? Bool == true { out.append(L("Not encrypted (http): what it's asked, and its address, can be read on the way")) }
             if mode == "addon", d["lastError"] as? String != nil { out.append(L("Didn't answer last time")) }
             if mode == "addon", d["formatting"] as? String == "unsupported" { out.append(L("Its source names are hard to read: badges and the auto pick may be off")) }
             return out
@@ -359,6 +388,7 @@ final class ExtensionSheetModel {
                 out.append(L("Sends your %1 key to %2", name, to) + (set || mode != "preview" ? "" : "  ·  " + L("you'll add the key next")))
             }
         }
+        if d["unencrypted"] as? Bool == true { out.append(L("Not encrypted (http): what it's asked, and its address, can be read on the way")) }
         if d["torrents"] as? Bool == true { out.append(L("Its sources are torrents: they play only once you allow torrents")) }
         let p = d["patterns"] as? [String: Any] ?? [:]
         if let pr = p["preferred"] as? [String], !pr.isEmpty { out.append(L("Prefers releases with %1", pr.joined(separator: ", "))) }

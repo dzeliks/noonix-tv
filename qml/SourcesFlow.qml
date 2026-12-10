@@ -66,7 +66,7 @@ Item {
                        detail: a.address + (a.formatting === "unsupported" ? "  ·  " + qsTr("Unsupported formatting") : "") + (a.lastError ? "  ·  " + qsTr("Didn't answer last time") : "") })
         })
         // one online by its link, the other a file already here: the two say which is which
-        out.push({ label: qsTr("Add an addon or extension by link"), detail: qsTr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension online. Optional"), value: "+", act: "src:url" })
+        out.push({ label: qsTr("Add an addon or extension by link"), detail: qsTr("Paste its address: a Stremio addon (ends in manifest.json) or a Noonix TV extension"), value: "+", act: "src:url" })
         // android: only through the system's picker (an app can't browse files outside media folders)
         if (!Theme.android || flow.systemFiles)
             out.push({ label: qsTr("Open a .noonix file"), value: "+", act: "src:file",

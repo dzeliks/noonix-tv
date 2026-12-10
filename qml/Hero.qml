@@ -12,7 +12,7 @@ Item {
     // grid units between the top bar (with air under it) and the info's bottom: a short screen
     // gets a smaller logo and fewer lines of story instead of text running into the bar
     // (a phone's top bar is smaller than the tv's)
-    readonly property real room: (height - infoBottom) / u - (Theme.short ? 135 : 165)
+    readonly property real room: (height - infoBottom) / u - ((Theme.short ? 135 : 165) - Theme.railK * ((Theme.short ? 135 : 165) - 44))
     // a very short screen takes a smaller logo rather than one under the bar
     readonly property real logoHeight: Math.max(Theme.short ? 40 : 96, Math.min(190, room - 95 - (curEpisode ? 45 : 0))) * u
     readonly property bool episode: item && item.kind === "episode"
@@ -110,9 +110,9 @@ Item {
         anchors.fill: parent
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.82) }
-            GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 0.45) }
-            GradientStop { position: 0.8; color: Qt.rgba(0, 0, 0, 0.0) }
+            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.85) }
+            GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 0.52) }
+            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.2) }
         }
     }
     Rectangle {
@@ -120,9 +120,19 @@ Item {
         height: parent.height * 0.72
         gradient: Gradient {
             GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0) }
-            GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 0.55) }
-            GradientStop { position: 0.75; color: Qt.rgba(0, 0, 0, 0.9) }
-            GradientStop { position: 1.0; color: Theme.bg }
+            GradientStop { position: 0.45; color: Qt.rgba(0.07, 0.059, 0.129, 0.55) }
+            GradientStop { position: 0.75; color: Qt.rgba(0.07, 0.059, 0.129, 0.9) }
+            GradientStop { position: 1.0; color: Theme.deep }
+        }
+    }
+    // scrolled up, the purple foot eases into the page under it instead of ending on a line
+    Rectangle {
+        anchors { left: parent.left; right: parent.right; top: parent.bottom }
+        height: parent.height * 0.6
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Theme.deep }
+            GradientStop { position: 0.35; color: Qt.rgba(0.07, 0.059, 0.129, 0.55) }
+            GradientStop { position: 1.0; color: Qt.rgba(0.07, 0.059, 0.129, 0) }
         }
     }
 
@@ -147,7 +157,7 @@ Item {
     readonly property real infoBottom: parent ? band + (Theme.short ? 16 : 34) * u : 0
     // the info left, the story right: each 42 %, or half the room between the margins on a narrow
     // screen, so they never run into each other
-    readonly property real col: Math.min(width * 0.42, (width - 2 * Theme.margin - 40 * u) / 2)
+    readonly property real col: Math.min(width * 0.42, (width - Theme.margin - Theme.sideMargin - 40 * u) / 2)
     // the story fits between the top bar and the rows: as many lines as there's height for, the
     // starring and facts lines first give way on a very short screen
     FontMetrics { id: storyFm; font: overviewText.font }
@@ -172,7 +182,7 @@ Item {
             Rectangle { width: 380 * hero.u; height: 26 * hero.u; radius: height / 2; color: Theme.skeleton }
         }
         Column {
-            anchors { right: parent.right; rightMargin: Theme.margin; bottom: parent.bottom; bottomMargin: hero.infoBottom }
+            anchors { right: parent.right; rightMargin: Theme.sideMargin; bottom: parent.bottom; bottomMargin: hero.infoBottom }
             width: hero.col
             spacing: 18 * hero.u
             Repeater {
@@ -223,7 +233,7 @@ Item {
     }
     Column {
         id: story
-        anchors { right: parent.right; rightMargin: Theme.margin; bottom: parent.bottom; bottomMargin: hero.infoBottom }
+        anchors { right: parent.right; rightMargin: Theme.sideMargin; bottom: parent.bottom; bottomMargin: hero.infoBottom }
         width: hero.col
         spacing: 14 * hero.u
         opacity: hero.cur && hero.overview && hero.storyLines > 0 ? hero.textOpacity : 0

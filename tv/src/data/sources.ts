@@ -226,12 +226,19 @@ function fullHdPanel(): boolean {
 /** the tallest picture worth asking for here: the user's pick, else low memory and full hd tvs stay at
  *  1080p, and a speed check run here caps it to what the line carries */
 export function maxResolution(): number {
+    return Math.min(chosenResolution(), sessionCap)
+}
+function chosenResolution(): number {
     const q = settings.all().quality
     if (q !== "auto") return parseInt(q, 10)
     const tv = look.lowMemory || fullHdPanel() ? 1080 : 2160
     const line = speed.last()
     return line ? Math.min(tv, speed.fits(line.mbps)) : tv
 }
+
+/** the player's "lighter for now" taken: held until the app closes (never stored) */
+let sessionCap = Infinity
+export function capForNow(res: number): void { sessionCap = res }
 
 /** the browser version: what its <video> says it takes ("" = no), asked once each */
 const plays: { [type: string]: boolean } = {}

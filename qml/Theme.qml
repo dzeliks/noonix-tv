@@ -69,12 +69,18 @@ QtObject {
     readonly property string rounded: has("SF Pro Rounded") ? "SF Pro Rounded" : fallback
 
     readonly property color bg: "#000000"
+    // where the covers' shading ends: the dusk's purple (WallGlass), so a cover fades into the page, not into black
+    readonly property color deep: "#120f21"
     readonly property color fg: "#FFFFFF"
     readonly property color fg2: Qt.rgba(1, 1, 1, 0.66)
     readonly property color fg3: Qt.rgba(1, 1, 1, 0.42)
     // the info lines under a title: fg2 solid (a see-through grey dimmed to nothing over a light backdrop)
     readonly property color meta: "#adadb0"
     readonly property color accent: "#A56BFF"          // the mpv skin's purple
+    // the logo's plate (kitty/plate.svg), dark to light: a live progress bar's fill (BrandFill)
+    readonly property color brandA: "#B8246E"
+    readonly property color brandB: "#F0559F"
+    readonly property color brandC: "#FF9BCF"
     readonly property color focusFg: "#1C1C1E"
     readonly property color cached: "#FFD60A"
     readonly property color danger: "#FF6F7D"
@@ -82,7 +88,24 @@ QtObject {
     // a notch or punch hole on a side (android, either landscape): content stays clear of it
     property real safeSide: 0
     property real safeBottom: 0         // a gesture bar / nav bar along the bottom
-    readonly property real margin: Math.max(96 * u, safeSide + 20 * u)   // tv side margin
+    // phones: a slim rail at the left edge instead of the top bar (F1 step 1, like the iphone's); pages keep
+    // their layout, the side margin makes room for it
+    // a desktop window made phone-shaped (wide and short, Main decides with some give) gets it too
+    // a phone at a tablet's size (a foldable opened up) gets the top bar back (Main sets it)
+    readonly property bool rail: (Desktop.phone && !tabletSize) || deskRail
+    property bool deskRail: false
+    property bool tabletSize: false
+    // 0 the top bar .. 1 the rail, eased (Main): the bars cross-fade and the pages slide over with it
+    property real railK: rail ? 1 : 0
+    readonly property real railW: 118
+    // the rail is up (Main: no title page, nothing playing): only then do pages make room for it
+    property bool railShown: true
+    // what the top bar took at the top of a page, given back under the rail: a page's top y (in grid
+    // units, as if under the bar) lifted by it, never into the edge
+    function top(y) { return y * u + railK * (Math.max(44 * u, (y - 126) * u) - y * u) }
+    readonly property real railRoom: railShown ? railK * (railW + 24) * u : 0
+    readonly property real margin: Math.max(96 * u, safeSide + 20 * u) + railRoom   // tv side margin
+    readonly property real sideMargin: Math.max(96 * u, safeSide + 20 * u)   // the right side: the rail's room is on the left only
     // every on-screen keyboard's width (search's column, the cards' content), on the 1080 grid
     readonly property real keyboardW: 575
     readonly property real radius: 22 * u
@@ -90,6 +113,9 @@ QtObject {
     // springs shared by every focus lift, so the whole ui moves alike
     readonly property real springK: 4.2
     readonly property real springDamp: 0.62
+    // the mouse lighting a button up (and letting it go): one eased step, no spring, white over the
+    // glass instead of a cross-fade (two fades at once dipped through see-through grey)
+    readonly property int hoverMs: 170
     // the mouse: the lists under it and when the wheel last moved one
     // shields up (setup, sheets): the pages under them take no finger drags
     property int shields: 0
@@ -125,6 +151,14 @@ QtObject {
         var diff = Math.round((b - a) / 86400000)
         return diff === 0 ? qsTr("today") : diff === 1 ? qsTr("tomorrow") : Qt.formatDate(d, "ddd d MMM")
     }
+    // a moment past (unix secs): "today at 14:20", "yesterday at 09:05", "Sat 5 Dec at 21:40"
+    function when(unix) {
+        var d = new Date(unix * 1000), now = new Date()
+        var a = new Date(now.getFullYear(), now.getMonth(), now.getDate()), b = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+        var ago = Math.round((a - b) / 86400000)
+        var dd = ago === 0 ? qsTr("today") : ago === 1 ? qsTr("yesterday") : Qt.formatDate(d, "ddd d MMM")
+        return qsTr("%1 at %2").arg(dd).arg(Qt.formatTime(d, "HH:mm"))
+    }
     // subtitle timing: "+0.4 s", "−1.2 s"
     function signedSecs(s) { return (s > 0 ? "+" : s < 0 ? "−" : "") + Math.abs(s || 0).toFixed(1).replace(".", Qt.locale().decimalPoint) + " s" }
     // a line the core sent in english (qml/CoreStrings.js lists them), %1 = its count
@@ -150,17 +184,29 @@ QtObject {
             "4k": qsTr("4K and HDR, without the biggest untouched copies"),
             max: qsTr("Everything, up to untouched copies of 60 GB and more")
         }
-        var cur = setup && !q.chosen ? q.recommended : q.current, rec = 0
+        // automatic: the recommendation of the last speed check, whatever it is then (setup's pick unless one is chosen)
+        var auto = q.auto || (setup && !q.chosen)
+        var cur = auto ? "" : q.current, rec = 0
         for (var i = 0; i < q.levels.length; ++i) if (q.levels[i].id === q.recommended) rec = i
-        return q.levels.map(function (l, i) {
+        var out = []
+        // the player's "try lower for now" taken: said here, with the way back
+        if (!setup && q.session)
+            out.push({ label: qsTr("%1 for now").arg(names[q.session]), detail: qsTr("Until you quit, after playback kept stopping. OK goes back now"),
+                       checkable: false, value: qsTr("Undo"), act: "quality:session" })
+        // the speed check's pick; it moves on its own only when the check runs on open (the line under it)
+        out.push({ label: qsTr("Recommended"), detail: qsTr("%1 here, from the last speed check").arg(names[q.recommended]), checkable: true, checked: auto, act: "quality:auto" })
+        // a tv has its own speed check (not every open)
+        if (!Desktop.tv)
+            out.push({ label: qsTr("Check the speed when the app opens"), detail: qsTr("Measures your connection in the background and plays in the quality it suggests"),
+                       checkable: true, checked: auto && q.checkOnOpen === true, act: "quality:onopen" })
+        return out.concat(q.levels.map(function (l, i) {
             var warn = q.lowMemory && l.id !== "light" && l.id !== "hd" ? qsTr("Low memory mode plays up to Full HD")
                 : i <= rec ? ""
                 : !l.netOk ? qsTr("May stutter: wants about %1 Mbit/s, this connection has %2").arg(l.needMbps).arg(q.mbps)
                 : !l.deviceOk ? qsTr("May be too much for this device")
                 : qsTr("Not measured yet: may stutter here")
-            return { label: l.id === q.recommended ? qsTr("%1 (Recommended)").arg(names[l.id]) : names[l.id],
-                     detail: about[l.id] + (warn ? "  ·  " + warn : ""), checkable: true, checked: l.id === cur, act: "quality:" + l.id }
-        })
+            return { label: names[l.id], detail: about[l.id] + (warn ? "  ·  " + warn : ""), checkable: true, checked: l.id === cur, act: "quality:" + l.id }
+        }))
     }
     // "ends at 23:41" for something that still has `secs` to go
     function endsAt(secs) {

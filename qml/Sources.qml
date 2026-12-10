@@ -25,7 +25,7 @@ FocusScope {
     // the list holds keys: what arrives fades in, what moves in the ranking slides, the selection stays
     ListModel { id: rowsModel }
     property var byKey: ({})
-    function keyOf(x) { return [x.addon, x.url || "", x.infoHash || "", x.fileIdx === undefined ? "" : x.fileIdx, x.filename || x.title || ""].join("|") }
+    function keyOf(x) { return [x.addon, x.url || "", x.infoHash || (x.packed ? x.packed.kind : ""), x.fileIdx === undefined ? "" : x.fileIdx, x.filename || x.title || ""].join("|") }
     onShownChanged: syncRows()
     function syncRows() {
         var m = byKey, want = [], used = {}, count = {}, i, list0 = list.currentIndex === 0
@@ -368,7 +368,8 @@ FocusScope {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !rowItem.s.url && !rowItem.s.local
-                        text: !visible ? "" : rowItem.s.seeders !== null && rowItem.s.seeders !== undefined ? qsTr("%1 sharing").arg(rowItem.s.seeders) : qsTr("Torrent")
+                        text: !visible ? "" : rowItem.s.packed ? (rowItem.s.packed.kind === "nzb" ? qsTr("Usenet") : rowItem.s.packed.kind.toUpperCase())
+                            : rowItem.s.seeders !== null && rowItem.s.seeders !== undefined ? qsTr("%1 sharing").arg(rowItem.s.seeders) : qsTr("Torrent")
                         color: rowItem.foc ? Theme.focusFg : Theme.fg2
                         font { family: Theme.text; pixelSize: 20 * sheet.u; weight: Font.DemiBold }
                     }

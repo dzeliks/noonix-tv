@@ -140,7 +140,11 @@ FocusScope {
     // the mouse resting brings them down sooner than a key does
     readonly property int mouseSecs: 3
     // the controls always come up on play / pause; seeking keeps the bar
+    // timing by ear has its own capsule and bar: the controls stay down under it
+    property bool quiet: false
+    onQuietChanged: if (quiet) hide()
     function show(secs, z) {
+        if (quiet) return
         if (!shown) {
             zone = z || "row"
             rowIndex = buttons.indexOf("play")
@@ -644,10 +648,10 @@ FocusScope {
                 width: osd.dur > 0 ? Math.min(1, (osd.pos + Player.cacheAhead) / osd.dur) * parent.width : 0
                 color: Qt.rgba(1, 1, 1, 0.22)
             }
-            Rectangle {
-                height: parent.height; radius: height / 2
+            BrandFill {
+                height: parent.height
                 width: bar.frac * parent.width
-                color: bar.foc ? Theme.accent : "white"
+                live: bar.foc
                 // only while it shows: a running animation makes the window draw every vsync. never behind a
                 // pointer that holds the bar
                 Behavior on width { enabled: !Player.buffering && osd.chromeShown && !osd.dragging && osd.landT < 0; NumberAnimation { duration: 250 } }
@@ -805,7 +809,7 @@ FocusScope {
                         Rectangle {
                             anchors.fill: parent
                             radius: width / 2
-                            color: parent.foc ? "white" : "transparent"
+                            color: parent.foc ? "white" : Qt.rgba(1, 1, 1, 0)
                             scale: parent.foc ? 1.1 : 1
                             Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
                             Behavior on color { ColorAnimation { duration: 140 } }
@@ -815,6 +819,7 @@ FocusScope {
                             width: (modelData === "play" ? 46 : 38) * (transport.small ? 0.76 : 1) * osd.u; height: width
                             weight: 2.2
                             color: parent.foc ? Theme.focusFg : Theme.fg
+                            Behavior on color { ColorAnimation { duration: 140 } }
                             name: modelData === "play" ? (Player.paused ? "play" : "pause") : modelData === "rew" ? "back10" : "fwd10"
                         }
                         Pointer {
@@ -861,7 +866,7 @@ FocusScope {
             Rectangle {
                 anchors.fill: parent; anchors.margins: 4 * osd.u
                 radius: width / 2
-                color: volPt.containsMouse ? "white" : "transparent"
+                color: volPt.containsMouse ? "white" : Qt.rgba(1, 1, 1, 0)
                 Behavior on color { ColorAnimation { duration: 140 } }
             }
             Symbol {
@@ -870,6 +875,7 @@ FocusScope {
                 name: Player.muted || Player.volume <= 0 ? "speakermute" : "audio"
                 weight: 2.2
                 color: volPt.containsMouse ? Theme.focusFg : Theme.fg
+                Behavior on color { ColorAnimation { duration: 140 } }
             }
             Pointer {
                 id: volPt
@@ -885,7 +891,7 @@ FocusScope {
             height: 8 * osd.u
             readonly property real frac: Player.muted ? 0 : Math.max(0, Math.min(1, Player.volume / 100))
             Rectangle { anchors.fill: parent; radius: height / 2; color: Qt.rgba(1, 1, 1, 0.25) }
-            Rectangle { height: parent.height; radius: height / 2; width: track.frac * parent.width; color: vol.foc || volMa.containsMouse ? Theme.accent : "white" }
+            BrandFill { height: parent.height; width: track.frac * parent.width; live: vol.foc || volMa.containsMouse }
             Rectangle {
                 width: 22 * osd.u; height: width; radius: width / 2
                 x: track.frac * track.width - width / 2
@@ -936,7 +942,8 @@ FocusScope {
         // on screen, a new label or the next card grows into place; coming in, it's already its size
         Behavior on width { enabled: pill.visible; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
         Behavior on height { enabled: pill.visible; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-        opacity: osd.pillShown ? 1 : 0
+        // not over an open track picker (a phone's list reaches the pill's corner)
+        opacity: osd.pillShown && !osd.pickerOpen && !osd.quiet ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 300 } }
 
@@ -952,15 +959,16 @@ FocusScope {
             anchors.fill: parent
             kind: pill.next ? "panel" : "chip"
             radius: pillBg.radius
-            opacity: pill.foc ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: 140 } }
+            // stays under the white (a cross-fade of the two dipped see-through)
+            visible: pillBg.opacity < 1
         }
         Rectangle {
             id: pillBg
             anchors.fill: parent
             radius: pill.next ? 30 * osd.u : height / 2
-            color: pill.foc ? "white" : "transparent"
-            Behavior on color { ColorAnimation { duration: 140 } }
+            color: "white"
+            opacity: pill.foc ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 140 } }
         }
         Art {
             visible: pill.next
@@ -992,6 +1000,7 @@ FocusScope {
             anchors.centerIn: parent
             text: pill.label
             color: pill.foc ? Theme.focusFg : Theme.fg
+            Behavior on color { ColorAnimation { duration: 140 } }
             font { family: Theme.display; pixelSize: 29 * osd.u; weight: Font.DemiBold }
         }
         // its time, draining round the inside of the edge (like a card's undo)

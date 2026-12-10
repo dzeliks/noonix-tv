@@ -6,68 +6,74 @@ FocusScope {
     id: tr
     readonly property real u: Theme.u
     visible: false
-    property string kind: "sub"          // sub | audio | all (every subtitle found, by language)
+    property string kind: "sub"          // sub | audio
     property real anchorX: Theme.margin  // left edge of the subtitles + audio buttons
     property real anchorW: 470 * u       // their width together
     signal closed()
     signal addFile()
     signal timing()
-    property var all: null                // the "all subtitles" answer (null while it's asked)
+    // every subtitle for this video by language, the viewer's first ("mine"): the core's list, asked in the
+    // background as the video starts and kept for it, so the menu opens full. asked again as it opens and when
+    // the player's tracks change; the lines only move when the answer differs. null until the first answer
+    property var all: null
+    property string allJson: ""
+    property int allSeq: 0
     property bool allFailed: false
-    function openAll() {
-        all = null
-        allFailed = false
-        kind = "all"
-        list.currentIndex = 1
-        list.keep = null
+    property bool expanded: false        // the "All Subtitles" line opened under the main list
+    function refreshAll(quiet) {
+        var seq = ++allSeq
         Api.call("playback.allSubs", { tracks: Player.subtitleTracks }, function (ok, d) {
-            if (tr.kind !== "all") return
+            if (seq !== tr.allSeq) return
+            // a failed look keeps what's there (and says nothing before the menu was ever opened)
+            if (!ok && (tr.all || quiet)) return
+            var v = ok ? d : { groups: [] }
+            var j = JSON.stringify(v)
+            if (j === tr.allJson) return
+            tr.allJson = j
             tr.allFailed = !ok
-            tr.all = ok ? d : { groups: [] }
-            list.currentIndex = tr.firstSelected()
-            list.remember()
+            tr.all = v
         })
     }
+    Connections {
+        target: Player
+        function onItemChanged() { tr.allSeq++; tr.all = null; tr.allJson = ""; tr.allFailed = false; prefetch.restart() }
+        function onTracksChanged() { if (tr.visible && tr.kind === "sub") Qt.callLater(tr.refreshAll); else prefetch.restart() }
+    }
+    // the tracks settle a moment after the video starts: then it's asked, out of sight
+    Timer { id: prefetch; interval: 2500; onTriggered: tr.refreshAll(true) }
     function pickAll(l) {
         var info = (Player.subtitleTracks || []).filter(function (t) { return t.id === l.track })[0]
         Api.call("playback.pickSub", { key: l.key, track: l.track, trackInfo: info }, function (ok, d) {
             if (!ok) { toast.show(qsTr("Those subtitles didn't load")); return }
             if (d.select) Player.setSubtitleTrack(d.select)
+            Api.call("playback.trackPick", { kind: "sub", off: false }, function () {})
             toast.show(qsTr("Subtitles: %1").arg(Theme.langName(l.lang) || qsTr("On")))
         })
         close()
     }
-    property string search: ""            // "" | searching | none | added | failed
-    Connections {
-        target: Player
-        function onItemChanged() { tr.search = "" }
-    }
-    function sayNone() { toast.show(qsTr("No subtitles in your languages for this one"), "", null, 5) }
-    function searchSubs() {
-        if (search === "searching") return
-        // already asked: nothing new until the next title
-        if (search === "none") { sayNone(); return }
-        search = "searching"
-        win.holdForSubs()
-        Api.call("playback.searchSubs", {}, function (ok, d) {
-            win.releaseSubs()
-            tr.search = !ok ? "failed" : d.count > 0 ? "added" : "none"
-            if (tr.search === "none") tr.sayNone()
-            else if (tr.search === "failed") toast.show(qsTr("OpenSubtitles isn't answering, try again in a bit"), "", null, 5)
-        })
+    readonly property var sizes: [80, 100, 125, 150]
+    function sizeName(n) {
+        return n <= 80 ? qsTr("Small") : n <= 100 ? qsTr("Normal") : n <= 125 ? qsTr("Large") : qsTr("Larger")
     }
     function open(k, x, w) {
         kind = k || "sub"
+        expanded = false
         if (x !== undefined) anchorX = x
         if (w !== undefined && w > 0) anchorW = w
         visible = true
         list.currentIndex = firstSelected()
         list.remember()
         list.forceActiveFocus()
+        if (kind === "sub") refreshAll()
     }
     function close() { visible = false; closed() }
     function subKind(codec) {
         return codec === "hdmv_pgs_subtitle" || codec === "dvd_subtitle" || codec === "dvb_subtitle" ? qsTr("Image") : ""
+    }
+    // where a downloaded one came from, by the name the core saved it under
+    function siteOf(file) {
+        var f = String(file || "").replace(/^.*[\\/]/, "")
+        return /^org-/.test(f) ? "OpenSubtitles.org" : /^titlovi-/.test(f) ? "Titlovi.com" : /^sa-/.test(f) ? qsTr("Subtitle addon") : "OpenSubtitles"
     }
     function groupOf(name) {
         var m = /-([A-Za-z0-9]{2,})(\.[a-z]{2,4})?$/.exec(name || "")
@@ -80,62 +86,84 @@ FocusScope {
     }
     readonly property var lines: {
         var out = [], seen = {}
-        if (kind === "all") {
-            out.push({ header: true, label: qsTr("All Subtitles") })
-            if (!all) { out.push({ kind: "wait", id: -5, label: qsTr("Looking for subtitles…"), dim: true }); return out }
-            if (!all.groups.length) { out.push({ kind: "wait", id: -5, label: allFailed ? qsTr("Couldn't look for subtitles") : qsTr("No subtitles found for this one"), dim: true }); return out }
-            all.groups.forEach(function (g) {
-                out.push({ header: true, label: g.lang ? Theme.langName(g.lang) : qsTr("Other") })
-                g.items.forEach(function (x, i) {
-                    var bits = [qsTranslate("core", x.provider)]
-                    if (x.fit) bits.push(qsTr("Fits this video"))
-                    else if (x.made) bits.push(qsTr("made for %1").arg(x.made))
-                    if (x.hi) bits.push("SDH")
-                    if (x.translated) bits.push(qsTr("Machine translated"))
-                    if (x.downloads > 0) bits.push(qsTr("%n downloads", "", x.downloads))
-                    if (x.auto) bits.push(qsTr("Picked for you"))
-                    out.push({ kind: "pick", id: g.lang + ":" + i, key: x.key, track: x.track, lang: x.lang,
-                               label: x.title || Theme.langName(x.lang) || qsTr("Subtitles"), detail: bits.join("  ·  "), selected: !!x.on })
-                })
-            })
-            return out
-        }
         if (kind === "audio") {
             out.push({ header: true, label: qsTr("Audio") })
             Player.audioTracks.forEach(function (t) {
                 var label = Theme.langName(t.lang)
                 seen[label] = (seen[label] || 0) + 1
-                out.push({ kind: "audio", id: t.id, label: seen[label] > 1 && !t.title ? label + " " + seen[label] : label,
+                out.push({ kind: "audio", id: t.id, lang: t.lang || "", label: seen[label] > 1 && !t.title ? label + " " + seen[label] : label,
                            detail: [t.title, tr.audioFormat(t)].filter(function (x) { return x }).join("  ·  "), selected: t.selected })
             })
             return out
         }
         out.push({ header: true, label: qsTr("Subtitles") })
-        out.push({ kind: "sub", id: 0, label: qsTr("Off"), selected: !Player.subtitleTracks.some(function (t) { return t.selected }) })
-        Player.subtitleTracks.forEach(function (t) {
+        var tracks = Player.subtitleTracks || []
+        out.push({ kind: "sub", id: 0, label: qsTr("Off"), selected: !tracks.some(function (t) { return t.selected }) })
+        var byId = {}, numbered = {}
+        tracks.forEach(function (t) { byId[t.id] = t })
+        function trackLine(t) {
             var known = t.lang && t.lang !== "und"
             var label = (known ? Theme.langName(t.lang) : qsTr("Subtitles")) + (t.forced ? " · " + qsTr("Forced") : t.sdh ? " · SDH" : "")
             // the same language twice without a title: number them
-            seen[label] = (seen[label] || 0) + 1
+            numbered[label] = (numbered[label] || 0) + 1
             // an added one: where it's from and the release it was made for, not its file name
             var mine = t.external && /[\\/]import-[^\\/]+$/.test(t.file || "")
-            // opensubtitles downloads live in the cache's subs folder, anything else sits next to the video
+            // downloads live in the cache's subs folder, anything else sits next to the video
             var os = t.external && !mine && /[\\/]subs[\\/][^\\/]+$/.test(t.file || "")
             var made = os ? tr.groupOf(t.title) : ""
-            var detail = (mine ? [t.title] : os ? ["OpenSubtitles", made ? qsTr("made for %1").arg(made) : ""]
+            var detail = (mine ? [t.title] : os ? [tr.siteOf(t.file), made ? qsTr("made for %1").arg(made) : ""]
                           : t.external ? [qsTr("Next to the video")]
-                          : [t.title, tr.subKind(t.codec)]).filter(function (x) { return x }).join("  ·  ")
-            out.push({ kind: "sub", id: t.id, label: seen[label] > 1 && !t.title ? label + " " + seen[label] : label, detail: detail, selected: t.selected })
-        })
-        if (out.some(function (l) { return l.kind === "sub" && l.id > 0 && l.selected }))
+                          : [t.title, tr.subKind(t.codec), qsTr("In the video")]).filter(function (x) { return x }).join("  ·  ")
+            return { kind: "sub", id: t.id, label: numbered[label] > 1 && !t.title ? label + " " + numbered[label] : label, detail: detail, selected: t.selected }
+        }
+        function foundLine(x, i) {
+            var bits = [qsTranslate("core", x.provider)]
+            if (x.fit) bits.push(qsTr("Fits this video"))
+            else if (x.made) bits.push(qsTr("made for %1").arg(x.made))
+            if (x.hi) bits.push("SDH")
+            if (x.translated) bits.push(qsTr("Machine translated"))
+            if (x.downloads > 0) bits.push(qsTr("%n downloads", "", x.downloads))
+            return { kind: "pick", id: x.key, key: x.key, track: x.track, lang: x.lang,
+                     label: Theme.langName(x.lang) || qsTr("Subtitles"), detail: bits.join("  ·  ") }
+        }
+        var rest = []                     // [{lang, lines}] for the expand
+        if (!all) {
+            // still asking: the player's own tracks as they are
+            tracks.forEach(function (t) { out.push(trackLine(t)) })
+            out.push({ kind: "wait", id: -5, label: qsTr("Looking for subtitles…"), dim: true })
+        } else {
+            // your languages first: the video's own tracks in them and the best two found online each
+            var shown = {}
+            all.groups.forEach(function (g) {
+                var more = []
+                var online = 0
+                g.items.forEach(function (x, i) {
+                    var t = x.track !== undefined && x.track !== null ? byId[x.track] : null
+                    if (t) shown["sub:" + t.id] = true    // listed here, in the main list or under All Subtitles
+                    var line = t ? trackLine(t) : foundLine(x, i)
+                    if ((g.mine && (t || online++ < 2)) || (t && t.selected)) out.push(line)
+                    else more.push(line)
+                })
+                if (more.length) rest.push({ lang: g.lang, lines: more })
+            })
+            // a track the list didn't cover (a file without a language, say)
+            tracks.forEach(function (t) { if (!shown["sub:" + t.id]) { var l = trackLine(t); if (t.selected) out.push(l); else rest.push({ lang: "", lines: [l] }) } })
+            if (!all.groups.some(function (g) { return g.mine }) && !tracks.length)
+                out.push({ kind: "wait", id: -5, label: tr.allFailed ? qsTr("Couldn't look for subtitles") : qsTr("No subtitles in your languages"), dim: true })
+        }
+        if (tracks.some(function (t) { return t.selected }))
             out.push({ kind: "timing", id: -3, label: qsTr("Subtitle Timing"),
                        detail: Player.subDelay ? Theme.signedSecs(Player.subDelay) : qsTr("Earlier or later, by ear or by hand") })
-        out.push({ kind: "search", id: -1, label: qsTr("Search Subtitles"),
-                   detail: { searching: qsTr("Looking on OpenSubtitles…"), none: qsTr("Nothing new for your languages"),
-                             added: qsTr("Added to the list"), failed: qsTr("OpenSubtitles isn't answering") }[tr.search]
-                           || qsTr("Your languages, from OpenSubtitles"), dim: tr.search === "none" })
+        out.push({ kind: "size", id: -6, label: qsTr("Subtitle Size"), detail: qsTr("For this title"), valueText: tr.sizeName(Player.subSize) })
         out.push({ kind: "file", id: -2, label: qsTr("Add Subtitle File"), detail: qsTr("An .srt or .ass file of your own") })
-        out.push({ kind: "all", id: -4, label: qsTr("All Subtitles"), detail: qsTr("Everything found, by language") })
+        var n = rest.reduce(function (a, g) { return a + g.lines.length }, 0)
+        if (n > 0) {
+            out.push({ kind: "more", id: -4, label: qsTr("All Subtitles"), detail: qsTr("%n more, by language", "", n) })
+            if (expanded) rest.forEach(function (g) {
+                out.push({ header: true, label: g.lang ? Theme.langName(g.lang) : qsTr("Other") })
+                g.lines.forEach(function (l) { out.push(l) })
+            })
+        }
         return out
     }
     // the panel fits its lines (toggle 84 / 108 with a detail, headers 84)
@@ -150,8 +178,7 @@ FocusScope {
         return 1
     }
 
-    // back from the long list goes to the short one
-    function back() { if (kind === "all") { kind = "sub"; list.currentIndex = lines.length - 1; list.remember() } else close() }
+    function back() { close() }
     Keys.onEscapePressed: back()
     Keys.onBackPressed: back()
 
@@ -160,8 +187,9 @@ FocusScope {
         id: panel
         kind: "panel"
         // as wide as the buttons under it, never so narrow the lines get cut (one short button on a phone)
-        width: Math.min(tr.width - 2 * Theme.margin, Math.max(tr.anchorW, (tr.kind === "all" ? 860 : 560) * tr.u))
-        x: tr.anchorX
+        width: Math.min(tr.width - 2 * Theme.margin, Math.max(tr.anchorW, (tr.kind === "sub" ? 760 : 560) * tr.u))
+        // from its pills, never past the right margin (a phone: the subtitle pill sits far right)
+        x: Math.max(Theme.margin, Math.min(tr.anchorX, tr.width - Theme.margin - width))
         // bottom sits just above the osd's button row
         y: tr.height - 140 * tr.u - height
         height: Math.min(tr.height - 200 * tr.u, tr.linesHeight + 32 * tr.u)
@@ -201,13 +229,15 @@ FocusScope {
         Keys.onReturnPressed: {
             var l = tr.lines[currentIndex]
             if (!l || l.header) return
-            if (l.kind === "search") { tr.searchSubs(); return }
             if (l.kind === "file") { tr.close(); tr.addFile(); return }
             if (l.kind === "timing") { tr.close(); tr.timing(); return }
-            if (l.kind === "all") { tr.openAll(); return }
+            if (l.kind === "more") { tr.expanded = !tr.expanded; return }
+            if (l.kind === "size") { Player.setSubSize(tr.sizes[(tr.sizes.indexOf(Player.subSize) + 1) % tr.sizes.length]); return }
             if (l.kind === "wait") return
             if (l.kind === "pick") { tr.pickAll(l); return }
             if (l.kind === "sub") Player.setSubtitleTrack(l.id); else Player.setAudioTrack(l.id)
+            // kept for the show's next episodes (the core ignores movies)
+            Api.call("playback.trackPick", l.kind === "sub" ? { kind: "sub", off: l.id === 0 } : { kind: "audio", lang: l.lang }, function () {})
             tr.close()
         }
         Keys.onUpPressed: function (e) { var i = currentIndex - 1; while (i >= 0 && tr.lines[i].header) i--; if (i >= 0) { currentIndex = i; remember() } }
@@ -237,8 +267,8 @@ FocusScope {
                     checkable: false
                     grow: 1                     // a lift would eat the inset and crowd the corners
                     dim: !!modelData.dim
-                    value: modelData.kind === "search" ? (tr.search === "searching" ? "…" : tr.search === "none" ? "" : "›")
-                           : modelData.kind === "file" || modelData.kind === "timing" || modelData.kind === "all" ? "›" : modelData.selected ? "✓" : ""
+                    value: modelData.kind === "more" ? (tr.expanded ? "⌃" : "⌄") : modelData.kind === "size" ? modelData.valueText
+                           : modelData.kind === "file" || modelData.kind === "timing" ? "›" : modelData.selected ? "✓" : ""
                     focused: list.currentIndex === index && list.activeFocus
                 }
             }

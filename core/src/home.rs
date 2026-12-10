@@ -128,6 +128,28 @@ async fn enrich_episode(mut e: Value) -> Value {
     e
 }
 
+/// search without tmdb (offline): the titles on this pc whose name has what was typed
+pub async fn local_search(query: &str) -> Vec<Value> {
+    let q = plain(query);
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let Ok(items) = crate::library::items(None).await else { return Vec::new() };
+    enrich_all(items)
+        .await
+        .into_iter()
+        .filter(|it| {
+            let t = it.get("title").and_then(Value::as_str).or_else(|| it.get("name").and_then(Value::as_str)).unwrap_or("");
+            plain(t).contains(&q)
+        })
+        .collect()
+}
+
+/// lowercase words, punctuation gone: "Harry Potter: the..." and "harry potter the" meet
+fn plain(s: &str) -> String {
+    s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 async fn enrich_all(items: Vec<Value>) -> Vec<Value> {
     use futures::stream::{self, StreamExt};
     stream::iter(items)
@@ -203,6 +225,23 @@ pub async fn up_next(profile: i64) -> Result<Value> {
         Some(acc) => acc.up_next(20).await?,
         None => local_up_next(profile).await?,
     };
+    // up next owns the episodes: one card a show, the one half watched here if it's newer than the
+    // one trakt (or the last watched) suggests, and shows only begun here (trakt lists a show once
+    // an episode of it is done)
+    let mut partial: Vec<&store::Progress> = local
+        .iter()
+        .filter(|p| p.kind == "episode" && p.season.unwrap_or(0) > 0 && (0.02..0.92).contains(&(p.position / p.duration.max(1.0))))
+        .collect();
+    partial.sort_by_key(|p| std::cmp::Reverse(p.updated));
+    for p in partial {
+        let (s, e) = (p.season.unwrap_or(0), p.episode.unwrap_or(0));
+        let at = |it: &Value| (it.get("season").and_then(Value::as_i64).unwrap_or(0), it.get("episode").and_then(Value::as_i64).unwrap_or(0));
+        match items.iter_mut().find(|it| it.get("show").and_then(Value::as_i64) == Some(p.tmdb)) {
+            Some(it) if at(it) < (s, e) => *it = json!({ "kind": "episode", "show": p.tmdb, "season": s, "episode": e }),
+            Some(_) => {}
+            None => items.push(json!({ "kind": "episode", "show": p.tmdb, "season": s, "episode": e })),
+        }
+    }
     items.retain(|it| !gone.contains(&dismiss_key(it)));
     merge_local(&mut items, &local);
     // the show watched last comes first: trakt's watch / pause or noonix tv's own play, whichever is newer
@@ -282,26 +321,17 @@ pub async fn continue_watching(profile: i64, only: Option<&str>) -> Result<Value
             }
         }
     }
-    // trakt keeps old paused episodes forever: drop the ones behind the show's up next
-    let next: Vec<(i64, i64, i64)> = up_next(profile)
+    // episodes are up next's (resumed there, with their bar): here only those of a show it doesn't
+    // have (dismissed from it, or trakt's paused ones of a show it left out)
+    let shows: std::collections::HashSet<i64> = up_next(profile)
         .await
         .ok()
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default()
         .iter()
-        .filter_map(|e| Some((e.get("show")?.as_i64()?, e.get("season")?.as_i64()?, e.get("episode")?.as_i64()?)))
+        .filter_map(|e| e.get("show")?.as_i64())
         .collect();
-    items.retain(|it| {
-        if it.get("kind").and_then(Value::as_str) != Some("episode") {
-            return true;
-        }
-        let (show, s, e) = (
-            it.get("show").and_then(Value::as_i64).unwrap_or(0),
-            it.get("season").and_then(Value::as_i64).unwrap_or(0),
-            it.get("episode").and_then(Value::as_i64).unwrap_or(0),
-        );
-        !next.iter().any(|(ns, nse, nep)| *ns == show && (s, e) < (*nse, *nep))
-    });
+    items.retain(|it| it.get("kind").and_then(Value::as_str) != Some("episode") || !it.get("show").and_then(Value::as_i64).is_some_and(|s| shows.contains(&s)));
     items.retain(|it| {
         let p = it.get("progress").and_then(Value::as_f64).unwrap_or(0.0);
         (0.02..0.92).contains(&p)
@@ -435,6 +465,14 @@ fn merge_library(mut items: Vec<Value>, history: bool) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offline_search_matches_titles_loosely() {
+        assert_eq!(plain("Harry Potter and the Philosopher's Stone"), "harry potter and the philosopher s stone");
+        assert!(plain("Harry.Potter.2001.1080p").contains(&plain("harry potter")));
+        assert!(plain("Šuplja Kosa").contains(&plain("šuplja")));
+        assert_eq!(plain("  --  "), "");
+    }
 
     #[test]
     fn library_keeps_media_types_and_distinct_episodes() {

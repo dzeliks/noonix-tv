@@ -155,10 +155,15 @@ final class Osd {
         if switching != nil { withAnimation(.easeOut(duration: 0.2)) { switching = nil } }
     }
     var timing: Double?        // the delay before the timing sheet opened
+    /// the timing sheet is listening: the lines run `advance` early
+    @ObservationIgnored var timingEarly = false
     enum TimingStep { case ear, which, wait, set }
     var timingStep = TimingStep.ear
     var timingWhy = ""
     var timingChoice = 0
+    /// the remote in the playback row under the timing (qml Timing.row "play"), and where in it
+    var timingPlay = false
+    var timingAt = 1
     var heardLine = ""
     @ObservationIgnored var heard: Double = 0
     @ObservationIgnored var heardLineAt: Double = -1
@@ -172,7 +177,7 @@ final class Osd {
     var docked = false { didSet { if docked { show() } } }
     var zone: Zone = .bar
     var rowIndex = 4
-    var picker: String?          // "sub" | "audio" | "all"
+    var picker: String?          // "sub" | "audio"
     /// the picker's line by its track, so tracks arriving keep the focus on the same one
     var pickerKey = ""
     var pickerIndex: Int {
@@ -215,6 +220,15 @@ final class Osd {
         Core.shared.on("playback.dv", key: "osd") { [weak self] _ in
             Task { await self?.nextSource(say: L("Dolby Vision without HDR10 · switching to another version"), keepIfNone: true) }
         }
+        // it keeps stopping to load (or drops frames): one level lower until the app quits (qml suggestLower)
+        Core.shared.on("playback.slow", key: "osd") { [weak self] data in
+            guard let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let level = d["level"] as? String else { return }
+            Task { @MainActor in self?.suggestLower(level, device: d["why"] as? String == "device") }
+        }
+        // every source answered (or ran out of time) and none of the subtitle languages is there
+        Core.shared.on("playback.nosubs", key: "osd") { [weak self] _ in
+            Task { @MainActor in self?.app?.toast(L("No subtitles found in your languages")) }
+        }
         show()
     }
 
@@ -223,6 +237,8 @@ final class Osd {
     /// the controls always come up on the row's play (qml show): seeking asks for the bar.
     /// left alone while playing they go down after secs, wherever the focus is
     func show(_ secs: Double = 5, _ z: Zone? = nil) {
+        // timing by ear has its own capsule and bar: the controls stay down under it
+        guard timing == nil else { return }
         if !shown {
             zone = z ?? .row
             rowIndex = buttons.firstIndex(of: .play) ?? 4
@@ -341,8 +357,6 @@ final class Osd {
         }
     }
 
-    /// "" | searching | none | added | failed (qml Tracks.search)
-    var subSearch = ""
     /// the subtitles + audio buttons' span, which the picker covers
     var leftGroup: (x: CGFloat, w: CGFloat) = (0, 0)
     /// subtitles through the match button, which the match sheet spans
@@ -356,12 +370,21 @@ final class Osd {
 
     struct TrackLine {
         var kind: String; var id: Int; var label: String; var detail = ""; var selected = false; var header = false; var dim = false
-        /// the "all subtitles" lines: the core's key, the player's track when it has it, the language
-        var key = ""; var track: Int? = nil; var lang = ""
+        /// a found one: the core's key, the player's track when it has it, the language; the size line's value
+        var key = ""; var track: Int? = nil; var lang = ""; var value = ""
     }
-    /// the "all subtitles" answer: groups by language (nil while it's asked)
+    /// every subtitle for this video by language, the viewer's first ("mine"): the core's list, asked in the
+    /// background as the video starts and kept for it, so the picker opens full. asked again as it opens and
+    /// when the player's tracks change; the lines only move when the answer differs. nil until the first answer
     var allGroups: [[String: Any]]?
     var allFailed = false
+    @ObservationIgnored var allData: Data?
+    @ObservationIgnored var allTask: Task<Void, Never>?
+    @ObservationIgnored var allSoon: Task<Void, Never>?
+    /// the "All Subtitles" line opened under the main list
+    var expanded = false
+    static let sizes = [80, 100, 125, 150]
+    static func sizeName(_ n: Int) -> String { n <= 80 ? L("Small") : n <= 100 ? L("Normal") : n <= 125 ? L("Large") : L("Larger") }
 
     private static func subKind(_ codec: String?) -> String {
         ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"].contains(codec ?? "") ? L("Image") : ""
@@ -390,68 +413,88 @@ final class Osd {
                 let n = seen[label]!
                 out.append(TrackLine(kind: "audio", id: t.id, label: n > 1 && (t.title ?? "").isEmpty ? "\(label) \(n)" : label,
                                      detail: [t.title ?? "", Self.audioFormat(t)].filter { !$0.isEmpty }.joined(separator: "  ·  "),
-                                     selected: t.selected))
-            }
-            return out
-        }
-        if picker == "all" {
-            out.append(TrackLine(kind: "", id: 0, label: L("All Subtitles"), header: true))
-            guard let groups = allGroups else {
-                out.append(TrackLine(kind: "wait", id: -5, label: L("Looking for subtitles…"), dim: true))
-                return out
-            }
-            if groups.isEmpty {
-                out.append(TrackLine(kind: "wait", id: -5, label: allFailed ? L("Couldn't look for subtitles") : L("No subtitles found for this one"), dim: true))
-                return out
-            }
-            var n = 0
-            for g in groups {
-                let lang = g["lang"] as? String ?? ""
-                out.append(TrackLine(kind: "", id: 0, label: lang.isEmpty ? L("Other") : Lang.name(lang), header: true))
-                for x in g["items"] as? [[String: Any]] ?? [] {
-                    var bits = [L(x["provider"] as? String ?? "")]
-                    if x["fit"] as? Bool == true { bits.append(L("Fits this video")) }
-                    else if let m = x["made"] as? String { bits.append(L("made for %1", m)) }
-                    if x["hi"] as? Bool == true { bits.append("SDH") }
-                    if x["translated"] as? Bool == true { bits.append(L("Machine translated")) }
-                    if let d = (x["downloads"] as? NSNumber)?.intValue, d > 0 { bits.append(Ln("%n downloads", d)) }
-                    if x["auto"] as? Bool == true { bits.append(L("Picked for you")) }
-                    let title = x["title"] as? String ?? ""
-                    n += 1
-                    out.append(TrackLine(kind: "pick", id: n, label: title.isEmpty ? Lang.name(x["lang"] as? String ?? "") : title,
-                                         detail: bits.filter { !$0.isEmpty }.joined(separator: "  ·  "), selected: x["on"] as? Bool == true,
-                                         key: x["key"] as? String ?? "", track: (x["track"] as? NSNumber)?.intValue, lang: x["lang"] as? String ?? ""))
-                }
+                                     selected: t.selected, lang: t.lang ?? ""))
             }
             return out
         }
         let subs = player.tracks.filter { $0.type == "sub" }
+        let byId = Dictionary(subs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         out.append(TrackLine(kind: "", id: 0, label: L("Subtitles"), header: true))
         out.append(TrackLine(kind: "sub", id: 0, label: L("Off"), selected: !subs.contains(where: \.selected)))
-        for t in subs {
-            let label = Lang.name(t.lang) + (t.forced ? " · Forced" : t.sdh ? " · SDH" : "")
+        func trackLine(_ t: MPVPlayer.Track) -> TrackLine {
+            let label = Lang.name(t.lang) + (t.forced ? " · " + L("Forced") : t.sdh ? " · SDH" : "")
             // the same language twice without a title: number them
             seen[label, default: 0] += 1
             let n = seen[label]!
             // an added one: where it's from and the release it was made for, not its file name
             let mine = t.external && (t.file ?? "").firstMatch(of: #/[\\\/]import-[^\\\/]+$/#) != nil
             let made = t.external && !mine ? Self.groupOf(t.title) : ""
-            let detail = (mine ? [t.title ?? ""] : t.external ? ["OpenSubtitles", made.isEmpty ? "" : L("made for %1", made)] : [t.title ?? "", Self.subKind(t.codec)])
+            let detail = (mine ? [t.title ?? ""] : t.external ? [MatchModel.siteOf(t.file), made.isEmpty ? "" : L("made for %1", made)]
+                          : [t.title ?? "", Self.subKind(t.codec), L("In the video")])
                 .filter { !$0.isEmpty }.joined(separator: "  ·  ")
-            out.append(TrackLine(kind: "sub", id: t.id, label: n > 1 && (t.title ?? "").isEmpty ? "\(label) \(n)" : label,
-                                 detail: detail, selected: t.selected))
+            return TrackLine(kind: "sub", id: t.id, label: n > 1 && (t.title ?? "").isEmpty ? "\(label) \(n)" : label,
+                             detail: detail, selected: t.selected)
+        }
+        var found = 0
+        func foundLine(_ x: [String: Any]) -> TrackLine {
+            var bits = [L(x["provider"] as? String ?? "")]
+            if x["fit"] as? Bool == true { bits.append(L("Fits this video")) }
+            else if let m = x["made"] as? String { bits.append(L("made for %1", m)) }
+            if x["hi"] as? Bool == true { bits.append("SDH") }
+            if x["translated"] as? Bool == true { bits.append(L("Machine translated")) }
+            if let d = (x["downloads"] as? NSNumber)?.intValue, d > 0 { bits.append(Ln("%n downloads", d)) }
+            found += 1
+            let lang = x["lang"] as? String ?? ""
+            return TrackLine(kind: "pick", id: 1000 + found, label: lang.isEmpty ? L("Subtitles") : Lang.name(lang),
+                             detail: bits.filter { !$0.isEmpty }.joined(separator: "  ·  "),
+                             key: x["key"] as? String ?? "", track: (x["track"] as? NSNumber)?.intValue, lang: lang)
+        }
+        var rest: [(lang: String, lines: [TrackLine])] = []
+        if let groups = allGroups {
+            // your languages first: the video's own tracks in them and the best two found online each
+            var shown = Set<Int>()
+            for g in groups {
+                let isMine = g["mine"] as? Bool == true
+                var more: [TrackLine] = [], online = 0
+                for x in g["items"] as? [[String: Any]] ?? [] {
+                    let t = (x["track"] as? NSNumber).flatMap { byId[$0.intValue] }
+                    if let t { shown.insert(t.id) }    // listed here, in the main list or under All Subtitles
+                    let line = t.map(trackLine) ?? foundLine(x)
+                    var keep = t?.selected == true
+                    if isMine { if t != nil { keep = true } else if online < 2 { online += 1; keep = true } }
+                    if keep { out.append(line) } else { more.append(line) }
+                }
+                if !more.isEmpty { rest.append((g["lang"] as? String ?? "", more)) }
+            }
+            // a track the list didn't cover (a file without a language, say)
+            for t in subs where !shown.contains(t.id) {
+                if t.selected { out.append(trackLine(t)) } else { rest.append(("", [trackLine(t)])) }
+            }
+            if !groups.contains(where: { $0["mine"] as? Bool == true }) && subs.isEmpty {
+                out.append(TrackLine(kind: "wait", id: -5, label: allFailed ? L("Couldn't look for subtitles") : L("No subtitles in your languages"), dim: true))
+            }
+        } else {
+            // still asking: the player's own tracks as they are
+            for t in subs { out.append(trackLine(t)) }
+            out.append(TrackLine(kind: "wait", id: -5, label: L("Looking for subtitles…"), dim: true))
         }
         if subs.contains(where: \.selected) {
             out.append(TrackLine(kind: "timing", id: -3, label: L("Subtitle Timing"),
                                  detail: player.subDelay != 0 ? (player.subDelay > 0 ? "+" : "−") + String(format: "%.1f s", abs(player.subDelay))
                                      : L("Earlier or later, by ear or by hand")))
         }
-        let say = ["searching": L("Looking on OpenSubtitles…"), "none": L("Nothing new for your languages"),
-                   "added": L("Added to the list"), "failed": L("OpenSubtitles isn't answering")]
-        out.append(TrackLine(kind: "search", id: -1, label: L("Search Subtitles"), detail: say[subSearch] ?? L("Your languages, from OpenSubtitles"),
-                             dim: subSearch == "none"))
+        out.append(TrackLine(kind: "size", id: -6, label: L("Subtitle Size"), detail: L("For this title"), value: Self.sizeName(player.subSize)))
         out.append(TrackLine(kind: "file", id: -2, label: L("Add Subtitle File"), detail: L("An .srt or .ass file of your own")))
-        out.append(TrackLine(kind: "all", id: -4, label: L("All Subtitles"), detail: L("Everything found, by language")))
+        let n = rest.reduce(0) { $0 + $1.lines.count }
+        if n > 0 {
+            out.append(TrackLine(kind: "more", id: -4, label: L("All Subtitles"), detail: Ln("%n more, by language", n)))
+            if expanded {
+                for g in rest {
+                    out.append(TrackLine(kind: "", id: 0, label: g.lang.isEmpty ? L("Other") : Lang.name(g.lang), header: true))
+                    out.append(contentsOf: g.lines)
+                }
+            }
+        }
         return out
     }
 
@@ -501,25 +544,6 @@ final class Osd {
         holds -= 1
         if holds == 0 && held && player.paused && player.state != .ended { player.setPaused(false) }
         if holds == 0 { held = false }
-    }
-
-    func searchSubs() {
-        if subSearch == "searching" { return }
-        // already asked: nothing new until the next title
-        if subSearch == "none" { app?.toast(L("No subtitles in your languages for this one"), secs: 5); return }
-        subSearch = "searching"
-        hold()
-        Task {
-            defer { release() }
-            if let data = try? await Core.shared.raw("playback.searchSubs"),
-               let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                subSearch = ((d["count"] as? NSNumber)?.intValue ?? 0) > 0 ? "added" : "none"
-                if subSearch == "none" { app?.toast(L("No subtitles in your languages for this one"), secs: 5) }
-            } else {
-                subSearch = "failed"
-                app?.toast(L("OpenSubtitles isn't answering, try again in a bit"), secs: 5)
-            }
-        }
     }
 
     /// the segment we're in (intro / recap / outro)
@@ -623,7 +647,9 @@ final class Osd {
         switch b {
         case .subs, .audio:
             picker = b == .subs ? "sub" : "audio"
+            if b == .subs { expanded = false }
             pickerIndex = pickerLines.firstIndex { !$0.header && $0.selected } ?? 1
+            if b == .subs { refreshAll() }
         case .rew: player.seek(by: -10)
         case .play: player.togglePause()
         case .fwd: player.seek(by: 10)
@@ -641,31 +667,55 @@ final class Osd {
     /// ok on a line: that track and the picker goes, or the search
     func pick(_ i: Int) {
         guard let l = pickerLines[safe: i], !l.header else { return }
-        if l.kind == "search" { searchSubs(); return }
         if l.kind == "file" { addFile(); return }
         if l.kind == "timing" { picker = nil; openTiming(); return }
-        if l.kind == "all" { openAll(); return }
+        if l.kind == "more" { expanded.toggle(); return }
+        if l.kind == "size" {
+            let i = Self.sizes.firstIndex(of: player.subSize) ?? 1
+            player.setSubSize(Self.sizes[(i + 1) % Self.sizes.count])
+            return
+        }
         if l.kind == "wait" { return }
         if l.kind == "pick" { pickAll(l); return }
         player.select(l.kind, l.id)
+        // kept for the show's next episodes (the core ignores movies)
+        let kept: [String: Any] = l.kind == "sub" ? ["kind": "sub", "off": l.id == 0] : ["kind": "audio", "lang": l.lang]
+        Task { _ = try? await Core.shared.raw("playback.trackPick", kept) }
         picker = nil
         show()
     }
 
-    /// every subtitle found, by language (qml Tracks.openAll)
-    func openAll() {
-        allGroups = nil
-        allFailed = false
-        picker = "all"
-        pickerIndex = 1
+    /// the core's list for the subtitles picker (qml Tracks.refreshAll)
+    func refreshAll(quiet: Bool = false) {
         let subs = player.tracks.filter { $0.type == "sub" }.map(\.json)
-        Task {
-            let d = (try? await Core.shared.raw("playback.allSubs", ["tracks": subs])).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-            guard picker == "all" else { return }
+        allTask?.cancel()
+        allTask = Task {
+            let raw = try? await Core.shared.raw("playback.allSubs", ["tracks": subs])
+            guard !Task.isCancelled else { return }
+            // a failed look keeps what's there (and says nothing before the picker was ever opened)
+            if raw == nil && (allGroups != nil || quiet) { return }
+            if let raw, raw == allData { return }
+            allData = raw
+            let d = raw.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             allFailed = d == nil
             allGroups = d?["groups"] as? [[String: Any]] ?? []
-            pickerIndex = pickerLines.firstIndex { !$0.header && $0.selected } ?? pickerLines.firstIndex { !$0.header } ?? 1
         }
+    }
+
+    /// the tracks settle a moment after the video starts: then it's asked, out of sight
+    func prefetchAll() {
+        allSoon?.cancel()
+        allSoon = Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            refreshAll(quiet: true)
+        }
+    }
+
+    /// another video: its own list
+    func forgetAll() {
+        allTask?.cancel(); allSoon?.cancel()
+        allGroups = nil; allData = nil; allFailed = false
     }
 
     /// a pick from that list: on at once, kept as a good match for this release
@@ -684,6 +734,7 @@ final class Osd {
                 return
             }
             if let t = (d["select"] as? NSNumber)?.intValue { player.select("sub", t) }
+            _ = try? await Core.shared.raw("playback.trackPick", ["kind": "sub", "off": false])
             app?.toast(L("Subtitles: %1", l.lang.isEmpty ? L("On") : Lang.name(l.lang)))
         }
     }
@@ -726,14 +777,22 @@ final class Osd {
                 }
             case .wait:
                 if k == .back { timingBack() }
+            case .ear where timingPlay, .set where timingPlay:
+                let last = timingOthers.count > 1 ? 3 : 2
+                switch k {
+                case .left: timingAt = max(0, timingAt - 1)
+                case .right: timingAt = min(last, timingAt + 1)
+                case .ok: timingPress(timingAt)
+                case .up, .back: timingPlay = false
+                default: break
+                }
             case .ear, .set:
                 switch k {
                 case .left: nudge(-0.1)
                 case .right: nudge(0.1)
-                case .up: nudge(1)
-                case .down: nudge(-1)
+                case .down: timingPlay = true; timingAt = min(timingAt, timingOthers.count > 1 ? 3 : 2)
                 case .ok: if timingStep == .ear { heardIt() } else { closeTiming(save: true) }
-                case .back: player.setSubDelay(before); closeTiming(save: false)
+                case .back: closeTiming(save: false)
                 default: break
                 }
             }
@@ -756,8 +815,7 @@ final class Osd {
             case .down: movePicker(1)
             case .ok: pick(pickerIndex)
             case .back:
-                // back from the long list goes to the short one
-                if picker == "all" { picker = "sub"; pickerIndex = pickerLines.count - 1 } else { picker = nil; show() }
+                picker = nil; show()
             default: break
             }
             return true
@@ -868,6 +926,17 @@ extension Osd {
 
     /// another source at the same spot; none left = the sources sheet
     /// keepIfNone: nothing else left keeps this one playing (dolby vision 5 still plays, the colours are off)
+    func suggestLower(_ level: String, device: Bool) {
+        let name = ["light": L("Light"), "hd": L("Full HD"), "4k": L("4K"), "max": L("Maximum")][level] ?? level
+        let why = device ? L("This device is struggling with this one") : L("Playback keeps stopping to load")
+        app?.toast(L("%1 · try %2 for now?", why, name), action: L("Switch"), secs: 12, run: { [weak self] in
+            Task {
+                guard (try? await Core.shared.raw("quality.session", ["id": level])) != nil else { return }
+                await self?.nextSource(say: L("%1 until you quit · Settings › Quality changes it for good", name))
+            }
+        })
+    }
+
     private func nextSource(say: String? = nil, keepIfNone: Bool = false) async {
         if let say { app?.toast(say) }
         startSwitch(L("Switching source…"))
@@ -884,6 +953,8 @@ extension Osd {
         }
         // a switch that doesn't play goes to the popup, not to the first pick's runners-up
         app.retried = true
+        app.fallbacks = []
+        app.watchStart(stream)
         let cur = app.playTarget
         let target = PlayTarget(kind: t["kind"] as? String ?? cur?.kind ?? "movie",
                                 tmdb: (t["tmdb"] as? NSNumber)?.intValue ?? cur?.tmdb ?? 0,
@@ -895,10 +966,18 @@ extension Osd {
     }
 
     // ---- subtitle timing (qml Timing): by ear first (ok the moment a line starts being spoken; a line
-    // already up: that one or one still to come), by hand with left / right 0.1 s, up / down 1 s.
-    // ok keeps, back undoes
-    /// the time it takes to press after hearing it
-    static let reaction = 0.25
+    // already up: that one or one still to come), by hand with left / right 0.1 s. it plays on, with
+    // the playback under it (down): 10 s back, play, 10 s on, another file. ok keeps, back undoes
+    /// the time it takes to press after hearing it (a hand is a little slower than an ear)
+    static let reaction = 0.3
+    /// while listening the lines come this much early, so the one heard is already up (one choice, not
+    /// a wait). the answer doesn't depend on it: a line is matched by its own time in the file
+    static let advance = 1.0
+    func timingSetEarly(_ on: Bool) {
+        guard on != timingEarly else { return }
+        timingEarly = on
+        player.setSubDelay(max(-60, min(60, player.subDelay + (on ? -Self.advance : Self.advance))))
+    }
 
     func openTiming(why: String = "") {
         hideNow()
@@ -906,25 +985,69 @@ extension Osd {
         timingWhy = why
         timingStep = .ear
         timingChoice = 0
+        timingPlay = false
+        timingAt = 1
+        timingEarly = false
+        timingSetEarly(true)
         player.onSubLine = { [weak self] in self?.lineCame() }
         player.watchSubLine(true)
+        player.setSubtitleLift(true)
+        // the bar under it follows the position (hideNow stopped that)
+        player.positionShown = true
+        // by ear needs the sound
+        if player.paused { player.togglePause() }
+    }
+
+    /// the subtitle files to try instead: the same language as the one on, else any
+    var timingOthers: [MPVPlayer.Track] {
+        let subs = player.tracks.filter { $0.type == "sub" }
+        guard let on = subs.first(where: \.selected) else { return [] }
+        let same = subs.filter { $0.lang == on.lang }
+        return same.count > 1 ? same : subs.count > 1 ? subs : []
+    }
+
+    /// the next file of that language, timed as it came (undo still puts the old timing back)
+    func timingNextFile() {
+        let o = timingOthers
+        guard o.count > 1 else { return }
+        let at = o.firstIndex(where: \.selected) ?? -1
+        player.select("sub", o[(at + 1) % o.count].id)
+        timingEarly = false
+        player.setSubDelay(0)
+        timingSetEarly(true)
+        timingStep = .ear
+    }
+
+    func timingPress(_ i: Int) {
+        switch i {
+        case 0: player.seek(by: -10)
+        case 1: player.togglePause()
+        case 2: player.seek(by: 10)
+        default: timingNextFile()
+        }
     }
 
     func nudge(_ d: Double) {
+        timingSetEarly(false)
         timingStep = .set
         player.setSubDelay(max(-60, min(60, ((player.subDelay + d) * 10).rounded() / 10)))
     }
 
     private func lineCame() {
         guard !player.subText.isEmpty else { return }
-        lineAt = player.subStart >= 0 ? player.subStart : player.exactPosition
+        // in the file's own time: mpv's sub-start has no delay in it (2.0 with a 1.5 s delay showing it at 3.5)
+        lineAt = player.subStart >= 0 ? player.subStart : player.exactPosition - player.subDelay
         if timingStep == .wait { waitTask?.cancel(); matchLine(at: lineAt) }
     }
 
-    /// the line that came up at `at` should have come up when it was heard
+    /// the line that starts at `at` in the file should show when it was heard: delay = heard - at, whatever
+    /// the delay is now (the listening lead included)
     private func matchLine(at: Double) {
         timingStep = .set
-        if at >= 0 { player.setSubDelay(max(-60, min(60, ((player.subDelay + heard - at) * 10).rounded() / 10))) }
+        if at >= 0 {
+            timingEarly = false
+            player.setSubDelay(max(-60, min(60, ((heard - at) * 100).rounded() / 100)))
+        } else { timingSetEarly(false) }
     }
 
     func heardIt() {
@@ -954,10 +1077,14 @@ extension Osd {
     /// kept only when it moved (qml Timing.finish)
     func closeTiming(save: Bool) {
         let before = timing
+        // undo / back / close: the timing it had (the early lines go with it); kept: as it is now
+        if save { timingSetEarly(false) } else { timingEarly = false; if let before { player.setSubDelay(before) } }
         timing = nil
         waitTask?.cancel()
         player.watchSubLine(false)
         player.onSubLine = nil
+        player.setSubtitleLift(shown)
+        player.positionShown = shown
         guard save, player.subDelay != before else { return }
         Task {
             let ok = (try? await Core.shared.raw("match.offset", ["ms": Int((player.subDelay * 1000).rounded())])) != nil
@@ -979,6 +1106,12 @@ final class MatchModel {
         return good("releaseMark") && (sub == nil || good("subMark"))
     }
     var release: String { (info["release"] as? [String: Any])?["label"] as? String ?? L("This source") }
+    /// where a downloaded one came from, by the name the core saved it under (qml Tracks.siteOf)
+    static func siteOf(_ file: String?) -> String {
+        let f = (file ?? "").split(separator: "/").last.map(String.init) ?? ""
+        return f.hasPrefix("org-") ? "OpenSubtitles.org" : f.hasPrefix("titlovi-") ? "Titlovi.com" : f.hasPrefix("sa-") ? L("Subtitle addon") : "OpenSubtitles"
+    }
+
     /// "English · SDH · In the file", "Serbian · OpenSubtitles · made for KILLERS"
     var subLine: String {
         guard let s = sub else { return L("Subtitles off") }
@@ -988,7 +1121,9 @@ final class MatchModel {
             if let n = s["name"] as? String, !n.isEmpty, !n.lowercased().contains(lang.lowercased()) { parts.append(n) }
             parts.append(L("In the file"))
         } else {
-            parts.append(s["provider"] as? String == "file" ? L("Added") : "OpenSubtitles")
+            let p = s["provider"] as? String ?? ""
+            parts.append(p == "file" ? L("Added") : p == "opensubtitles.org" ? "OpenSubtitles.org" : p == "titlovi" ? "Titlovi.com"
+                         : p == "opensubtitles" || p == "v3" || p.isEmpty ? "OpenSubtitles" : p)
             if let g = s["group"] as? String, !g.isEmpty { parts.append(L("made for %1", g)) }
         }
         return parts.joined(separator: "  ·  ")
@@ -1094,12 +1229,12 @@ struct TimingSheet: View {
         case .set: d > 0 ? L("Subtitles come %1 s later").replacingOccurrences(of: "%1", with: secs)
             : d < 0 ? L("Subtitles come %1 s earlier").replacingOccurrences(of: "%1", with: secs) : L("Subtitles as they came")
         }
-        let hint: String = switch step {
-        case .ear: L("OK  heard it     ◀ ▶  0.1 s     ▲ ▼  1 s     Back  close")
+        let hint: String = if osd.timingPlay && (step == .ear || step == .set) { L("◀ ▶  choose     OK  press     ▲  timing") } else { switch step {
+        case .ear: L("OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  close")
         case .which: L("◀ ▶  choose     OK  pick     Back  back")
         case .wait: L("Back  back")
-        case .set: L("◀ ▶  0.1 s     ▲ ▼  1 s     OK  keep     Back  undo")
-        }
+        case .set: L("◀ ▶  0.1 s     ▼  playback     OK  keep     Back  undo")
+        } }
         let raw = step == .which ? osd.heardLine : player.subText
         let line = raw.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
         VStack(spacing: 2 * u) {
@@ -1108,6 +1243,7 @@ struct TimingSheet: View {
             }
             Text(title).font(Theme.rounded((step == .set ? 50 : 40) * u, .bold)).monospacedDigit().foregroundStyle(Theme.fg).lineLimit(1)
             Text(detail).font(Theme.text(23 * u, .medium)).foregroundStyle(Theme.fg2).multilineTextAlignment(.center)
+                .padding(.top, 6 * u)
             Text(line.isEmpty ? "…" : "“" + line + "”")
                 .font(Theme.text(27 * u, .medium)).italic(!line.isEmpty)
                 .foregroundStyle(line.isEmpty ? Theme.fg3 : Theme.fg)
@@ -1154,6 +1290,52 @@ struct TimingSheet: View {
     }
 }
 
+/// the playback under the timing (qml Timing's bar): replay a line, pause, try another file while timing
+struct TimingBar: View {
+    let osd: Osd
+    let u: CGFloat
+    @State private var width: CGFloat = 1
+
+    var body: some View {
+        let player = osd.player
+        let others = osd.timingOthers
+        let at = others.firstIndex(where: \.selected) ?? 0
+        let lit = { (i: Int) in osd.timingPlay && osd.timingAt == i }
+        HStack(spacing: 14 * u) {
+            ForEach(0..<3, id: \.self) { i in
+                let icon = i == 0 ? "gobackward.10" : i == 2 ? "goforward.10" : player.paused ? "play.fill" : "pause.fill"
+                GlassButton(text: "", icon: icon, focused: lit(i), u: u * 0.9, flat: true).onTap { osd.timingPress(i) }
+            }
+            Text(Theme.time(player.position) + " / " + Theme.time(player.duration))
+                .font(Theme.text(22 * u, .medium)).monospacedDigit().foregroundStyle(Theme.fg2)
+                .padding(.horizontal, 8 * u)
+            // where it is; a tap or drag seeks
+            Capsule().fill(.white.opacity(0.22)).frame(height: 8 * u)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Theme.fg)
+                        .frame(width: player.duration > 0 ? width * min(1, player.position / player.duration) : 0)
+                }
+                .frame(maxWidth: .infinity, minHeight: 40 * u)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max(1, $0) }
+                .contentShape(.rect)
+                #if !os(tvOS)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                    if player.duration > 0 { player.seek(to: max(0, min(1, g.location.x / width)) * player.duration) }
+                })
+                #endif
+            if others.count > 1 {
+                GlassButton(text: L("Other Subtitles  %1/%2", "\(at + 1)", "\(others.count)"), icon: "captions.bubble",
+                            focused: lit(3), u: u * 0.9, flat: true).onTap { osd.timingNextFile() }
+            }
+        }
+        .padding(.horizontal, 22 * u)
+        .frame(height: 116 * u)
+        .panelGlass(58 * u, u: u, lift: -0.25)
+        .opacity(osd.timingPlay || Theme.mouse || Theme.touch ? 1 : 0.82)
+        .animation(.easeOut(duration: 0.16), value: osd.timingPlay)
+    }
+}
+
 /// the video full window with the tv osd over it
 struct PlayerView: View {
     @Environment(AppModel.self) private var app
@@ -1194,7 +1376,7 @@ struct PlayerView: View {
             if let osd {
                 // gone, not just see-through, while hidden: glass over a moving picture is redrawn by the
                 // system every frame (cpu, battery) even at opacity 0, and nothing follows the position
-                if osd.shown || player.state == .ended || split != nil {
+                if (osd.shown || player.state == .ended || split != nil) && osd.timing == nil {
                     OsdView(osd: osd, u: lowU, size: osdSize)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .transition(.opacity.animation(.easeOut(duration: 0.26)))
@@ -1202,12 +1384,20 @@ struct PlayerView: View {
                 PillHost(osd: osd, u: lowU, size: osdSize)
                     .frame(width: osdSize.width, height: osdSize.height)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .opacity(osd.timing == nil ? 1 : 0)
+                    .allowsHitTesting(osd.timing == nil)
                 // the timing capsule stays up with the controls down
                 if osd.timing != nil {
                     Color.clear.contentShape(.rect).onTapGesture { osd.closeTiming(save: true) }
                     TimingSheet(osd: osd, u: lowU)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .padding(.top, 64 * lowU + (split?.bottom ?? 0))
+                    if osd.timingStep != .which {
+                        TimingBar(osd: osd, u: lowU)
+                            .frame(maxWidth: min(osdSize.width - 96 * lowU, 1240 * lowU))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                            .padding(.bottom, 56 * lowU)
+                    }
                 }
             }
             if let t = osd?.switching {
@@ -1311,17 +1501,23 @@ struct PlayerView: View {
             if osd?.scrubLevel == 0 { osd?.show(player.paused ? 5 : 2) }
         }
         // the end: the next episode card takes the focus, otherwise back to where we were
+        // tracks arriving: the list again, at once while the picker is up, else in the background
+        .onChange(of: player.tracks.filter { $0.type == "sub" }.count) { if osd?.picker == "sub" { osd?.refreshAll() } else { osd?.prefetchAll() } }
         .onChange(of: player.state) {
-            // a new title: its subtitles haven't been looked for yet
-            if player.state == .opening { osd?.subSearch = "" }
             osd?.pillCheck()
-            if player.state != .opening { osd?.stopSwitch() }
-            if player.state == .playing { osd?.show(5); app.scheduleTip(); player.setSubtitleLift(true) }
+            if player.state == .opening { osd?.forgetAll() }
+            if player.state != .opening { osd?.stopSwitch(); app.startWatch?.cancel() }
+            if player.state == .playing { osd?.show(5); app.scheduleTip(); player.setSubtitleLift(true); if osd?.allGroups == nil { osd?.prefetchAll() } }
             if case .failed(let why) = player.state { app.playFailed(why); return }
             guard player.state == .ended else { return }
             if player.next != nil { osd?.show(); osd?.zone = .skip } else { app.stopPlayback() }
         }
         .onChange(of: (osd?.shown ?? true) || player.state == .ended, initial: true) { _, up in player.setSubtitleLift(up) }
+        // the lifted line ends 30 above the seek bar (OsdView: H - 224); upright split: the video has its own half
+        .onChange(of: app.size, initial: true) {
+            let H = app.size.height
+            if split == nil, H > 0 { player.liftAt = max(50, min(85, 100 * (H - 254 * app.u) / H)) }
+        }
         #if os(macOS)
         // a trackpad pinch: fit or fill, like the iphone's
         .simultaneousGesture(MagnifyGesture()
@@ -1367,7 +1563,7 @@ struct OsdView: View {
 
     var body: some View {
         let p = osd.player
-        let W = size.width, H = size.height, margin = Theme.margin(u)
+        let W = size.width, H = size.height, margin = Theme.plainMargin(u)
         let pos = osd.dragT ?? osd.pos, dur = p.duration
         let picking = osd.picker != nil || osd.match != nil
         // the scrub / held-seek chip rides above the thumb: the title steps aside for it
@@ -1421,9 +1617,12 @@ struct OsdView: View {
                     .animation(.easeInOut(duration: 0.16), value: picking || chip)
             }
 
+            // under a track list it would run through the glass: gone while one is up
             SeekBar(osd: osd, u: u)
                 .frame(width: W - 2 * margin, height: 8 * u)
                 .offset(x: margin, y: H - 224 * u)
+                .opacity(picking ? 0 : 1)
+                .animation(.easeInOut(duration: 0.16), value: picking)
 
             // the times 10 up from the old H-170: air between them and the buttons
             Text(Theme.time(pos)).font(Theme.text(25 * u, .medium)).monospacedDigit().foregroundStyle(Theme.fg2)
@@ -1432,6 +1631,7 @@ struct OsdView: View {
             Text("-" + Theme.time(dur - pos)).font(Theme.text(25 * u, .medium)).monospacedDigit().foregroundStyle(Theme.fg2)
                 .frame(width: W - margin, alignment: .trailing)
                 .offset(y: H - 180 * u)
+                .opacity(picking ? 0 : 1)
 
             buttonRow(W: W, H: H, margin: margin)
 
@@ -1472,7 +1672,7 @@ struct OsdView: View {
         let left = HStack(spacing: 18 * u) {
             rowButton(.subs, text: compact ? "" : subLabel, icon: "tv.subtitles", focused: focusOf(.subs))
             rowButton(.audio, text: compact ? "" : audioLabel, icon: "speaker.wave.2", focused: focusOf(.audio))
-            rowButton(.match, text: "", icon: "text.bubble", focused: focusOf(.match))
+            rowButton(.match, text: "", icon: "questionmark.circle", focused: focusOf(.match))
         }
         return ZStack(alignment: .topLeading) {
             GlassGroup(spacing: 18 * u) {
@@ -1486,7 +1686,7 @@ struct OsdView: View {
                             HStack(spacing: 18 * u) {
                                 GlassButton(text: subLabel, icon: "tv.subtitles", focused: false, u: u)
                                 GlassButton(text: audioLabel, icon: "speaker.wave.2", focused: false, u: u)
-                                GlassButton(text: "", icon: "text.bubble", focused: false, u: u)
+                                GlassButton(text: "", icon: "questionmark.circle", focused: false, u: u)
                             }
                             .fixedSize()
                             .hidden()
@@ -1604,8 +1804,8 @@ private struct TransportKey: View {
     let focused: Bool
     var small = false
     let u: CGFloat
-    @State private var box = CGRect.zero
-    private var down: Bool { FingerDown.on(box) }
+    @State private var box = PressRect()
+    private var down: Bool { FingerDown.on(box.r) }
 
     var body: some View {
         // touch: play is the white one, the others light while pressed
@@ -1627,7 +1827,7 @@ private struct TransportKey: View {
             }
             .onTap { osd.act(b) }
             #if !os(macOS)
-            .pressBox($box)
+            .pressBox(box)
             #endif
     }
 }
@@ -1641,7 +1841,8 @@ struct PillHost: View {
     let size: CGSize
 
     var body: some View {
-        if osd.pillShown {
+        // not over an open panel (a phone's subtitle list reaches the pill's corner)
+        if osd.pillShown && osd.picker == nil && osd.match == nil {
             SkipPill(osd: osd, u: u, size: size)
                 .transition(.opacity.animation(.easeOut(duration: 0.3)))
         }
@@ -1703,7 +1904,7 @@ struct SkipPill: View {
         .hover { osd.hoverPill = $0 }
         .onTap { osd.skipAction() }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        .padding(.trailing, Theme.margin(u))
+        .padding(.trailing, Theme.plainMargin(u))
         .padding(.bottom, (osd.shown ? 300 : 150) * u)
         .animation(.easeOut(duration: 0.26), value: osd.shown)
     }
@@ -1781,7 +1982,7 @@ struct SeekBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.25))
                 Capsule().fill(Color.white.opacity(0.22)).frame(width: fill(ahead))
-                Capsule().fill(foc ? Theme.accent : .white).frame(width: fill(frac))
+                Capsule().fill(Theme.barFill(foc)).frame(width: fill(frac))
             }
             .frame(height: g.size.height)
             // the mouse's dot where it points (the play dot stays)
@@ -1861,7 +2062,7 @@ struct SeekBar: View {
 
     /// the time where the mouse points, in a glass capsule above the bar
     private func tip(time: Double, x: CGFloat, w: CGFloat) -> some View {
-        let margin = Theme.margin(u)
+        let margin = Theme.plainMargin(u)
         return Text(Theme.time(time))
             .font(Theme.text(22 * u, .semibold)).monospacedDigit()
             .foregroundStyle(Theme.fg)
@@ -1878,7 +2079,7 @@ struct SeekBar: View {
 extension SeekBar {
     /// the scrub speed or held-seek jump above the thumb, kept a little inside the screen edges
     fileprivate func chip(w: CGFloat, frac: CGFloat) -> some View {
-        let margin = Theme.margin(u)
+        let margin = Theme.plainMargin(u)
         let on = osd.scrubLevel > 0 || !osd.bubble.isEmpty
         return HStack(spacing: 10 * u) {
             if osd.scrubLevel > 0 {
@@ -1916,6 +2117,8 @@ struct TrackPicker: View {
         let linesH = lines.reduce(0) { $0 + ($1.header ? 84 : $1.detail.isEmpty ? 84 : 108) } * u
         let h = min(size.height - 200 * u, linesH + 32 * u)
         let g = osd.leftGroup
+        let m = Theme.plainMargin(u)
+        let w = min(size.width - 2 * m, max(g.w > 0 ? g.w : 470 * u, osd.picker == "sub" ? 760 * u : 0))
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
@@ -1926,8 +2129,8 @@ struct TrackPicker: View {
                                 .padding(.leading, 30 * u).padding(.bottom, 22 * u)
                                 .frame(maxWidth: .infinity, minHeight: 84 * u, alignment: .bottomLeading)
                         } else {
-                            let value = l.kind == "search" ? (osd.subSearch == "searching" ? "…" : osd.subSearch == "none" ? "" : "›")
-                                : ["file", "timing", "all"].contains(l.kind) ? "›" : l.selected ? "✓" : ""
+                            let value = l.kind == "more" ? (osd.expanded ? "⌃" : "⌄") : l.kind == "size" ? l.value
+                                : ["file", "timing"].contains(l.kind) ? "›" : l.selected ? "✓" : ""
                             // no lift: it would eat the inset and crowd the corners
                             SettingsRow(line: SettingsModel.Line(label: l.label, detail: l.detail, value: value, dim: l.dim),
                                         focused: osd.pickerIndex == i, u: u, grow: 1)
@@ -1945,9 +2148,11 @@ struct TrackPicker: View {
         }
         // 16 all round: the rows' 24 radius + 16 = the panel's 40, corners stay concentric
         .padding(16 * u)
-        .frame(width: min(size.width - 2 * Theme.margin(u), max(g.w > 0 ? g.w : 470 * u, osd.picker == "all" ? 860 * u : 0)), height: h)
+        .frame(width: w, height: h)
         .panelGlass(40 * u, u: u, lift: -0.35)
-        .offset(x: g.w > 0 ? g.x : Theme.margin(u), y: size.height - 140 * u - h)
+        // from its pills' left edge, but never past the right margin (a phone: the subtitle pill sits far
+        // right and the list is wider than the pills)
+        .offset(x: max(m, min(g.w > 0 ? g.x : m, size.width - m - w)), y: size.height - 140 * u - h)
     }
 }
 
@@ -2020,7 +2225,7 @@ private struct VolumeControl: View {
                 let w = g.size.width
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.25)).frame(height: 8 * u)
-                    Capsule().fill(live ? Theme.accent : Color.white).frame(width: frac * w, height: 8 * u)
+                    Capsule().fill(Theme.barFill(live)).frame(width: frac * w, height: 8 * u)
                     Circle().fill(Color.white).frame(width: 22 * u, height: 22 * u)
                         .scaleEffect(live ? 1 : 0.5)
                         .animation(.easeOut(duration: 0.14), value: live)

@@ -63,7 +63,7 @@ FocusScope {
     // terminal metrics on the 1080 grid
     readonly property real columnW: Theme.keyboardW * u
     readonly property real columnX: width - Theme.margin - columnW
-    readonly property real topY: 150 * u
+    readonly property real topY: Theme.top(150)
     // touch on android: the phone's own keyboard types, ours goes away. the layout ends where it starts
     property bool ime: false
     readonly property bool flat: !osk
@@ -349,7 +349,8 @@ FocusScope {
     }
     // no network: that, not "no results" (the page picks up again once it's back)
     Column {
-        visible: !Input.online && (search.searching || search.results.length === 0 && !search.popularKnown) && !search.tight
+        // offline titles on this pc still come up: the note only when nothing did
+        visible: !Input.online && (search.searching ? search.results.length === 0 && !search.busy : !search.popularKnown) && !search.tight
         x: (search.areaRight - width) / 2
         y: search.areaTop + (search.squeezed ? 40 : 160) * search.u
         spacing: 22 * search.u
@@ -571,7 +572,9 @@ FocusScope {
         height: 56 * search.u
         orientation: ListView.Horizontal
         spacing: 12 * search.u
-        clip: true
+        // the whole window wide: no clip needed, and a clip cut the lit chip's lift top and bottom
+        clip: false
+        z: 1
         boundsBehavior: Flickable.StopAtBounds
         model: visible ? search.suggestions : []
         // the suggestions on their way: chip shaped placeholders
@@ -604,6 +607,7 @@ FocusScope {
             width: chipText.implicitWidth + 48 * search.u
             height: chips.height
             focused: !search.ime && Theme.lit(chips.activeFocus && chips.currentIndex === index, chipPt)
+            z: focused ? 1 : 0
             Pointer {
                 id: chipPt
                 okKey: false

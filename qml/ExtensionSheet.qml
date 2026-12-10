@@ -35,6 +35,7 @@ FocusScope {
                 return { stream: qsTr("videos"), catalog: qsTr("catalogs"), meta: qsTr("details"), subtitles: qsTr("subtitles") }[r] || r
             })
             if (res.length) out.push(qsTr("Offers %1").arg(res.join(", ")))
+            if (d.unencrypted) out.push(qsTr("Not encrypted (http): what it's asked, and its address, can be read on the way"))
             if (mode === "addon" && d.lastError) out.push(qsTr("Didn't answer last time"))
             if (mode === "addon" && d.formatting === "unsupported") out.push(qsTr("Its source names are hard to read: badges and the auto pick may be off"))
             return out
@@ -47,6 +48,7 @@ FocusScope {
             else out.push(qsTr("Sends your %1 key to %2").arg(k.name).arg(to)
                           + (k.set || mode !== "preview" ? "" : "  ·  " + qsTr("you'll add the key next")))
         })
+        if (d.unencrypted) out.push(qsTr("Not encrypted (http): what it's asked, and its address, can be read on the way"))
         if (d.torrents) out.push(qsTr("Its sources are torrents: they play only once you allow torrents"))
         var p = d.patterns || {}
         if ((p.preferred || []).length) out.push(qsTr("Prefers releases with %1").arg(p.preferred.join(", ")))

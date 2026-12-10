@@ -83,9 +83,30 @@ struct Session {
     ext: Vec<subtitles::Found>,
     tried_subs: HashSet<String>,
     reported: bool,
+    /// an error clip, not the title: nothing saved or scrobbled for it
+    dud: bool,
+    /// its length was known once and looked at for that
+    dud_checked: bool,
     /// the subtitles noonix put on by itself: found for the preferences, or the first one on
     auto_subs: HashSet<String>,
     sub_seen: bool,
+    /// waits for the internet while playing (not after a seek), and how long they took in all
+    stalls: u32,
+    stalled: f64,
+    /// a lower quality was suggested for this title already
+    slow_said: bool,
+}
+
+/// why playback isn't smooth, from what the player saw: "net" (it keeps waiting for data) or
+/// "device" (data's there, frames are dropped). none while it's fine
+fn verdict(stalls: u32, stalled: f64, dropped: u64, frames: u64) -> Option<&'static str> {
+    if stalls >= 3 || stalled >= 12.0 {
+        Some("net")
+    } else if stalls == 0 && frames >= 1500 && dropped * 20 > frames {
+        Some("device")
+    } else {
+        None
+    }
 }
 
 // sources already tried for one title ("picture or sound problem" moves on, never back)
@@ -158,6 +179,7 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         (Some(u), _) if crate::shares::is_share(u) => crate::shares::url_for(u).await?,
         (Some(u), _) => u.clone(),
         (None, Some(h)) if store::with(|c| Ok(addons::torrents(c))).await? == Some(true) => crate::torrent::url_for(h, stream.file_idx, &stream.sources).await?,
+        (None, None) if stream.packed.is_some() => crate::usenet::url_for(stream.packed.as_ref().unwrap()).await?,
         _ => anyhow::bail!("this source has no playable address"),
     };
     let item = item_for(kind, tmdb_id, season, episode).await?;
@@ -209,24 +231,37 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         segments: Vec::new(),
         next_asked: false,
         next: None,
-        release: subtitles::Release::of(&stream),
+        release: subtitles::Release { title: item.title.clone(), ..subtitles::Release::of(&stream) },
         rel: matches::rel_of(&item.key(), (item.kind == "episode").then_some(tmdb_id), &stream),
         stream: stream.clone(),
         sub: None,
         ext: Vec::new(),
         tried_subs: HashSet::new(),
         reported: false,
+        dud: false,
+        dud_checked: false,
         auto_subs: HashSet::new(),
         sub_seen: false,
+        stalls: 0,
+        stalled: 0.0,
+        slow_said: false,
     });
     system::write_state(Some(json!({ "state": "loading", "title": item.title })));
+    // what was picked by hand on this show's earlier episodes goes first
+    let kept = if kind == "episode" { show_tracks(profile, tmdb_id).await } else { Value::Null };
+    let mut alang = ranking::mpv_langs(&prefs.languages, original);
+    if let Some(a) = kept.get("audio").and_then(Value::as_str) {
+        alang = format!("{},{alang}", crate::stremio::iso639_tags(a).join(","));
+    }
+    let subs_off = kept.get("subsOff") == Some(&json!(true));
     Ok(json!({
         "session": id,
         "url": url,
         "headers": headers,
         "start": start,
-        "alang": ranking::mpv_langs(&prefs.languages, original),
-        "slang": ranking::mpv_langs(&prefs.subtitles, original),
+        "alang": alang,
+        "slang": if subs_off { String::new() } else { ranking::mpv_langs(&prefs.subtitles, original) },
+        "subsOff": subs_off,
         "item": item,
         "stream": { "resolution": stream.resolution, "hdr": stream.hdr, "codec": stream.codec, "audio": stream.audio, "group": stream.group },
     }))
@@ -251,6 +286,7 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         let mut g = SESSION.lock().await;
         let s = g.as_mut().context("no playback session")?;
         s.duration = duration;
+        s.dud_checked = duration > 0.0;
         s.release.fps = fps;
         s.release.duration = duration;
         s.output = output.clone();
@@ -277,13 +313,7 @@ pub async fn loaded(args: &Value) -> Result<Value> {
     // of the user's own is whatever it is, and so is a title tmdb lists as that short)
     let dud = !local && duration > 0.0 && duration < DUD_SECS && !listed_short(&item).await;
     if dud {
-        tracing::warn!("{:.0} s long: an error clip, not the title", duration);
-        let r = rel.clone();
-        store::with(move |c| matches::judge(c, &r, None, matches::BAD, Some("av"))).await.ok();
-        if let Some(s) = SESSION.lock().await.as_mut().filter(|s| s.id == id) {
-            s.reported = true;
-        }
-        app::emit("playback.dud", json!({ "session": id }));
+        mark_dud(id, rel.clone(), duration).await;
     }
 
     // the file's own subtitle tracks, minus the ones the viewers reported for this release
@@ -292,7 +322,10 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         let rel = rel.clone();
         store::with(move |c| matches::sub_learn(c, &rel)).await.unwrap_or_default()
     };
+    // subtitles turned off by hand on this show's earlier episodes: off here too, nothing fetched
+    let off = item.kind == "episode" && show_tracks(profile, item.tmdb).await.get("subsOff") == Some(&json!(true));
     let (embedded, sub_pick) = pick_embedded(&tracks, &learn);
+    let sub_pick = if off { Some(-1) } else { sub_pick };
     let take = sub_pick == Some(-1) || learn.exact.iter().any(|s| !s.is_embedded());
     // a file the viewer added to this title last time comes back on, after the player's own pick
     let imported = {
@@ -300,7 +333,7 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         store::with(move |c| store::get_setting(c, &format!("profile:{profile}"), &key)).await.ok().flatten()
     }
     .and_then(|v| serde_json::from_value::<subtitles::Found>(v).ok())
-    .filter(|f| std::path::Path::new(&f.path).exists());
+    .filter(|f| !off && std::path::Path::new(&f.path).exists());
     let take = take && imported.is_none();
     if let Some(f) = imported {
         app::RUNTIME.spawn(async move {
@@ -309,20 +342,48 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         });
     }
     // extra subtitles for the preferences the file has no (good) track for; arrive a moment later
-    if let (Some(imdb), false, true) = (item.imdb.clone(), dud, setting_on("extra_subs").await) {
+    if let (Some(imdb), false, true, false) = (item.imdb.clone(), dud, setting_on("extra_subs").await, off) {
         let (season, ep, original) = (item.season, item.episode, item.original_language.clone());
         app::RUNTIME.spawn(async move {
             let prefs = addons::prefs(profile).await;
-            match subtitles::find(&imdb, season, ep, &prefs.subtitles, original.as_deref(), &embedded, &release, &learn).await {
-                Ok(found) if !found.is_empty() => {
-                    if let Some(s) = SESSION.lock().await.as_mut().filter(|s| s.id == id) {
-                        s.auto_subs.extend(found.iter().map(|f| f.key.clone()));
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<subtitles::Delivery>();
+            // each pick goes to the player as it comes: the fast sources first, a better fit later
+            let feed = app::RUNTIME.spawn(async move {
+                let mut first = true;
+                while let Some(d) = rx.recv().await {
+                    let take_now = {
+                        let mut g = SESSION.lock().await;
+                        let Some(s) = g.as_mut().filter(|s| s.id == id) else { return };
+                        s.auto_subs.extend(d.found.iter().map(|f| f.key.clone()));
+                        match &d.upgrade {
+                            // only over the app's own pick in that language: a viewer's choice (or off) stays
+                            Some(set) => s.sub.as_ref().is_some_and(|cur| {
+                                s.auto_subs.contains(&cur.key) && subtitles::two_letter(&cur.lang).is_some_and(|l| set.contains(&l))
+                            }),
+                            // the first find: on when the core says so, or when the file only has a lower preference
+                            None => first && (take || d.outranks),
+                        }
+                    };
+                    let quiet = d.upgrade.is_some();
+                    if !quiet {
+                        first = false;
                     }
-                    hand_over(id, found, take).await
+                    hand_over_as(id, d.found, take_now, quiet).await;
+                }
+            });
+            match subtitles::find_live(&imdb, season, ep, &prefs.subtitles, original.as_deref(), &embedded, &release, &learn, tx).await {
+                Ok(out) if out.none => {
+                    let _ = feed.await;
+                    if SESSION.lock().await.as_ref().is_some_and(|s| s.id == id) {
+                        app::emit("playback.nosubs", json!({ "session": id, "languages": prefs.subtitles }));
+                    }
                 }
                 Ok(_) => {}
                 Err(e) => tracing::warn!("extra subtitles: {e:#}"),
             }
+            // the subtitles menu lists every source's answer for your languages (embedded ones
+            // too): asked once now so it opens at once (the answers are cached, nothing downloaded)
+            warm_list(id).await;
         });
     }
     let episode = item.kind == "episode";
@@ -379,6 +440,7 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         "segments": segments,
         "refresh": allow_refresh,
         "subPick": sub_pick,
+        "subSize": sub_size_for(profile, &item).await,
     }))
 }
 
@@ -410,6 +472,11 @@ fn pick_embedded(tracks: &[Value], learn: &matches::SubLearn) -> (Vec<String>, O
 
 /// external subtitles to the player (take = select the first even when a track is on)
 async fn hand_over(id: u64, found: Vec<subtitles::Found>, take: bool) {
+    hand_over_as(id, found, take, false).await
+}
+
+/// quiet: a later, better find; the player adds it and puts it on only when told to take it
+async fn hand_over_as(id: u64, found: Vec<subtitles::Found>, take: bool, quiet: bool) {
     let mut g = SESSION.lock().await;
     let Some(s) = g.as_mut().filter(|s| s.id == id) else { return };
     for f in &found {
@@ -417,7 +484,8 @@ async fn hand_over(id: u64, found: Vec<subtitles::Found>, take: bool) {
             s.ext.push(f.clone());
         }
     }
-    app::emit("playback.subs", json!({ "session": id, "subs": found, "take": take }));
+    tracing::info!("subtitles to the player: {} (take {take}, quiet {quiet})", found.len());
+    app::emit("playback.subs", json!({ "session": id, "subs": found, "take": take, "quiet": quiet }));
 }
 
 fn track_sub(s: &Session, t: &Value) -> Option<Sub> {
@@ -434,6 +502,43 @@ fn track_sub(s: &Session, t: &Value) -> Option<Sub> {
     }
     t.get("id")?;
     Some(Sub::embedded(&str_of("lang"), &str_of("title"), &str_of("codec")))
+}
+
+/// a show's tracks picked by hand, per profile: {audio: "ja", subsOff: true}
+async fn show_tracks(profile: i64, show: i64) -> Value {
+    store::with(move |c| store::get_setting(c, "show_tracks", &format!("{profile}:{show}"))).await.ok().flatten().unwrap_or(Value::Null)
+}
+
+/// a track picked by hand: {kind: "audio", lang} or {kind: "sub", off}. episodes keep it for the
+/// show's next ones; a movie is its own thing
+pub async fn track_pick(args: &Value) -> Result<Value> {
+    let (profile, item) = {
+        let g = SESSION.lock().await;
+        let s = g.as_ref().context("nothing is playing")?;
+        (s.profile, s.item.clone())
+    };
+    if item.kind != "episode" {
+        return Ok(json!({}));
+    }
+    let mut v = show_tracks(profile, item.tmdb).await;
+    if !v.is_object() {
+        v = json!({});
+    }
+    match args.get("kind").and_then(Value::as_str) {
+        Some("audio") => match args.get("lang").and_then(Value::as_str).and_then(subtitles::two_letter) {
+            Some(l) => v["audio"] = json!(l),
+            // a track without a language says nothing to keep
+            None => return Ok(json!({})),
+        },
+        Some("sub") if args.get("off") == Some(&json!(true)) => v["subsOff"] = json!(true),
+        Some("sub") => {
+            v.as_object_mut().map(|o| o.remove("subsOff"));
+        }
+        _ => anyhow::bail!("kind is audio or sub"),
+    }
+    let key = format!("{profile}:{}", item.tmdb);
+    store::with(move |c| store::set_setting(c, "show_tracks", &key, &v)).await?;
+    Ok(json!({}))
 }
 
 /// the player switched subtitles (or turned them off): the timing that goes with this one
@@ -508,6 +613,8 @@ fn scrobble(profile: i64, item: &Item, action: &'static str, progress: f64) {
             }
             if action == "stop" {
                 acc.invalidate().await;
+                // trakt's rows (up next, its paused ones) have it now
+                app::emit("progress", json!({ "trakt": true }));
             }
         }
     });
@@ -530,29 +637,6 @@ fn progress_row(s: &Session, completed: bool) -> Progress {
 }
 
 /// position reports: every ~10 s while playing, and on pause/resume/seek
-/// the picker's "search subtitles": every preferred language, embedded tracks or not
-pub async fn search_subs() -> Result<Value> {
-    let (id, item, profile, release) = {
-        let g = SESSION.lock().await;
-        let s = g.as_ref().context("nothing is playing")?;
-        (s.id, s.item.clone(), s.profile, s.release.clone())
-    };
-    let imdb = item.imdb.clone().context("this title has no imdb id")?;
-    let prefs = addons::prefs(profile).await;
-    let learn = store::with({
-        let rel = SESSION.lock().await.as_ref().map(|s| s.rel.clone()).unwrap_or_default();
-        move |c| matches::sub_learn(c, &rel)
-    })
-    .await
-    .unwrap_or_default();
-    let found = subtitles::find(&imdb, item.season, item.episode, &prefs.subtitles, item.original_language.as_deref(), &[], &release, &learn).await?;
-    let count = found.len();
-    if count > 0 {
-        hand_over(id, found, false).await;
-    }
-    Ok(json!({ "count": count }))
-}
-
 fn imported_key(item: &str) -> String {
     format!("imported_sub:{item}")
 }
@@ -581,6 +665,21 @@ pub async fn tick(args: &Value) -> Result<Value> {
         s.duration = d;
     }
     s.position = position;
+    // the player knew no length when the file opened (it came later): the error clip check now
+    if !s.dud_checked && s.duration > 0.0 {
+        s.dud_checked = true;
+        if !s.stream.local && s.duration < DUD_SECS {
+            let (id, item, rel, d) = (s.id, s.item.clone(), s.rel.clone(), s.duration);
+            app::RUNTIME.spawn(async move {
+                if !listed_short(&item).await {
+                    mark_dud(id, rel, d).await;
+                }
+            });
+        }
+    }
+    if s.dud {
+        return Ok(json!({ "session": s.id }));
+    }
     let frac = if s.duration > 0.0 { position / s.duration } else { 0.0 };
 
     let state_changed = !s.started || paused != s.paused;
@@ -606,6 +705,28 @@ pub async fn tick(args: &Value) -> Result<Value> {
             let profile = s.profile;
             app::RUNTIME.spawn(async move {
                 let _ = store::with(move |c| store::save_progress(c, profile, &row)).await;
+            });
+        }
+    }
+
+    // the player says how smooth it is: a wait for data just ended (stall: its seconds), frames dropped so far
+    if let Some(w) = args.get("stall").and_then(Value::as_f64) {
+        s.stalls += 1;
+        s.stalled += w;
+        tracing::info!("playback: waited {w:.1} s for data ({} times, {:.0} s in all)", s.stalls, s.stalled);
+    }
+    let dropped = args.get("dropped").and_then(Value::as_u64).unwrap_or(0);
+    let frames = args.get("frames").and_then(Value::as_u64).unwrap_or(0);
+    if !s.slow_said {
+        if let Some(why) = verdict(s.stalls, s.stalled, dropped, frames).filter(|w| *w == "device" || !s.stream.local) {
+            s.slow_said = true;
+            let (id, res, remux) = (s.id, s.stream.resolution, s.stream.source.as_deref() == Some("Remux"));
+            app::RUNTIME.spawn(async move {
+                let now = crate::quality::current().await;
+                if let Some(l) = crate::quality::below(res, remux, now) {
+                    tracing::info!("playback: not smooth ({why}), suggesting {} for this run", l.id);
+                    app::emit("playback.slow", json!({ "session": id, "why": why, "level": l.id }));
+                }
             });
         }
     }
@@ -647,6 +768,7 @@ pub async fn stop(args: &Value) -> Result<Value> {
     let Some(mut s) = SESSION.lock().await.take() else { return Ok(json!({ "session": null })) };
     crate::torrent::stop().await;
     crate::relay::clear();
+    crate::usenet::clear();
     if let Some(p) = args.get("position").and_then(Value::as_f64) {
         s.position = p;
     }
@@ -658,7 +780,7 @@ pub async fn stop(args: &Value) -> Result<Value> {
     // past the outro guess or at the end of file counts as watched
     let completed = s.duration > 0.0 && (frac >= COMPLETED || (reason == "eof" && frac > 0.5));
 
-    if s.started && s.duration > 0.0 {
+    if s.started && s.duration > 0.0 && !s.dud {
         let row = progress_row(&s, completed);
         let profile = s.profile;
         store::with(move |c| {
@@ -670,6 +792,8 @@ pub async fn stop(args: &Value) -> Result<Value> {
         })
         .await
         .ok();
+        // the rows that show it (up next, continue watching) load again
+        app::emit("progress", json!({}));
         scrobble(s.profile, &s.item, "stop", if completed { frac.max(COMPLETED) } else { frac });
         // watched to the end without a report: a quiet "good" for the pair
         if completed && !s.reported && s.duration >= REAL_SECS {
@@ -864,7 +988,7 @@ async fn sources_left(mark: bool) -> Result<(Vec<Stream>, Item, f64)> {
         .flatten()
         .filter_map(|v| serde_json::from_value::<Stream>(v.clone()).ok())
         // the list only has torrents when they're allowed
-        .filter(|s| (s.url.is_some() || s.info_hash.is_some()) && !s.off_title && !tried.contains(&matches::file_key(s)) && !same_copy(s, &copies))
+        .filter(|s| (s.url.is_some() || s.info_hash.is_some() || s.packed.is_some()) && !s.off_title && !tried.contains(&matches::file_key(s)) && !same_copy(s, &copies))
         .collect();
     Ok((left, item, pos))
 }
@@ -910,12 +1034,71 @@ async fn listed_short(item: &Item) -> bool {
     matches!(mins, Some(m) if m > 0.0 && m <= 2.0)
 }
 
+/// an error clip instead of the title: the release is judged bad, nothing of it is saved or
+/// scrobbled, and the ui moves on to the next source
+async fn mark_dud(id: u64, rel: Rel, duration: f64) {
+    tracing::warn!("{:.0} s long: an error clip, not the title", duration);
+    store::with(move |c| matches::judge(c, &rel, None, matches::BAD, Some("av"))).await.ok();
+    if let Some(s) = SESSION.lock().await.as_mut().filter(|s| s.id == id) {
+        s.reported = true;
+        s.dud = true;
+    }
+    app::emit("playback.dud", json!({ "session": id }));
+}
+
 fn q_kind(item: &Item) -> &'static str {
     if item.kind == "episode" { "show" } else { "movie" }
 }
 
 /// "all subtitles": everything found for this title by language (the viewer's languages first), the
 /// player's own tracks with them. tracks: the player's subtitle tracks
+/// subtitle size in percent of mpv's own (sub-scale): small, normal, large, larger
+pub const SUB_SIZES: [i64; 4] = [80, 100, 125, 150];
+
+/// a show keeps one size for all its episodes, a movie its own
+fn size_key(item: &Item) -> String {
+    if item.kind == "episode" {
+        format!("sub_size:show:{}", item.tmdb)
+    } else {
+        format!("sub_size:{}", item.key())
+    }
+}
+
+/// this title's size, else the default from settings, else 100
+async fn sub_size_for(profile: i64, item: &Item) -> i64 {
+    let key = size_key(item);
+    let own = store::with(move |c| store::get_setting(c, &format!("profile:{profile}"), &key)).await.ok().flatten().and_then(|v| v.as_i64());
+    let default = store::with(|c| store::get_setting(c, "app", "sub_size")).await.ok().flatten().and_then(|v| v.as_i64());
+    own.or(default).filter(|n| SUB_SIZES.contains(n)).unwrap_or(100)
+}
+
+/// the player's size line: {size} for what's playing (and the rest of that show) -> {size}
+pub async fn set_sub_size(args: &Value) -> Result<Value> {
+    let size = args.get("size").and_then(Value::as_i64).filter(|n| SUB_SIZES.contains(n)).context("size is one of 80, 100, 125, 150")?;
+    let (profile, key) = {
+        let g = SESSION.lock().await;
+        let s = g.as_ref().context("nothing is playing")?;
+        (s.profile, size_key(&s.item))
+    };
+    store::with(move |c| store::set_setting(c, &format!("profile:{profile}"), &key, &json!(size))).await?;
+    Ok(json!({ "size": size }))
+}
+
+/// every source asked for the viewer's languages once, for the menu (cached answers, no download)
+async fn warm_list(id: u64) {
+    let (item, profile, release, rel) = {
+        let g = SESSION.lock().await;
+        let Some(s) = g.as_ref().filter(|s| s.id == id) else { return };
+        (s.item.clone(), s.profile, s.release.clone(), s.rel.clone())
+    };
+    let Some(imdb) = item.imdb.clone() else { return };
+    let learn = store::with(move |c| matches::sub_learn(c, &rel)).await.unwrap_or_default();
+    let prefs = addons::prefs(profile).await;
+    let mine: Vec<String> = ranking::expand(&prefs.subtitles, item.original_language.as_deref()).into_iter().flatten().collect();
+    let n = subtitles::everything(&imdb, item.season, item.episode, &mine, &release, &learn).await.len();
+    tracing::info!("subtitles menu ready: {n} listed");
+}
+
 pub async fn all_subs(args: &Value) -> Result<Value> {
     let tracks: Vec<Value> = args.get("tracks").and_then(Value::as_array).cloned().unwrap_or_default();
     let (item, profile, release, rel, rows, cur, auto) = {
@@ -945,7 +1128,11 @@ pub async fn all_subs(args: &Value) -> Result<Value> {
             "embedded" => "In the video",
             "file" => "Your file",
             "opensubtitles" => "OpenSubtitles",
-            _ => "OpenSubtitles v3",
+            "v3" => "OpenSubtitles v3",
+            "opensubtitles.org" => "OpenSubtitles.org",
+            "titlovi" => "Titlovi.com",
+            // a subtitle addon: its own name
+            other => other,
         };
         lines.push(json!({
             "key": sub.key, "track": id, "lang": lang_of(&sub.lang), "title": sub.name, "provider": provider,
@@ -1033,6 +1220,18 @@ pub async fn match_offset(args: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn smooth_or_not() {
+        assert_eq!(verdict(0, 0.0, 0, 0), None);
+        assert_eq!(verdict(2, 5.0, 0, 0), None);
+        assert_eq!(verdict(3, 4.0, 0, 0), Some("net"));
+        assert_eq!(verdict(1, 13.0, 0, 0), Some("net"));
+        // too soon to tell, then one in ten dropped with the data there
+        assert_eq!(verdict(0, 0.0, 300, 1000), None);
+        assert_eq!(verdict(0, 0.0, 300, 3000), Some("device"));
+        assert_eq!(verdict(0, 0.0, 100, 3000), None);
+    }
 
     #[test]
     fn same_encode_under_another_name() {

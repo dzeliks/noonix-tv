@@ -25,7 +25,7 @@ final class SettingsModel {
     }
 
     static var sections: [(id: String, name: String)] {
-        let all: [(id: String, name: String)] = [("search", L("Search")), ("sources", L("Sources")), ("accounts", L("Accounts")), ("profiles", L("Profiles")),
+        let all: [(id: String, name: String)] = [("search", L("Search")), ("sources", L("Sources")), ("quality", L("Quality")), ("accounts", L("Accounts")), ("profiles", L("Profiles")),
             ("audio", L("Audio")), ("subtitles", L("Subtitles")), ("playback", L("Playback")), ("controls", L("Controls")), ("system", L("System")), ("about", L("About"))]
         // an iphone or ipad with nothing but a finger: no buttons to set up (a controller, remote or keyboard brings them)
         return Platform.ios && !Platform.tv && !PointerMode.shared.keysSeen ? all.filter { $0.id != "controls" } : all
@@ -136,14 +136,29 @@ final class SettingsModel {
         let about = ["light": L("Up to 1080p in smaller files. Smooth even on slow internet"), "hd": L("1080p at full quality"),
                      "4k": L("4K and HDR, without the biggest untouched copies"), "max": L("Everything, up to untouched copies of 60 GB and more")]
         let rec = q["recommended"] as? String
-        let cur = setup && q["chosen"] as? Bool != true ? rec : q["current"] as? String
+        // automatic: the recommendation of the last speed check, whatever it is then (setup's pick unless one is chosen)
+        let auto = q["auto"] as? Bool == true || (setup && q["chosen"] as? Bool != true)
+        let cur = auto ? nil : q["current"] as? String
         let recIndex = levels.firstIndex { $0["id"] as? String == rec } ?? 0
-        return levels.enumerated().map { i, l in
+        var out: [Line] = []
+        // the player's "try lower for now" taken: said here, with the way back
+        if !setup, let ses = q["session"] as? String {
+            out.append(Line(label: L("%1 for now", names[ses] ?? ses), detail: L("Until you quit, after playback kept stopping. OK goes back now"),
+                            value: L("Undo"), act: "quality:session"))
+        }
+        // the speed check's pick; it moves on its own only when the check runs on open (the line under it)
+        out.append(Line(label: L("Recommended"), detail: L("%1 here, from the last speed check", names[rec ?? ""] ?? ""), checkable: true, checked: auto, act: "quality:auto"))
+        // the apple tv: not every open (it would hold the start up on a big screen)
+        if !Platform.tv {
+            out.append(Line(label: L("Check the speed when the app opens"), detail: L("Measures your connection in the background and plays in the quality it suggests"),
+                            checkable: true, checked: auto && q["checkOnOpen"] as? Bool == true, act: "quality:onopen"))
+        }
+        return out + levels.enumerated().map { i, l in
             let id = l["id"] as? String ?? ""
             let warn = i <= recIndex ? ""
                 : l["netOk"] as? Bool == false ? L("May stutter: wants about %1 Mbit/s, this connection has %2", "\(l["needMbps"] ?? "?")", "\(q["mbps"] ?? "?")")
                 : l["deviceOk"] as? Bool == false ? L("May be too much for this Mac") : L("Not measured yet: may stutter here")
-            return Line(label: id == rec ? L("%1 (Recommended)", names[id] ?? id) : names[id] ?? id,
+            return Line(label: names[id] ?? id,
                         detail: (about[id] ?? "") + (warn.isEmpty ? "" : "  ·  " + warn), checkable: true, checked: id == cur, act: "quality:" + id)
         }
     }
@@ -214,6 +229,7 @@ final class SettingsModel {
             if let p = prefs {
                 out.append(Line(label: L("Show sources that need downloading"), checkable: true, checked: p["showUncached"] as? Bool == true, act: "pref:showUncached"))
             }
+        case "quality":
             if let q = quality, q["levels"] is [[String: Any]] {
                 out.append(Line(label: L("Picture quality"), header: true))
                 out += Self.qualityLines(q, setup: false)
@@ -221,12 +237,18 @@ final class SettingsModel {
                 let dev = (q["device"] as? NSNumber).map {
                     SpeedCheckModel.devText($0.doubleValue)
                 }
+                let at = (quality?["checkedAt"] as? NSNumber)?.doubleValue
                 out.append(Line(label: L("Speed check"),
-                                detail: mbps != nil ? L("Last time: %1 Mbit/s down, %2", "\(mbps!)", dev ?? "–")
+                                detail: mbps != nil ? (at.map { L("Checked %1", Theme.when($0)) + "  ·  " } ?? "")
+                                        + L("%1 Mbit/s down, %2", "\(mbps!)", dev ?? "–")
                                     : dev != nil ? L("Last time: no internet reading, %1", dev!)
                                     : L("Not measured yet: the recommendation is a guess"),
                                 value: L("Run"), act: "bench"))
             }
+            let hs = appSettings["hdr_screen"] as? String ?? "auto"
+            let found = (screen["hdr"] as? Bool).map { $0 ? L("HDR") : L("no HDR") }
+            out.append(Line(label: L("HDR on this screen"), detail: L("Picks the sources that suit it best. Set it yourself if the screen is guessed wrong"),
+                            value: hs == "on" ? L("On") : hs == "off" ? L("Off") : found.map { L("Automatic (%1)", $0) } ?? L("Automatic"), act: "hdrscreen"))
         case "accounts":
             let os = accounts["opensubtitles"] as? [String: Any] ?? [:]
             let osOn = os["set"] as? Bool == true && on("opensubtitles")
@@ -243,7 +265,13 @@ final class SettingsModel {
                             detail: tm["refused"] as? Bool == true ? L("TMDB refused the key in use: add your own (themoviedb.org › Settings › API)")
                                 : own ?? (tm["builtin"] as? Bool == true ? L("Optional: Noonix TV's own key is built in") : L("Not set: home stays empty")),
                             value: own != nil ? L("Change") : L("Add"), act: "cred:TMDB_API_KEY"))
-            out.append(Line(label: L("Use my OpenSubtitles.com account"), detail: L("Searches there first; otherwise Stremio's free OpenSubtitles addon"),
+            // the region's own subtitle site: a free account (its api wants one)
+            let tl = accounts["titlovi"] as? [String: Any] ?? [:]
+            let tlUser = tl["user"] as? String
+            out.append(Line(label: L("Titlovi.com account"),
+                            detail: tlUser.map { L("Signed in as %1", $0) } ?? L("Free account: more Serbian, Croatian and Bosnian subtitles"),
+                            value: tlUser != nil ? L("Change") : L("Sign in"), act: "titlovi"))
+            out.append(Line(label: L("Use my OpenSubtitles.com account"), detail: L("Also searches there with your own key; the free sources work without it"),
                             checkable: true, checked: osOn, act: "os"))
             if osOn {
                 out.append(Line(label: L("OpenSubtitles API key"), detail: os["preview"] as? String ?? "", value: L("Change"), act: "cred:OPENSUBTITLES_API_KEY"))
@@ -275,6 +303,8 @@ final class SettingsModel {
             }
         case "subtitles":
             guard let p = prefs, let opts = langOptions?["subtitles"] as? [[String: Any]] else { break }
+            out.append(Line(label: L("Subtitle size"), detail: L("For every video; the player's subtitles menu changes it for one title"),
+                            value: Osd.sizeName((appSettings["sub_size"] as? NSNumber)?.intValue ?? 100), act: "subsize"))
             out.append(Line(label: L("Balkan mode"), detail: L("Treats Serbian, Croatian and Bosnian subtitles as one choice and always picks the best of them; sources that have them come first"),
                             checkable: true, checked: appSettings["balkan_subs"] as? Bool == true, act: "balkan"))
             out.append(Line(label: L("In order of preference"), header: true))
@@ -291,12 +321,8 @@ final class SettingsModel {
             }
             out.append(Line(label: L("Skip buttons"), detail: L("How long Skip Intro and Skip Recap stay up if you don't press them"),
                             value: Self.skipLabel(app.skipSecs), act: "skipsecs"))
-            out.append(Line(label: L("Find extra subtitles"), detail: L("From OpenSubtitles, for your subtitle languages the file doesn't have"),
+            out.append(Line(label: L("Find extra subtitles"), detail: L("From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have"),
                             checkable: true, checked: on("extra_subs"), act: "app:extra_subs"))
-            let hs = appSettings["hdr_screen"] as? String ?? "auto"
-            let found = (screen["hdr"] as? Bool).map { $0 ? L("HDR") : L("no HDR") }
-            out.append(Line(label: L("HDR on this screen"), detail: L("Picks the sources that suit it best. Set it yourself if the screen is guessed wrong"),
-                            value: hs == "on" ? L("On") : hs == "off" ? L("Off") : found.map { L("Automatic (%1)", $0) } ?? L("Automatic"), act: "hdrscreen"))
         case "system":
             // the language's own name, whichever one is on
             out.append(Line(label: L("Language"), value: UILang.shared.code == "sr" ? "Srpski" : "English", act: "uilang"))
@@ -396,6 +422,16 @@ final class SettingsModel {
                 if Platform.ios && !Platform.tv, let u = URL(string: "https://aleksa.sh") { Platform.open(u) }
                 else { app.site = SiteCardModel(url: "https://aleksa.sh", title: "aleksa.sh") }
                 return
+            } else if a == "quality:session" {
+                quality = await json("quality.session", ["id": NSNull()]) as? [String: Any] ?? quality
+                return
+            } else if a == "quality:onopen" {
+                let on = !(quality?["auto"] as? Bool == true && quality?["checkOnOpen"] as? Bool == true)
+                // on: it sets the quality too, so recommended is what plays
+                if on { _ = await json("quality.set", ["id": "auto"]) }
+                _ = await json("settings.setApp", ["key": "bench_on_open", "value": on])
+                quality = await json("quality.options") as? [String: Any] ?? quality
+                return
             } else if a.hasPrefix("quality:") {
                 quality = await json("quality.set", ["id": String(a.dropFirst(8))]) as? [String: Any] ?? quality
                 return
@@ -456,6 +492,15 @@ final class SettingsModel {
                     Task { _ = await self?.json("settings.setApp", ["key": "skip_secs", "value": n]) }
                 }
                 return
+            } else if a == "subsize" {
+                app.choices = ChoicesModel(title: L("Subtitle size"), detail: L("For every video; the player's subtitles menu changes it for one title"),
+                                           options: Osd.sizes.map { .init(id: String($0), label: Osd.sizeName($0)) },
+                                           current: String((appSettings["sub_size"] as? NSNumber)?.intValue ?? 100)) { [weak self] v in
+                    guard let n = Int(v) else { return }
+                    self?.appSettings["sub_size"] = n
+                    Task { _ = await self?.json("settings.setApp", ["key": "sub_size", "value": n]) }
+                }
+                return
             } else if a == "hdrscreen" {
                 let found = (screen["hdr"] as? Bool).map { $0 ? L("HDR") : L("no HDR") }
                 app.choices = ChoicesModel(title: L("HDR on this screen"),
@@ -513,6 +558,8 @@ final class SettingsModel {
                     app.enterCredential("OPENSUBTITLES_API_KEY") { [weak self] in Task { await self?.load() } }
                 }
                 return
+            } else if a == "titlovi" {
+                app.enterTitloviLogin { [weak self] in Task { await self?.load() } }
             } else if a == "oslogin" {
                 app.enterOpenSubtitlesLogin { [weak self] in Task { await self?.load() } }
                 return
@@ -596,6 +643,8 @@ final class SettingsModel {
 
 struct SettingsPage: View {
     @Environment(AppModel.self) private var app
+    /// the mouse over the sections: all of them read; off them, the open one stands out (qml menuHover)
+    @State private var overMenu = false
 
     var body: some View {
         let u = app.u, W = app.size.width, H = app.size.height
@@ -603,7 +652,11 @@ struct SettingsPage: View {
         let active = !app.navFocused && app.detailStack.isEmpty
         let margin = Theme.margin(u)
         let lines = m.lines(app: app)
-        let pageX = margin + 420 * u + 80 * u
+        // the rail's room is on the left only; on a narrow screen (iphone duo's outer one) the section
+        // list gives way so the lines keep a readable width
+        let rightM = Theme.plainMargin(u), avail = W - margin - rightM
+        let listW = min(420 * u, max(170, avail * 0.38)), gap = min(80 * u, avail * 0.06)
+        let pageX = margin + listW + gap
         ZStack(alignment: .topLeading) {
             Wallpaper()
             // a short screen (a phone): the sections scroll too
@@ -611,14 +664,16 @@ struct SettingsPage: View {
                 ScrollView(.vertical) {
                     VStack(spacing: 8 * u) {
                         ForEach(Array(SettingsModel.sections.enumerated()), id: \.offset) { i, s in
-                            SettingsRow(line: .init(label: s.name, value: "›"), focused: active && !m.inPage && m.section == i, u: u)
-                                // a finger sees no focus: the open section keeps a quiet fill (an ipad sidebar's)
+                            SettingsRow(line: .init(label: s.name, value: "›"), focused: active && !m.inPage && m.section == i && (!Theme.mouse || overMenu), u: u)
+                                // the open section keeps a quiet fill under the white (an ipad sidebar's): a finger
+                                // sees no focus, and the mouse off the list still sees which one is open
                                 .background {
-                                    if Theme.touch, m.section == i, s.id != "search" {
+                                    if Theme.touch || Theme.mouse, m.section == i, s.id != "search" {
                                         RoundedRectangle(cornerRadius: 24 * u).fill(Color.white.opacity(0.12))
                                     }
                                 }
-                                .opacity(Theme.touch || m.section == i || (active && !m.inPage) ? 1 : 0.6)
+                                .opacity(Theme.touch || m.section == i || (Theme.mouse ? overMenu : active && !m.inPage) ? 1 : 0.5)
+                                .animation(Theme.hoverEase, value: overMenu)
                                 .onContinuousHover { phase in
                                     if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if m.inPage { m.inPage = false }; if m.section != i { m.section = i } }
                                 }
@@ -640,9 +695,10 @@ struct SettingsPage: View {
                 .scrollIndicators(.never)
                 .scrollBounceBehavior(.basedOnSize)
                 .onChange(of: m.section) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(m.section) } } }
+                .hover { overMenu = $0 }
             }
-            .frame(width: 420 * u + 48 * u, height: H - 200 * u)
-            .offset(x: margin - 24 * u, y: 200 * u)
+            .frame(width: listW + 48 * u, height: H - Theme.top(200, u))
+            .offset(x: margin - 24 * u, y: Theme.top(200, u))
 
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
@@ -677,8 +733,8 @@ struct SettingsPage: View {
                 .onChange(of: m.index) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(m.index, anchor: .center) } } }
                 .onChange(of: m.shown) { proxy.scrollTo(0, anchor: .top) }
             }
-            .frame(width: W - pageX - margin + 48 * u, height: H - 200 * u)
-            .offset(x: pageX - 24 * u, y: 200 * u)
+            .frame(width: W - pageX - rightM + 48 * u, height: H - Theme.top(200, u))
+            .offset(x: pageX - 24 * u, y: Theme.top(200, u))
             .opacity(m.pageOpacity)
         }
         .frame(width: W, height: H, alignment: .topLeading)
@@ -715,8 +771,8 @@ struct BrandRow: View {
     let version: String
     let focused: Bool
     /// a finger down on it (reset when a scroll takes the touch)
-    @State private var box = CGRect.zero
-    private var down: Bool { FingerDown.on(box) }
+    @State private var box = PressRect()
+    private var down: Bool { FingerDown.on(box.r) }
     @State private var over = false
     /// a finger sees no focus, only the press (qml foc); the mouse only while it's on it
     private var lit: Bool { Theme.touch ? down : Theme.lit(focused, over) }
@@ -761,7 +817,7 @@ struct BrandRow: View {
         .contentShape(.rect)
         .hover { over = $0 }
         #if !os(macOS)
-        .pressBox($box)
+        .pressBox(box)
         #endif
     }
 }
@@ -771,8 +827,8 @@ struct SettingsRow: View {
     let line: SettingsModel.Line
     let focused: Bool
     /// a finger down on it (reset when a scroll takes the touch)
-    @State private var box = CGRect.zero
-    private var down: Bool { FingerDown.on(box) }
+    @State private var box = PressRect()
+    private var down: Bool { FingerDown.on(box.r) }
     @State private var over = false
     /// a finger sees no focus, only the press (qml foc); the mouse only while it's on it
     private var lit: Bool { inert && PointerMode.shared.on ? false : Theme.touch ? down : Theme.lit(focused, over) }
@@ -793,12 +849,12 @@ struct SettingsRow: View {
                 if !line.label.isEmpty {
                     Text(line.label).font(Theme.text(26 * u, .medium)).foregroundStyle(lit ? Theme.focusFg : Theme.fg)
                         .opacity(line.dim && !lit ? 0.45 : 1)
-                        .lineLimit(1)
+                        .lineLimit(Theme.touch ? 2 : 1)
                 }
                 if !line.detail.isEmpty {
                     Text(line.detail).font(Theme.text(20 * u))
                         .foregroundStyle(lit ? Theme.focusFg.opacity(0.6) : Theme.fg3)
-                        .lineLimit(lit ? 8 : 2)
+                        .lineLimit(lit || Theme.touch ? 8 : 2)
                 }
             }
             // the text sets the height (qml Toggle), the switch sits inside it
@@ -843,7 +899,7 @@ struct SettingsRow: View {
         .contentShape(.rect)
         .hover { over = $0 }
         #if !os(macOS)
-        .pressBox($box)
+        .pressBox(box)
         #endif
     }
 }

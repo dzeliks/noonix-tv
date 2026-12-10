@@ -1,14 +1,22 @@
-// subtitles a video doesn't have (core subtitles.rs, cut down): stremio's opensubtitles addon and the
-// user's own subtitle addons; srt/vtt parsed here and drawn by the player, so avplay and <video> alike
+// subtitles a video doesn't have (core subtitles.rs, cut down): opensubtitles.org (keyless), stremio's
+// opensubtitles addon and the user's own subtitle addons, all at once, each within SOURCE_WAIT; srt/vtt
+// parsed here and drawn by the player, so avplay and <video> alike
 import { json, send } from "./http"
 import * as store from "./store"
 import * as sources from "./sources"
 import { tr } from "../i18n"
 
-export interface Found { id: string; lang: string; url: string; name: string; addon: string }
+export interface Found { id: string; lang: string; url: string; name: string; addon: string; downloads?: number }
 export interface Cue { start: number; end: number; text: string }
 
+declare const __VERSION__: string
+
 const opensubs = "https://opensubtitles-v3.strem.io"
+// the legacy rest api: no key; its own user agent header (a browser can't set the real one)
+const org = "https://rest.opensubtitles.org/search/"
+const agent = "NoonixTV v" + (typeof __VERSION__ !== "undefined" ? __VERSION__ : "tv")
+/** a source slower than this is left out (seconds) */
+const SOURCE_WAIT = 5
 
 // the languages (core stremio.rs LANGUAGE_NAMES, the same list and order as the other builds), as
 // 639-1 codes; "balkan" counts serbian, croatian, bosnian and montenegrin as one, "original" (audio
@@ -65,6 +73,12 @@ export function trackIn(choice: string, t: { label: string; lang: string }): boo
     return l.indexOf(languageName(choice).toLowerCase()) >= 0 || (!!n && l.indexOf(n[1].toLowerCase()) >= 0)
 }
 
+/** a track's language as a code of this list ("" when it can't be told) */
+export function codeOf(t: { label: string; lang: string }): string {
+    for (let i = 0; i < names.length; i++) if (trackIn(names[i][0], t)) return names[i][0]
+    return ""
+}
+
 /** the pick before 1.4.0 (one, as a 639-2 code) as a code of this list */
 function fromOld(old: string): string {
     if (!old) return ""
@@ -101,27 +115,72 @@ export function summary(l: string[], none: string): string {
     return l.length ? l.map(languageName).join(", ") : none
 }
 
-/** every subtitle the addons know for it; a slow or broken addon is left out */
-export function find(t: sources.Target): Promise<Found[]> {
+/** the languages the subtitle choices stand for ("balkan" is three) */
+function wantedCodes(): string[] {
+    const out: string[] = []
+    choices().forEach(function (c) {
+        (c === "balkan" ? ["sr", "hr", "bs"] : [c]).forEach(function (x) { if (out.indexOf(x) < 0) out.push(x) })
+    })
+    return out
+}
+
+/** opensubtitles.org's id for a language (639-2/b; serbian is its own "scc") */
+function orgCode(c: string): string { return c === "sr" ? "scc" : (tags[c] || [])[0] || "" }
+
+/** its gzip link as plain utf-8 text */
+export function orgPlain(link: string): string {
+    const m = /^(https:\/\/dl\.opensubtitles\.org\/[a-z]{2}\/download\/src-api\/vrf-[0-9a-f]+\/)(?:sid-[^\/]+\/)?filead\/(\d+)\.gz$/.exec(link || "")
+    return m ? m[1] + "subencoding-utf8/file/" + m[2] : ""
+}
+
+function within<T>(p: Promise<T>, secs: number, none: T): Promise<T> {
+    return new Promise<T>(function (resolve) {
+        const t = window.setTimeout(function () { resolve(none) }, secs * 1000)
+        p.then(function (v) { clearTimeout(t); resolve(v) }, function () { clearTimeout(t); resolve(none) })
+    })
+}
+
+/** one language from opensubtitles.org, kept small (the cache lives in localStorage) */
+function orgLang(imdb: string, season: number | undefined, episode: number | undefined, code: string): Promise<Found[]> {
+    const num = ("0000000" + imdb.replace(/^tt/, "")).slice(-Math.max(7, imdb.length - 2))
+    const path = (season && episode ? "episode-" + episode + "/imdbid-" + num + "/season-" + season : "imdbid-" + num) + "/sublanguageid-" + orgCode(code)
+    return store.cached("orgsubs:" + path, 6 * 3600, function () {
+        return json({ url: org + path, headers: { "X-User-Agent": agent }, timeout: SOURCE_WAIT, retries: 0 }).then(function (v: any) {
+            return (Array.isArray(v) ? v : []).map(function (x: any): Found {
+                return { id: "org:" + x.IDSubtitleFile, lang: code, url: orgPlain(x.SubDownloadLink), name: ((x.MovieReleaseName || "") + " " + (x.SubFileName || "")).trim(),
+                         addon: "OpenSubtitles.org", downloads: parseInt(x.SubDownloadsCnt, 10) || 0 }
+            }).filter(function (f: Found) { return !!f.url })
+        })
+    })
+}
+
+/** every subtitle the sources know for it; a slow or broken one is left out. part: what's in so far,
+ *  after each source answers (the player picks from it before the slow ones are done) */
+export function find(t: sources.Target, part?: (sofar: Found[]) => void): Promise<Found[]> {
     const kind = t.kind === "movie" ? "movie" : "series"
     const id = t.kind === "movie" ? t.imdb : t.imdb + ":" + (t.season || 0) + ":" + (t.episode || 0)
     const bases = [{ base: opensubs, name: "OpenSubtitles" }].concat(sources.addons().filter(function (a) {
         return a.on && a.resources.indexOf("subtitles") >= 0 && a.url.indexOf(opensubs) < 0
     }).map(function (a) { return { base: a.url.replace(/\/manifest\.json$/, ""), name: a.name } }))
-    return Promise.all(bases.map(function (b) {
-        return store.cached("subs:" + b.base + ":" + id, 3600, function () {
-            return json({ url: b.base + "/subtitles/" + kind + "/" + encodeURIComponent(id) + ".json", timeout: 12, retries: 0 })
+    const out: Found[] = []
+    const seen: { [u: string]: boolean } = {}
+    const add = function (l: Found[]): void {
+        l.forEach(function (f: Found) { if (!seen[f.url]) { seen[f.url] = true; out.push(f) } })
+        if (part && l.length) part(out.slice())
+    }
+    const asks: Promise<void>[] = wantedCodes().filter(orgCode).map(function (c) {
+        return within(orgLang(t.imdb, t.season, t.episode, c), SOURCE_WAIT, [] as Found[]).then(add)
+    })
+    bases.forEach(function (b) {
+        asks.push(within(store.cached("subs:" + b.base + ":" + id, 3600, function () {
+            return json({ url: b.base + "/subtitles/" + kind + "/" + encodeURIComponent(id) + ".json", timeout: SOURCE_WAIT, retries: 0 })
         }).then(function (v: any) {
             return ((v && v.subtitles) || []).filter(function (s: any) { return s && s.url && /^https?:/.test(s.url) }).map(function (s: any): Found {
                 return { id: String(s.id || s.url), lang: String(s.lang || "und").toLowerCase(), url: s.url, name: s.subtitleFileName || s.movieReleaseName || "", addon: b.name }
             })
-        }, function () { return [] as Found[] })
-    })).then(function (lists) {
-        const out: Found[] = []
-        const seen: { [u: string]: boolean } = {}
-        lists.forEach(function (l: Found[]) { l.forEach(function (f: Found) { if (!seen[f.url]) { seen[f.url] = true; out.push(f) } }) })
-        return out
+        }), SOURCE_WAIT, [] as Found[]).then(add))
     })
+    return Promise.all(asks).then(function () { return out })
 }
 
 function words(s: string): string[] {
@@ -130,17 +189,20 @@ function words(s: string): string[] {
 
 /** of one language, the closest to the release playing first (same group and source: the timing fits) */
 export function best(found: Found[], choice: string, release: string): Found[] {
-    const mine = words(release)
-    const score = function (f: Found): number {
-        const theirs = words(f.name)
-        let n = 0
-        for (let i = 0; i < theirs.length; i++) if (mine.indexOf(theirs[i]) >= 0) n++
-        return n
-    }
     return found.filter(function (f) { return matches(choice, f.lang) })
-        .map(function (f, i) { return { f: f, s: score(f), i: i } })
-        .sort(function (a, b) { return b.s - a.s || a.i - b.i })
+        .map(function (f, i) { return { f: f, s: fit(f, release), i: i } })
+        // the same fit: the more downloaded (opensubtitles.org says), then the source's own order
+        .sort(function (a, b) { return b.s - a.s || (b.f.downloads || 0) - (a.f.downloads || 0) || a.i - b.i })
         .map(function (x) { return x.f })
+}
+
+/** how close a subtitle's name is to the release playing: words in common */
+export function fit(f: Found, release: string): number {
+    const mine = words(release)
+    const theirs = words(f.name)
+    let n = 0
+    for (let i = 0; i < theirs.length; i++) if (mine.indexOf(theirs[i]) >= 0) n++
+    return n
 }
 
 const parsed: { [url: string]: Cue[] } = {}
@@ -183,6 +245,8 @@ function secs(t: string): number {
     return (m[1] ? parseInt(m[1], 10) * 3600 : 0) + parseInt(m[2], 10) * 60 + parseInt(m[3], 10) + parseInt((m[4] + "00").slice(0, 3), 10) / 1000
 }
 
+const ad = /opensubtitles\.(org|com)|osdb\.link|advertise your product|become vip member|opensubtitles v3\+/i
+
 /** srt or vtt */
 export function parse(text: string): Cue[] {
     const out: Cue[] = []
@@ -198,7 +262,8 @@ export function parse(text: string): Cue[] {
         const body = lines.slice(k + 1).join("\n")
             .replace(/<[^>]+>/g, "").replace(/\{\\[^}]*\}/g, "")
             .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").trim()
-        if (body) out.push({ start: start, end: end, text: body })
+        // a site's own line slipped in ("advertise with us", an addon's banner)
+        if (body && !ad.test(body)) out.push({ start: start, end: end, text: body })
     }
     return out.sort(function (a, b) { return a.start - b.start })
 }

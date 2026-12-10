@@ -67,14 +67,14 @@ FocusScope {
     }
 
     Text {
-        x: Theme.margin; y: 174 * library.u
+        x: Theme.margin; y: Theme.top(174)
         text: qsTr("Library")
         color: Theme.fg
         font { family: Theme.display; pixelSize: 52 * library.u; weight: Font.Bold }
     }
     Row {
         id: tabs
-        x: Theme.margin; y: 260 * library.u
+        x: Theme.margin; y: Theme.top(260)
         spacing: 24 * library.u
         GlassButton {
             id: filesTab
@@ -107,7 +107,7 @@ FocusScope {
         }
     }
     Text {
-        anchors { right: parent.right; rightMargin: Theme.margin; verticalCenter: tabs.verticalCenter }
+        anchors { right: parent.right; rightMargin: Theme.sideMargin; verticalCenter: tabs.verticalCenter }
         text: library.offline ? qsTr("Trakt is unavailable · showing saved titles") : library.history ? qsTr("Recently watched") : ""
         color: Theme.fg3
         font { family: Theme.text; pixelSize: 23 * library.u }
@@ -117,8 +117,8 @@ FocusScope {
     ListWheel { id: gridWheel; view: grid; cards: true }
     GridView {
         id: grid
-        x: Theme.margin - 20 * library.u; y: 380 * library.u
-        width: parent.width - 2 * x
+        x: Theme.margin - 20 * library.u; y: Theme.top(380)
+        width: parent.width - x - (Theme.sideMargin - 20 * library.u)
         height: parent.height - y - 40 * library.u
         cellWidth: library.history ? 440 * library.u : 254 * library.u
         cellHeight: library.history ? 370 * library.u : 380 * library.u
@@ -209,8 +209,8 @@ FocusScope {
         }
     }
     KeyHint {
-        anchors { right: parent.right; rightMargin: Theme.margin; top: parent.top; topMargin: 190 * library.u }
+        anchors { right: parent.right; rightMargin: Theme.sideMargin; top: parent.top; topMargin: Theme.top(190) }
         visible: grid.activeFocus && library.items.length > 0
-        key: "MENU"; label: qsTr("Options"); pointLabel: Qt.platform.os === "android" ? qsTr("Hold an item for options") : qsTr("Right-click for options"); pad: Remote.inputKind === "pad"; u: library.u * 0.82
+        key: "MENU"; label: qsTr("Options"); pointLabel: Desktop.phone ? "" : Qt.platform.os === "android" ? qsTr("Hold an item for options") : qsTr("Right-click for options"); pad: Remote.inputKind === "pad"; u: library.u * 0.82
     }
 }

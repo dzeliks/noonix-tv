@@ -77,6 +77,7 @@ final class UILang: @unchecked Sendable {
 
     /// the mac's own wording (the tv says tv / pc where these say mac)
     static let mac: [String: String] = [
+        "◀ ▶  0.1 s     ▼  playback     OK  keep     Back  undo": "◀ ▶  0,1 s     ▼  reprodukcija     OK  sačuvaj     Nazad  poništi",
         "Noonix TV will play only the videos you copy into Files › Noonix TV. You can add an addon or extension any time in Settings › Sources.":
             "Noonix TV će puštati samo snimke koje kopiraš u Fajlovi › Noonix TV. Addon ili ekstenziju možeš dodati bilo kad u Podešavanja › Izvori.",
         "Noonix TV will play only the videos on your network shares. You can add an addon or extension any time in Settings › Sources.":
@@ -100,6 +101,8 @@ final class UILang: @unchecked Sendable {
         "This Mac is the weaker of the two": "Slabija karika je ovaj Mac",
         "this Mac": "ovaj Mac",
         "On This Mac": "Na ovom Mac-u",
+        // the upright phone's title page
+        "Cast": "Glumci",
         "May be too much for this Mac": "Možda je previše za ovaj Mac",
         "Starts Noonix TV when you sign in to this Mac": "Pokreće Noonix TV kad se prijaviš na Mac",
         "Starts Noonix TV when you sign in, handy on a Mac made for the TV": "Pokreće Noonix TV kad se prijaviš, zgodno za Mac namenjen televizoru",
@@ -107,6 +110,9 @@ final class UILang: @unchecked Sendable {
         "A real keyboard works too, and ⌘V pastes. Back closes this.": "Radi i prava tastatura, a ⌘V lepi. Nazad zatvara.",
         "A real keyboard works too. Back closes this.": "Radi i prava tastatura. Nazad zatvara.",
         "⌘V pastes, Return is done, Esc closes this.": "⌘V lepi, Return završava, Esc zatvara.",
+        "Add a folder, or copy videos into Files › Noonix TV": "Dodaj folder, ili kopiraj snimke u Fajlovi › Noonix TV",
+        "Settings": "Podešavanja",
+        "Search": "Pretraga",
         "Hold OK while watching to say if the source and subtitles fit.": "Dok gledaš, zadrži OK da kažeš da li izvor i titlovi odgovaraju.",
         "On your network": "Na tvojoj mreži",
         "Add a share from a NAS or computer: SMB, WebDAV or FTP": "Dodaj mrežni folder sa NAS-a ili računara: SMB, WebDAV ili FTP",
@@ -134,6 +140,9 @@ final class UILang: @unchecked Sendable {
             "Dodir bira, prevlačenje pomera, prevlačenje od leve ivice vraća nazad",
         "No player app found: the link is copied": "Nema aplikacije za puštanje: link je kopiran",
         "Copy them into the Files app › Noonix TV": "Kopiraj ih u aplikaciju Fajlovi › Noonix TV",
+        // apple tv
+        "OK opens the keyboard, here or on your iPhone. Back closes this.":
+            "OK otvara tastaturu, ovde ili na tvom iPhone-u. Nazad zatvara ovo.",
     ]
 }
 

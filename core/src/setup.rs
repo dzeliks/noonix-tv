@@ -88,12 +88,14 @@ pub fn accounts() -> Value {
         "torrents": { "allowed": torrents, "wanted": torrent_ext },
         "opensubtitles": { "set": config::has_secret(keys::OPENSUBTITLES_API_KEY), "preview": pv(keys::OPENSUBTITLES_API_KEY),
                            "user": config::stored(crate::subtitles::OS_USERNAME) },
+        "titlovi": { "set": crate::titlovi::on(), "user": config::stored(crate::titlovi::USERNAME) },
     })
 }
 
 /// the keys setup may store, and how each is checked
 const TYPED: &[&str] = &[
     keys::TORBOX_API_KEY, keys::REALDEBRID_API_KEY, keys::ALLDEBRID_API_KEY, keys::TMDB_API_KEY, keys::OPENSUBTITLES_API_KEY, "OPENSUBTITLES_LOGIN",
+    "TITLOVI_LOGIN",
 ];
 
 /// torrents on or off for the whole install (the user said yes or no on the sheet)
@@ -158,6 +160,7 @@ async fn verify(key: &str, value: &str) -> Result<String> {
             }
             Ok("TMDB works".into())
         }
+        "TITLOVI_LOGIN" => crate::titlovi::check().await,
         keys::OPENSUBTITLES_API_KEY | "OPENSUBTITLES_LOGIN" => {
             let v = crate::subtitles::check().await?;
             // %1 = the count, filled in by the ui after it translated the line
@@ -176,11 +179,15 @@ pub async fn set_credential(key: &str, value: &Value) -> Result<Value> {
     if !TYPED.contains(&key) {
         bail!("unknown key");
     }
-    let pairs: Vec<(&str, Option<String>)> = if key == "OPENSUBTITLES_LOGIN" {
+    let pairs: Vec<(&str, Option<String>)> = if key == "OPENSUBTITLES_LOGIN" || key == "TITLOVI_LOGIN" {
         let user = value.get("username").and_then(Value::as_str).unwrap_or("").trim().to_owned();
         let pass = value.get("password").and_then(Value::as_str).unwrap_or("").to_owned();
         let some = |s: String| (!s.is_empty()).then_some(s);
-        vec![(crate::subtitles::OS_USERNAME, some(user)), (crate::subtitles::OS_PASSWORD, some(pass))]
+        if key == "TITLOVI_LOGIN" {
+            vec![(crate::titlovi::USERNAME, some(user)), (crate::titlovi::PASSWORD, some(pass))]
+        } else {
+            vec![(crate::subtitles::OS_USERNAME, some(user)), (crate::subtitles::OS_PASSWORD, some(pass))]
+        }
     } else if key == keys::TMDB_API_KEY {
         // your own key replaces an older key pair; cleared = the built-in key again
         vec![(key, value.as_str().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())), (keys::TMDB_READ_TOKEN, None)]

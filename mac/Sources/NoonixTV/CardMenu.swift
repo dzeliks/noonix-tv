@@ -34,7 +34,7 @@ final class CardMenu {
         if episode { o.append((L("Go to Show"), .open)) } else if item.isMovie { o.append((L("Play"), .play)) }
         if (episode || item.isMovie), (item.progress ?? 0) > 0.01 { o.append((L("Play from Beginning"), .restart)) }
         // a movie card plays on a press: its page is one menu away
-        if item.isMovie { o.append((L("Go to Movie"), .open)) }
+        if item.isMovie { o.append((L("Go to Movie"), .open)) } else if item.kind == "show" { o.insert((L("Go to Show"), .open), at: 0) }
         o.append((library == -1 ? L("Checking Library…") : library == -2 ? L("Retry Library") : library == 1 ? L("Remove from Library") : L("Add to Library"), .library))
         let rm = ["upnext": L("Remove from Up Next"), "continue": L("Remove from Continue Watching"),
                   "continue-movie": L("Remove from Continue Watching"), "recent": L("Remove from Recently Played")][row?.row.id ?? ""]
@@ -74,9 +74,11 @@ final class CardMenu {
         switch a {
         case .open:
             if it.isMovie {
-                app.detailStack.append(DetailsModel(item: it, app: app))
+                app.push(DetailsModel(item: it, app: app))
             } else if let show = it.show {
-                app.detailStack.append(DetailsModel(item: Item.show(show, title: it.showTitle, backdrop: it.backdrop, poster: it.poster), app: app))
+                app.push(DetailsModel(item: Item.show(show, title: it.showTitle, backdrop: it.backdrop, poster: it.poster), app: app))
+            } else {
+                app.open(it)
             }
         case .play:
             app.play(PlayTarget(kind: "movie", tmdb: it.tmdb ?? 0, title: it.title ?? ""))
@@ -173,8 +175,16 @@ struct CardMenuView: View {
         let rowsH = opts.reduce(0) { $0 + ($1.1 == .dismiss ? 108 : 84) * u }
         let rowsMax = H - (120 + 40 + 64 + 32 + 40) * u - Theme.safeBottom
         let h = panelH > 0 ? panelH : (64 + 32) * u + min(rowsH, rowsMax)
-        let x = max(40 * u, min(at.minX, W - w - 40 * u))
-        let y = max(120 * u, min(H - h - 40 * u, at.minY - h - 20 * u > 120 * u ? at.minY - h - 20 * u : at.maxY + 20 * u))
+        // above the card when it fits, else below it; neither: beside it (right if there's room), so the
+        // menu never covers the card it's for (qml optPanel side)
+        let gap = 20 * u
+        let aboveY = at.minY - h - gap, belowY = at.maxY + gap
+        let side = model.at == nil || aboveY >= 120 * u ? 0 : belowY + h <= H - 40 * u ? 1 : 2
+        let rightOf = at.maxX + gap + w <= W - 40 * u || at.minX - gap - w < 40 * u
+        let x = side < 2 ? max(40 * u, min(at.minX, W - w - 40 * u))
+            : rightOf ? min(at.maxX + gap, W - w - 40 * u) : max(40 * u, at.minX - gap - w)
+        let y = side == 0 ? max(120 * u, aboveY) : side == 1 ? belowY
+            : max(120 * u, min(H - h - 40 * u, at.midY - h / 2))
         ZStack(alignment: .topLeading) {
             Color.black.opacity(0.001).contentShape(.rect).onTapGesture { app.menu = nil }
             VStack(alignment: .leading, spacing: 0) {

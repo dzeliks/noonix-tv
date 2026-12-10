@@ -193,10 +193,16 @@ final class AppModel {
     /// narrower and shorter
     /// (no floor on a phone, like android: the floor cost an iphone its room under the top bar)
     var u: CGFloat {
+        // upright: the grid of the same phone turned (the prompts and sheets keep their size)
+        let size = upright ? CGSize(width: self.size.height, height: self.size.width) : self.size
         let boost = Platform.boost(size)
         let fit = boost * min(size.height / 1080, size.width / 1920)
         return Platform.phone ? fit : max(0.4 * boost, fit)
     }
+    /// playing or on the way to it, and settings (no upright form yet): an upright phone turns to landscape for these
+    var turned: Bool { playing || finder != nil || sources != nil || page == .settings }
+    /// a phone held upright: its own layouts (Upright), not the tv-like pages
+    var upright: Bool { Upright.on && size.height > size.width && min(size.width, size.height) < 600 }
     /// a phone in landscape: the layouts that run short of room (qml Theme.short)
     var short: Bool { size.height / u < 900 }
 
@@ -266,7 +272,7 @@ final class AppModel {
         guard push else { return }
         stackTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(560))
-            if !Task.isCancelled { self?.stackPushing = false }
+            if !Task.isCancelled { Dev.mark("pushed"); self?.stackPushing = false }
         }
     }
     /// something without a text field of its own is over the page (the phone's keyboard has no business there)
@@ -293,7 +299,7 @@ final class AppModel {
             var t = Transaction()
             t.disablesAnimations = true
             withTransaction(t) {
-                self?.back()
+                self?.pop()
                 self?.backDrag = 0
             }
         }
@@ -372,8 +378,23 @@ final class AppModel {
         }
         // the private build's own sources (nothing in this one), and new files in the library folders
         Task {
+            // folders picked through the system (ios) readable again first
+            await FolderAccess.restore()
             _ = try? await Core.shared.raw("local.start")
             _ = try? await Core.shared.raw("library.scan")
+        }
+        // the core saved where a video stopped (or trakt took it): the rows showing it load again.
+        // (refreshing on the way out of the player raced the save)
+        Core.shared.on("progress", key: "app") { [weak self] _ in
+            guard let self else { return }
+            progressRefresh?.cancel()
+            progressRefresh = Task {
+                try? await Task.sleep(for: .milliseconds(250))
+                if Task.isCancelled { return }
+                for r in self.rails.values { r.refreshPersonal() }
+                self.detailStack.last?.reload()
+                if self.page == .library { await self.library.load() }
+            }
         }
         // a library scan finished: its rows and the sources lines
         Core.shared.on("library", key: "app") { [weak self] d in
@@ -497,6 +518,13 @@ final class AppModel {
             }
             // set up before but the terms are new: just those
             if st["done"] as? Bool == true {
+                // automatic quality with check-on-open: the internet measured again once the start has settled
+                if !Platform.tv {
+                    Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(15))
+                        if self?.playing != true { _ = try? await Core.shared.raw("quality.opened") }
+                    }
+                }
                 guard st["termsAgreed"] as? Bool != true else { return }
                 termsOnly = true
             }
@@ -574,8 +602,9 @@ final class AppModel {
     /// top right under the clock (qml Toast); with an action, menu runs it while it's up
     func toast(_ text: String, action: String = "", secs: Double? = nil, run: (() -> Void)? = nil, commit: (() -> Void)? = nil) {
         finishToast()
-        toastText = text
         toastAction = action
+        // RootView's ToastSlot animates it in and out
+        toastText = text
         toastRun = run
         toastCommit = commit
         toastTask?.cancel()
@@ -813,6 +842,7 @@ final class AppModel {
         }
     }
     @ObservationIgnored private var warming: Task<Void, Never>?
+    @ObservationIgnored private var progressRefresh: Task<Void, Never>?
 
     func choose(_ p: Page) {
         built.insert(p)
@@ -828,16 +858,77 @@ final class AppModel {
 
     func open(_ item: Item) {
         guard item.detailsTarget != nil else { return }
-        detailStack.append(DetailsModel(item: item, app: self))
+        Dev.mark("open")
+        push(DetailsModel(item: item, app: self))
+    }
+
+    /// a title page is first made off the right edge, then it slides in. making it takes a few frames
+    /// (~80 ms on a 13 pro): inside the slide they were a jump at its start
+    var entering = false
+    @ObservationIgnored private var popping = false
+    private static let stackSpring = Animation.spring(response: 0.42, dampingFraction: 0.94)
+    func push(_ d: DetailsModel) {
+        finishPop()
+        guard AppModel.slides else { detailStack.append(d); return }
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { entering = true; detailStack.append(d) }
+        Task { @MainActor [weak self] in
+            // runs after the frame that made the page
+            try? await Task.sleep(for: .milliseconds(1))
+            guard let self, self.entering else { return }
+            Frames.shared.boost()
+            self.stackMoved(push: true)
+            Dev.mark("slide")
+            withAnimation(AppModel.stackSpring) { self.entering = false }
+        }
     }
 
     func back() {
-        if !detailStack.isEmpty {
-            detailStack.removeLast()
-            detailStack.last?.reload()
-        } else {
-            navFocused = true
+        finishPop()
+        guard !detailStack.isEmpty else { navFocused = true; return }
+        guard AppModel.slides, !entering else { pop(); return }
+        // out it slides first, then it goes (taking it apart costs frames too, off screen they don't show)
+        Dev.mark("back")
+        popping = true
+        popGen += 1
+        let gen = popGen
+        leaving = detailStack.last
+        // what shows under it (the bar, the page below) is made a frame ahead too
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { backDrag = 0.5 }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1))
+            guard let self, self.popGen == gen else { return }
+            Frames.shared.boost()
+            Dev.mark("slide")
+            withAnimation(.spring(response: 0.38, dampingFraction: 1), completionCriteria: .removed) { self.backDrag = self.size.width } completion: { [weak self] in
+                if self?.popGen == gen { self?.finishPop() }
+            }
         }
+    }
+
+    @ObservationIgnored private var popGen = 0
+    @ObservationIgnored private weak var leaving: DetailsModel?
+    /// a page still sliding out goes at once when something else starts (a tap, another back): it
+    /// mustn't come back over the screen or eat the key
+    private func finishPop() {
+        guard popping else { return }
+        popping = false
+        popGen += 1
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { if let leaving { pop(leaving) }; backDrag = 0 }
+        leaving = nil
+    }
+
+    /// the top title page, or the one that was sliding out (something may have been opened meanwhile)
+    private func pop(_ d: DetailsModel? = nil) {
+        guard let i = d.map({ d in detailStack.lastIndex { $0 === d } }) ?? detailStack.indices.last else { return }
+        Dev.mark("popped")
+        detailStack.remove(at: i)
+        detailStack.last?.reload()
     }
 
     // ---- playback: the finder looks for the best source unless one was picked
@@ -879,7 +970,22 @@ final class AppModel {
         guard let t = playTarget else { return }
         finder?.starting(stream)
         playing = true
+        watchStart(stream)
         Task { await player.play(t, stream: stream) }
+    }
+
+    @ObservationIgnored var startWatch: Task<Void, Never>?
+    /// a source that never starts: on to the next (qml startTimer). a torrent first finds people; a file here waits
+    func watchStart(_ stream: [String: Any]) {
+        startWatch?.cancel()
+        guard stream["local"] as? Bool != true else { return }
+        // a torrent, or usenet (the nzb and every volume's first part come before the video)
+        let secs = (stream["infoHash"] != nil || stream["packed"] != nil) && stream["url"] == nil ? 75.0 : 25.0
+        startWatch = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(secs))
+            guard !Task.isCancelled, let self, self.player.state == .opening else { return }
+            self.playFailed("no start", say: L("That source took too long, trying another"))
+        }
     }
 
     /// the next episode the core found, straight on with its stream (no finder, no countdown)
@@ -901,10 +1007,12 @@ final class AppModel {
     }
 
     /// the player said no: one of the next ranked sources once, then the popup
-    func playFailed(_ why: String) {
-        if !retried, !fallbacks.isEmpty {
+    /// the next ranked one, else the popup
+    func playFailed(_ why: String, say: String = L("That source didn't play, trying another")) {
+        startWatch?.cancel()
+        if !fallbacks.isEmpty {
             retried = true
-            toast(L("That source didn't play, trying another"))
+            toast(say)
             begin(fallbacks.removeFirst())
             return
         }
@@ -948,6 +1056,7 @@ final class AppModel {
     }
 
     func stopPlayback() {
+        startWatch?.cancel()
         Osd.shared?.picker = nil
         Osd.shared?.match = nil
         player.stop()

@@ -1,10 +1,11 @@
 import QtQuick
 
 // subtitle timing: a glass capsule at the top while the subtitles stay where they are, the line on
-// screen shown live in it. the quick way is by ear: ok the moment a line starts being spoken, and if
-// a line is up already, say whether it was that one or one still to come. by hand: left / right
-// 0.1 s, up / down 1 s. ok keeps it for this release + subtitle, back puts it back.
-// the mouse or a finger get buttons for all of it, a tap outside keeps it
+// screen shown live in it, and the playback under it (it plays on: timing by ear needs sound). the
+// quick way is by ear: ok the moment a line starts being spoken, and if a line is up already, say
+// whether it was that one or one still to come. by hand: left / right 0.1 s (held: faster). down
+// goes to the playback row (10 s back, play, 10 s on, another subtitle file). ok keeps it for this
+// release + subtitle, back puts it back. the mouse or a finger get buttons for all of it
 FocusScope {
     id: tm
     readonly property real u: Theme.u
@@ -15,10 +16,34 @@ FocusScope {
     property int choice: 0               // which: 0 the line on screen, 1 one still to come
     property real heard: 0               // when the viewer heard a line start (picture time)
     property string heardLine: ""        // the line that was up then
-    property real heardLineAt: -1        // when that line came up
-    property real lineAt: -1             // when the line on screen came up
-    // the time it takes to press after hearing it
-    readonly property real reaction: 0.25
+    property real heardLineAt: -1        // that line's start, in the subtitle file's own time
+    property real lineAt: -1             // the line on screen's start, in the file's own time (mpv's sub-start
+                                         // has no delay in it: 2.0 with a 1.5 s delay showing it at 3.5)
+    property string row: "time"          // the remote's row: time | play
+    property int playAt: 1               // in the play row: 0 back, 1 play, 2 on, 3 other subtitles
+    // the subtitle files to try instead: the same language as the one on, else any
+    readonly property var others: {
+        var all = Player.subtitleTracks, on = null
+        for (var i = 0; i < all.length; ++i) if (all[i].selected) on = all[i]
+        if (!on) return []
+        var same = all.filter(function (t) { return t.lang === on.lang })
+        return same.length > 1 ? same : all.length > 1 ? all : []
+    }
+    readonly property int otherAt: {
+        for (var i = 0; i < others.length; ++i) if (others[i].selected) return i
+        return -1
+    }
+    // the time it takes to press after hearing it (a hand is a little slower than an ear)
+    readonly property real reaction: 0.3
+    // while listening the lines come this much early, so the one heard is already up (one choice, not a
+    // wait). the answer doesn't depend on it: a line is matched by its own time in the file
+    readonly property real advance: 1.0
+    property bool early: false
+    function setEarly(on) {
+        if (on === early) return
+        early = on
+        Player.setSubDelay(Math.max(-60, Math.min(60, Player.subDelay + (on ? -advance : advance))))
+    }
     signal closed(bool saved)
 
     function open(reason) {
@@ -26,25 +51,37 @@ FocusScope {
         why = reason || ""
         step = "ear"
         choice = 0
+        row = "time"
+        playAt = 1
         visible = true
+        early = false
+        setEarly(true)
         Player.watchSubLine(true)
+        // by ear needs the sound
+        if (Player.paused) Player.setPaused(false)
         forceActiveFocus()
     }
     function nudge(d) {
+        setEarly(false)
         step = "set"
         Player.setSubDelay(Math.max(-60, Math.min(60, Math.round((Player.subDelay + d) * 10) / 10)))
     }
+    // the line's foot a little above the playback row
+    onVisibleChanged: Player.setSubtitleLift(visible, height > 0 ? (height - 200 * u) / height * 100 : 80)
     function finish(save) {
+        setEarly(false)
         visible = false
         waitTimer.stop()
         Player.watchSubLine(false)
         if (!save) Player.setSubDelay(before)
         closed(save && Player.subDelay !== before)
     }
-    // the line that came up at `at` should have come up when it was heard
+    // the line that starts at `at` in the file should show when it was heard: delay = heard - at, whatever
+    // the delay is now (the listening lead included)
     function match(at) {
         step = "set"
-        if (at >= 0) Player.setSubDelay(Math.max(-60, Math.min(60, Player.subDelay + heard - at)))
+        if (at >= 0) { early = false; Player.setSubDelay(Math.max(-60, Math.min(60, Math.round((heard - at) * 100) / 100))) }
+        else setEarly(false)
     }
     function heardIt() {
         heard = Player.exactPosition() - reaction
@@ -54,6 +91,21 @@ FocusScope {
         // nothing up: it can only be the next one
         if (heardLine === "") { step = "wait"; waitTimer.restart() }
         else step = "which"
+    }
+    // the next file of that language, timed as it came (undo still puts the old timing back)
+    function nextFile() {
+        if (others.length < 2) return
+        Player.setSubtitleTrack(others[(otherAt + 1) % others.length].id)
+        early = false
+        Player.setSubDelay(0)
+        setEarly(true)
+        step = "ear"
+    }
+    function press(i) {
+        if (i === 0) Player.seek(-10)
+        else if (i === 1) Player.togglePause()
+        else if (i === 2) Player.seek(10)
+        else nextFile()
     }
     function pick(c) {
         if (c === 0) match(heardLineAt)
@@ -65,7 +117,7 @@ FocusScope {
         enabled: tm.visible
         function onSubTextChanged() {
             if (Player.subText === "") return
-            tm.lineAt = Player.subStart >= 0 ? Player.subStart : Player.exactPosition()
+            tm.lineAt = Player.subStart >= 0 ? Player.subStart : Player.exactPosition() - Player.subDelay
             if (tm.step === "wait") { waitTimer.stop(); tm.match(tm.lineAt) }
         }
     }
@@ -88,10 +140,20 @@ FocusScope {
             if (back) { waitTimer.stop(); step = "ear" }
             return
         }
-        if (k === Qt.Key_Left) nudge(-0.1)
-        else if (k === Qt.Key_Right) nudge(0.1)
-        else if (k === Qt.Key_Up) nudge(1)
-        else if (k === Qt.Key_Down) nudge(-1)
+        var last = others.length > 1 ? 3 : 2
+        if (row === "play") {
+            if (k === Qt.Key_Left) playAt = Math.max(0, playAt - 1)
+            else if (k === Qt.Key_Right) playAt = Math.min(last, playAt + 1)
+            else if (ok) press(playAt)
+            else if (k === Qt.Key_Up || back) row = "time"
+            return
+        }
+        // held: 0.2 s a repeat, a second in about five
+        var by = e.isAutoRepeat ? 0.2 : 0.1
+        if (k === Qt.Key_Left) nudge(-by)
+        else if (k === Qt.Key_Right) nudge(by)
+        else if (k === Qt.Key_Down) { row = "play"; playAt = Math.min(playAt, last) }
+        else if (k === Qt.Key_Up) {}
         else if (ok) { if (step === "ear") heardIt(); else finish(true) }
         else if (back) finish(false)
         else e.accepted = false
@@ -110,10 +172,11 @@ FocusScope {
         return Player.subDelay > 0 ? qsTr("Subtitles come %1 s later").arg(secs)
              : Player.subDelay < 0 ? qsTr("Subtitles come %1 s earlier").arg(secs) : qsTr("Subtitles as they came")
     }
-    readonly property string hint: step === "ear" ? qsTr("OK  heard it     ◀ ▶  0.1 s     ▲ ▼  1 s     Back  close")
+    readonly property string hint: row === "play" && (step === "ear" || step === "set") ? qsTr("◀ ▶  choose     OK  press     ▲  timing")
+                                 : step === "ear" ? qsTr("OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  close")
                                  : step === "which" ? qsTr("◀ ▶  choose     OK  pick     Back  back")
                                  : step === "wait" ? qsTr("Back  back")
-                                 : qsTr("◀ ▶  0.1 s     ▲ ▼  1 s     OK  keep     Back  undo")
+                                 : qsTr("◀ ▶  0.1 s (hold: faster)     ▼  playback     OK  keep     Back  undo")
 
     Shield { visible: tm.visible; onOutside: tm.finish(true) }
     Item {
@@ -163,6 +226,7 @@ FocusScope {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: tm.detail
+                topPadding: 6 * tm.u
                 color: Theme.fg2
                 wrapMode: Text.WordWrap
                 font { family: Theme.text; pixelSize: 23 * tm.u; weight: Font.Medium }
@@ -210,6 +274,77 @@ FocusScope {
             GlassButton { visible: tm.step === "set"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("By Ear"); onClicked: tm.step = "ear" }
             GlassButton { visible: tm.step === "set" || tm.step === "ear"; u: tm.u * 0.85; pointerFocus: false; text: tm.step === "ear" ? qsTr("Close") : qsTr("Undo"); onClicked: tm.finish(false) }
             GlassButton { visible: tm.step === "set"; u: tm.u * 0.85; pointerFocus: false; primary: true; text: qsTr("Keep"); onClicked: tm.finish(true) }
+        }
+    }
+
+    // the playback under it: replay a line, pause, try another file while timing
+    Item {
+        id: bar
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: parent.height - height - 56 * tm.u
+        width: Math.min(parent.width - 96 * tm.u, 1240 * tm.u)
+        height: 116 * tm.u
+        visible: tm.step !== "which"
+        opacity: tm.row === "play" || Theme.pointing ? 1 : 0.82
+        Behavior on opacity { NumberAnimation { duration: 160 } }
+        Glass { anchors.fill: parent; kind: "panel"; radius: height / 2 }
+        Row {
+            id: btns
+            anchors { left: parent.left; leftMargin: 22 * tm.u; verticalCenter: parent.verticalCenter }
+            spacing: 14 * tm.u
+            Repeater {
+                model: ["back10", "play", "fwd10"]
+                GlassButton {
+                    required property string modelData
+                    required property int index
+                    u: tm.u * 0.9
+                    pointerFocus: false
+                    focused: tm.row === "play" && tm.playAt === index
+                    icon: modelData === "play" ? (Player.paused ? "play" : "pause") : modelData
+                    onClicked: tm.press(index)
+                }
+            }
+        }
+        Text {
+            id: clock
+            anchors { left: btns.right; leftMargin: 22 * tm.u; verticalCenter: parent.verticalCenter }
+            text: Theme.time(Player.position) + " / " + Theme.time(Player.duration)
+            color: Theme.fg2
+            font { family: Theme.text; pixelSize: 22 * tm.u; weight: Font.Medium; features: { "tnum": 1 } }
+        }
+        // where it is; a click or drag seeks
+        Item {
+            id: track
+            anchors { left: clock.right; leftMargin: 24 * tm.u; right: other.visible ? other.left : parent.right
+                      rightMargin: other.visible ? 24 * tm.u : 40 * tm.u; verticalCenter: parent.verticalCenter }
+            height: 40 * tm.u
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width; height: 8 * tm.u; radius: height / 2
+                color: Qt.rgba(1, 1, 1, 0.22)
+                Rectangle {
+                    width: Player.duration > 0 ? parent.width * Math.min(1, Player.position / Player.duration) : 0
+                    height: parent.height; radius: parent.radius
+                    color: Theme.fg
+                }
+            }
+            MouseArea {
+                anchors.fill: parent
+                function to(x) { if (Player.duration > 0) Player.seekTo(Math.max(0, Math.min(1, x / width)) * Player.duration) }
+                onPressed: function (m) { to(m.x) }
+                onPositionChanged: function (m) { if (pressed) to(m.x) }
+            }
+        }
+        GlassButton {
+            id: other
+            anchors { right: parent.right; rightMargin: 22 * tm.u; verticalCenter: parent.verticalCenter }
+            visible: tm.others.length > 1
+            u: tm.u * 0.9
+            pointerFocus: false
+            focused: tm.row === "play" && tm.playAt === 3
+            icon: "subtitles"
+            text: qsTr("Other Subtitles  %1/%2").arg(tm.otherAt + 1).arg(tm.others.length)
+            onClicked: tm.nextFile()
         }
     }
 }

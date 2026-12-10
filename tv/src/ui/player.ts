@@ -4,7 +4,7 @@ import { indexIn } from "./pointer"
 import * as pointer from "./pointer"
 import { h, clear } from "./dom"
 import { textShade, CLOCK_SHADE } from "./textshade"
-import { tr } from "../i18n"
+import { tr, trn } from "../i18n"
 import { Action } from "../keys"
 import { icon } from "./icons"
 import { hhmm } from "./meta"
@@ -24,6 +24,7 @@ import * as shares from "../data/shares"
 import * as platform from "../platform"
 import * as frost from "./frost"
 import { askPrompt } from "./exitprompt"
+import { SUB_SIZES, sizeName } from "./settings"
 
 /** shorter than this and not the title (tmdb says longer): an error clip */
 const DUD_SECS = 90
@@ -67,9 +68,18 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     let ext: subtitles.Cue[] | null = null
     let extName = ""
     let extId = ""
+    /** the external subtitle on is the app's own pick (a better one may replace it) */
+    let extAuto = false
     let delay = 0
     let extTimer = 0
     let found: subtitles.Found[] | null = null
+    /** subtitle size in percent: the title's own, else the default from settings */
+    let subSize = 100
+    function setSubSize(n: number, mine: boolean): void {
+        subSize = SUB_SIZES.indexOf(n) >= 0 ? n : 100
+        subs.style.fontSize = Math.round(46 * subSize / 100) + "px"
+        if (mine) memory.keepSubSize(req.item.kind, req.item.id, subSize)
+    }
     // intro / recap / credits of this episode, and the one the play head is in
     let segs: skip.Segment[] = []
     let inSeg: skip.Segment | null = null
@@ -250,6 +260,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         subs.textContent = ""
         dropExt()
         found = null
+        setSubSize(memory.subSize(req.item.kind, req.item.id) || settings.all().subSize, false)
         segs = []
         showSkip(null)
         clearTimeout(startTimer)
@@ -292,8 +303,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             } },
             // only when another source is left to move to
             at + 1 < list.length ? { label: tr("Picture or sound problem"), run: function () { memory.report(s); playedGroup = null; otherSource() } } : null,
-            { label: tr("Wrong subtitles"), run: findMenu },
-            { label: tr("Subtitles out of sync"), run: function () { if (ext) timing(""); else findMenu() } },
+            { label: tr("Wrong subtitles"), run: subsMenu },
+            { label: tr("Subtitles out of sync"), run: function () { if (ext) timing(""); else subsMenu() } },
         ].filter(function (x) { return x !== null }) as MenuEntry[], above)
     }
 
@@ -319,6 +330,31 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         app.toast(tr("Another source, from the same spot"))
         at++
         start()
+    }
+
+    // ---- playback that keeps stopping to load: a lighter source for now (the core's playback.slow)
+    let startedAt = 0, stallFrom = 0, stalls = 0, stalled = 0, slowAsked = false
+    function slowCheck(): void {
+        if (slowAsked || !(stalls >= 3 || stalled >= 12000)) return
+        const cur = list[at]
+        if (!cur || cur.share) return
+        // the next one down the list under this one's resolution
+        let to = -1
+        for (let i = at + 1; i < list.length; i++) if (list[i].resolution > 0 && list[i].resolution < cur.resolution) { to = i; break }
+        if (to < 0) return
+        slowAsked = true
+        const res = list[to].resolution, name = res >= 1080 ? tr("Full HD") : tr("Light")
+        app.push(askPrompt(tr("Playback keeps stopping to load"), [tr("%1 · try %2 for now?", cur.resolution >= 2160 ? tr("4K") : tr("Full HD"), name)],
+            tr("Switch"), tr("Keep watching"), function () {
+                app.pop()
+                sources.capForNow(res)
+                save(false)
+                req.start = video.time()
+                started = false
+                at = to
+                app.toast(tr("%1 until you quit · Settings › Picture quality changes it for good", name))
+                start()
+            }, function () { app.pop() }), true)
     }
 
     let lastWhy = ""
@@ -360,9 +396,11 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         playing(): void {
             platform.keepAwake(true)
             spinner.style.display = "none"
+            if (stallFrom) { stalled += Date.now() - stallFrom; stallFrom = 0; slowCheck() }
             light()
             if (!started) {
                 started = true
+                startedAt = Date.now()
                 clearTimeout(startTimer)
                 if (list[at]) playedGroup = list[at].bingeGroup
                 poster.style.display = "none"
@@ -374,7 +412,12 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 findSegments()
             }
         },
-        waiting(): void { if (started) spinner.style.display = "" },
+        waiting(): void {
+            if (!started) return
+            spinner.style.display = ""
+            // a wait for data once it's been playing a while (not the first fill, not a seek)
+            if (Date.now() - startedAt > 4000 && seekTo < 0) { stallFrom = Date.now(); stalls++ }
+        },
         error(why: string): void {
             platform.keepAwake(false)
             if (!started) fail(why)
@@ -509,6 +552,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
 
     /** the controls always come up on play / pause; seeking keeps the bar */
     function show(secs?: number, z?: string): void {
+        // timing by ear has its own capsule and bar: the controls stay down under it
+        if (el.classList.contains("timed")) return
         if (!shown) {
             zone = z || "row"
             rowAt = buttons.indexOf("play")
@@ -748,19 +793,59 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         app.menu(tr("Options"), entries)
     }
 
-    /** the subtitles: the file's own, then the ones found online (qml Tracks) */
+    /** the subtitles (qml Tracks): your languages first (the file's own tracks in them, then the best two found
+     *  online each), timing, size, and everything else behind one All Subtitles line */
     function subsMenu(): void {
         const text = video.textTracks()
-        const entries: MenuEntry[] = []
+        const order = subtitles.choices()
+        const rankOf = function (t: { label: string; lang: string }): number {
+            for (let k = 0; k < order.length; k++) if (subtitles.trackIn(order[k], t)) return k
+            return order.length
+        }
         const any = !!ext || text.some(function (t) { return t.on })
-        entries.push({ label: tr("Off"), icon: any ? undefined : "check", run: function () { dropExt(); video.setText(-1); subs.textContent = "" } })
-        text.forEach(function (t) {
-            entries.push({ label: t.label, icon: t.on && !ext ? "check" : undefined, run: function () { dropExt(); video.setText(t.id) } })
+        const entries: MenuEntry[] = []
+        const rest: MenuEntry[] = []
+        const shown: { [id: string]: boolean } = {}
+        const own = function (t: { id: number; label: string; on: boolean }): MenuEntry {
+            return { label: t.label, icon: t.on && !ext ? "check" : undefined, run: function () { dropExt(); video.setText(t.id); keep({ subsOff: false }) } }
+        }
+        const online = function (x: subtitles.Found): MenuEntry {
+            shown[x.id] = true
+            const name = x.name.replace(/\.(srt|vtt|sub|ass)$/i, "")
+            return { label: subtitles.languageName(x.lang) + "  ·  " + (name.length > 42 ? name.slice(0, 41) + "…" : name || x.addon),
+                     icon: x.id === extId ? "check" : undefined, run: function () { useExt(x, true); keep({ subsOff: false }) } }
+        }
+        entries.push({ label: tr("Off"), icon: any ? undefined : "check", run: function () { dropExt(); video.setText(-1); subs.textContent = ""; keep({ subsOff: true }) } })
+        order.forEach(function (c, k) {
+            text.forEach(function (t) { if (rankOf(t) === k) entries.push(own(t)) })
+            if (found) subtitles.best(found, c, release()).slice(0, 2).forEach(function (x) { entries.push(online(x)) })
         })
-        if (ext) entries.push({ label: extName + "  ·  OpenSubtitles", icon: "check", run: function () { /* on */ } })
-        if (req.imdb) entries.push({ label: tr("Search Subtitles"), icon: "search", run: findMenu })
+        text.forEach(function (t) { if (rankOf(t) === order.length) (t.on && !ext ? entries : rest).push(own(t)) })
+        if (ext && !shown[extId]) entries.push({ label: extName, icon: "check", run: function () { /* on */ } })
+        if (!found && req.imdb) entries.push({ label: tr("Looking for subtitles…"), run: function () { foundList().then(function () { if (alive) subsMenu() }) } })
         if (ext) entries.push({ label: tr("Subtitle Timing") + (delay ? " (" + (delay > 0 ? "+" : "") + delay.toFixed(1) + " s)" : ""), icon: "clock", run: function () { timing("") } })
-        if (req.imdb) entries.push({ label: tr("All Subtitles"), icon: "list", run: allMenu })
+        entries.push({ label: tr("Subtitle Size") + "  ·  " + sizeName(subSize), run: function () {
+            setSubSize(SUB_SIZES[(SUB_SIZES.indexOf(subSize) + 1) % SUB_SIZES.length], true)
+            subsMenu()
+        } })
+        // everything else: the file's tracks in other languages, and every other one found, by language
+        const more = rest.slice()
+        if (found) {
+            const langs: string[] = []
+            found.forEach(function (x) { if (langs.indexOf(x.lang) < 0) langs.push(x.lang) })
+            const rank = function (l: string): number {
+                for (let k = 0; k < order.length; k++) if (subtitles.matches(order[k], l)) return k
+                return order.length
+            }
+            langs.sort(function (a, b) { return rank(a) - rank(b) || (subtitles.languageName(a) < subtitles.languageName(b) ? -1 : 1) })
+            langs.forEach(function (l) {
+                subtitles.best(found as subtitles.Found[], l, release()).forEach(function (x) { if (!shown[x.id]) more.push(online(x)) })
+            })
+        }
+        if (more.length) entries.push({ label: tr("All Subtitles") + "  ·  " + trn("%n more", more.length), icon: "list", run: function () {
+            pick()
+            app.menu(tr("All Subtitles"), more, above)
+        } })
         pick()
         app.menu(tr("Subtitles"), entries, above)
     }
@@ -768,7 +853,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     function audioMenu(): void {
         const audio = video.audioTracks()
         const entries: MenuEntry[] = audio.map(function (t): MenuEntry {
-            return { label: t.label, icon: t.on ? "check" : undefined, run: function () { video.setAudio(t.id) } }
+            return { label: t.label, icon: t.on ? "check" : undefined, run: function () { video.setAudio(t.id); keep({ audio: subtitles.codeOf(t) }) } }
         })
         // the tv lists no tracks: the one that plays
         if (!entries.length) entries.push({ label: (list[at] && list[at].audio.join(" ")) || tr("Audio"), icon: "check", run: function () { /* on */ } })
@@ -785,20 +870,30 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         return s ? (s.filename || s.title) : ""
     }
 
-    function foundList(): Promise<subtitles.Found[]> {
+    function foundList(part?: (sofar: subtitles.Found[]) => void): Promise<subtitles.Found[]> {
         if (found) return Promise.resolve(found)
         const t = subTarget()
         if (!t) return Promise.resolve([])
-        return subtitles.find(t).then(function (f) { found = f; return f })
+        return subtitles.find(t, part).then(function (f) { found = f; return f })
     }
 
-    /** the preferred language when the file has none of it */
+    /** a track picked by hand, kept for the show's next episodes (a movie is its own thing) */
+    function keep(change: memory.Tracks): void {
+        if (req.item.kind === "show") memory.keepTracks(req.item.id, change)
+    }
+
+    function kept(): memory.Tracks {
+        return req.item.kind === "show" ? memory.tracks(req.item.id) : {}
+    }
+
     /** the audio language from settings, when the file has it and doesn't start in it */
     function autoAudio(): void {
         const list = video.audioTracks()
         const orig = req.item.originalLanguage || ""
-        // the first language in the order the file has: its track, if it isn't on already
-        const order = subtitles.audios()
+        // the first language in the order the file has: its track, if it isn't on already. the one
+        // picked on the show's earlier episodes goes first
+        const mine = kept().audio
+        const order = (mine ? [mine] : []).concat(subtitles.audios())
         for (let k = 0; k < order.length; k++) {
             const want = order[k] === "original" ? orig : order[k]
             if (!want) continue
@@ -810,6 +905,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     }
 
     function autoSubs(): void {
+        // turned off on the show's earlier episodes: off here too, nothing looked up
+        if (kept().subsOff) { video.setText(-1); return }
         const order = subtitles.choices()
         if (!order.length || ext) return
         const own = video.textTracks()
@@ -821,23 +918,44 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         const first = ownFor(order[0])
         if (first >= 0) { if (!own[first].on) video.setText(own[first].id); return }
         const r = req
-        foundList().then(function (f) {
-            if (!alive || req !== r || ext) return
+        const t0 = Date.now()
+        // what's on from here: its place in the order and its fit (a better one replaces it later)
+        let onK = -1, onFit = -1
+        let sofar: subtitles.Found[] = []
+        const choose = function (f: subtitles.Found[], last: boolean): void {
+            if (!alive || req !== r) return
+            // the viewer picked something themselves: it stays
+            if (ext && !extAuto) return
             for (let k = 0; k < order.length; k++) {
                 const mine = k ? ownFor(order[k]) : -1
-                if (mine >= 0) { if (!own[mine].on) video.setText(own[mine].id); return }
+                if (mine >= 0) { if (!ext && !own[mine].on) video.setText(own[mine].id); return }
                 const pick = subtitles.best(f, order[k], release())[0]
-                if (pick) { useExt(pick, false); return }
+                if (!pick) continue
+                const s = subtitles.fit(pick, release())
+                if (!ext) {
+                    // the first pick waits a moment for the other sources unless all are in
+                    if (!last && Date.now() - t0 < 1500) return
+                } else if (pick.id === extId || !(k < onK || (k === onK && s >= onFit + 2))) {
+                    return
+                }
+                onK = k
+                onFit = s
+                useExt(pick, false, true)
+                return
             }
-        })
+            if (last && !ext && !order.some(function (c) { return ownFor(c) >= 0 })) app.toast(tr("No subtitles found in your languages"))
+        }
+        window.setTimeout(function () { choose(sofar, false) }, 1600)
+        foundList(function (f) { sofar = f; choose(f, false) }).then(function (f) { choose(f, true) })
     }
 
-    function useExt(f: subtitles.Found, say: boolean): void {
+    function useExt(f: subtitles.Found, say: boolean, auto?: boolean): void {
         const r = req
         subtitles.load(f.url).then(function (cues) {
             if (!alive || req !== r) return
             video.setText(-1)
             ext = cues
+            extAuto = !!auto
             extId = f.id
             extName = subtitles.languageName(f.lang)
             delay = 0
@@ -859,60 +977,6 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         delay = 0
     }
 
-    function findMenu(): void {
-        app.toast(tr("Looking for subtitles…"))
-        foundList().then(function (f) {
-            if (!alive) return
-            if (!f.length) { app.toast(tr("No subtitles found")); return }
-            // the preferred language first (closest releases), then the best of each other one
-            const order = subtitles.choices()
-            let picks: subtitles.Found[] = []
-            order.forEach(function (c, k) { picks = picks.concat(subtitles.best(f, c, release()).slice(0, k ? 3 : 6)) })
-            const langs: { [l: string]: boolean } = {}
-            f.forEach(function (x) { if (!order.some(function (c) { return subtitles.matches(c, x.lang) })) langs[x.lang] = true })
-            Object.keys(langs).forEach(function (l) { const b = subtitles.best(f, l, release())[0]; if (b) picks.push(b) })
-            pick()
-            app.menu(tr("Search Subtitles"), picks.slice(0, 14).map(function (x): MenuEntry {
-                const name = x.name.replace(/\.(srt|vtt|sub|ass)$/i, "")
-                return {
-                    label: subtitles.languageName(x.lang) + (name ? "  ·  " + (name.length > 42 ? name.slice(0, 41) + "…" : name) : ""),
-                    icon: x.id === extId ? "check" : undefined,
-                    run: function () { useExt(x, true) },
-                }
-            }), above)
-        })
-    }
-
-    /** every subtitle found, by language (yours first), best first in each; the one on is checked */
-    function allMenu(): void {
-        app.toast(tr("Looking for subtitles…"))
-        foundList().then(function (f) {
-            if (!alive) return
-            if (!f.length) { app.toast(tr("No subtitles found")); return }
-            const order = subtitles.choices()
-            const langs: string[] = []
-            f.forEach(function (x) { if (langs.indexOf(x.lang) < 0) langs.push(x.lang) })
-            const rank = function (l: string): number {
-                for (let k = 0; k < order.length; k++) if (subtitles.matches(order[k], l)) return k
-                return order.length
-            }
-            langs.sort(function (a, b) { return rank(a) - rank(b) || (subtitles.languageName(a) < subtitles.languageName(b) ? -1 : 1) })
-            const entries: MenuEntry[] = []
-            langs.forEach(function (l) {
-                subtitles.best(f, l, release()).forEach(function (x) {
-                    const name = x.name.replace(/\.(srt|vtt|sub|ass)$/i, "")
-                    entries.push({
-                        label: subtitles.languageName(x.lang) + "  ·  " + (name || x.addon) + (name && x.addon ? "  ·  " + x.addon : ""),
-                        icon: x.id === extId ? "check" : undefined,
-                        run: function () { useExt(x, true) },
-                    })
-                })
-            })
-            pick()
-            app.menu(tr("All Subtitles"), entries, above)
-        })
-    }
-
     /** the cue on screen now (index), -1 none */
     function cueNow(): number {
         if (!ext) return -1
@@ -932,13 +996,59 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     }
 
     /** subtitle timing (qml Timing): by ear (ok the moment a line starts being spoken; a line already up:
-     * that one or the next), by hand with left / right 0.1 s, up / down 1 s. ok keeps, back undoes */
+     * that one or the next), by hand with left / right 0.1 s (held: faster). it plays on, the playback
+     * under it (down): 10 s back, play, 10 s on, another file. ok keeps, back undoes */
     function timing(why: string): void {
         if (!ext) return
         const before = delay
-        const reaction = 0.25
+        // the time it takes to press after hearing it (a hand is a little slower than an ear)
+        const reaction = 0.3
+        // while listening the lines come this much early, so the one heard is already up (one choice,
+        // not a wait). the answer doesn't depend on it: a cue is matched by its own start
+        const advance = 1.0
+        let early = false
+        const setEarly = function (on: boolean): void {
+            if (on === early) return
+            early = on
+            delay = Math.max(-60, Math.min(60, delay + (on ? -advance : advance)))
+            drawExt()
+        }
         let step = "ear"
         let choice = 0
+        let row = "time"
+        let at = 1
+        let lastNudge = 0
+        // the other files of this language, closest to the release first
+        const others = function (): subtitles.Found[] {
+            const on = (found || []).filter(function (f) { return f.id === extId })[0]
+            return on ? subtitles.best(found || [], on.lang, release()) : []
+        }
+        const backB = h("div.tbtn.round", null, icon("back10", 34))
+        const playB = h("div.tbtn.round", null, icon("pause", 34))
+        const fwdB = h("div.tbtn.round", null, icon("fwd10", 34))
+        const clockEl = h("div.tclock")
+        const fill = h("div.tfill")
+        const track = h("div.ttrack", null, fill)
+        const otherText = h("span")
+        const otherB = h("div.tbtn", null, icon("subtitles", 30), otherText)
+        const btns = [backB, playB, fwdB, otherB]
+        const bar = h("div.tbar", null, backB, playB, fwdB, clockEl, track, otherB)
+        frost.glass(bar)
+        const press = function (i: number): void {
+            if (i === 0) video.seek(Math.max(0, video.time() - 10))
+            else if (i === 1) toggle()
+            else if (i === 2) video.seek(Math.min(video.duration() - 1, video.time() + 10))
+            else {
+                const o = others()
+                if (o.length < 2) return
+                const i2 = o.map(function (f) { return f.id }).indexOf(extId)
+                useExt(o[(i2 + 1) % o.length], false)
+                early = false
+                delay = 0
+                setEarly(true)
+                step = "ear"
+            }
+        }
         let heard = 0
         let heardCue = -1
         const titleEl = h("div.ttitle")
@@ -950,8 +1060,12 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         const hintEl = h("div.thint")
         const whyEl = h("div.twhy", { text: why })
         const box = h("div.tbox", null, whyEl, titleEl, detailEl, lineEl, choices, hintEl)
-        const view = h("div.timing", null, box)
+        const view = h("div.timing", null, box, bar)
         frost.glass(box)
+        // by ear needs the sound
+        if (video.paused()) toggle()
+        hide()
+        el.classList.add("timed")
         const secs = function (): string { return Math.abs(delay).toFixed(1) + " s" }
         const draw = function (): void {
             whyEl.style.display = why && step === "ear" ? "" : "none"
@@ -966,13 +1080,25 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             lineEl.textContent = flat ? "“" + flat + "”" : "…"
             lineEl.className = "tline" + (flat ? "" : " none")
             choices.style.display = step === "which" ? "" : "none"
+            const o = others()
+            const d = video.duration()
+            bar.style.display = step === "which" ? "none" : ""
+            bar.className = "tbar" + (row === "play" ? " on" : "")
+            playB.replaceChild(icon(video.paused() ? "play" : "pause", 34), playB.firstChild as Node)
+            clockEl.textContent = clock(video.time()) + " / " + clock(d)
+            fill.style.width = (d ? Math.min(100, video.time() / d * 100) : 0) + "%"
+            otherB.style.display = o.length > 1 ? "" : "none"
+            otherText.textContent = tr("Other Subtitles  %1/%2", o.map(function (f) { return f.id }).indexOf(extId) + 1, o.length)
+            btns.forEach(function (b, i) { b.className = b.className.replace(/ lit/g, "") + (row === "play" && at === i ? " lit" : "") })
             onBtn.className = "tchoice" + (choice === 0 ? " lit" : "")
             nextBtn.className = "tchoice" + (choice === 1 ? " lit" : "")
-            hintEl.textContent = step === "ear" ? tr("OK  heard it     ◀ ▶  0.1 s     ▲ ▼  1 s     Back  close")
+            hintEl.textContent = row === "play" && step !== "which" ? tr("◀ ▶  choose     OK  press     ▲  timing")
+                : step === "ear" ? tr("OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  close")
                 : step === "which" ? tr("◀ ▶  choose     OK  pick     Back  back")
-                : tr("◀ ▶  0.1 s     ▲ ▼  1 s     OK  keep     Back  undo")
+                : tr("◀ ▶  0.1 s (hold: faster)     ▼  playback     OK  keep     Back  undo")
         }
         const nudge = function (d: number): void {
+            setEarly(false)
             step = "set"
             delay = Math.max(-60, Math.min(60, Math.round((delay + d) * 10) / 10))
             drawExt()
@@ -980,16 +1106,24 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         // the cue that starts at `start` (its own time) should show when it was heard
         const match = function (i: number): void {
             step = "set"
-            if (ext && i >= 0) delay = Math.max(-60, Math.min(60, Math.round((heard - ext[i].start) * 10) / 10))
+            if (ext && i >= 0) {
+                early = false
+                delay = Math.max(-60, Math.min(60, Math.round((heard - ext[i].start) * 100) / 100))
+            } else setEarly(false)
             drawExt()
         }
+        setEarly(true)
         const live = window.setInterval(draw, 250)
         draw()
         const screen: Screen = {
             el: view,
             // the browser version: a click on the capsule is ok (heard it, keep), the two choices pick, outside keeps
             point(t: HTMLElement): boolean {
-                if (!box.contains(t)) { app.pop(); return true }
+                if (bar.contains(t)) {
+                    for (let i = 0; i < btns.length; i++) if (btns[i].contains(t)) { press(i); draw(); return true }
+                    return true
+                }
+                if (!box.contains(t)) { setEarly(false); app.pop(); return true }
                 if (step === "which") {
                     if (onBtn.contains(t)) choice = 0
                     else if (nextBtn.contains(t)) choice = 1
@@ -1006,22 +1140,35 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                     draw()
                     return true
                 }
-                if (a === "left") nudge(-0.1)
-                else if (a === "right") nudge(0.1)
-                else if (a === "up") nudge(1)
-                else if (a === "down") nudge(-1)
+                const last = others().length > 1 ? 3 : 2
+                if (row === "play") {
+                    if (a === "left") at = Math.max(0, at - 1)
+                    else if (a === "right") at = Math.min(last, at + 1)
+                    else if (a === "ok") press(at)
+                    else if (a === "up" || a === "back") row = "time"
+                    draw()
+                    return true
+                }
+                // held: the presses come quick, each moves more
+                const now = Date.now()
+                const by = now - lastNudge < 180 ? 0.2 : 0.1
+                if (a === "left" || a === "right") lastNudge = now
+                if (a === "left") nudge(-by)
+                else if (a === "right") nudge(by)
+                else if (a === "down") { row = "play"; at = Math.min(at, last) }
+                else if (a === "up") { /* the timing row is the top one */ }
                 else if (a === "ok" && step === "ear") {
                     heard = video.time() - reaction
                     heardCue = cueNow()
                     choice = 0
                     // nothing up: it can only be the next one, and its start is known
                     if (heardCue < 0) match(cueNext()); else step = "which"
-                } else if (a === "ok") app.pop()
-                else if (a === "back") { delay = before; drawExt(); app.pop() }
+                } else if (a === "ok") { setEarly(false); app.pop() }
+                else if (a === "back") { early = false; delay = before; drawExt(); app.pop() }
                 draw()
                 return true
             },
-            closed(): void { clearInterval(live) },
+            closed(): void { setEarly(false); clearInterval(live); el.classList.remove("timed") },
         }
         app.push(screen, true)
     }

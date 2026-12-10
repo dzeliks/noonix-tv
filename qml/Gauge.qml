@@ -28,7 +28,8 @@ Item {
     }
     // where the needle is drawn, eased: readings come a few times a second
     property real pos: fraction(measuring || measured ? value : 0)
-    Behavior on pos { SmoothedAnimation { velocity: 0.5; maximumEasingTime: 450 } }
+    property bool still: false           // a reading shown as it was, not glided to
+    Behavior on pos { enabled: !g.still; SmoothedAnimation { velocity: 0.5; maximumEasingTime: 450 } }
     readonly property int under: (measuring || measured) && pos > 0.002 ? Math.min(count - 1, Math.floor(pos * count)) : -1
     readonly property int zone: {
         var z = -1

@@ -413,6 +413,12 @@ void Remote::Pointer(double x, double y)
         return;
     const QPointF at(x, y);
 #ifdef NOONIX_DESKTOP_LINUX
+    // a nested compositor with no real pointer never sends the enter: hover stays off without it
+    static bool entered = false;
+    if (!entered) {
+        entered = true;
+        QWindowSystemInterface::handleEnterEvent(m_window, at, m_window->mapToGlobal(at));
+    }
     QWindowSystemInterface::handleMouseEvent(m_window, at, m_window->mapToGlobal(at), Qt::NoButton, Qt::NoButton, QEvent::MouseMove);
 #else
     QCoreApplication::postEvent(m_window, new QMouseEvent(QEvent::MouseMove, at, m_window->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier));

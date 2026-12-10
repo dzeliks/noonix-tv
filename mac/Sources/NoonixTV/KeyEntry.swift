@@ -15,8 +15,12 @@ final class KeyEntryModel {
     var isOpen = false
     /// done with nothing typed is an answer too (clears a list)
     var allowEmpty = false
-    /// osk | keys | ime (InputMode)
+    /// osk | keys | ime (InputMode) | tv (apple tv: the system's own keyboard)
     var mode = "osk"
+    /// apple tv: the system keyboard comes up each time this changes
+    var tvOpen = 0
+    /// apple tv: the card's done button has the focus (else the field: ok opens the keyboard)
+    var tvOnDone = false
     let kb = KeyboardModel()
     @ObservationIgnored private var check: ((String) async -> (Bool, String))?
     var checks = false
@@ -55,6 +59,12 @@ final class KeyEntryModel {
         // in the language picked since the model was made
         kb.enterLabel = L("done")
         mode = InputMode.pick()
+        #if os(tvOS)
+        // the system's keyboard: dictation, and the iphone's "type on your phone" notification
+        mode = "tv"
+        tvOnDone = false
+        tvOpen += 1
+        #endif
         isOpen = true
     }
 
@@ -93,6 +103,19 @@ final class KeyEntryModel {
     }
 
     func key(_ k: Key) -> Bool {
+        if mode == "tv" {
+            // the system keyboard is up: every key (a pad's too) is its own
+            if SystemKeyboard.up { return true }
+            // the field (ok: the keyboard again) or done under it (ok: answer)
+            switch k {
+            case .back: cancel()
+            case .up: tvOnDone = false
+            case .down: tvOnDone = true
+            case .ok: if tvOnDone { submit() } else { tvOpen += 1 }
+            default: break
+            }
+            return true
+        }
         if k == .back { cancel(); return true }
         if mode != "osk" {
             // a remote or a pad took over: its key only brings the glass keyboard up
@@ -105,6 +128,8 @@ final class KeyEntryModel {
     }
 
     func typed(_ t: Typed) {
+        // apple tv: a real keyboard types into the system's field
+        if mode == "tv" { return }
         switch t {
         case .text(let s): if text.count < 4096 { text += s; status = "" }
         case .erase: if !text.isEmpty { text.removeLast(); status = "" }
@@ -137,6 +162,14 @@ extension AppModel {
         })
     }
 
+    func enterTitloviLogin(then: @escaping () -> Void) {
+        entry.open(title: L("Titlovi.com username"), placeholder: L("Username"), after: { [weak self] user in
+            self?.entry.open(title: L("Titlovi.com password"), placeholder: L("Password"), secret: true,
+                             check: { v in await AppModel.credential("TITLOVI_LOGIN", ["username": user, "password": v]) },
+                             after: { _ in then() })
+        })
+    }
+
     static func credential(_ key: String, _ value: Any) async -> (Bool, String) {
         guard let d = try? await Core.shared.raw("setup.credential", ["key": key, "value": value]),
               let r = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return (false, L("Couldn't save it")) }
@@ -159,7 +192,7 @@ struct KeyEntryView: View {
         let u = app.u
         // the content as wide as the keyboard (the same size everywhere)
         let inner = Theme.keyboardW * u
-        let ime = model.mode == "ime", osk = model.mode == "osk"
+        let ime = model.mode == "ime", osk = model.mode == "osk", tvkb = model.mode == "tv"
         // a docked phone keyboard: up above it
         let lift = max(0, app.size.height / 2 + cardH * fit(u) / 2 + 24 * u - app.keyboardTop)
         // a phone's keyboard leaves little room: the hint gives up lines before everything shrinks
@@ -171,12 +204,24 @@ struct KeyEntryView: View {
                     .multilineTextAlignment(.center).lineLimit(short ? 2 : nil).fixedSize(horizontal: false, vertical: true)
             }
             // a finger: the phone's own field in the capsule (select, copy, paste from its menu)
-            EntryField(text: model.text, placeholder: model.placeholder, secret: model.secret, active: model.isOpen, size: 26 * u, u: u,
+            EntryField(text: model.text, placeholder: model.placeholder, secret: model.secret, active: model.isOpen && !(tvkb && model.tvOnDone), size: 26 * u, u: u,
                        ime: ime ? ImeField(text: model.text, secret: model.secret, open: open, shown: true, size: 26 * u, placeholder: model.placeholder,
                                              edited: { model.text = $0; model.status = "" }, done: { model.submit() }) : nil)
                 .contentShape(.rect)
                 // a finger on the field: the system's keyboard types (never both)
                 .onTapGesture { if Theme.touch, !ime { model.mode = "ime"; open += 1 } }
+                #if os(tvOS)
+                .background {
+                    if tvkb {
+                        TVKeyField(text: model.text, secret: model.secret, prompt: model.placeholder.isEmpty ? model.title : model.placeholder,
+                                   open: model.tvOpen, edited: { model.text = $0; model.status = "" },
+                                   closed: { if !model.text.isEmpty { model.tvOnDone = true } },
+                                   done: { model.submit() },
+                                   // it wouldn't come up: the app's own keyboard instead
+                                   failed: { model.mode = "osk" })
+                    }
+                }
+                #endif
             // a fixed row where a check answers (else the card jumps); none without one
             if model.checks {
                 Text(model.status).font(Theme.text(24 * u, .medium))
@@ -186,7 +231,12 @@ struct KeyEntryView: View {
                     .contentTransition(.opacity)
                     .animation(.easeOut(duration: 0.18), value: model.status)
             }
-            if !osk {
+            if tvkb {
+                GlassButton(text: L("Done"), primary: true, focused: model.tvOnDone, u: u)
+                Text(L("OK opens the keyboard, here or on your iPhone. Back closes this."))
+                    .font(Theme.text(22 * u)).foregroundStyle(Theme.fg3)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            } else if !osk {
                 // the phone's or a real keyboard: no done of ours on it; keys are long, pasting is how they arrive
                 HStack(spacing: 20 * u) {
                     // the system's paste button: no "allow paste" prompt each time (a mac has cmd+v)
@@ -223,6 +273,95 @@ struct KeyEntryView: View {
         .onAppear { if ime { open += 1 } }
     }
 }
+
+/// the system's own keyboard is up (apple tv): its keys go to it, not to the app
+@MainActor
+enum SystemKeyboard {
+    static var up = false
+}
+
+#if os(tvOS)
+import UIKit
+
+/// apple tv: an unseen field whose keyboard is the system's full-screen one (dictation, a paired
+/// keyboard, and the iphone's "type on your phone" notification). `open` changing brings it up; its
+/// done answers, back (menu) only closes it and the card stays with what was typed
+struct TVKeyField: UIViewRepresentable {
+    let text: String
+    let secret: Bool
+    let prompt: String
+    let open: Int
+    let edited: (String) -> Void
+    /// the keyboard went away (done or back)
+    let closed: () -> Void
+    let done: () -> Void
+    let failed: () -> Void
+
+    func makeUIView(context: Context) -> UITextField {
+        let f = UITextField()
+        f.alpha = 0.02
+        f.autocorrectionType = .no
+        f.spellCheckingType = .no
+        f.autocapitalizationType = .none
+        f.returnKeyType = .done
+        f.keyboardAppearance = .dark
+        f.delegate = context.coordinator
+        f.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+        return f
+    }
+
+    func updateUIView(_ f: UITextField, context: Context) {
+        context.coordinator.owner = self
+        f.isSecureTextEntry = secret
+        f.placeholder = prompt
+        if f.text != text { f.text = text }
+        if context.coordinator.opened != open {
+            context.coordinator.opened = open
+            DispatchQueue.main.async {
+                // the remote's presses go to the system while it's up (TVApp)
+                SystemKeyboard.up = true
+                if !f.becomeFirstResponder() {
+                    SystemKeyboard.up = false
+                    failed()
+                }
+            }
+        }
+    }
+
+    static func dismantleUIView(_ f: UITextField, coordinator: Coordinator) {
+        f.resignFirstResponder()
+        SystemKeyboard.up = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var owner: TVKeyField
+        var opened = 0
+        private var returned = false
+        init(_ o: TVKeyField) { owner = o }
+        @objc func changed(_ f: UITextField) {
+            let t = String((f.text ?? "").prefix(4096))
+            MainActor.assumeIsolated { owner.edited(t) }
+        }
+        func textFieldShouldReturn(_ f: UITextField) -> Bool {
+            returned = true
+            return true
+        }
+        func textFieldDidEndEditing(_ f: UITextField) {
+            let t = String((f.text ?? "").prefix(4096))
+            let answer = returned
+            returned = false
+            MainActor.assumeIsolated {
+                SystemKeyboard.up = false
+                owner.edited(t)
+                owner.closed()
+                if answer { owner.done() }
+            }
+        }
+    }
+}
+#endif
 
 /// paste without the system asking each time (a read from code does): the system's button,
 /// in the card's capsule look

@@ -184,5 +184,32 @@
     "How fast this TV's internet is": "Koliko je brz internet ovog TV-a",
     "Again": "Ponovo",
     "Add a Stremio addon or a Noonix TV extension by its link. A debrid one plays best on a TV.": "Dodaj Stremio dodatak ili Noonix TV proširenje preko njegovog linka. Debrid dodatak najbolje radi na TV-u.",
-    "Without one, there's nothing to play here yet. You can add an addon or extension any time in Settings › Sources.": "Bez njega ovde još nema šta da se pusti. Dodatak ili proširenje možeš da dodaš bilo kada u Podešavanja › Izvori."
+    "Without one, there's nothing to play here yet. You can add an addon or extension any time in Settings › Sources.": "Bez njega ovde još nema šta da se pusti. Dodatak ili proširenje možeš da dodaš bilo kada u Podešavanja › Izvori.",
+    "No subtitles found in your languages": "Nema titlova na tvojim jezicima",
+    "◀ ▶  choose     OK  press     ▲  timing": "◀ ▶  biraj     OK  pritisni     ▲  vreme",
+    "OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  close": "OK  čujem     ◀ ▶  0,1 s     ▼  reprodukcija     Nazad  zatvori",
+    "◀ ▶  0.1 s (hold: faster)     ▼  playback     OK  keep     Back  undo": "◀ ▶  0,1 s (drži: brže)     ▼  reprodukcija     OK  sačuvaj     Nazad  poništi",
+    "Other Subtitles  %1/%2": "Drugi titlovi  %1/%2",
+    "Playback keeps stopping to load": "Reprodukcija stalno staje da učita",
+    "%1 · try %2 for now?": "%1 · probaj %2 za sada?",
+    "Switch": "Prebaci",
+    "Keep watching": "Nastavi gledanje",
+    "Full HD": "Full HD",
+    "Light": "Lagano",
+    "4K": "4K",
+    "%1 until you quit · Settings › Picture quality changes it for good": "%1 dok ne izađeš · Podešavanja › Kvalitet slike to menja trajno",
+    "Not encrypted (http)": "Nije šifrovano (http)",
+    "What it's asked, and its address, can be read on the way": "Šta se traži i njegova adresa mogu da se pročitaju usput",
+    "Subtitle size": "Veličina titlova",
+    "Subtitle Size": "Veličina titlova",
+    "Small": "Mali",
+    "Normal": "Normalni",
+    "Large": "Veliki",
+    "Larger": "Veći",
+    "For every video; the player's subtitles menu changes it for one title": "Za svaki snimak; meni titlova u plejeru je menja za jedan naslov",
+    "%n more": [
+        "još %n",
+        "još %n",
+        "još %n"
+    ]
 }

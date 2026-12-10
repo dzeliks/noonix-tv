@@ -20,6 +20,12 @@ import * as store from "../data/store"
 import * as trakt from "../data/trakt"
 import * as subtitles from "../data/subs"
 import * as updates from "../data/updates"
+
+/** subtitle sizes in percent (core playback.rs SUB_SIZES) */
+export const SUB_SIZES = [80, 100, 125, 150]
+export function sizeName(n: number): string {
+    return n <= 80 ? tr("Small") : n <= 100 ? tr("Normal") : n <= 125 ? tr("Large") : tr("Larger")
+}
 import { libraryScreen, librarySummary } from "./library"
 
 declare const __VERSION__: string
@@ -155,7 +161,7 @@ export function settingsScreen(app: App): Screen {
                 ok: function () {
                     const pick = function (q: settings.Quality): MenuEntry {
                         return { label: q === "auto" ? tr("Auto") : qualityName(parseInt(q, 10)), icon: s.quality === q ? "check" : undefined,
-                            run: function () { settings.put("quality", q) } }
+                            run: function () { settings.put("quality", q); sources.capForNow(Infinity) } }
                     }
                     app.menu(tr("Picture quality"), [pick("auto"), pick("2160"), pick("1080"), pick("720")])
                 } },
@@ -183,6 +189,12 @@ export function settingsScreen(app: App): Screen {
             { label: tr("Low memory mode"), value: function () { return lowNames[s.lowMode] + (s.lowMode === "auto" ? " (" + (look.lowMemory ? tr("On") : tr("Off")) + ")" : "") },
                 hint: tr("Lighter artwork and fewer cards kept, for older TVs"),
                 ok: function () { settings.put("lowMode", s.lowMode === "auto" ? "on" : s.lowMode === "on" ? "off" : "auto"); location.reload() } },
+            { label: tr("Subtitle size"), value: function () { return sizeName(settings.all().subSize) },
+                hint: tr("For every video; the player's subtitles menu changes it for one title"),
+                ok: function () {
+                    const at = SUB_SIZES.indexOf(settings.all().subSize)
+                    settings.put("subSize", SUB_SIZES[(at + 1) % SUB_SIZES.length])
+                } },
             { label: tr("Skip buttons"), value: function () { const n = settings.all().skipSecs; return n > 0 ? tr("%1 s", String(n)) : tr("Until the part ends") },
                 hint: tr("How long Skip Intro and Skip Recap stay up if you don't press them"),
                 ok: function () {

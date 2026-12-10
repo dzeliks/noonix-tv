@@ -38,13 +38,33 @@ impl Addon {
 
 pub fn check_url(url: &str) -> Result<url::Url> {
     let u = url::Url::parse(url).context("not a valid address")?;
-    match u.scheme() {
-        "https" => {}
-        // only loopback http (our own services)
-        "http" if matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")) => {}
-        _ => bail!("Addon addresses must be https"),
+    // plain http too (an addon on the home network, or one that has nothing else): the preview says so
+    if !matches!(u.scheme(), "https" | "http") || u.host_str().is_none_or(str::is_empty) {
+        bail!("Addon addresses start with https:// or http://");
     }
     Ok(u)
+}
+
+/// this machine or its own network: loopback, private and link-local addresses, .local / .lan / single-label names
+pub fn private_host(u: &url::Url) -> bool {
+    use url::Host;
+    match u.host() {
+        Some(Host::Ipv4(a)) => a.is_loopback() || a.is_private() || a.is_link_local(),
+        Some(Host::Ipv6(a)) => {
+            let s = a.segments()[0];
+            a.is_loopback() || s & 0xfe00 == 0xfc00 || s & 0xffc0 == 0xfe80
+        }
+        Some(Host::Domain(d)) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            d == "localhost" || !d.contains('.') || [".local", ".lan", ".home.arpa", ".internal"].iter().any(|t| d.ends_with(t))
+        }
+        None => false,
+    }
+}
+
+/// plain http that leaves this network: what's asked and the address (keys in it too) can be read on the way
+pub fn unencrypted(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| u.scheme() == "http" && !private_host(&u))
 }
 
 /// a pasted address: stremio:// and stremio's share links, no scheme, stray line breaks
@@ -111,6 +131,9 @@ pub struct Stream {
     pub title: String,
     pub url: Option<String>,
     pub info_hash: Option<String>,
+    /// an nzb or an archive's volumes (usenet.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packed: Option<crate::usenet::Packed>,
     pub file_idx: Option<i64>,
     /// a torrent's trackers ("tracker:udp://…"), for torrent mode
     #[serde(default)]
@@ -171,7 +194,9 @@ pub async fn streams(addon: &Addon, kind: &str, id: &str) -> Result<Vec<Stream>>
 pub fn normalize(addon: &str, s: &Value) -> Option<Stream> {
     let url = s.get("url").and_then(Value::as_str).map(str::to_owned);
     let info_hash = s.get("infoHash").and_then(Value::as_str).map(str::to_owned);
-    if url.is_none() && info_hash.is_none() {
+    // usenet (nzb + the user's news servers) and archives: the core reads the video out of them
+    let packed = if url.is_none() && info_hash.is_none() { crate::usenet::from_stream(s) } else { None };
+    if url.is_none() && info_hash.is_none() && packed.is_none() {
         return None; // yt / external-only streams are not playable here
     }
     let name = s.get("name").and_then(Value::as_str).unwrap_or("");
@@ -210,6 +235,7 @@ pub fn normalize(addon: &str, s: &Value) -> Option<Stream> {
     st.addon = addon.to_owned();
     st.url = url;
     st.info_hash = info_hash;
+    st.packed = packed;
     st.file_idx = s.get("fileIdx").and_then(Value::as_i64);
     st.sources = s.get("sources").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
     st.filename = filename.clone();
@@ -664,6 +690,7 @@ pub async fn subtitles(addon: &Addon, kind: &str, id: &str, extra: &[(&str, Stri
                         "lang": s.get("lang").and_then(Value::as_str).unwrap_or("und"),
                         "id": s.get("id"),
                         "addon": addon.name,
+                        "raw": s,
                     }))
                 })
                 .collect()
@@ -860,7 +887,19 @@ mod tests {
 
         // an addon that doesn't know the title: an error, not a panic
         assert!(streams(&addon, "movie", "tt9").await.is_err());
-        // plain http only on loopback; nothing is fetched
-        assert!(load_manifest("http://example.com/manifest.json").await.is_err());
+        // no scheme other than http(s); nothing is fetched
+        assert!(load_manifest("ftp://example.com/manifest.json").await.is_err());
+    }
+
+    #[test]
+    fn http_addresses_and_where_they_go() {
+        assert!(check_url("http://example.com/manifest.json").is_ok());
+        assert!(check_url("file:///etc/passwd").is_err());
+        assert!(unencrypted("http://example.com/x/manifest.json"));
+        for home in ["http://192.168.1.20:7000/manifest.json", "http://10.0.0.2/m.json", "http://nas.local/manifest.json",
+                     "http://nas/manifest.json", "http://127.0.0.1:3000/manifest.json", "http://[fd00::5]/manifest.json"] {
+            assert!(!unencrypted(home), "{home}");
+        }
+        assert!(!unencrypted("https://example.com/manifest.json"));
     }
 }

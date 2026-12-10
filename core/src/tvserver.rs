@@ -196,7 +196,7 @@ pub async fn apply() {
 }
 
 /// this computer's address on the network (the route out, no packet is sent)
-fn address() -> Option<std::net::IpAddr> {
+pub(crate) fn address() -> Option<std::net::IpAddr> {
     let s = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
     s.connect(("192.0.2.1", 9)).ok()?;
     s.local_addr().ok().map(|a| a.ip()).filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
@@ -253,7 +253,7 @@ async fn serve_all(listener: TcpListener) {
 }
 
 /// this device, the private ranges, link-local, and tailscale's 100.64/10 (a tv on the same tailnet)
-fn local(ip: std::net::IpAddr) -> bool {
+pub(crate) fn local(ip: std::net::IpAddr) -> bool {
     use std::net::IpAddr;
     match ip {
         IpAddr::V4(v) => v.is_loopback() || v.is_private() || v.is_link_local() || (v.octets()[0] == 100 && v.octets()[1] & 0xc0 == 64),

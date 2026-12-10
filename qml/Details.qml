@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 
 // a movie or a show: backdrop, logo, meta, actions, seasons + episodes, more like this
 FocusScope {
@@ -261,9 +262,9 @@ FocusScope {
             anchors.fill: parent
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.88) }
-                GradientStop { position: 0.55; color: Qt.rgba(0, 0, 0, 0.5) }
-                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.15) }
+                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.9) }
+                GradientStop { position: 0.55; color: Qt.rgba(0, 0, 0, 0.6) }
+                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.32) }
             }
         }
         Rectangle {
@@ -271,8 +272,8 @@ FocusScope {
             height: parent.height * 0.55
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0) }
-                GradientStop { position: 0.6; color: Qt.rgba(0, 0, 0, 0.9) }
-                GradientStop { position: 1.0; color: Theme.bg }
+                GradientStop { position: 0.6; color: Qt.rgba(0.07, 0.059, 0.129, 0.9) }
+                GradientStop { position: 1.0; color: Theme.deep }
             }
         }
     }
@@ -319,7 +320,7 @@ FocusScope {
                     x: Theme.margin
                     anchors.bottom: parent.bottom
                     // ends 40 before the story's column (a narrow window)
-                    width: Math.min(page.width * 0.44, page.width - 2 * Theme.margin - story.width - 40 * page.u)
+                    width: Math.min(page.width * 0.44, page.width - Theme.margin - Theme.sideMargin - story.width - 40 * page.u)
                     spacing: (page.tight ? 14 : 20) * page.u
                     // room under the logo: a tall one doesn't sit on the line below.
                     // tight: as tall as what's left over the episode row (never under 90)
@@ -353,7 +354,7 @@ FocusScope {
                 }
                 Column {
                     id: story
-                    anchors { right: parent.right; rightMargin: Theme.margin; bottom: parent.bottom; bottomMargin: -info.lend }
+                    anchors { right: parent.right; rightMargin: Theme.sideMargin; bottom: parent.bottom; bottomMargin: -info.lend }
                     width: page.width * 0.36
                     spacing: 14 * page.u
                     // the lines round the plot (tight: the plot gets what they leave)
@@ -642,7 +643,7 @@ FocusScope {
                 height: visible ? page.cardW * 9 / 16 + 150 * page.u : 0
                 orientation: ListView.Horizontal
                 leftMargin: Theme.margin
-                rightMargin: Theme.margin
+                rightMargin: Theme.sideMargin
                 spacing: 44 * page.u
                 readonly property var eps: page.season ? page.season.episodes || [] : []
                 model: eps.length
@@ -694,31 +695,57 @@ FocusScope {
                 Keys.onLeftPressed: function (e) { e.accepted = currentIndex === 0 && page.stepSeason(-1) }
                 // scrolled to the end: the next season, a tap away
                 footer: Item {
-                    width: page.nextSeason ? 240 * page.u + episodes.spacing : 0
+                    // a short season: the tile at the right edge of the safe area, not right after the last card
+                    // (the right edge in line with the story: the rail's room is on the left only)
+                    readonly property real room: episodes.width - Theme.margin - Theme.sideMargin - episodes.count * (page.cardW + episodes.spacing) + episodes.spacing
+                    width: page.nextSeason ? Math.max(240 * page.u + episodes.spacing, room) : 0
                     height: episodes.height
                     visible: page.nextSeason !== null
-                    // a flat fill like the buttons at rest (glass in the scene would blur itself back in)
-                    Rectangle {
+                    // a flat fill like the buttons at rest (glass in the scene would blur itself back in); the
+                    // mouse lights it white like a button (GlassButton's one eased step), a finger sinks it
+                    Item {
                         id: nextTile
-                        x: episodes.spacing
+                        x: parent.width - width
                         width: 240 * page.u
                         height: page.cardW * 9 / 16
-                        radius: 28 * page.u
-                        color: nextTap.pressed ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.14)
-                        scale: nextTap.pressed ? 1.04 : 1
-                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                        readonly property bool lit: Theme.touch ? nextPt.down : Theme.hover(nextPt)
+                        property real k: lit ? 1 : 0
+                        Behavior on k { NumberAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
+                        readonly property color ink: Qt.tint(Theme.fg, Qt.rgba(Theme.focusFg.r, Theme.focusFg.g, Theme.focusFg.b, k))
+                        scale: 1 + (Theme.touch ? 0.04 : 0.06) * k
+                        RectangularShadow {
+                            anchors.fill: parent
+                            radius: 28 * page.u
+                            offset.y: 14 * page.u
+                            blur: 36 * page.u
+                            color: Qt.rgba(0, 0, 0, 0.5)
+                            opacity: nextTile.k
+                            visible: nextTile.k > 0 && !Theme.touch
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 28 * page.u
+                            color: Qt.rgba(1, 1, 1, 0.14)
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 28 * page.u
+                            color: "white"
+                            opacity: Theme.touch ? 0.1 * nextTile.k : nextTile.k
+                            visible: nextTile.k > 0
+                        }
                         Column {
                             anchors.centerIn: parent
                             spacing: 14 * page.u
-                            Symbol { anchors.horizontalCenter: parent.horizontalCenter; width: 34 * page.u; height: width; name: "chevronright"; weight: 2.4; color: Theme.fg }
+                            Symbol { anchors.horizontalCenter: parent.horizontalCenter; width: 34 * page.u; height: width; name: "chevronright"; weight: 2.4; color: Theme.touch ? Theme.fg : nextTile.ink }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: qsTr("Next Season")
-                                color: Theme.fg
+                                color: Theme.touch ? Theme.fg : nextTile.ink
                                 font { family: Theme.text; pixelSize: 26 * page.u; weight: Font.DemiBold }
                             }
                         }
-                        TapHandler { id: nextTap; onTapped: page.stepSeason(1) }
+                        Pointer { id: nextPt; okKey: false; takesFocus: false; sinks: !Theme.touch; tick: "soft"; onTapped: page.stepSeason(1) }
                     }
                 }
                 // a finger pulling on past either end
@@ -751,6 +778,13 @@ FocusScope {
             restSlot: 1
             cardW: page.cardW
             artH: page.cardW * 9 / 16
+        }
+        // and its scroll bar under the cards' lines (the mouse, a finger moving the row; never the keys)
+        ScrollBarX {
+            view: episodes
+            x: Theme.margin
+            width: episodes.width - Theme.margin - Theme.sideMargin
+            y: episodes.y + page.cardW * 9 / 16 + 112 * page.u
         }
     }
     // the way back: top left, wherever the page is scrolled (keys reach it going up from the buttons, like

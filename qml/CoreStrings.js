@@ -65,7 +65,22 @@ var strings = [
     QT_TRANSLATE_NOOP("core", "The extension has a key none of its addresses use"),
     QT_TRANSLATE_NOOP("core", "This one came from a file: open the new file instead"),
     QT_TRANSLATE_NOOP("core", "This addon doesn't offer anything Noonix TV can use"),
-    QT_TRANSLATE_NOOP("core", "Addon addresses must be https"),
+    QT_TRANSLATE_NOOP("core", "Addon addresses start with https:// or http://"),
+    QT_TRANSLATE_NOOP("core", "An address in the extension would send your key without encryption (http)"),
+
+    // usenet and archive sources (core/src/usenet.rs)
+    QT_TRANSLATE_NOOP("core", "This usenet source has no news server"),
+    QT_TRANSLATE_NOOP("core", "This usenet release is missing parts"),
+    QT_TRANSLATE_NOOP("core", "This usenet release is split in a way Noonix TV can't read"),
+    QT_TRANSLATE_NOOP("core", "This usenet release has a short part"),
+    QT_TRANSLATE_NOOP("core", "No video in this usenet release"),
+    QT_TRANSLATE_NOOP("core", "That isn't an nzb"),
+    QT_TRANSLATE_NOOP("core", "That nzb is too big"),
+    QT_TRANSLATE_NOOP("core", "This archive has a password"),
+    QT_TRANSLATE_NOOP("core", "This archive is compressed: only stored ones play"),
+    QT_TRANSLATE_NOOP("core", "This archive is missing volumes"),
+    QT_TRANSLATE_NOOP("core", "No video in this archive"),
+    QT_TRANSLATE_NOOP("core", "This kind of archive doesn't play here"),
 
     // key checks (core/src/setup.rs), notices
     QT_TRANSLATE_NOOP("core", "TorBox works"),
@@ -84,6 +99,9 @@ var strings = [
     QT_TRANSLATE_NOOP("core", "TMDB didn't accept that key"),
     QT_TRANSLATE_NOOP("core", "OpenSubtitles works"),
     QT_TRANSLATE_NOOP("core", "Signed in: %1 subtitles a day"),
+    QT_TRANSLATE_NOOP("core", "Signed in to Titlovi.com"),
+    QT_TRANSLATE_NOOP("core", "titlovi.com didn't accept that name or password"),
+    QT_TRANSLATE_NOOP("core", "titlovi.com didn't answer"),
     QT_TRANSLATE_NOOP("core", "Removed"),
     QT_TRANSLATE_NOOP("core", "TMDB refused the key: add your own in Settings › Accounts"),
     QT_TRANSLATE_NOOP("core", "Subtitle timing %1, as on %2"),

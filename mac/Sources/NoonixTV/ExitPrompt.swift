@@ -85,7 +85,7 @@ struct DataErrorView: View {
                         .padding(.top, 56 * u)
                 }
             }
-            .padding(.horizontal, Theme.margin(u))
+            .padding(.horizontal, Theme.plainMargin(u))
         }
     }
 }
@@ -138,11 +138,13 @@ struct ConfirmView: View {
                         .foregroundStyle(Theme.fg2)
                         .multilineTextAlignment(.center)
                         .lineSpacing(4 * u)
-                        .frame(maxWidth: 900 * u)
+                        .frame(maxWidth: min(900 * u, app.size.width - 48))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 26 * u)
                 }
-                HStack(spacing: 28 * u) {
+                // an upright phone: the buttons one over the other
+                let row = app.upright ? AnyLayout(VStackLayout(spacing: 18 * u)) : AnyLayout(HStackLayout(spacing: 28 * u))
+                row {
                     // no ok text: a notice with one button
                     ForEach(Array([model.ok, model.cancel].enumerated()).filter { !$0.element.isEmpty }, id: \.offset) { i, t in
                         GlassButton(text: t, focused: model.choice == i, u: u, flat: true, width: bw)
@@ -152,7 +154,7 @@ struct ConfirmView: View {
                 }
                 .padding(.top, 56 * u)
             }
-            .padding(.horizontal, Theme.margin(u))
+            .padding(.horizontal, Theme.plainMargin(u))
             .scaleEffect(shown ? 1 : 0.96)
         }
         .onAppear { withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.22)) { shown = true } }

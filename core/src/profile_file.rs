@@ -90,6 +90,8 @@ const KEYS: &[&str] = &[
     keys::OPENSUBTITLES_API_KEY,
     crate::subtitles::OS_USERNAME,
     crate::subtitles::OS_PASSWORD,
+    crate::titlovi::USERNAME,
+    crate::titlovi::PASSWORD,
     keys::TMDB_API_KEY,
     keys::TMDB_READ_TOKEN,
 ];
@@ -100,6 +102,7 @@ fn key_name(k: &str) -> &'static str {
         keys::REALDEBRID_API_KEY => "Real-Debrid",
         keys::ALLDEBRID_API_KEY => "AllDebrid",
         keys::TMDB_API_KEY | keys::TMDB_READ_TOKEN => "TMDB",
+        crate::titlovi::USERNAME | crate::titlovi::PASSWORD => "Titlovi.com",
         _ => "OpenSubtitles",
     }
 }

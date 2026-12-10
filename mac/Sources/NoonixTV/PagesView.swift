@@ -9,6 +9,8 @@ import SwiftUI
 /// desktop picture
 /// what shows where there's no picture (qml WallGlass): a quiet purple dusk, never flat black
 struct Dusk: View {
+    /// where the covers' shading ends: the dusk's own purple, so a cover fades into the page, not into black
+    static let deep = Color(red: 0x12 / 255, green: 0x0f / 255, blue: 0x21 / 255)
     var body: some View {
         LinearGradient(colors: [Color(red: 0x1b / 255, green: 0x16 / 255, blue: 0x30 / 255),
                                 Color(red: 0x05 / 255, green: 0x05 / 255, blue: 0x08 / 255)],
@@ -54,13 +56,14 @@ struct LibraryPage: View {
         let margin = Theme.margin(u)
         let history = m.section == "history", files = m.section == "files"
         let cellW = (history ? 440 : 254) * u, cellH = (history ? 370 : 380) * u
-        let gridW = W - 2 * (margin - 20 * u)
+        // the rail's room is on the left only
+        let gridW = W - (margin - 20 * u) - (Theme.plainMargin(u) - 20 * u)
         let cols = max(1, Int(gridW / cellW))
         let active = !app.navFocused && app.detailStack.isEmpty
         ZStack(alignment: .topLeading) {
             Wallpaper()
             Text(L("Library")).font(Theme.display(52 * u, .bold)).foregroundStyle(Theme.fg)
-                .offset(x: margin, y: 174 * u)
+                .offset(x: margin, y: Theme.top(174, u))
             GlassGroup(spacing: 24 * u) {
                 HStack(spacing: 24 * u) {
                     ForEach(Array(GridModel.librarySections.enumerated()), id: \.offset) { i, s in
@@ -73,18 +76,18 @@ struct LibraryPage: View {
                     }
                 }
             }
-            .offset(x: margin, y: 260 * u)
+            .offset(x: margin, y: Theme.top(260, u))
             if history {
                 Text(L("Recently watched")).font(Theme.text(23 * u)).foregroundStyle(Theme.fg3)
                     .frame(width: W - margin, alignment: .trailing)
-                    .offset(y: 260 * u + 25 * u)
+                    .offset(y: Theme.top(260, u) + 25 * u)
             }
 
             if m.items.isEmpty && m.loading {
                 // loading with nothing to show yet: placeholder cards where the grid will be
                 SkeletonGrid(style: history ? "landscape" : "poster", cols: cols, cellW: cellW, cellH: cellH,
-                             height: H - 380 * u - 40 * u, cardW: (history ? 400 : 214) * u, u: u)
-                    .offset(x: margin - 20 * u, y: 380 * u)
+                             height: H - Theme.top(380, u) - 40 * u, cardW: (history ? 400 : 214) * u, u: u)
+                    .offset(x: margin - 20 * u, y: Theme.top(380, u))
                     .transition(.opacity)
             } else if m.items.isEmpty {
                 VStack(spacing: 28 * u) {
@@ -97,14 +100,14 @@ struct LibraryPage: View {
                     }
                 }
                 .frame(width: W)
-                .offset(y: 380 * u + 100 * u)
+                .offset(y: Theme.top(380, u) + 100 * u)
             } else {
                 PosterGrid(model: m, style: history ? "landscape" : "poster", cols: cols, cellW: cellW, cellH: cellH,
-                           height: H - 380 * u - 40 * u, active: active && !m.head)
-                    .offset(x: margin - 20 * u, y: 380 * u)
-                KeyHint(key: "MENU", label: L("Options"), u: u * 0.82, pointLabel: Platform.ios ? L("Hold an item for options") : "")
+                           height: H - Theme.top(380, u) - 40 * u, active: active && !m.head)
+                    .offset(x: margin - 20 * u, y: Theme.top(380, u))
+                KeyHint(key: "MENU", label: L("Options"), u: u * 0.82, pointLabel: Platform.ios && !Platform.phone ? L("Hold an item for options") : "")
                     .frame(width: W - margin, alignment: .trailing)
-                    .offset(y: 190 * u)
+                    .offset(y: Theme.top(190, u))
                     .opacity(active && !m.head && !files ? 1 : 0)
             }
         }
@@ -231,11 +234,29 @@ struct PosterGrid: View {
 struct KindPill: View {
     let kind: String
     let u: CGFloat
+    var native = false
     let pick: (String) -> Void
     @Namespace private var ns
 
     var body: some View {
         let opts = [("all", L("All")), ("show", L("Shows")), ("movie", L("Movies"))]
+        #if os(iOS)
+        if native {
+            // a finger: the system's segmented control (ios 26: its pick is a lens of glass that a held
+            // finger slides between the three, popping out of the bar)
+            Picker("", selection: Binding(get: { kind }, set: { k in withAnimation(.easeOut(duration: 0.24)) { pick(k) } })) {
+                ForEach(opts, id: \.0) { id, label in Text(label).tag(id) }
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .fixedSize()
+        } else { pill(opts) }
+        #else
+        pill(opts)
+        #endif
+    }
+
+    private func pill(_ opts: [(String, String)]) -> some View {
         HStack(spacing: 0) {
             ForEach(opts, id: \.0) { id, label in
                 let on = kind == id
@@ -274,7 +295,7 @@ struct SearchPage: View {
         let margin = Theme.margin(u)
         let columnW = Theme.keyboardW * u
         let columnX = W - margin - columnW
-        let topY = 150 * u + WindowState.shared.navDrop(u)
+        let topY = Theme.top(150, u) + WindowState.shared.navDrop(u)
         let osk = s.osk
         // a finger: the phone's own keyboard types. the layout ends where it starts
         let ime = s.ime || app.keyboardTop < H
@@ -282,10 +303,11 @@ struct SearchPage: View {
         let gap = 40 * u
         let titleH = 31 * u * 1.3
         let sugs = s.suggestions
-        let fullW = W - 2 * margin
+        let fullW = W - margin - Theme.plainMargin(u)   // the rail's room is on the left only
         let fieldY = topY - 8 * u, fieldH = 64 * u
-        let chipsShown = s.chipsShown
         let chipsY = fieldY + fieldH + 18 * u, chipsH = 56 * u
+        // the phone's keyboard up and too little room for covers under the chips: the covers win
+        let chipsShown = s.chipsShown && !(ime && (bottomY - (chipsY + chipsH + 26 * u) - 26 * u) / 1.5 < 110 * u)
         let listTop = (chipsShown ? chipsY + chipsH : fieldY + fieldH) + 26 * u
         // the results' box: left of the column with the keyboard, under the field without it
         let areaTop = osk ? topY : listTop
@@ -299,11 +321,18 @@ struct SearchPage: View {
         let rowPoster = min(214, ((bottomY - areaTop - sectionGap) / 2 - 38 * u - rowGap - 30 * u) / 1.5 / u)
         // a docked phone keyboard leaves less than two rows: one row of both, sideways, right above it
         let rowPosterW = (bottomY - listTop - 26 * u) / 1.5
-        let squeezed = !osk && rowPoster < 110
+        #if os(iOS)
+        // a finger on a phone or tablet: one grid scrolling down under the field (the chips scroll with it),
+        // a drag down takes the keyboard with it. no room is left empty, whatever the keyboard does
+        let touchGrid = !s.osk && Theme.touch
+        #else
+        let touchGrid = false
+        #endif
+        let squeezed = touchGrid || !osk && rowPoster < 110
         // too little even for that: the field and the chips only, the results come back when the
         // keyboard goes (a chip tap sends it away)
-        let tight = squeezed && rowPosterW < 110 * u
-        let posterW = max(110 * u, min(230 * u, rowPosterW))
+        let tight = !touchGrid && squeezed && rowPosterW < 64 * u
+        let posterW = max(64 * u, min(230 * u, rowPosterW))
         let active = !app.navFocused && app.detailStack.isEmpty
         let loading = !s.popularKnown && !s.typing
         let showRows = [(0, s.shows, s.typing ? L("Shows") : L("Popular Shows")), (1, s.movies, s.typing ? L("Movies") : L("Popular Movies"))]
@@ -359,6 +388,13 @@ struct SearchPage: View {
                     Spinner(size: 30 * u, color: Theme.fg2)
                         .offset(x: areaRight - margin - 30 * u, y: areaTop + 2 * u)
                 }
+            } else if touchGrid {
+                #if os(iOS)
+                TouchResults(chips: chipsShown || !sugs.isEmpty || s.suggestionsLoading, u: u, margin: margin,
+                             right: Theme.plainMargin(u), bottomRoom: keyboardUp ? H - app.keyboardTop : 0)
+                    .frame(width: W, height: H - (fieldY + fieldH + 10 * u))
+                    .offset(y: fieldY + fieldH + 10 * u)
+                #endif
             } else if !tight {
                 // one row sideways, to the screen's edges, starting in line with the field
                 ScrollViewReader { proxy in
@@ -388,7 +424,8 @@ struct SearchPage: View {
             // nothing found: say so where the results would be
             let none = s.shows.items.isEmpty && s.movies.items.isEmpty
             let offline = !Net.shared.online
-            if offline && (none || s.typing) && !tight {
+            // offline titles on this mac still come up: the note only when nothing did
+            if offline && none && !s.busy && !tight {
                 // no network: that, not "no results" (the page picks up again once it's back)
                 VStack(spacing: 22 * u) {
                     Image(systemName: "wifi.slash").font(.system(size: 64 * u, weight: .light)).foregroundStyle(Theme.fg3)
@@ -453,7 +490,7 @@ struct SearchPage: View {
                     if s.osk { s.zone = "keys" } else { s.focusField() }
                 }
                 if squeezed {
-                    KindPill(kind: s.kind, u: u) { k in
+                    KindPill(kind: s.kind, u: u, native: touchGrid) { k in
                         s.kind = k
                         // the keyboard covers the results: picking means looking
                         Platform.hideKeyboard()
@@ -463,7 +500,7 @@ struct SearchPage: View {
             .frame(width: fieldW, height: fieldH)
             .offset(x: fieldX, y: fieldY)
 
-            if chipsShown {
+            if chipsShown && !touchGrid {
                 // without the keyboard column: the suggestions as one row of chips under the field
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -485,6 +522,8 @@ struct SearchPage: View {
                         }
                         .padding(.horizontal, margin)
                     }
+                    // a lit chip grows past the row's height: its shadow and edges aren't cut
+                    .scrollClipDisabled()
                     .onChange(of: s.chip) { _, i in if !Input.pointerHolds { withAnimation(Theme.slide) { proxy.scrollTo(i, anchor: .center) } } }
                 }
                 .frame(width: W, height: chipsH + 16 * u)
@@ -557,6 +596,74 @@ struct SearchPage: View {
     }
 }
 
+#if os(iOS)
+/// search under a finger: the chips, then every result in a grid that scrolls down (all | shows | movies
+/// beside the field picks what's in it). dragging down pulls the keyboard down with the finger
+private struct TouchResults: View {
+    @Environment(AppModel.self) private var app
+    let chips: Bool
+    let u: CGFloat
+    let margin: CGFloat
+    let right: CGFloat
+    let bottomRoom: CGFloat
+
+    var body: some View {
+        let s = app.search
+        let sugs = s.suggestions
+        let gap = 28 * u
+        let width = app.size.width - margin - right
+        // posters about 170 across on the grid (5-7 on a phone turned), never fewer than 3
+        let cols = max(3, Int((width + gap) / (170 * u + gap)))
+        let posterW = floor((width - CGFloat(cols - 1) * gap) / CGFloat(cols))
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 22 * u) {
+                if chips {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12 * u) {
+                            if sugs.isEmpty && s.suggestionsLoading {
+                                ForEach([190, 150, 230, 170, 140], id: \.self) { w in
+                                    Capsule().fill(Theme.skeleton).frame(width: w * u, height: 56 * u)
+                                }
+                            }
+                            ForEach(Array(sugs.enumerated()), id: \.offset) { _, t in
+                                SearchChip(text: t, focused: false, u: u, height: 56 * u)
+                                    .onTapGesture { s.query = t; Platform.hideKeyboard() }
+                            }
+                        }
+                        // glass beside glass samples right only inside one container
+                        .modifier(GlassGroupMod(spacing: 4 * u))
+                        .padding(.horizontal, margin)
+                        .padding(.vertical, 4 * u)
+                    }
+                    .scrollClipDisabled()
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(posterW), spacing: gap, alignment: .top), count: cols),
+                          alignment: .leading, spacing: 30 * u) {
+                    ForEach(Array(s.grid.items.enumerated()), id: \.offset) { i, it in
+                        Card(media: it, style: "poster", focused: false, u: u, posterW: posterW)
+                            .contentShape(.rect)
+                            .onTapGesture { if !PageScroll.caught { s.grid.index = i; Platform.hideKeyboard(); app.open(it) } }
+                    }
+                }
+                .padding(.leading, margin)
+            }
+            .padding(.top, 6 * u)
+            // the last line clear of the keyboard and the home bar
+            .padding(.bottom, bottomRoom + 40 * u)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        // under the field: a soft edge instead of a cut
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14 * u)
+                Color.black
+            }
+        }
+    }
+}
+#endif
+
 /// hides the phone's keyboard once something covers the page. its own view: what it reads (every sheet
 /// the app has) would otherwise lay the whole search page out again on each of them
 private struct CoverWatch: View {
@@ -576,8 +683,24 @@ private struct SearchChip: View {
     @State private var over = false
 
     var body: some View {
+        #if os(iOS)
+        if Theme.touch {
+            // a finger: a capsule of the system's glass that swells and glints under it (ios 26)
+            Text(text).font(Theme.display(24 * u, .medium)).foregroundStyle(.white).lineLimit(1)
+                .padding(.horizontal, 24 * u)
+                .frame(height: height)
+                .contentShape(.capsule)
+                .nxGlass(.regular, in: .capsule, interactive: true)
+                .padding(.vertical, 8 * u)
+        } else { lit }
+        #else
+        lit
+        #endif
+    }
+
+    private var lit: some View {
         let focused = Theme.lit(self.focused, over)
-        Text(text).font(Theme.display(24 * u, .medium)).foregroundStyle(focused ? Theme.focusFg : .white).lineLimit(1)
+        return Text(text).font(Theme.display(24 * u, .medium)).foregroundStyle(focused ? Theme.focusFg : .white).lineLimit(1)
             .padding(.horizontal, 24 * u)
             .frame(height: height)
             .background {

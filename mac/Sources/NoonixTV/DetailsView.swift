@@ -45,6 +45,7 @@ final class DetailsModel: Identifiable {
     func reload() {
         Task {
             if let d = try? await Core.shared.call("tmdb.details", ["kind": kind, "id": tmdbId], as: Details.self) {
+                Dev.mark("data")
                 details = d
                 more.items = d.more ?? []
                 more.loaded = true
@@ -62,6 +63,7 @@ final class DetailsModel: Identifiable {
     func loadSeason(_ n: Int) async {
         seasonNo = n
         guard let s = try? await Core.shared.call("tmdb.season", ["show": tmdbId, "season": n], as: Season.self), n == seasonNo else { return }
+        Dev.mark("season")
         season = s
         if let last = landAt {
             landAt = nil
@@ -265,12 +267,12 @@ struct DetailsView: View {
     /// tight: the story's end sits beside the buttons when they leave it the room
     private var lend: CGFloat {
         let W = app.size.width
-        return tight && Theme.margin(app.u) + actionsW + 40 * app.u < W - Theme.margin(app.u) - W * 0.36 ? actionsH + sp : 0
+        return tight && Theme.plainMargin(app.u) + actionsW + 40 * app.u < W - Theme.plainMargin(app.u) - W * 0.36 ? actionsH + sp : 0
     }
 
     var body: some View {
         let u = app.u, W = app.size.width, H = app.size.height
-        let margin = Theme.margin(u)
+        let margin = Theme.plainMargin(u)
         let sp = self.sp
         let shows = model.hasSeasons
         let episodesH = 400 * u * 9 / 16 + 150 * u
@@ -296,13 +298,13 @@ struct DetailsView: View {
             // the artwork and its shading
             ZStack(alignment: .bottom) {
                 Backdrop(url: d?.item.backdrop ?? model.item.backdrop)
-                LinearGradient(stops: [.init(color: .black.opacity(0.88), location: 0),
-                                       .init(color: .black.opacity(0.5), location: 0.55),
-                                       .init(color: .black.opacity(0.15), location: 1)],
+                LinearGradient(stops: [.init(color: .black.opacity(0.9), location: 0),
+                                       .init(color: .black.opacity(0.6), location: 0.55),
+                                       .init(color: .black.opacity(0.32), location: 1)],
                                startPoint: .leading, endPoint: .trailing)
-                LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
-                                       .init(color: .black.opacity(0.9), location: 0.6),
-                                       .init(color: .black, location: 1)],
+                LinearGradient(stops: [.init(color: Dusk.deep.opacity(0), location: 0),
+                                       .init(color: Dusk.deep.opacity(0.9), location: 0.6),
+                                       .init(color: Dusk.deep, location: 1)],
                                startPoint: .top, endPoint: .bottom)
                     .frame(height: H * 0.55)
             }
@@ -485,6 +487,7 @@ struct DetailsView: View {
         // a row that scrolls (qml ListView): a long show keeps its pills whole
         ScrollViewReader { proxy in
         ScrollView(.horizontal) {
+        GlassGroup(spacing: 16 * u) {
         HStack(spacing: 16 * u * (tight ? 0.85 : 1)) {
             ForEach(Array(model.seasons.enumerated()), id: \.offset) { i, s in
                 let sel = s.number == model.seasonNo
@@ -495,7 +498,13 @@ struct DetailsView: View {
                     .foregroundStyle(foc ? Theme.focusFg : sel ? Theme.fg : Theme.fg2)
                     .padding(.horizontal, 22 * u * (tight ? 0.85 : 1))
                     .frame(height: (tight ? 44 : 56) * u)
+                    #if os(tvOS)
                     .background { Capsule().fill(foc ? Color.white : sel ? Color.white.opacity(0.22) : .clear) }
+                    #else
+                    // the system's own glass buttons (a finger's press swells them); focused by keys: the white pill
+                    .background { Capsule().fill(Color.white).opacity(foc ? 1 : 0) }
+                    .nxGlass(sel ? .tinted(.white.opacity(0.2)) : .regular, in: Capsule(), interactive: true)
+                    #endif
                     .contentShape(.capsule)
                     .onContinuousHover { phase in
                         if case .active = phase, Input.hoverLive { if model.zone != .seasons { model.zone = .seasons }; if model.seasonIndex != i { model.seasonIndex = i } }
@@ -505,10 +514,16 @@ struct DetailsView: View {
                     .id(i)
             }
         }
-        .frame(height: pillsH)
+        }
+        // room round the pills inside the scroll view: a held pill's swell isn't cut, and a finger a little
+        // above or below one still lands in the row (taken back outside, the page keeps its layout)
+        .padding(.vertical, 14 * u)
+        .frame(height: pillsH + 28 * u)
         }
         .contentMargins(.horizontal, margin, for: .scrollContent)
+        .scrollClipDisabled()
         .scrollIndicators(.never)
+        .padding(.vertical, -14 * u)
         .onChange(of: model.seasonIndex) { _, i in if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(i) } } }
         }
         .animation(.easeOut(duration: 0.14), value: model.seasonIndex)
@@ -615,7 +630,7 @@ struct PlotBox: View {
                 // the shade of the lines in view, not cut by the clip
                 .background(alignment: .top) {
                     line(text)
-                        .shadeOnly(TextShade(u: u, window: -(pad + y)...(h - pad - y)))
+                        .shadeOnly(TextShade(u: u, window: -(pad + y)...(h - pad - y), fade: over > 1 ? pad : 0))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, pad)
                         .offset(y: y)
@@ -674,12 +689,13 @@ struct GlassButton: View {
     var width: CGFloat?
 
     /// a finger down on it (reset when a scroll takes the touch)
-    @State private var box = CGRect.zero
-    private var down: Bool { FingerDown.on(box) }
+    @State private var box = PressRect()
+    private var down: Bool { FingerDown.on(box.r) }
 
     @State private var over = false
-    /// a finger: the main button is the white one, the rest light while pressed (qml lit)
-    private var lit: Bool { Theme.touch ? primary || down : Theme.lit(focused, over) }
+    /// a finger: the main button is the white one, the rest light while pressed; the mouse: the one under it,
+    /// even one the keys can't reach (the player's sync buttons); keys: the focused one (qml lit)
+    private var lit: Bool { Theme.touch ? primary || down : Theme.mouse ? over : focused }
 
     var body: some View {
         let h = height ?? 76 * u
@@ -711,19 +727,20 @@ struct GlassButton: View {
             }
         }
         .overlay { if !Theme.liveGlass { GlassRim(shape: Capsule(), u: u, glint: false).opacity(lit ? 0 : 1) } }
-        .animation(.easeOut(duration: 0.16), value: lit)
+        .animation(Theme.hoverEase, value: lit)
         // the lift inside the glass: the white grows over it and covers it whole. a finger: it swells a
         // little and lights, and springs back as it lifts (the system's glass buttons)
         .scaleEffect(lift ? 1.08 : down ? 1.06 : 1)
-        .animation(Theme.lift, value: lift)
+        // the mouse: the growth eases with the white (a spring after a fade read as two steps); keys keep the spring
+        .animation(Theme.mouse ? Theme.hoverEase : Theme.lift, value: lift)
         .animation(down ? Theme.press : Theme.release, value: down)
         .nxGlass(flat ? .identity : .tinted(.white.opacity(primary ? 0.2 : 0.12)), in: .capsule, interactive: Theme.touch && !flat)
         .contentShape(.capsule)
         .hover { over = $0 }
         .shadow(color: .black.opacity(lit ? 0.5 : 0), radius: 18 * u, y: 14 * u)
-        .animation(.easeOut(duration: 0.16), value: lit)
+        .animation(Theme.hoverEase, value: lit)
         #if !os(macOS)
-        .pressBox($box)
+        .pressBox(box)
         #endif
     }
 }
@@ -755,11 +772,11 @@ struct RoundButton: View {
     var lit = false
     let action: () -> Void
     @State private var hover = false
-    @State private var box = CGRect.zero
+    @State private var box = PressRect()
 
     var body: some View {
         // under the mouse while it's the one in use (a key leaves it unlit, qml Theme.hover); a finger: while down
-        let down = Theme.touch && FingerDown.on(box)
+        let down = Theme.touch && FingerDown.on(box.r)
         let white = (hover && Theme.mouse) || lit || down
         let glyph = 26 * size / 64 * u
         Image(systemName: icon)
@@ -771,18 +788,19 @@ struct RoundButton: View {
             .frame(width: size * u, height: size * u)
             .background { Circle().fill(Color.white).opacity(white ? 1 : 0) }
             .overlay { if !Theme.liveGlass { GlassRim(shape: Circle(), u: u, glint: false).opacity(white ? 0 : 1) } }
-            .animation(.easeOut(duration: 0.16), value: white)
+            .animation(Theme.hoverEase, value: white)
             .scaleEffect(white ? 1.08 : 1)
-            .animation(down ? Theme.press : white ? Theme.lift : Theme.release, value: white)
+            // the mouse: one ease for the white and the growth (two timings read as two steps)
+            .animation(down ? Theme.press : Theme.mouse && !lit ? Theme.hoverEase : white ? Theme.lift : Theme.release, value: white)
             // the buttons' glass (GlassButton), not the bar's darker panel: it read greyer beside them
             .nxGlass(.tinted(.white.opacity(0.12)), in: .circle, interactive: Theme.touch)
             .contentShape(.circle)
             .shadow(color: .black.opacity(white ? 0.5 : 0), radius: 18 * size / 76 * u, y: 14 * size / 76 * u)
-            .animation(.easeOut(duration: 0.16), value: white)
+            .animation(Theme.hoverEase, value: white)
             .onContinuousHover { phase in
                 if case .active = phase { hover = true } else { hover = false }
             }
             .onTap(perform: action)
-            .pressBox($box)
+            .pressBox(box)
     }
 }

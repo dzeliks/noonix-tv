@@ -12,6 +12,7 @@ Item {
     property url icon: ""                // a wide logo before the label (credits)
     property bool focused: false
     property bool dim: false             // nothing to do here right now: greyed out
+    property bool selected: false        // the one picked (a section): a faint capsule while it isn't lit
     // a finger lights a row only while it's down: no remote highlight left behind on a phone
     // nothing to do on it: lit for keys only, never under a finger or the mouse
     property bool inert: false
@@ -32,7 +33,8 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: t.radius
-        color: t.lit ? (t.dim ? Qt.rgba(1, 1, 1, 0.42) : "white") : "transparent"
+        color: t.lit ? (t.dim ? Qt.rgba(1, 1, 1, 0.42) : "white") : Qt.rgba(1, 1, 1, t.selected ? 0.14 : 0)
+        Behavior on color { ColorAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
         scale: t.lit && !(Theme.android && tPt.down) ? t.grow : 1
         Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
     }
@@ -55,7 +57,9 @@ Item {
         Text {
             width: parent.width
             text: t.label
-            wrapMode: t.wrapLabel ? Text.WordWrap : Text.NoWrap
+            // a finger lights nothing: on a touch screen a long name gets a second line instead of an end cut
+            wrapMode: t.wrapLabel || Theme.touch ? Text.WordWrap : Text.NoWrap
+            maximumLineCount: t.wrapLabel ? 99 : Theme.touch ? 2 : 1
             elide: t.wrapLabel ? Text.ElideNone : Text.ElideRight
             color: t.lit ? Theme.focusFg : Theme.fg
             font { family: Theme.text; pixelSize: 26 * t.u; weight: Font.Medium }
@@ -66,7 +70,7 @@ Item {
             text: t.detail
             // release names have no spaces: break them anywhere rather than run under the value
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-            maximumLineCount: t.lit ? 8 : 2
+            maximumLineCount: t.lit || Theme.touch ? 8 : 2
             elide: Text.ElideRight
             color: t.lit ? Qt.rgba(0.1, 0.1, 0.12, 0.6) : Theme.fg3
             font { family: Theme.text; pixelSize: 20 * t.u }

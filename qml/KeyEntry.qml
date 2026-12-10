@@ -27,6 +27,7 @@ FocusScope {
         slide.duration = isOpen ? 440 : 230
         slide.easing.type = isOpen ? Easing.OutCubic : Easing.InCubic
         slide.restart()
+        if (!isOpen && phoneSeq > 0) { phoneSeq++; phoneSvg = ""; Api.call("phone.stop", {}) }
     }
     NumberAnimation { id: slide; target: ke; property: "reveal" }
     visible: reveal > 0
@@ -42,6 +43,7 @@ FocusScope {
         mode = "osk"
         keys.forceActiveFocus()
         Input.swallowKey()
+        if (phoneWant && !phoneSvg) phoneOpen(true)
     }
 
     function open(o) {
@@ -51,8 +53,46 @@ FocusScope {
         mode = InputMode.pick()
         isOpen = true; keys.forceActiveFocus()
         if (ime.on) Qt.callLater(ime.open)
+        phoneOpen(o.phone !== false)
     }
     function close() { isOpen = false }
+
+    // with a remote in hand a phone types faster: a page on the home network, its qr on the card.
+    // it lives as long as the card (or 10 minutes, or one answer)
+    property string phoneSvg: ""
+    property string phoneAddress: ""
+    property int phoneSeq: 0
+    property bool phoneWant: false
+    // beside the card where the screen is wide enough, else a smaller one inside it
+    readonly property bool phoneOn: mode === "osk" && phoneSvg !== ""
+    readonly property bool phoneSide: phoneOn && ke.width >= (Theme.keyboardW + 2 * 48 + 40 + 440 + 2 * 48) * ke.u
+    function phoneOpen(want) {
+        phoneWant = want
+        var seq = ++phoneSeq
+        phoneSvg = ""; phoneAddress = ""
+        if (mode !== "osk" || !want) return
+        Api.call("phone.start", {
+            title: title || placeholder, secret: secret,
+            send: qsTr("Send to the TV"),
+            note: qsTr("Sent over your home network, not encrypted. This page works once."),
+            sent: qsTr("Sent. Look at the TV.")
+        }, function (ok, d) {
+            // closed (or opened again) while it started: this page is not wanted
+            if (seq !== ke.phoneSeq || !ke.isOpen) { if (ok && !ke.isOpen) Api.call("phone.stop", {}); return }
+            if (ok) { ke.phoneSvg = d.svg; ke.phoneAddress = d.address }
+        })
+    }
+    Connections {
+        target: Api
+        function onPushed(name, d) {
+            if (name === "phone.closed") { ke.phoneSvg = "" }
+            else if (name === "phone.typed" && ke.isOpen && ke.phoneSvg && d && typeof d.text === "string") {
+                ke.phoneSvg = ""
+                ke.text = d.text.slice(0, 4096); ke.status = ""
+                ke.submit()
+            }
+        }
+    }
     function submit() {
         var v = text.trim()
         if ((!v && !allowEmpty) || busy) return
@@ -85,7 +125,10 @@ FocusScope {
         ]
     Glass {
         id: card
-        anchors.centerIn: parent
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.horizontalCenterOffset: ke.phoneSide ? -(40 + 440) * ke.u / 2 : 0
+        Behavior on anchors.horizontalCenterOffset { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
         // the content as wide as the keyboard (the same size everywhere)
         width: (Theme.keyboardW + 2 * 48) * ke.u
         height: col.height + 2 * 48 * ke.u
@@ -202,6 +245,31 @@ FocusScope {
             GlassButton { text: qsTr("Paste"); pointerFocus: false; onClicked: { ke.text += Desktop.paste(); ke.status = "" } }
             GlassButton { text: qsTr("Done"); primary: true; pointerFocus: false; onClicked: ke.submit() }
         }
+        Row {
+            id: phoneRow
+            visible: ke.phoneOn && !ke.phoneSide
+            width: parent.width
+            spacing: 24 * ke.u
+            Rectangle {
+                width: 170 * ke.u; height: width
+                radius: 14 * ke.u
+                color: "white"
+                Image {
+                    anchors { fill: parent; margins: 6 * ke.u }
+                    source: ke.phoneSvg ? "data:image/svg+xml;base64," + Qt.btoa(ke.phoneSvg) : ""
+                    sourceSize { width: width; height: height }
+                    smooth: false
+                }
+            }
+            Text {
+                width: parent.width - 170 * ke.u - phoneRow.spacing
+                anchors.verticalCenter: parent.verticalCenter
+                wrapMode: Text.Wrap
+                text: qsTr("Or type it on your phone: scan the code, or open %1").arg(ke.phoneAddress.replace("/", "\u200B/"))
+                color: Theme.fg2
+                font { family: Theme.text; pixelSize: 22 * ke.u }
+            }
+        }
         Text {
             visible: !ime.on
             anchors.horizontalCenter: parent.horizontalCenter
@@ -212,6 +280,65 @@ FocusScope {
                                     : qsTr("Ctrl+V pastes, Enter is done, Esc closes this.")
             color: Theme.fg3
             font { family: Theme.text; pixelSize: 22 * ke.u }
+        }
+    }
+    // the phone's way in: a code big enough to read from the sofa (about a quarter of the screen's height)
+    Glass {
+        id: phonePanel
+        anchors { left: card.right; leftMargin: 40 * ke.u; verticalCenter: card.verticalCenter }
+        width: 440 * ke.u
+        height: pcol.height + 2 * 40 * ke.u
+        radius: 56 * ke.u
+        kind: "panel"
+        opacity: ke.phoneSide ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 260 } }
+        Column {
+            id: pcol
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 40 * ke.u }
+            width: parent.width - 2 * 40 * ke.u
+            spacing: 22 * ke.u
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: qsTr("Or type it on your phone")
+                color: Theme.fg
+                font { family: Theme.display; pixelSize: 30 * ke.u; weight: Font.Bold }
+            }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 300 * ke.u; height: width
+                radius: 22 * ke.u
+                color: "white"
+                Image {
+                    anchors { fill: parent; margins: 8 * ke.u }
+                    // keeps the last code while it fades out
+                    property string svg: ""
+                    readonly property string now: ke.phoneSvg
+                    onNowChanged: if (now) svg = now
+                    source: svg ? "data:image/svg+xml;base64," + Qt.btoa(svg) : ""
+                    sourceSize { width: width; height: height }
+                    smooth: false
+                }
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: qsTr("Scan it with the camera, or open")
+                color: Theme.fg2
+                font { family: Theme.text; pixelSize: 22 * ke.u }
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                // too long for a line (an ipv6 home): it breaks before the code, never inside it
+                text: ke.phoneAddress.replace("/", "\u200B/")
+                color: Theme.fg
+                font { family: Theme.text; pixelSize: 24 * ke.u; weight: Font.DemiBold }
+            }
         }
     }
     }

@@ -5,8 +5,10 @@ import UIKit
 #endif
 import SwiftUI
 import QuartzCore
+import CNoonix
 import GameController
 import MediaPlayer
+import os
 
 enum Key { case up, down, left, right, ok, back, menu, playPause, ff, rw, pageUp, pageDown, next, stop, home }
 
@@ -27,6 +29,10 @@ final class FingerDown {
     var at: CGPoint?
     static func on(_ r: CGRect) -> Bool { shared.at.map { r.contains($0) } ?? false }
 }
+
+/// where a pressable view is on screen. not view state: it moves with every frame of a slide or a
+/// scroll, and as state it made every card on the page draw again each frame (it's only read when a finger lands)
+final class PressRect { var r = CGRect.zero }
 
 /// dev (NOONIX_TOUCHLOG=1, set by a devicectl launch): what fingers did, into Documents/touch.log, to find
 /// out on a real phone what a simulator can't tap
@@ -121,10 +127,10 @@ extension View {
         }
     }
 
-    /// keeps `box` on the view's place on screen (FingerDown.on(box) = pressed)
-    func pressBox(_ box: Binding<CGRect>) -> some View {
+    /// keeps `box` on the view's place on screen (FingerDown.on(box.r) = pressed)
+    func pressBox(_ box: PressRect) -> some View {
         #if os(iOS)
-        onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.wrappedValue = $0 }
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.r = $0 }
         #else
         self
         #endif
@@ -306,9 +312,10 @@ final class PageScroll {
             y = goal
         } else {
             // a mouse wheel's lines come sped up by the system already (a quick spin sends 5-10 a
-            // notch): squeezed to at most 3 notches, 140 a notch. the glide keeps its speed on a new goal
+            // notch): squeezed to at most 3 notches, 110 a notch (140 ran a little quick). the glide keeps its
+            // speed on a new goal
             let notches = min(3, abs(delta).squareRoot()) * (delta < 0 ? -1 : 1)
-            goal = max(0, min(end, goal - notches * 140 * u))
+            goal = max(0, min(end, goal - notches * 110 * u))
             glide(0.07)
         }
     }
@@ -328,6 +335,12 @@ final class PageScroll {
     }
     /// stops a glide where it is (a finger down)
     func halt() { Frames.shared.stop(self) }
+    /// straight to a place (a scroll bar's thumb dragged)
+    func set(_ to: CGFloat) {
+        Frames.shared.stop(self)
+        goal = max(0, min(end, to))
+        y = goal
+    }
     /// a finger down stops every glide; the tap that did it opens nothing (like the system's lists)
     static func haltAll() { caught = Frames.shared.stopAll() }
     static var caught = false
@@ -727,6 +740,19 @@ enum MediaKeys {
 /// pagedown, next, stop) or text:<abc> / erase / submit, so tests can drive the app over ssh.
 /// shot:<png path> draws the window into a file (no screen recording permission over ssh; the
 /// system's glass and the video don't show in it)
+/// dev: signposts the traces read (Instruments' os_signpost / points of interest)
+enum Dev {
+    static let log = Logger(subsystem: "io.github.dzeliks.noonix-tv", category: "dev")
+    static let poi = OSSignposter(subsystem: "io.github.dzeliks.noonix-tv", category: .pointsOfInterest)
+    static func mark(_ name: String) {
+        poi.emitEvent("mark", "\(name, privacy: .public)")
+        let now = CACurrentMediaTime()
+        Task { @MainActor in Probe.note(name, at: now) }
+    }
+    /// dev: NOONIX_EXP=sample: the probe also samples the main thread's stacks (probe:<file> -> <file>.s)
+    static let exp = Set((ProcessInfo.processInfo.environment["NOONIX_EXP"] ?? "").split(separator: ",").map(String.init))
+}
+
 enum DevKeys {
     #if os(macOS)
     @MainActor static func shot(_ path: String) {
@@ -776,13 +802,38 @@ enum DevKeys {
         while let x = v { out += "\(type(of: x)) \(x.convert(x.bounds, to: w))\n"; v = x.superview }
         try? out.write(toFile: parts[1], atomically: true, encoding: .utf8)
     }
+    /// the window's layers as they are this instant (in-flight animations included); the system's
+    /// glass and the video don't show
+    @MainActor static func film(_ arg: String) {
+        let p = arg.split(separator: ":").map(String.init)
+        guard p.count == 3, let secs = Double(p[1]), let fps = Double(p[2]), let w = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first(where: \.isKeyWindow) else { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let f = UIGraphicsImageRendererFormat(); f.scale = 1
+        let r = UIGraphicsImageRenderer(bounds: w.bounds, format: f)
+        let n = Int(secs * fps)
+        for i in 0..<n {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) / fps) {
+                let img = r.image { ctx in (w.layer.presentation() ?? w.layer).render(in: ctx.cgContext) }
+                try? img.jpegData(compressionQuality: 0.6)?.write(to: dir.appendingPathComponent(String(format: "%@-%03d.jpg", p[0], i)))
+            }
+        }
+    }
     #endif
 
     static func install(_ send: @escaping @MainActor (Key) -> Bool, typed: @escaping @MainActor (Typed) -> Bool) {
-        guard let path = ProcessInfo.processInfo.environment["NOONIX_KEYS"] else { return }
-        let names: [String: Key] = ["up": .up, "down": .down, "left": .left, "right": .right, "ok": .ok, "back": .back,
-                                    "menu": .menu, "play": .playPause, "ff": .ff, "rw": .rw, "pageup": .pageUp,
-                                    "pagedown": .pageDown, "next": .next, "stop": .stop]
+        let env = ProcessInfo.processInfo.environment
+        // a real phone has no fifo: NOONIX_SCRIPT="wait:6;tap:0:1;wait:3;back" runs the same lines from launch
+        if let script = env["NOONIX_SCRIPT"] {
+            Task { @MainActor in
+                for line in script.split(separator: ";").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+                    if line.hasPrefix("wait:"), let s = Double(line.dropFirst(5)) { try? await Task.sleep(for: .seconds(s)); continue }
+                    handle(line, send: send, typed: typed)
+                }
+                Dev.log.info("script done")
+            }
+        }
+        guard let path = env["NOONIX_KEYS"] else { return }
         Thread.detachNewThread {
             while true {
                 guard let f = fopen(path, "r") else { sleep(1); continue }
@@ -790,82 +841,148 @@ enum DevKeys {
                 var cap = 0
                 while getline(&buf, &cap, f) > 0, let buf {
                     let line = String(cString: buf).trimmingCharacters(in: .whitespacesAndNewlines)
-                    DispatchQueue.main.async {
-                        MainActor.assumeIsolated {
-                            #if os(iOS)
-                            // a finger, without one: touch mode, a page drag, letting go at a speed
-                            if line == "touch" { Input.touched(); return }
-                            if line.hasPrefix("drag:"), let d = Double(line.dropFirst(5)) { Input.touched(); _ = Input.wheel?(d); return }
-                            if line.hasPrefix("fling:"), let v = Double(line.dropFirst(6)) { AppModel.current?.fling(v); return }
-                            // a finger sideways on the row nearest y (window points): hdrag:<y>:<dx>, hfling:<y>:<v>
-                            for what in ["hdrag:", "hfling:"] where line.hasPrefix(what) {
-                                let p = line.dropFirst(what.count).split(separator: ":").compactMap { Double($0) }
-                                guard p.count == 2, let row = Touch.testRow(near: p[0]), let u = AppModel.current?.u else { return }
-                                Input.touched()
-                                if what == "hdrag:" { row.wheel(p[1], precise: true, u: u) } else { row.fling(p[1]) }
-                                return
-                            }
-                            if line == "addprofile" { Input.touched(); AppModel.current?.addProfile(); return }
-                            if line.hasPrefix("kind:") { withAnimation(.easeOut(duration: 0.24)) { AppModel.current?.search.kind = String(line.dropFirst(5)) }; return }
-                            if line.hasPrefix("page:"), let p = Page(rawValue: String(line.dropFirst(5))) { Input.touched(); AppModel.current?.choose(p); AppModel.current?.navFocused = false; return }
-                            // what a finger at x,y (window points) would land on: hit:<x>,<y>:<file>
-                            if line.hasPrefix("hit:") { hit(String(line.dropFirst(4))); return }
-                            // a title page pulled back by x points (pull:<x>), let go (pullend:1 goes back, 0 springs home)
-                            if line.hasPrefix("pull:"), let x = Double(line.dropFirst(5)) { AppModel.current?.backDrag = x; return }
-                            if line.hasPrefix("pullend:") { AppModel.current?.endPull(commit: line.hasSuffix("1")); return }
-                            #endif
-                            #if os(macOS)
-                            if line == "fullscreen" { WindowState.shared.toggle(); return }
-                            #endif
-                            if let k = names[line] { PointerMode.shared.pressed("remote"); if !(Input.keyed() && k.picks) { _ = send(k) } }
-                            else if line.hasPrefix("text:") { PointerMode.shared.pressed("keyboard"); _ = typed(.text(String(line.dropFirst(5)))) }
-                            else if line == "erase" { _ = typed(.erase) }
-                            else if line == "submit" { _ = typed(.submit) }
-                            else if line.hasPrefix("shot:") { shot(String(line.dropFirst(5))) }
-                            // a file straight into the player as a movie (play:<tmdb id>:<path>), no source needed
-                            else if line.hasPrefix("play:"), let colon = line.dropFirst(5).firstIndex(of: ":"), let tmdb = Int(line[line.index(line.startIndex, offsetBy: 5)..<colon]) {
-                                let path = String(line[line.index(after: colon)...])
-                                AppModel.current?.play(PlayTarget(kind: "movie", tmdb: tmdb, title: (path as NSString).lastPathComponent, start: 0), stream: ["addon": "Library", "title": "test", "url": path, "local": true, "headers": [], "resolution": 0, "hdr": [], "audio": [], "languages": [], "score": 0])
-                            }
-                            #if os(macOS)
-                            for what in ["move", "click", "dbl"] where line.hasPrefix(what + ":") { mouse(what, String(line.dropFirst(what.count + 1))) }
-                            if line.hasPrefix("cursor:") { try? (PlayerCursor.hidden ? "hidden" : "shown").write(toFile: String(line.dropFirst(7)), atomically: true, encoding: .utf8) }
-                            // main thread stalls: "probe" starts counting, "probe:<file>" writes what it saw since
-                            if line == "probe" { Probe.start() }
-                            if line.hasPrefix("probe:") { Probe.dump(String(line.dropFirst(6))) }
-                            #endif
-
-                        }
-                    }
+                    DispatchQueue.main.async { MainActor.assumeIsolated { handle(line, send: send, typed: typed) } }
                 }
                 fclose(f)
             }
         }
     }
+
+    @MainActor static func handle(_ line: String, send: @MainActor (Key) -> Bool, typed: @MainActor (Typed) -> Bool) {
+        let names: [String: Key] = ["up": .up, "down": .down, "left": .left, "right": .right, "ok": .ok, "back": .back,
+                                    "menu": .menu, "play": .playPause, "ff": .ff, "rw": .rw, "pageup": .pageUp,
+                                    "pagedown": .pageDown, "next": .next, "stop": .stop]
+        #if os(iOS)
+        // a finger, without one: touch mode, a page drag, letting go at a speed
+        if line == "touch" { Input.touched(); return }
+        if line.hasPrefix("drag:"), let d = Double(line.dropFirst(5)) { Input.touched(); _ = Input.wheel?(d); return }
+        if line.hasPrefix("fling:"), let v = Double(line.dropFirst(6)) { AppModel.current?.fling(v); return }
+        // a finger sideways on the row nearest y (window points): hdrag:<y>:<dx>, hfling:<y>:<v>
+        for what in ["hdrag:", "hfling:"] where line.hasPrefix(what) {
+            let p = line.dropFirst(what.count).split(separator: ":").compactMap { Double($0) }
+            guard p.count == 2, let row = Touch.testRow(near: p[0]), let u = AppModel.current?.u else { return }
+            Input.touched()
+            if what == "hdrag:" { row.wheel(p[1], precise: true, u: u) } else { row.fling(p[1]) }
+            return
+        }
+        // the side rail without a finger: rail:open (words out, held), rail:lens:<i> (a finger held on tab i), rail:close
+        if line == "rail:open" { RailState.shared.hold(); return }
+        if line.hasPrefix("rail:lens:"), let i = Int(line.dropFirst(10)) { RailState.shared.hold(); withAnimation(RailState.spring) { RailState.shared.lens = i }; return }
+        if line == "rail:close" { RailState.shared.lens = nil; RailState.shared.close(); return }
+        if line == "addprofile" { Input.touched(); AppModel.current?.addProfile(); return }
+        if line.hasPrefix("kind:") { withAnimation(.easeOut(duration: 0.24)) { AppModel.current?.search.kind = String(line.dropFirst(5)) }; return }
+        if line.hasPrefix("page:"), let p = Page(rawValue: String(line.dropFirst(5))) { Input.touched(); AppModel.current?.choose(p); AppModel.current?.navFocused = false; return }
+        // what a finger at x,y (window points) would land on: hit:<x>,<y>:<file>
+        if line.hasPrefix("hit:") { hit(String(line.dropFirst(4))); return }
+        // what a finger on a card does (RailsPage's point + activate): tap:<row>:<card> on this page
+        // ftap: like a finger: down (what's under it shows pressed), 80 ms, up, then the tap
+        if line.hasPrefix("tap:") || line.hasPrefix("ftap:") {
+            let finger = line.hasPrefix("f")
+            let n = line.dropFirst(finger ? 5 : 4).split(separator: ":").compactMap { Int($0) }
+            guard n.count == 2, let app = AppModel.current, let r = app.rails[app.page] else { return }
+            let shown = r.shown
+            guard shown.indices.contains(n[0]), shown[n[0]].items.indices.contains(n[1]) else { return }
+            let row = shown[n[0]], it = row.items[n[1]]
+            guard finger else { Input.touched(); r.point(row, n[1]); app.activate(row, it); return }
+            Task { @MainActor in
+                FingerDown.shared.at = CGPoint(x: app.size.width * 0.25, y: app.size.height * 0.75)
+                Frames.shared.boost()
+                try? await Task.sleep(for: .milliseconds(80))
+                FingerDown.shared.at = nil
+                Frames.shared.boost(1.2)
+                Input.touched(); r.point(row, n[1]); app.activate(row, it)
+            }
+            return
+        }
+        // frames of what's on screen for a while: film:<name>:<secs>:<fps> -> documents/<name>-<n>.jpg
+        if line.hasPrefix("film:") { film(String(line.dropFirst(5))); return }
+        if line.hasPrefix("toast:") { AppModel.current?.toast(String(line.dropFirst(6))); return }
+        if line == "ime" { Input.touched(); AppModel.current?.search.imeOpen(); return }
+        if line == "tapback" { Input.touched(); AppModel.current?.back(); return }
+        // a title page pulled back by x points (pull:<x>), let go (pullend:1 goes back, 0 springs home)
+        if line.hasPrefix("pull:"), let x = Double(line.dropFirst(5)) { AppModel.current?.backDrag = x; return }
+        if line.hasPrefix("pullend:") { AppModel.current?.endPull(commit: line.hasSuffix("1")); return }
+        #endif
+        #if os(macOS)
+        if line == "fullscreen" { WindowState.shared.toggle(); return }
+        #endif
+        if line.hasPrefix("mark:") { Dev.mark(String(line.dropFirst(5))); return }
+        if let k = names[line] { PointerMode.shared.pressed("remote"); if !(Input.keyed() && k.picks) { _ = send(k) } }
+        else if line.hasPrefix("text:") { PointerMode.shared.pressed("keyboard"); _ = typed(.text(String(line.dropFirst(5)))) }
+        else if line == "erase" { _ = typed(.erase) }
+        else if line == "submit" { _ = typed(.submit) }
+        else if line.hasPrefix("shot:") { shot(String(line.dropFirst(5))) }
+        // a file straight into the player as a movie (play:<tmdb id>:<path>), no source needed
+        else if line.hasPrefix("play:"), let colon = line.dropFirst(5).firstIndex(of: ":"), let tmdb = Int(line[line.index(line.startIndex, offsetBy: 5)..<colon]) {
+            let path = String(line[line.index(after: colon)...])
+            AppModel.current?.play(PlayTarget(kind: "movie", tmdb: tmdb, title: (path as NSString).lastPathComponent, start: 0), stream: ["addon": "Library", "title": "test", "url": path, "local": true, "headers": [], "resolution": 0, "hdr": [], "audio": [], "languages": [], "score": 0])
+        }
+        #if os(macOS)
+        for what in ["move", "click", "dbl"] where line.hasPrefix(what + ":") { mouse(what, String(line.dropFirst(what.count + 1))) }
+        if line.hasPrefix("cursor:") { try? (PlayerCursor.hidden ? "hidden" : "shown").write(toFile: String(line.dropFirst(7)), atomically: true, encoding: .utf8) }
+        #endif
+        // main thread stalls: "probe" starts counting, "probe:<file>" writes what it saw since
+        // (ios: a bare name lands in the app's documents)
+        if line == "probe" { Probe.start() }
+        if line.hasPrefix("probe:") { Probe.dump(String(line.dropFirst(6))) }
+    }
 }
 
-#if os(macOS)
-/// dev (keys fifo only): a 4 ms tick on the main thread; a late tick is a frame the ui couldn't draw
+/// dev (keys fifo / script only): mac: a 4 ms tick on the main thread, a late tick is a frame the ui
+/// couldn't draw. ios: the display link at 120 hz, each gap past 1.5 frames is a frame that didn't come
 @MainActor enum Probe {
+    #if os(iOS)
+    private static var link: CADisplayLink?
+    private final class Tick: NSObject { @objc func step(_ l: CADisplayLink) { MainActor.assumeIsolated { Probe.tick(l.timestamp) } } }
+    private static let target = Tick()
+    #else
     private static var timer: Timer?
-    private static var last = 0.0, ticks = 0, over25 = 0, over50 = 0, worst = 0.0
+    #endif
+    private static var last = 0.0, ticks = 0, missed = 0, over25 = 0, over50 = 0, worst = 0.0
+    private static var gaps: [Double] = []
+    /// when (since start) the long gaps and the marks came
+    private static var t0 = 0.0, events: [(Double, String)] = []
+    static func note(_ name: String, at t: Double) { if t0 > 0 { events.append((t, "mark " + name)) } }
     static func start() {
+        (last, ticks, missed, over25, over50, worst) = (0, 0, 0, 0, 0, 0)
+        gaps = []; events = []; t0 = CACurrentMediaTime()
+        if Dev.exp.contains("sample") { nx_sampler_start() }
+        #if os(iOS)
+        link?.invalidate()
+        let l = CADisplayLink(target: target, selector: #selector(Tick.step(_:)))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 120, maximum: 120, preferred: 120)
+        l.add(to: .main, forMode: .common)
+        link = l
+        #else
         timer?.invalidate()
-        (last, ticks, over25, over50, worst) = (CACurrentMediaTime(), 0, 0, 0, 0)
-        let t = Timer(timeInterval: 0.004, repeats: true) { _ in
-            MainActor.assumeIsolated {
-                let now = CACurrentMediaTime(), gap = (now - last) * 1000
-                last = now; ticks += 1; worst = max(worst, gap)
-                if gap > 25 { over25 += 1 }
-                if gap > 50 { over50 += 1 }
-            }
-        }
+        let t = Timer(timeInterval: 0.004, repeats: true) { _ in MainActor.assumeIsolated { tick(CACurrentMediaTime()) } }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        #endif
     }
-    static func dump(_ path: String) {
-        try? String(format: "ticks %d  >25ms %d  >50ms %d  worst %.0fms\n", ticks, over25, over50, worst).write(toFile: path, atomically: true, encoding: .utf8)
+    fileprivate static func tick(_ now: Double) {
+        defer { last = now }
+        guard last > 0 else { return }
+        let gap = (now - last) * 1000
+        ticks += 1; worst = max(worst, gap); gaps.append(gap)
+        if gap > 12.5 { missed += Int((gap / 8.33).rounded()) - 1; events.append((now - gap / 1000, String(format: "gap %.1f", gap))) }
+        if gap > 25 { over25 += 1 }
+        if gap > 50 { over50 += 1 }
+    }
+    static func dump(_ name: String) {
+        var path = name
+        #if os(iOS)
+        if !name.hasPrefix("/") { path = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(name).path }
+        link?.invalidate(); link = nil
+        #else
         timer?.invalidate(); timer = nil
+        #endif
+        let sorted = gaps.sorted(), p = { (q: Double) in sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * q))] }
+        let out = String(format: "ticks %d  missed %d  >25ms %d  >50ms %d  worst %.0fms  p50 %.1f  p95 %.1f  p99 %.1f\n",
+                         ticks, missed, over25, over50, worst, p(0.5), p(0.95), p(0.99))
+            + events.sorted { $0.0 < $1.0 }.map { String(format: "%8.1f  ", ($0.0 - t0) * 1000) + $0.1 }.joined(separator: "\n") + "\n"
+        t0 = 0
+        if Dev.exp.contains("sample") { nx_sampler_stop(path + ".s") }
+        try? out.write(toFile: path, atomically: true, encoding: .utf8)
     }
 }
-#endif

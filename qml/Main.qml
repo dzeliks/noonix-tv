@@ -27,6 +27,7 @@ Window {
     onUChanged: { Theme.u = u; Theme.gw = width / u; Theme.gh = height / u }
     Binding { target: Theme; property: "minGridW"; value: Desktop.gridW > 0 ? Desktop.gridW : 1920 / Desktop.boost }
     Binding { target: Theme; property: "pointing"; value: Input.pointing === true }
+    Binding { target: Theme; property: "railShown"; value: !win.detailStack.length && !win.playing }
     Connections {
         target: Input
         function onPointingChanged() { if (Input.pointing !== true) Theme.keysSeen = true }
@@ -39,8 +40,23 @@ Window {
     Item { id: safeProbe; anchors.fill: parent }
     Binding { target: Theme; property: "safeSide"; value: Math.max(safeProbe.SafeArea.margins.left, safeProbe.SafeArea.margins.right) }
     Binding { target: Theme; property: "safeBottom"; value: safeProbe.SafeArea.margins.bottom }
-    onWidthChanged: Theme.gw = width / u
-    onHeightChanged: Theme.gh = height / u
+    onWidthChanged: { Theme.gw = width / u; railCheck() }
+    onHeightChanged: { Theme.gh = height / u; railCheck() }
+    // a desktop window made phone-shaped (twice as wide as tall or more, under 900 high) takes the
+    // phones' side rail; a little give either way so a resize along the line doesn't flip it back and forth
+    function railCheck() {
+        Theme.tabletSize = Theme.android && Math.min(width, height) >= 600   // dp there; the pc phone test is px
+        if (Desktop.phone || Theme.android) return
+        var a = width / Math.max(1, height)
+        Theme.deskRail = height < 900 && (Theme.deskRail ? a >= 1.9 : a >= 2.0)
+    }
+    // the switch eased: the old bar fades, the new one comes in, margins and tops slide over
+    Item {
+        id: railEase
+        property real k: Theme.rail ? 1 : 0
+        Behavior on k { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
+    }
+    Binding { target: Theme; property: "railK"; value: railEase.k }
 
     // ---- state
     property string page: "home"
@@ -52,7 +68,7 @@ Window {
     property var playTarget: null
     // the card or page it came from (its title for the sources sheet)
     property var playFrom: null
-    property var fallbacks: []            // ranked sources left for one automatic retry
+    property var fallbacks: []            // ranked sources left to try when one fails or never starts
     property bool retried: false
     property string autoReq: ""
     property bool setupDone: true
@@ -80,7 +96,9 @@ Window {
             for (var i = 0; i < d.profiles.length; ++i) if (d.profiles[i].id === d.current) win.profile = d.profiles[i]
         })
     }
+    Timer { id: openedCheck; interval: 15000; onTriggered: if (!win.playing) Api.call("quality.opened", {}) }
     Component.onCompleted: {
+        railCheck()
         Theme.u = u
         Theme.gw = width / u
         Theme.gh = height / u
@@ -92,6 +110,8 @@ Window {
             // set up before but the terms are new: those first, then on as usual
             win.setupDone = d.done && d.termsAgreed
             win.setupKnown = true
+            // automatic quality with check-on-open: the internet measured again once the start has settled
+            if (d.done && !Desktop.tv) openedCheck.start()
             if (!d.done) win.openSetup()
             else if (!d.termsAgreed) setupView.open(true)
             // trakt used to come from a file on the pc: one sign-in inside noonix tv
@@ -344,6 +364,13 @@ Window {
             }
         }
 
+        // the rail's words out: a finger anywhere on the page folds them (and still does what it does)
+        MouseArea {
+            anchors.fill: parent
+            enabled: Theme.rail && nav.railOpen && nav.railLens < 0
+            onPressed: function (m) { nav.railClose(); m.accepted = false }
+        }
+
         TopNav {
             id: nav
             width: parent.width
@@ -358,7 +385,7 @@ Window {
             onChosen: function (p) { Desktop.mark("page " + p); win.page = p; nav.forceActiveFocus() }
             onProfileRequested: profilePicker.open()
             onEntered: win.focusPage()
-            Keys.onDownPressed: win.focusPage()
+            Keys.onDownPressed: if (Theme.rail) nav.step(1); else win.focusPage()
             // on search the keyboard types: letters go in, backspace is still back
             readonly property bool typing: activeFocus && win.page === "search"
             Keys.onPressed: function (e) {
@@ -464,7 +491,7 @@ Window {
     readonly property var menuOptions: {
         var it = menuItem, o = []
         if (!it) return o
-        if (menuEpisode) o.push({ label: qsTr("Go to Show"), act: "open" })
+        if (menuEpisode || it.kind === "show") o.push({ label: qsTr("Go to Show"), act: "open" })
         else if (it.kind === "movie") o.push({ label: qsTr("Play"), act: "play" })
         // resume is the default everywhere (apple tv); starting over is one menu away
         if ((it.kind === "episode" || it.kind === "movie") && (it.progress || 0) > 0.01)
@@ -510,7 +537,7 @@ Window {
         menuPopup.visible = false
         focusPage()
         if (o.act === "open") {
-            detailStack = detailStack.concat([it.kind === "movie" ? it : { kind: "show", id: it.show, title: it.showTitle, backdrop: it.backdrop, poster: it.poster }])
+            detailStack = detailStack.concat([it.kind !== "episode" ? it : { kind: "show", id: it.show, title: it.showTitle, backdrop: it.backdrop, poster: it.poster }])
         } else if (o.act === "play") {
             startPlay({ kind: "movie", tmdb: it.id }, null, it)
         } else if (o.act === "restart") {
@@ -708,6 +735,16 @@ Window {
         problem.back = win.activeFocusItem
         problem.open(o)
     }
+    // it keeps stopping to load (or drops frames): one level lower until the app quits, on a source that fits it
+    function suggestLower(d) {
+        var name = ({ light: qsTr("Light"), hd: qsTr("Full HD"), "4k": qsTr("4K"), max: qsTr("Maximum") })[d.level] || d.level
+        var why = d.why === "device" ? qsTr("This device is struggling with this one") : qsTr("Playback keeps stopping to load")
+        toast.show(qsTr("%1 · try %2 for now?").arg(why).arg(name), qsTr("Switch"), function () {
+            Api.call("quality.session", { id: d.level }, function (ok) {
+                if (ok) win.nextSource(qsTr("%1 until you quit · Settings › Quality changes it for good").arg(name))
+            })
+        }, 12)
+    }
     function nextSource(why, keepIfNone) {
         // why: the app's own reason (an error clip); a report needs none. keepIfNone: nothing else
         // left keeps this one playing (dolby vision 5 still plays, only the colours are off)
@@ -717,7 +754,10 @@ Window {
             if (ok && d.stream) {
                 win.playTarget = d.target
                 win.retried = true
+                // the core walks its own list from here
+                win.fallbacks = []
                 win.switchingSource = true
+                watchStart(d.stream)
                 Player.play(Object.assign({}, d.target, { stream: d.stream, start: d.start }))
             } else {
                 switching.stop()
@@ -761,7 +801,33 @@ Window {
     function begin(stream) {
         if (!finder.active) finder.open(playTarget)
         finder.starting(stream)
+        watchStart(stream)
         Player.play(Object.assign({}, playTarget, { stream: stream }))
+    }
+    // a source that never starts: on to the next (a torrent first finds people; a file here waits)
+    function watchStart(stream) {
+        startTimer.stop()
+        if (!stream || stream.local) return
+        // a torrent, or usenet (the nzb and every volume's first part come before the video)
+        startTimer.interval = (stream.infoHash || stream.packed) && !stream.url ? 75000 : 25000
+        startTimer.restart()
+    }
+    Timer {
+        id: startTimer
+        onTriggered: if (Player.state === "opening" || Player.state === "loading") win.sourceFailed("no start", qsTr("That source took too long, trying another"))
+    }
+    // the next ranked one, else the popup
+    function sourceFailed(raw, say) {
+        startTimer.stop()
+        if (win.fallbacks.length) {
+            win.retried = true
+            toast.show(say)
+            win.begin(win.fallbacks.shift())
+        } else {
+            finder.close()
+            win.stopPlayback()
+            win.playProblem("failed", raw)
+        }
     }
     function cancelFind() {
         autoReq = ""
@@ -776,6 +842,7 @@ Window {
         if (matchSheet.visible) matchSheet.close()
     }
     function stopPlayback() {
+        startTimer.stop()
         closePickers()
         if (timing.visible) timing.finish(false)
         switching.stop()
@@ -812,18 +879,9 @@ Window {
                 osd.forceActiveFocus()
                 if (!win.matchTipOff && !win.matchTipShown) tipTimer.restart()
             } else if (s === "error") {
-                if (!win.retried && win.fallbacks.length) {
-                    win.retried = true
-                    toast.show(qsTr("That source didn't play, trying another"))
-                    var next = win.fallbacks.shift()
-                    win.begin(next)
-                } else {
-                    finder.close()
-                    var raw = Player.errorText
-                    win.stopPlayback()
-                    win.playProblem("failed", raw)
-                }
+                win.sourceFailed(Player.errorText, qsTr("That source didn't play, trying another"))
             }
+            if (s !== "opening" && s !== "loading") startTimer.stop()
         }
     }
 
@@ -849,6 +907,7 @@ Window {
         anchors.fill: parent
         // the tip pauses the video: no controls behind it
         visible: win.videoUp && !matchTip.visible
+        quiet: timing.visible
         focus: win.playing
         onExit: win.stopPlayback()
         // one picker at a time, its own button closes it
@@ -963,6 +1022,19 @@ Window {
             if (!ok) toast.show(qsTr("Couldn't read that file"))
         })
     }
+    // the core saved where a video stopped (or trakt took it): the rows showing it load again
+    Timer {
+        id: progressRefresh
+        interval: 250
+        onTriggered: {
+            [homeL, moviesL, showsL].forEach(function (l) { if (l.item) l.item.refreshPersonal() })
+            if (detailsL.item) detailsL.item.refresh()
+        }
+    }
+    Connections {
+        target: Api
+        function onPushed(name, d) { if (name === "progress") progressRefresh.restart() }
+    }
     Connections {
         target: Api
         // the source sent an error clip instead of the title: the next one, like a report
@@ -970,6 +1042,9 @@ Window {
             if (!win.playing) return
             if (name === "playback.dud") win.nextSource(qsTr("That source sent an error clip · trying another"))
             else if (name === "playback.dv") win.nextSource(qsTr("Dolby Vision without HDR10 · switching to another version"), true)
+            // every source answered (or ran out of time) and none of the subtitle languages is there
+            else if (name === "playback.nosubs") toast.show(qsTr("No subtitles found in your languages"))
+            else if (name === "playback.slow") win.suggestLower(d)
         }
     }
 
@@ -1003,8 +1078,11 @@ Window {
         NumberAnimation { id: popIn; target: menuPopup; property: "pop"; from: 0; to: 1; duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.1 }
         opacity: Math.min(1, pop * 2)
         transform: Scale {
-            origin.x: Math.max(optPanel.x, Math.min(optPanel.x + optPanel.width, win.menuAt.x + win.menuAt.width / 2))
-            origin.y: optPanel.y > win.menuAt.y ? optPanel.y : optPanel.y + optPanel.height
+            // it grows out of the card's side it sits on
+            origin.x: optPanel.side !== "beside" ? Math.max(optPanel.x, Math.min(optPanel.x + optPanel.width, win.menuAt.x + win.menuAt.width / 2))
+                      : optPanel.rightOf ? optPanel.x : optPanel.x + optPanel.width
+            origin.y: optPanel.side === "below" ? optPanel.y : optPanel.side === "above" ? optPanel.y + optPanel.height
+                      : Math.max(optPanel.y, Math.min(optPanel.y + optPanel.height, win.menuAt.y + win.menuAt.height / 2))
             xScale: 0.88 + 0.12 * menuPopup.pop; yScale: xScale
         }
         // a click beside it only closes it
@@ -1013,10 +1091,20 @@ Window {
             id: optPanel
             width: Math.max(440 * win.u, win.menuAt.width)
             height: optHead.height + menuList.height + 2 * 16 * win.u
-            // above the card, left edges aligned; below it when there's no room
-            x: Math.max(40 * win.u, Math.min(win.menuAt.x, win.width - width - 40 * win.u))
-            y: Math.max(120 * win.u, Math.min(win.height - height - 40 * win.u,
-                win.menuAt.y - height - 20 * win.u > 120 * win.u ? win.menuAt.y - height - 20 * win.u : win.menuAt.y + win.menuAt.height + 20 * win.u))
+            // above the card, left edges aligned; below it when only that fits; neither (a tall menu, a short
+            // window): beside the card, on the side with room. never over the card itself
+            readonly property real edge: 24 * win.u
+            readonly property real gap: 20 * win.u
+            readonly property real aboveY: win.menuAt.y - height - gap
+            readonly property real belowY: win.menuAt.y + win.menuAt.height + gap
+            readonly property string side: aboveY >= edge ? "above" : belowY + height <= win.height - edge ? "below" : "beside"
+            readonly property bool rightOf: win.menuAt.x + win.menuAt.width + gap + width <= win.width - edge
+                                            || win.menuAt.x - gap - width < edge && win.width - win.menuAt.x - win.menuAt.width > win.menuAt.x
+            x: side !== "beside" ? Math.max(edge, Math.min(win.menuAt.x, win.width - width - edge))
+               : rightOf ? Math.min(win.width - width - edge, win.menuAt.x + win.menuAt.width + gap)
+               : Math.max(edge, win.menuAt.x - gap - width)
+            y: side === "above" ? aboveY : side === "below" ? belowY
+               : Math.max(edge, Math.min(win.height - height - edge, win.menuAt.y + (win.menuAt.height - height) / 2))
             radius: 40 * win.u                 // rows 24 + inset 16
             kind: "panel"
         }

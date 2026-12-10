@@ -209,15 +209,19 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
 
 static REDACT_RE: Lazy<regex::Regex> = Lazy::new(|| {
     regex::Regex::new(
-        r#"(?i)(bearer\s+|basic\s+|api[_-]?key=|token=|apikey=|key=)[^\s&"']+|eyJ[A-Za-z0-9+/=_%\-]{10,}|[A-Za-z0-9_\-=%.]{24,}"#,
+        r#"(?i)(bearer\s+|basic\s+|api[_-]?key=|token=|apikey=|key=|password=|username=|userid=)[^\s&"']+|eyJ[A-Za-z0-9+/=_%\-]{10,}|[A-Za-z0-9_\-=%.]{24,}"#,
     )
     .unwrap()
 });
 
 // keeps the host so logs stay useful
+static USERINFO_RE: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"://[^\s/@]+@").unwrap());
+
 pub fn redact(s: &str) -> String {
+    // a login in an address (news servers: nntps://user:pass@host)
+    let s = USERINFO_RE.replace_all(s, "://<redacted>@");
     REDACT_RE
-        .replace_all(s, |c: &regex::Captures| match c.get(1) {
+        .replace_all(&s, |c: &regex::Captures| match c.get(1) {
             Some(prefix) => format!("{}<redacted>", prefix.as_str()),
             None => "<redacted>".to_owned(),
         })
@@ -256,6 +260,7 @@ mod tests {
         let r = redact("GET /eyJkZWJyaWQiOlt7ImFwaUtleSI6Ij+xMjM0/NTY3OCJ9XX0=/stream/series/tt1:1:1.json - 200");
         assert!(!r.contains("xMjM0") && !r.contains("NTY3OCJ9"));
         assert!(r.contains("- 200"));
+        assert_eq!(redact("nntps://me:secret@news.example.com:563/8"), "nntps://<redacted>@news.example.com:563/8");
     }
 
     #[test]

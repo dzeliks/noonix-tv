@@ -189,12 +189,15 @@ struct Source: Decodable, Identifiable {
     var source: String?
     var infoHash: String?
     var fileIdx: Int?
+    /// usenet (an nzb) or an archive's volumes: the core reads the video out of them
+    var packed: Packed?
+    struct Packed: Decodable, Hashable { var kind: String }
     var seeders: Int?
     /// a file in the user's own library
     var local: Bool?
     /// "level" (above the picture quality level) or "seeders" (few people sharing)
     var warn: String?
-    var id: String { (url ?? infoHash.map { "\($0):\(fileIdx ?? -1)" } ?? "") + title + addon }
+    var id: String { (url ?? infoHash.map { "\($0):\(fileIdx ?? -1)" } ?? packed?.kind ?? "") + title + addon }
 
     var detailLine: String {
         let gb: String? = size.map { b in

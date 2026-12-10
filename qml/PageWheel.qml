@@ -68,10 +68,11 @@ FrameAnimation {
         // the other way stops the throw where it is
         if (vel) { vel = 0; goal = at() }
         if (!running || d !== dir) goal = at()
-        rush = now - last < 160 && d === dir ? Math.min(24, rush + Math.abs(notches)) : 1
+        // a notch ~170 (was 240: too quick, user), a quick run builds up gentler too
+        rush = now - last < 160 && d === dir ? Math.min(12, rush + 0.6 * Math.abs(notches)) : 1
         last = now
         dir = d
-        goal = clamp(goal - notches * 240 * Theme.u * rush)
+        goal = clamp(goal - notches * 170 * Theme.u * rush)
         start()
     }
 }

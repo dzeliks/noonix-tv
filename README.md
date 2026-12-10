@@ -38,14 +38,16 @@
   if you like), popular and trending titles, and a full-screen preview of whatever is in focus.
 - **Bring your own sources**: none come built in. Add Stremio addons or Noonix TV
   [extensions](docs/extensions.md) from an address or a file; each shows what it adds before you
-  confirm.
+  confirm. Torrents, direct links and usenet (with your own news server) all play.
 - **The best source, picked for you**: your own files first, then releases in your audio and
   subtitle languages. Releases your setup can't play move down with a warning or are filtered out,
   mismatched episodes rank lower, and your own release patterns sort the rest. The full list is
   one press away.
 - **Quality that fits**: a built-in check of your internet and your device's playback recommends
-  Light, Full HD, 4K or Maximum. Low memory mode keeps phones and older PCs smooth, and turns
-  itself on for small Android phones.
+  Light, Full HD, 4K or Maximum, and can run each time the app opens. When a video keeps
+  buffering, Noonix TV says whether it's the network or the device and offers a lower quality for
+  now. Low memory mode keeps phones and older PCs smooth, and turns itself on for small Android
+  phones.
 - **Easy to set up**: a guided first run that works with just the remote, sensible defaults, and
   every setting open to fine-tuning and searchable.
 - **A real player**: mpv with HDR, refresh rate matching, intro and credits skipping and a
@@ -53,12 +55,16 @@
   Screen picks the one it opens on.
 - **Fixes in one step**: report a source as out of sync, wrong subtitles or a picture problem and
   Noonix TV finds a better one at the same spot, remembered for the next episodes.
-- **Subtitles that just work**: embedded tracks first, then OpenSubtitles or a file of your own,
-  with an option to treat Serbian, Croatian and Bosnian as one language.
+- **Subtitles that just work**: your languages always on top, from the video itself and from
+  every source at once (OpenSubtitles, Titlovi.com with your account, subtitle addons, or a file
+  of your own). The first good match shows in a moment and a better one replaces it if it turns
+  up. Set the size once or per show, fix the timing by ear, and treat Serbian, Croatian and
+  Bosnian as one language if you like.
 - **Any input**: remotes, PlayStation, Xbox and Nintendo controllers with matching button glyphs,
   mouse and keyboard, and touch, all remappable. Typing follows what you hold: the on-screen
   keyboard for a remote or a controller, a real text field for a keyboard, the device's own
-  keyboard for touch.
+  keyboard for touch. Long keys and passwords can be typed on your phone instead (not yet on LG
+  and Samsung).
 - **For the whole household**: profiles, each with its own Trakt account and history, in English
   and Serbian.
 

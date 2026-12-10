@@ -190,6 +190,8 @@ Player::Player(bool nativeVideo, QObject *parent)
     }
     if (const int err = mpv_initialize(m_mpv); err < 0)
         qFatal("mpv: %s (mpv_initialize)", mpv_error_string(err));
+    // mpv's own warnings and errors (a subtitle it couldn't open, a broken stream) in our log
+    mpv_request_log_messages(m_mpv, "warn");
     mpv_observe_property(m_mpv, TimePos, "time-pos", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, Duration, "duration", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, Pause, "pause", MPV_FORMAT_FLAG);
@@ -295,6 +297,8 @@ void Player::onCorePush(const QString &name, const QString &json)
         // the best one goes on only when the file had nothing for the preferences, or when the
         // core says so (liked before, or the file's own track was reported)
         const bool take = o.value(QLatin1String("take")).toBool();
+        // a later, better find: on only when the core says take (a viewer's off stays off)
+        const bool quiet = o.value(QLatin1String("quiet")).toBool();
         bool on = false;
         for (const QVariant &t : m_subs)
             on = on || t.toMap().value(QStringLiteral("selected")).toBool();
@@ -307,7 +311,7 @@ void Player::onCorePush(const QString &name, const QString &json)
             if (m_addedSubs.contains(path))
                 continue;
             m_addedSubs.insert(path);
-            addSubtitle(path, sub.value(QLatin1String("title")).toString(), sub.value(QLatin1String("lang")).toString(), (take || !on) && first);
+            addSubtitle(path, sub.value(QLatin1String("title")).toString(), sub.value(QLatin1String("lang")).toString(), (take || (!on && !quiet)) && first);
             first = false;
         }
     }
@@ -393,6 +397,10 @@ void Player::play(const QVariantMap &request)
         setOpt("http-header-fields", headers.join(QLatin1Char(',')));
         setOpt("alang", r.value(QLatin1String("alang")).toString());
         setOpt("slang", r.value(QLatin1String("slang")).toString());
+        // a picked track number outlives a file in mpv: the languages choose again, and subtitles
+        // turned off on this show's earlier episodes stay off
+        setOpt("aid", QStringLiteral("auto"));
+        setOpt("sid", r.value(QLatin1String("subsOff")).toBool() ? QStringLiteral("no") : QStringLiteral("auto"));
         setOpt("force-media-title", m_item.value(QStringLiteral("title")).toString());
         m_ending = false;
         setState(QStringLiteral("loading"));
@@ -477,6 +485,12 @@ void Player::onFileLoaded()
                  emit refreshMatchChanged();
                  m_segments = r.value(QLatin1String("segments")).toArray().toVariantList();
                  emit segmentsChanged();
+                 const int size = r.value(QLatin1String("subSize")).toInt(100);
+                 if (size != m_subSize) {
+                     m_subSize = size;
+                     emit subSizeChanged();
+                 }
+                 setOpt("sub-scale", QString::number(m_subSize / 100.0));
                  const int pick = r.value(QLatin1String("subPick")).toInt();
                  if (pick > 0)
                      setSubtitleTrack(pick);
@@ -494,12 +508,17 @@ void Player::onFileLoaded()
          });
 }
 
-void Player::tick(const QString &reason)
+void Player::tick(const QString &reason, double stall)
 {
     if (!m_session)
         return;
-    call(QStringLiteral("playback.tick"), QJsonObject{{QStringLiteral("position"), m_pos}, {QStringLiteral("duration"), m_dur},
-                                                      {QStringLiteral("paused"), m_paused}, {QStringLiteral("reason"), reason}});
+    QJsonObject o{{QStringLiteral("position"), m_pos}, {QStringLiteral("duration"), m_dur},
+                  {QStringLiteral("paused"), m_paused}, {QStringLiteral("reason"), reason},
+                  {QStringLiteral("dropped"), getNode("frame-drop-count").toLongLong() + getNode("decoder-frame-drop-count").toLongLong()},
+                  {QStringLiteral("frames"), getNode("estimated-frame-number").toLongLong()}};
+    if (stall >= 0)
+        o.insert(QStringLiteral("stall"), stall);
+    call(QStringLiteral("playback.tick"), o);
 }
 
 void Player::shutdown()
@@ -702,6 +721,11 @@ void Player::drain()
                 onEnd(QStringLiteral("user"), {});
             break;
         }
+        case MPV_EVENT_LOG_MESSAGE: {
+            const auto *m = static_cast<mpv_event_log_message *>(ev->data);
+            qWarning("mpv [%s] %s", m->prefix, QByteArray(m->text).trimmed().constData());
+            break;
+        }
         case MPV_EVENT_PLAYBACK_RESTART:
 #ifdef Q_OS_ANDROID
             m_firstFrame.stop();
@@ -710,6 +734,7 @@ void Player::drain()
                 m_markFrame = false;
                 Desktop::devMark(QStringLiteral("play: first frame"));
             }
+            m_restart.start();
             if (m_state == QLatin1String("playing"))
                 tick(QStringLiteral("seek"));
             break;
@@ -739,6 +764,16 @@ void Player::drain()
             }
             case CacheWait:
             case Seeking: {
+                if (ev->reply_userdata == CacheWait) {
+                    if (asFlag(p) && m_state == QLatin1String("playing") && !m_paused && m_restart.isValid() && m_restart.elapsed() > 4000)
+                        m_stall.start();
+                    else if (!asFlag(p) && m_stall.isValid()) {
+                        const double w = m_stall.elapsed() / 1000.0;
+                        m_stall.invalidate();
+                        if (w >= 0.5)
+                            tick(QStringLiteral("stall"), w);
+                    }
+                }
                 const bool b = getNode("paused-for-cache").toBool() || getNode("seeking").toBool();
                 if (b != m_buffering) {
                     m_buffering = b;
@@ -758,6 +793,10 @@ void Player::drain()
                 }
                 break;
             case TrackList:
+                // a subtitle added without switching to it changes nothing else: the picker has to hear it here
+                if (m_state == QLatin1String("playing") || m_state == QLatin1String("loading"))
+                    refreshTracks();
+                break;
             case ChapterList:
             case Volume:
                 if (p->format == MPV_FORMAT_DOUBLE && p->data) {
@@ -927,6 +966,16 @@ void Player::setSubtitleTrack(int id)
 {
     setOpt("sid", id > 0 ? QString::number(id) : QStringLiteral("no"));
     refreshTracks();
+}
+
+void Player::setSubSize(int percent)
+{
+    if (percent == m_subSize || !m_session)
+        return;
+    m_subSize = percent;
+    emit subSizeChanged();
+    setOpt("sub-scale", QString::number(percent / 100.0));
+    call(QStringLiteral("playback.subSize"), QJsonObject{{QStringLiteral("size"), percent}});
 }
 
 void Player::setSubtitleLift(bool on, double pos)

@@ -154,16 +154,20 @@ final class Launch: NSObject, UIApplicationDelegate {
 
     #if os(iOS)
     /// landscape, but for the player on a big phone screen (iphone duo open): turned upright, half
-    /// folded like a laptop, the video sits above the fold and the controls below it (PlayerView)
+    /// folded like a laptop, the video sits above the fold and the controls below it (PlayerView).
+    /// with the upright pages (Upright.on) a phone turns freely and the player turns it to landscape
     static var mask: UIInterfaceOrientationMask = .landscape
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask { Launch.mask }
-    static func upright(_ on: Bool) {
-        let m: UIInterfaceOrientationMask = on ? .allButUpsideDown : .landscape
+    /// turned: playing, or on the way to it (finding a source, the sources list: landscape panels)
+    static func turn(playing: Bool, turned: Bool, big: Bool) {
+        let free = Platform.phone && (big ? playing : Upright.on && !turned)
+        let m: UIInterfaceOrientationMask = free ? .allButUpsideDown : .landscape
         guard m != mask else { return }
         mask = m
         for s in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
             s.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-            if !on { s.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) }
+            if !free { s.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) }
+            else if Upright.start, !turned { s.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
         }
     }
     #endif

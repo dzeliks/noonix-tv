@@ -63,7 +63,13 @@ export function strip<T>(kind: StripKind<T>): Strip<T> {
                 track.appendChild(card)
                 return card
             })
-            if (s.tail) track.appendChild(s.tail)
+            if (s.tail) {
+                // a short row: the tile at the right edge of the room, not right after the last card
+                // 240: .card.wide.next (the track may not be on the page yet, so not measured)
+                const left = room - items.length * step - 240
+                s.tail.style.marginLeft = left > 0 ? left + "px" : ""
+                track.appendChild(s.tail)
+            }
         },
         append(items: T[]): void {
             items.forEach(function (it) {

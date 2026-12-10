@@ -67,6 +67,8 @@ enum Touch {
         private var last = CGPoint.zero
         private var fromEdge = false
         private var multi = false
+        /// went down on the side rail: its own drag picks the tab, the page stays put
+        private var onRail = false
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
 
@@ -88,12 +90,13 @@ enum Touch {
                     axis = .none; row = nil; box = nil; last = .zero
                     // the left edge (landscape too: the window's own pan, not a screen edge recognizer)
                     fromEdge = g.location(in: v).x - t.x < 28
+                    onRail = RailState.shared.holds(CGPoint(x: g.location(in: v).x - t.x, y: g.location(in: v).y - t.y))
                     TouchLog.note("pan began at \(Int(g.location(in: v).x - t.x)) fromEdge=\(fromEdge)")
                     Input.touched()
                 case .changed:
                     // two fingers are a pinch (the player), never a scroll
                     if g.numberOfTouches > 1 { multi = true }
-                    if multi { return }
+                    if multi || onRail { return }
                     if axis == .back {
                         if pulling { AppModel.current?.backDrag = max(0, t.x) }
                         return
@@ -129,7 +132,7 @@ enum Touch {
                     }
                 case .ended:
                     let vel = g.velocity(in: v)
-                    switch multi ? Axis.none : axis {
+                    switch multi || onRail ? Axis.none : axis {
                     case .vertical: if let box { box.fling(vel.y) } else { AppModel.current?.fling(vel.y) }
                     case .horizontal: row?.fling(vel.x)
                     case .back:
@@ -140,10 +143,10 @@ enum Touch {
                         } else if t.x > 80 || vel.x > 600 { Touch.back?() }
                     case .none: break
                     }
-                    axis = .none; row = nil; box = nil; pulling = false; multi = false; Touch.claimed = nil; Touch.claimedV = nil
+                    axis = .none; row = nil; box = nil; pulling = false; multi = false; onRail = false; Touch.claimed = nil; Touch.claimedV = nil
                 default:
                     if pulling { AppModel.current?.endPull(commit: false) }
-                    axis = .none; row = nil; box = nil; pulling = false; multi = false; Touch.claimed = nil; Touch.claimedV = nil
+                    axis = .none; row = nil; box = nil; pulling = false; multi = false; onRail = false; Touch.claimed = nil; Touch.claimedV = nil
                 }
             }
         }
@@ -172,6 +175,7 @@ enum Touch {
                 }
                 Input.touched()
                 Haptics.ready()
+                RailState.shared.touched(at: p)
                 PageScroll.haltAll()
                 Frames.shared.boost()
                 FingerDown.shared.at = all.count == 1 && !PageScroll.caught ? p : nil

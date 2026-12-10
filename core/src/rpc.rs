@@ -86,6 +86,12 @@ async fn general(method: &str, args: Value) -> Result<Value> {
             let svg = code.render::<qrcode::render::svg::Color>().min_dimensions(256, 256).quiet_zone(true).build();
             Ok(json!({ "svg": svg }))
         }
+        // type it on your phone: a page on the home network while a key card is open
+        "phone.start" => crate::phone::start(&args).await,
+        "phone.stop" => {
+            crate::phone::stop();
+            Ok(json!({}))
+        }
         // dev cli: let background work finish between calls
         "dev.wait" => {
             let ms = args.get("ms").and_then(Value::as_u64).unwrap_or(1000).min(60_000);

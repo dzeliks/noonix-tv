@@ -40,7 +40,7 @@ Item {
             textFormat: Text.PlainText
             text: Player.subText
             color: "white"
-            font.pixelSize: Math.round(38 * root.k)
+            font.pixelSize: Math.round(38 * root.k * Player.subSize / 100)
         }
     }
 }

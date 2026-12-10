@@ -193,7 +193,7 @@ final class SourcesModel {
 
     func pick(_ i: Int) -> [String: Any]? {
         // a torrent plays too once they're allowed (the core resolves it)
-        guard let s = shown[safe: i], s.url != nil || s.infoHash != nil else { return nil }
+        guard let s = shown[safe: i], s.url != nil || s.infoHash != nil || s.packed != nil else { return nil }
         return raw[s.id]
     }
 }
@@ -426,8 +426,8 @@ struct SourceRow: View {
     let s: Source
     let focused: Bool
     /// a finger down on it (reset when a scroll takes the touch)
-    @State private var box = CGRect.zero
-    private var down: Bool { FingerDown.on(box) }
+    @State private var box = PressRect()
+    private var down: Bool { FingerDown.on(box.r) }
     @State private var over = false
     /// a finger sees no focus, only the press (qml foc); the mouse only while it's on it
     private var lit: Bool { Theme.touch ? down : Theme.lit(focused, over) }
@@ -462,7 +462,10 @@ struct SourceRow: View {
                         .foregroundStyle(lit ? Color(red: 0xB4 / 255, green: 0x53 / 255, blue: 0x09 / 255) : Color(red: 1, green: 0xB3 / 255, blue: 0x40 / 255))
                 }
                 // a torrent: how many people share it, when the addon says
-                if s.url == nil {
+                if let p = s.packed {
+                    Text(p.kind == "nzb" ? L("Usenet") : p.kind.uppercased())
+                        .font(Theme.text(20 * u, .semibold)).foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
+                } else if s.url == nil {
                     Text(s.seeders.map { L("%1 sharing", "\($0)") } ?? L("Torrent"))
                         .font(Theme.text(20 * u, .semibold)).foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
                 }
@@ -487,7 +490,7 @@ struct SourceRow: View {
         .hover { over = $0 }
         .padding(.horizontal, 28 * u)
         #if !os(macOS)
-        .pressBox($box)
+        .pressBox(box)
         #endif
     }
 }

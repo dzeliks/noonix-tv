@@ -11,9 +11,9 @@ FocusScope {
     Timer { id: copiedTimer; interval: 2200; onTriggered: settings.copied = false }
     // a phone or tablet with nothing but a finger: no buttons to set up (a controller, remote or keyboard brings them)
     readonly property bool hideControls: Theme.android && !Desktop.tv && !Theme.keysSeen
-    readonly property var sectionIds: ["search", "sources", "accounts", "profiles", "audio", "subtitles", "playback", "controls", "system", "about"]
+    readonly property var sectionIds: ["search", "sources", "quality", "accounts", "profiles", "audio", "subtitles", "playback", "controls", "system", "about"]
                                       .filter(function (s) { return !(hideControls && s === "controls") })
-    readonly property var sectionNames: ({ search: qsTr("Search"), sources: qsTr("Sources"), accounts: qsTr("Accounts"), profiles: qsTr("Profiles"), audio: qsTr("Audio"),
+    readonly property var sectionNames: ({ search: qsTr("Search"), sources: qsTr("Sources"), quality: qsTr("Quality"), accounts: qsTr("Accounts"), profiles: qsTr("Profiles"), audio: qsTr("Audio"),
                                            subtitles: qsTr("Subtitles"), playback: qsTr("Playback"), controls: qsTr("Controls"), system: qsTr("System"), about: qsTr("About") })
     readonly property var sections: sectionIds.map(function (s) { return sectionNames[s] })
     // what search looks for; while its sheet is up the typed text filters live
@@ -119,7 +119,7 @@ FocusScope {
     ListView {
         id: menu
         x: Theme.margin
-        y: 200 * settings.u
+        y: Theme.top(200)
         width: 420 * settings.u
         height: parent.height - y
         focus: true
@@ -145,9 +145,14 @@ FocusScope {
             checkable: false
             value: "›"
             focused: ListView.isCurrentItem && menu.activeFocus
-            opacity: settings.section === index || menu.activeFocus ? 1 : 0.6
+            // the open section keeps a faint capsule; the mouse off the list (or the keys in the page): the
+            // others go grey, so the open one reads at a glance
+            selected: settings.section === index
+            opacity: selected || (Theme.pointing ? menuHover.hovered : menu.activeFocus) ? 1 : 0.5
+            Behavior on opacity { NumberAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
         }
     }
+    HoverHandler { id: menuHover; parent: menu }
 
     // the section's lines, one list model per section: {label, detail, value, checkable, checked, badge, act}
     readonly property var lines: sectionId === "search" ? searchLines() : linesFor(sectionId)
@@ -177,7 +182,7 @@ FocusScope {
     }
     function openSearch() {
         searching = true
-        entry.open({ title: qsTr("Search settings"), placeholder: qsTr("A setting"), text: query, allowEmpty: true })
+        entry.open({ title: qsTr("Search settings"), placeholder: qsTr("A setting"), text: query, allowEmpty: true, phone: false })
         entry.after = function (v) { settings.query = v; settings.searching = false; Qt.callLater(settings.firstHit) }
     }
     // the focus on the first thing found
@@ -201,15 +206,21 @@ FocusScope {
             if (prefs) {
                 out.push({ label: qsTr("Show sources that need downloading"), checkable: true, checked: prefs.showUncached, act: "pref:showUncached" })
             }
+        } else if (sid === "quality") {
             if (quality) {
                 out.push({ label: qsTr("Picture quality"), checkable: false, header: true })
                 out = out.concat(Theme.qualityLines(quality))
                 var q = quality
                 out.push({ label: qsTr("Speed check"), checkable: false, act: "bench", value: qsTr("Run"),
-                           detail: q.mbps !== null && q.mbps !== undefined ? qsTr("Last time: %1 Mbit/s down, %2").arg(q.mbps).arg(q.device !== null && q.device !== undefined ? speedCheck.devText(q.device) : "–")
+                           detail: q.mbps !== null && q.mbps !== undefined ? (q.checkedAt ? qsTr("Checked %1").arg(Theme.when(q.checkedAt)) + "  ·  " : "")
+                                     + qsTr("%1 Mbit/s down, %2").arg(q.mbps).arg(q.device !== null && q.device !== undefined ? speedCheck.devText(q.device) : "–")
                                  : q.device !== null && q.device !== undefined ? qsTr("Last time: no internet reading, %1").arg(speedCheck.devText(q.device))
                                  : qsTr("Not measured yet: the recommendation is a guess") })
             }
+            var hs = app.hdr_screen || "auto"
+            var found = screen.hdr === true ? qsTr("HDR") : screen.hdr === false ? qsTr("no HDR") : ""
+            out.push({ label: qsTr("HDR on this screen"), detail: qsTr("Picks the sources that suit it best. Set it yourself if the screen is guessed wrong"), checkable: false,
+                       value: hs === "on" ? qsTr("On") : hs === "off" ? qsTr("Off") : found ? qsTr("Automatic (%1)").arg(found) : qsTr("Automatic"), act: "hdrscreen" })
         } else if (sid === "accounts") {
             var os = acc.opensubtitles || {}, osOn = !!os.set && app.opensubtitles !== false
             out = out.concat(flow.debridLines)
@@ -224,7 +235,11 @@ FocusScope {
             out.push({ label: tm.builtin ? qsTr("Your own TMDB key") : qsTr("Movie and show info (TMDB)"), checkable: false, value: tm.own ? qsTr("Change") : qsTr("Add"), act: "cred:TMDB_API_KEY",
                        detail: tm.refused ? qsTr("TMDB refused the key in use: add your own (themoviedb.org › Settings › API)")
                              : tm.own ? tm.own : tm.builtin ? qsTr("Optional: Noonix TV's own key is built in") : qsTr("Not set: home stays empty") })
-            out.push({ label: qsTr("Use my OpenSubtitles.com account"), detail: qsTr("Searches there first; otherwise Stremio's free OpenSubtitles addon"), checkable: true, checked: osOn, act: "os" })
+            // the region's own subtitle site: a free account (its api wants one)
+            var tl = acc.titlovi || {}
+            out.push({ label: qsTr("Titlovi.com account"), checkable: false, value: tl.user ? qsTr("Change") : qsTr("Sign in"), act: "titlovi",
+                       detail: tl.user ? qsTr("Signed in as %1").arg(tl.user) : qsTr("Free account: more Serbian, Croatian and Bosnian subtitles") })
+            out.push({ label: qsTr("Use my OpenSubtitles.com account"), detail: qsTr("Also searches there with your own key; the free sources work without it"), checkable: true, checked: osOn, act: "os" })
             if (osOn) {
                 out.push({ label: qsTr("OpenSubtitles API key"), detail: os.preview || "", checkable: false, value: qsTr("Change"), act: "cred:OPENSUBTITLES_API_KEY" })
                 out.push({ label: qsTr("OpenSubtitles sign-in"), detail: os.user ? qsTr("Signed in as %1").arg(os.user) : qsTr("Optional: raises the daily limit"), checkable: false, value: os.user ? qsTr("Change") : "›", act: "oslogin" })
@@ -248,6 +263,8 @@ FocusScope {
                 out.push({ label: qsTranslate("core", opts[j].name), checkable: true, checked: r >= 0, badge: r >= 0 ? String(r + 1) : "", act: "lang:languages:" + opts[j].code })
             }
         } else if (sid === "subtitles" && prefs && langOptions) {
+            out.push({ label: qsTr("Subtitle size"), detail: qsTr("For every video; the player's subtitles menu changes it for one title"), checkable: false,
+                       value: tracks.sizeName(app.sub_size || 100), act: "subsize" })
             out.push({ label: qsTr("Balkan mode"), detail: qsTr("Treats Serbian, Croatian and Bosnian subtitles as one choice and always picks the best of them; sources that have them come first"),
                        checkable: true, checked: app.balkan_subs === true, act: "balkan" })
             out.push({ label: qsTr("In order of preference"), checkable: false, header: true })
@@ -262,11 +279,7 @@ FocusScope {
                 out.push({ label: qsTr("Match the TV's refresh rate"), detail: qsTr("Switches the TV to 24 / 25 / 50 / 60 Hz for each video (never the resolution or HDR)"), checkable: true, checked: app.refresh_match === true, act: "app:refresh_match" })
             out.push({ label: qsTr("Skip buttons"), detail: qsTr("How long Skip Intro and Skip Recap stay up if you don't press them"), checkable: false,
                        value: settings.skipLabel(win.skipSecs), act: "skipsecs" })
-            out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("From OpenSubtitles, for your subtitle languages the file doesn't have"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
-            var hs = app.hdr_screen || "auto"
-            var found = screen.hdr === true ? qsTr("HDR") : screen.hdr === false ? qsTr("no HDR") : ""
-            out.push({ label: qsTr("HDR on this screen"), detail: qsTr("Picks the sources that suit it best. Set it yourself if the screen is guessed wrong"), checkable: false,
-                       value: hs === "on" ? qsTr("On") : hs === "off" ? qsTr("Off") : found ? qsTr("Automatic (%1)").arg(found) : qsTr("Automatic"), act: "hdrscreen" })
+            out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
             if (!Theme.android)
                 out.push({ label: qsTr("Dim the controllers while playing"), detail: qsTr("Lightbar off, player light low"), checkable: true, checked: appOn("pad_leds"), act: "app:pad_leds" })
         } else if (sid === "system") {
@@ -361,6 +374,17 @@ FocusScope {
                                  reply(ok, ok ? qsTr("Saved") : ((d && d.error) || qsTr("Couldn't save it")))
                              })
                          } })
+        } else if (a === "quality:session") {
+            Api.call("quality.session", { id: null }, function (ok, d) { if (ok) settings.quality = d })
+        } else if (a === "quality:onopen") {
+            // on: it sets the quality too, so recommended is what plays
+            var on = !(quality && quality.auto && quality.checkOnOpen)
+            var save = function () {
+                Api.call("settings.setApp", { key: "bench_on_open", value: on }, function () {
+                    Api.call("quality.options", {}, function (ok, d) { if (ok) settings.quality = d })
+                })
+            }
+            if (on) Api.call("quality.set", { id: "auto" }, save); else save()
         } else if (a.indexOf("quality:") === 0) {
             Api.call("quality.set", { id: a.slice(8) }, function (ok, d) { if (ok) settings.quality = d })
         } else if (a === "bench") {
@@ -370,6 +394,11 @@ FocusScope {
                            current: String(win.skipSecs),
                            options: [5, 10, 15, 30, 0].map(function (n) { return { id: String(n), label: settings.skipLabel(n, true) } }),
                            pick: function (id) { win.skipSecs = parseInt(id); settings.setApp("skip_secs", win.skipSecs) } })
+        } else if (a === "subsize") {
+            choices.open({ title: qsTr("Subtitle size"), detail: qsTr("For every video; the player's subtitles menu changes it for one title"),
+                           current: String(app.sub_size || 100),
+                           options: tracks.sizes.map(function (n) { return { id: String(n), label: tracks.sizeName(n) } }),
+                           pick: function (id) { settings.setApp("sub_size", parseInt(id)) } })
         } else if (a === "hdrscreen") {
             var seen = screen.hdr === true ? qsTr("HDR") : screen.hdr === false ? qsTr("no HDR") : ""
             choices.open({ title: qsTr("HDR on this screen"), detail: qsTr("Picks the sources that suit it best. Set it yourself if the screen is guessed wrong"),
@@ -467,6 +496,17 @@ FocusScope {
             var osWas = !!(acc.opensubtitles && acc.opensubtitles.set) && app.opensubtitles !== false
             setApp("opensubtitles", !osWas)
             if (!osWas && !(acc.opensubtitles && acc.opensubtitles.set)) enter("OPENSUBTITLES_API_KEY")
+        } else if (a === "titlovi") {
+            entry.open({ title: qsTr("Titlovi.com username"), placeholder: qsTr("Username") })
+            entry.after = function (user) {
+                entry.open({ title: qsTr("Titlovi.com password"), placeholder: qsTr("Password"), secret: true,
+                             check: function (v, reply) {
+                                 Api.call("setup.credential", { key: "TITLOVI_LOGIN", value: { username: user, password: v } }, function (ok, d) {
+                                     reply(ok && d.ok, ok ? Theme.coreText(d.message, d.count) : qsTr("Couldn't save it"))
+                                 })
+                             } })
+                entry.after = function () { settings.load() }
+            }
         } else if (a === "oslogin") {
             entry.open({ title: qsTr("OpenSubtitles username"), placeholder: qsTr("Username") })
             entry.after = function (user) {

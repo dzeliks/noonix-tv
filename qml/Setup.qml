@@ -148,15 +148,8 @@ FocusScope {
                 out.push({ label: qsTranslate("core", o.name), checkable: true, checked: r >= 0, badge: r >= 0 ? String(r + 1) : "", act: "lang:languages:" + o.code })
             })
         } else if (name === "subtitles" && langOptions) {
-            out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("For languages the video doesn't have, free through Stremio's OpenSubtitles addon"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
-            var os = acc.opensubtitles || {}, osOn = !!os.set && app.opensubtitles !== false
-            out.push({ label: qsTr("Use my OpenSubtitles.com account"), detail: qsTr("Searches there first with your own API key (opensubtitles.com › Consumers). Signing in raises the daily limit"),
-                       checkable: true, checked: osOn, act: "os" })
-            if (osOn) {
-                out.push({ label: qsTr("OpenSubtitles API key"), detail: os.preview || "", checkable: false, value: qsTr("Change"), act: "cred:OPENSUBTITLES_API_KEY" })
-                out.push({ label: qsTr("Sign in (optional)"), detail: os.user ? qsTr("Signed in as %1").arg(os.user) : qsTr("Without it the limit is a few subtitles a day per home"),
-                           checkable: false, value: os.user ? qsTr("Change") : "›", act: "oslogin" })
-            }
+            // the free sources need nothing; an opensubtitles.com key or titlovi.com account stays in settings › accounts
+            out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("For languages the video doesn't have: free, from several subtitle sites"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
             out.push({ label: qsTr("Balkan mode"), detail: qsTr("Treats Serbian, Croatian and Bosnian as one choice and always picks the best of them"),
                        checkable: true, checked: !!s.balkanOn, act: "balkan" })
             out.push({ header: true, label: qsTr("Languages") })
@@ -220,6 +213,11 @@ FocusScope {
             else startCode(id)
         } else if (a === "bench") {
             speed.open(!speed.netDone || !speed.devDone)
+        } else if (a === "quality:onopen") {
+            // setup: no pick yet counts as recommended
+            var on = !(quality && (quality.auto || !quality.chosen) && quality.checkOnOpen)
+            var save = function () { Api.call("settings.setApp", { key: "bench_on_open", value: on }, function () { setup.loadQuality() }) }
+            if (on) Api.call("quality.set", { id: "auto" }, save); else save()
         } else if (a.indexOf("quality:") === 0) {
             Api.call("quality.set", { id: a.slice(8) }, function (ok, d) { if (ok) setup.quality = d })
         } else if (a.indexOf("lang:") === 0) {
@@ -238,21 +236,6 @@ FocusScope {
             })
         } else if (a.indexOf("cred:") === 0) {
             enter(a.slice(5))
-        } else if (a === "os") {
-            var on = !(acc.opensubtitles && acc.opensubtitles.set && app.opensubtitles !== false)
-            setApp("opensubtitles", on)
-            if (on && !(acc.opensubtitles && acc.opensubtitles.set)) enter("OPENSUBTITLES_API_KEY")
-        } else if (a === "oslogin") {
-            entry.open({ title: qsTr("OpenSubtitles username"), placeholder: qsTr("Username") })
-            entry.after = function (user) {
-                entry.open({ title: qsTr("OpenSubtitles password"), placeholder: qsTr("Password"), secret: true,
-                             check: function (v, reply) {
-                                 Api.call("setup.credential", { key: "OPENSUBTITLES_LOGIN", value: { username: user, password: v } }, function (ok, d) {
-                                     reply(ok && d.ok, ok ? Theme.coreText(d.message, d.count) : qsTr("Couldn't save it"))
-                                 })
-                             } })
-                entry.after = function () { setup.refresh() }
-            }
         } else if (a.indexOf("app:") === 0) {
             var k = a.slice(4); setApp(k, !appOn(k))
         } else if (a === "balkan") {
@@ -328,7 +311,7 @@ FocusScope {
         // on without a reading: say what that risks, once
         if (name === "benchmark" && !speed.running && !speed.netDone && !speed.devDone && !skipSure) {
             skipAsk.open({ title: qsTr("Skip the speed check?"),
-                           detail: qsTr("Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Sources › Picture quality."),
+                           detail: qsTr("Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Quality."),
                            ok: qsTr("Skip Anyway"), cancel: qsTr("Run It"),
                            yes: function () { setup.skipSure = true; setup.next() },
                            no: function () { Qt.callLater(function () { speed.open(true) }) } })
@@ -336,7 +319,7 @@ FocusScope {
         }
         // continuing without a pick keeps the recommended one
         if (name === "quality" && quality && !quality.chosen)
-            Api.call("quality.set", { id: quality.recommended }, function (ok, d) { if (ok) setup.quality = d })
+            Api.call("quality.set", { id: "auto" }, function (ok, d) { if (ok) setup.quality = d })
         if (name === "audio" || name === "subtitles")
             Api.call("setup.setLanguages", { languages: langs.languages, subtitles: langs.subtitles })
         if (name === "done") {

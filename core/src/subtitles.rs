@@ -1,11 +1,14 @@
-// extra subtitles for every subtitle preference the file has no embedded track for: stremio's
-// opensubtitles v3 addon (free, no key), or opensubtitles.com first when the user turned it on
-// with their own api key (v3 fills what it can't: nothing found, daily quota spent). every
-// candidate is scored against the playing release, the best two per preference are fetched
+// extra subtitles for every subtitle preference the file has no embedded track for. every source is
+// asked at once, each with its own time limit: opensubtitles.org (keyless, by imdb id and by the
+// file's own hash), stremio's opensubtitles v3 addon, opensubtitles.com when the user gave a key,
+// and every subtitle addon the user added (by hand or with an extension). candidates are scored
+// against the playing release; the best two per preference go on as soon as the fast sources are
+// in, and a clearly better one from a slower source replaces the automatic pick mid playback
 use crate::config::{self, keys, PATHS};
 use crate::http::{self, Req};
 use crate::matches::SubLearn;
 use crate::ranking;
+use futures::StreamExt;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -15,7 +18,19 @@ const API: &str = "https://api.opensubtitles.com/api/v1";
 pub const V3: &str = "https://opensubtitles-v3.strem.io";
 pub const OS_USERNAME: &str = "OPENSUBTITLES_USERNAME";
 pub const OS_PASSWORD: &str = "OPENSUBTITLES_PASSWORD";
+/// the legacy rest api: no key, a per-ip download quota. its user agent is ours, said outright
+const ORG: &str = "https://rest.opensubtitles.org";
 const PER_LANGUAGE: usize = 2;
+/// a source slower than this is left out of this round
+const SOURCE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+/// the first pick waits this long for the other sources unless all are in
+const GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
+/// a later find replaces the automatic pick only when it fits this much better
+const UPGRADE_BY: f64 = 15.0;
+
+fn agent() -> &'static str {
+    concat!("NoonixTV v", env!("CARGO_PKG_VERSION"))
+}
 
 /// what we know about the playing file
 #[derive(Debug, Clone, Default)]
@@ -26,11 +41,41 @@ pub struct Release {
     pub codec: Option<String>,
     pub fps: f64,
     pub duration: f64,
+    /// where it plays from (a file or an http link) and its size: the file's own hash
+    pub url: Option<String>,
+    pub size: u64,
+    /// the movie's or show's name (the sites that search by name too)
+    pub title: String,
 }
 
 impl Release {
     pub fn of(s: &crate::stremio::Stream) -> Self {
-        Release { name: s.filename.clone().unwrap_or_else(|| s.title.clone()), group: s.group.clone(), resolution: s.resolution, codec: s.codec.clone(), fps: 0.0, duration: 0.0 }
+        Release {
+            name: s.filename.clone().unwrap_or_else(|| s.title.clone()),
+            group: s.group.clone(),
+            resolution: s.resolution,
+            codec: s.codec.clone(),
+            fps: 0.0,
+            duration: 0.0,
+            url: s.url.clone(),
+            size: s.size.unwrap_or(0),
+            title: String::new(),
+        }
+    }
+}
+
+/// a length (seconds) that can't be this file's: made for another cut
+fn length_off(last: f64, duration: f64) -> Option<String> {
+    if duration < 600.0 || last <= 0.0 {
+        return None;
+    }
+    let (end, dur) = (last / 60.0, duration / 60.0);
+    if last > duration + 90.0 {
+        Some(format!("runs to {end:.0} min, the file is {dur:.0}"))
+    } else if last < duration * 0.75 {
+        Some(format!("ends at {end:.0} min, the file is {dur:.0}"))
+    } else {
+        None
     }
 }
 
@@ -53,18 +98,7 @@ fn wrong_length(path: &str, rel: &Release) -> Option<String> {
         return None;
     }
     let bytes = std::fs::read(path).ok()?;
-    let last = last_cue(&String::from_utf8_lossy(&bytes));
-    if last <= 0.0 {
-        return None;
-    }
-    let (end, dur) = (last / 60.0, rel.duration / 60.0);
-    if last > rel.duration + 90.0 {
-        Some(format!("runs to {end:.0} min, the file is {dur:.0}"))
-    } else if last < rel.duration * 0.75 {
-        Some(format!("ends at {end:.0} min, the file is {dur:.0}"))
-    } else {
-        None
-    }
+    length_off(last_cue(&String::from_utf8_lossy(&bytes)), rel.duration)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -139,6 +173,26 @@ fn unmangle(text: String) -> String {
 
 /// italics / bold / underline tags typed with spaces (< / i >, < i>), or closing what never
 /// opened in that cue: players show those as text
+/// the cues a site slips in ("advertise with us", "watch online at …", an addon's own banner)
+fn strip_ads(text: &str) -> String {
+    static AD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)opensubtitles\.(org|com)|osdb\.link|advertise your product|become vip member|opensubtitles v3\+|api\.opensubtitles").unwrap()
+    });
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let gap = format!("{nl}{nl}");
+    let cues: Vec<&str> = text.split(gap.as_str()).collect();
+    if !cues.iter().any(|c| AD.is_match(c)) {
+        return text.to_owned();
+    }
+    // a cue is its timing line and text; the header of a vtt (WEBVTT) has no timing and stays
+    cues.into_iter().filter(|c| !(c.contains("-->") && AD.is_match(c))).collect::<Vec<_>>().join(gap.as_str())
+}
+
+/// what every fetched or imported subtitle goes through before the player gets it
+fn clean(text: &str) -> String {
+    strip_ads(&tidy(text))
+}
+
 fn tidy(text: &str) -> String {
     static TAG: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r"<\s*(/?)\s*([iIbBuU])\s*>").unwrap());
@@ -195,7 +249,7 @@ pub fn import(path: &str) -> Result<Found> {
     let dir = PATHS.cache.join("subs");
     std::fs::create_dir_all(&dir)?;
     let copy = dir.join(format!("import-{:016x}.{ext}", hash.finish()));
-    std::fs::write(&copy, tidy(&text))?;
+    std::fs::write(&copy, clean(&text))?;
     Ok(Found {
         path: copy.to_string_lossy().into_owned(),
         lang: guess_lang(&name),
@@ -286,6 +340,10 @@ pub fn two_letter(tag: &str) -> Option<String> {
 pub fn match_score(attr: &Value, rel: &Release) -> f64 {
     let release = attr.get("release").and_then(Value::as_str).unwrap_or("").to_lowercase();
     let mut n = 0.0;
+    // found by the file's own hash: timed against these very bytes
+    if attr.get("hash").and_then(Value::as_bool).unwrap_or(false) {
+        n += 60.0;
+    }
     // made for this very file: nothing fits better
     if !release.is_empty() && same_name(&release, &rel.name) {
         n += 40.0;
@@ -337,9 +395,24 @@ fn translated(attr: &Value) -> bool {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Src {
+    /// opensubtitles.com (the user's key): file id
     OpenSubtitles(i64),
-    /// stremio addon: (id, url)
+    /// stremio's opensubtitles v3 addon: (id, url)
     Addon(String, String),
+    /// opensubtitles.org's keyless api: (subtitle file id, plain utf-8 download)
+    Org(String, String),
+    /// a subtitle addon the user added: (its name, id, url)
+    Stremio(String, String, String),
+    /// titlovi.com (the user's account): (type, media id)
+    Titlovi(String, i64),
+}
+
+/// a name that's safe as a file name, and short
+fn slug(s: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut h);
+    format!("{:016x}", h.finish())
 }
 
 impl Src {
@@ -347,28 +420,61 @@ impl Src {
         match self {
             Src::OpenSubtitles(file_id) => format!("{file_id}.srt"),
             Src::Addon(id, _) => format!("v3-{}.srt", id.replace(['/', '.'], "_")),
+            Src::Org(id, _) => format!("org-{}.srt", id.replace(['/', '.'], "_")),
+            Src::Stremio(name, id, url) => format!("sa-{}.srt", slug(&format!("{name}|{id}|{url}"))),
+            Src::Titlovi(kind, id) => format!("titlovi-{}-{id}.srt", kind.replace(['/', '.'], "_")),
         }
     }
     fn key(&self) -> String {
         format!("ext:{}", self.file_name())
     }
-    fn provider(&self) -> &'static str {
+    fn provider(&self) -> &str {
         match self {
             Src::OpenSubtitles(_) => "opensubtitles",
             Src::Addon(..) => "v3",
+            Src::Org(..) => "opensubtitles.org",
+            Src::Stremio(name, ..) => name,
+            Src::Titlovi(..) => "titlovi",
         }
+    }
+    /// what the picker says it came from
+    fn label(&self) -> String {
+        match self {
+            Src::OpenSubtitles(_) => "OpenSubtitles".into(),
+            Src::Addon(..) => "OpenSubtitles v3".into(),
+            Src::Org(..) => "OpenSubtitles.org".into(),
+            Src::Stremio(name, ..) => name.clone(),
+            Src::Titlovi(..) => "Titlovi.com".into(),
+        }
+    }
+    /// counts against a daily download quota (keep it for what nothing else has)
+    fn metered(&self) -> bool {
+        matches!(self, Src::OpenSubtitles(_))
     }
     fn json(&self) -> Value {
         match self {
             Src::OpenSubtitles(file_id) => json!({ "os": file_id }),
             Src::Addon(id, url) => json!({ "v3": id, "url": url }),
+            Src::Org(id, url) => json!({ "org": id, "url": url }),
+            Src::Stremio(name, id, url) => json!({ "addon": name, "id": id, "url": url }),
+            Src::Titlovi(kind, id) => json!({ "titlovi": id, "type": kind }),
         }
     }
     fn from_json(v: &Value) -> Option<Src> {
         if let Some(id) = v.get("os").and_then(Value::as_i64) {
             return Some(Src::OpenSubtitles(id));
         }
-        Some(Src::Addon(v.get("v3")?.as_str()?.to_owned(), v.get("url")?.as_str()?.to_owned()))
+        if let Some(id) = v.get("titlovi").and_then(Value::as_i64) {
+            return Some(Src::Titlovi(v.get("type").and_then(Value::as_str).unwrap_or("1").to_owned(), id));
+        }
+        let url = v.get("url")?.as_str()?.to_owned();
+        if let Some(id) = v.get("org").and_then(Value::as_str) {
+            return Some(Src::Org(id.to_owned(), url));
+        }
+        if let Some(name) = v.get("addon").and_then(Value::as_str) {
+            return Some(Src::Stremio(name.to_owned(), v.get("id").and_then(Value::as_str).unwrap_or("").to_owned(), url));
+        }
+        Some(Src::Addon(v.get("v3")?.as_str()?.to_owned(), url))
     }
 }
 
@@ -403,37 +509,96 @@ fn order(c: &mut [Cand]) {
             .then(b.fit.total_cmp(&a.fit))
             .then(a.lang_rank.cmp(&b.lang_rank))
             .then(b.quality.total_cmp(&a.quality))
+            // the same subtitle on a free source before the one that spends the daily quota
+            .then(a.src.metered().cmp(&b.src.metered()))
     });
+}
+
+/// the same subtitle from two sources (opensubtitles' catalogue sits behind three of them): the
+/// first in the order stays
+fn dedupe(c: &mut Vec<Cand>) {
+    let mut keys = std::collections::HashSet::new();
+    // two uploads of one release on the same source are two subtitles; across sources, one
+    let mut names: std::collections::HashMap<String, String> = Default::default();
+    c.retain(|x| {
+        if !keys.insert(x.src.key()) {
+            return false;
+        }
+        if x.release.is_empty() {
+            return true;
+        }
+        let name = format!("{}|{}", x.lang, x.release.to_lowercase());
+        match names.get(&name) {
+            Some(p) => p == x.src.provider(),
+            None => {
+                names.insert(name, x.src.provider().to_owned());
+                true
+            }
+        }
+    });
+}
+
+/// a cached copy: written as .srt, or .vtt / .ass when that's what came
+fn stored(src: &Src) -> Option<std::path::PathBuf> {
+    let base = PATHS.cache.join("subs").join(src.file_name());
+    ["srt", "vtt", "ass"].iter().map(|e| base.with_extension(e)).find(|p| p.exists())
+}
+
+/// the file kind by its first line (mpv reads the name's extension as a hint)
+fn kind_of(text: &str) -> &'static str {
+    let head = text.trim_start_matches('\u{feff}').trim_start();
+    if head.starts_with("WEBVTT") {
+        "vtt"
+    } else if head.starts_with("[Script Info]") {
+        "ass"
+    } else {
+        "srt"
+    }
 }
 
 async fn download(src: &Src) -> Result<String> {
     let dir = PATHS.cache.join("subs");
-    let path = dir.join(src.file_name());
-    let link = match src {
-        Src::OpenSubtitles(_) => None,
-        Src::Addon(_, url) => Some(url.clone()),
-    };
-    if path.exists() {
+    if let Some(path) = stored(src) {
         // saved before the tidy-up: once more through it
         if let Ok(bytes) = std::fs::read(&path) {
-            if let Some(t) = decode(&bytes).filter(|t| tidy(t) != *t) {
-                let _ = std::fs::write(&path, tidy(&t));
+            if let Some(t) = decode(&bytes).filter(|t| clean(t) != *t) {
+                let _ = std::fs::write(&path, clean(&t));
             }
         }
         return Ok(path.to_string_lossy().into_owned());
     }
-    let link = match (src, link) {
-        (_, Some(url)) => url,
-        (Src::OpenSubtitles(file_id), None) => os_link(*file_id).await?,
-        _ => unreachable!(),
+    let bytes: bytes::Bytes = if let Src::Titlovi(kind, id) = src {
+        crate::titlovi::download(kind, *id).await?.into()
+    } else {
+        let link = match src {
+            Src::OpenSubtitles(file_id) => os_link(*file_id).await?,
+            Src::Addon(_, url) | Src::Org(_, url) | Src::Stremio(_, _, url) => url.clone(),
+            Src::Titlovi(..) => unreachable!(),
+        };
+        let mut r = Req::get(link).timeout(10);
+        if matches!(src, Src::Org(..)) {
+            r = r.header("User-Agent", agent());
+        }
+        let (status, bytes) = http::send(&r).await?;
+        http::ensure(status.is_success() && !bytes.is_empty(), "subtitle download failed")?;
+        bytes
     };
-    let (status, bytes) = http::send(&Req::get(link).timeout(15)).await?;
-    http::ensure(status.is_success() && !bytes.is_empty(), "subtitle download failed")?;
     std::fs::create_dir_all(&dir)?;
-    match decode(&bytes) {
-        Some(t) => std::fs::write(&path, tidy(&t))?,
-        None => std::fs::write(&path, &bytes)?,
-    }
+    let path = match decode(&bytes) {
+        Some(t) => {
+            let t = clean(&t);
+            // a page instead of a file (a spent quota answers with html)
+            http::ensure(!t.trim_start().starts_with('<') || t.contains("-->"), "subtitle download failed")?;
+            let path = dir.join(src.file_name()).with_extension(kind_of(&t));
+            std::fs::write(&path, t)?;
+            path
+        }
+        None => {
+            let path = dir.join(src.file_name());
+            std::fs::write(&path, &bytes)?;
+            path
+        }
+    };
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -528,6 +693,205 @@ async fn v3_candidates(imdb: &str, season: Option<i64>, episode: Option<i64>) ->
     Ok(v3_parse(&v))
 }
 
+/// opensubtitles.org's language ids (iso 639-2/b, serbian its own "scc")
+fn org_code(two: &str) -> Option<&'static str> {
+    const B: &[(&str, &str)] = &[
+        ("sr", "scc"), ("hr", "hrv"), ("bs", "bos"), ("sl", "slv"), ("mk", "mac"), ("en", "eng"), ("de", "ger"), ("fr", "fre"),
+        ("es", "spa"), ("it", "ita"), ("pt", "por"), ("nl", "dut"), ("cs", "cze"), ("sk", "slo"), ("pl", "pol"), ("ru", "rus"),
+        ("uk", "ukr"), ("bg", "bul"), ("ro", "rum"), ("hu", "hun"), ("el", "gre"), ("tr", "tur"), ("ar", "ara"), ("he", "heb"),
+        ("fa", "per"), ("hi", "hin"), ("ja", "jpn"), ("ko", "kor"), ("zh", "chi"), ("vi", "vie"), ("th", "tha"), ("id", "ind"),
+        ("ms", "may"), ("sv", "swe"), ("no", "nor"), ("da", "dan"), ("fi", "fin"), ("et", "est"), ("lv", "lav"), ("lt", "lit"),
+        ("sq", "alb"), ("is", "ice"), ("ga", "gle"), ("ca", "cat"), ("eu", "baq"), ("gl", "glg"), ("hy", "arm"), ("ka", "geo"),
+        ("bn", "ben"), ("ta", "tam"), ("te", "tel"), ("ur", "urd"), ("ml", "mal"), ("tl", "tgl"), ("sw", "swa"), ("cy", "wel"),
+        ("be", "bel"), ("kk", "kaz"), ("mn", "mon"), ("af", "afr"),
+    ];
+    B.iter().find(|(c, _)| *c == two).map(|(_, b)| *b)
+}
+
+/// a download link as plain utf-8 (the api hands out gzip): .../vrf-x/filead/123.gz -> .../vrf-x/subencoding-utf8/file/123
+fn org_plain(link: &str) -> Option<String> {
+    static LINK: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"^(https://dl\.opensubtitles\.org/[a-z]{2}/download/src-api/vrf-[0-9a-f]+/)(?:sid-[^/]+/)?filead/(\d+)\.gz$").unwrap());
+    LINK.captures(link).map(|c| format!("{}subencoding-utf8/file/{}", &c[1], &c[2]))
+}
+
+/// "02:29:53" -> seconds
+fn hms(s: &str) -> f64 {
+    s.split(':').filter_map(|p| p.trim().parse::<f64>().ok()).fold(0.0, |a, p| a * 60.0 + p)
+}
+
+fn org_parse(v: &Value, imdb: &str) -> Vec<(String, Value, Src)> {
+    let num = imdb.trim_start_matches("tt").trim_start_matches('0');
+    let s = |x: &Value, k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| {
+            // a hash can belong to another title (a reused rip): only this one's
+            let id_movie = s(x, "IDMovieImdb");
+            if !id_movie.is_empty() && id_movie.trim_start_matches('0') != num {
+                return None;
+            }
+            let lang = two_letter(&s(x, "ISO639")).or_else(|| two_letter(&s(x, "SubLanguageID")))?;
+            let url = org_plain(&s(x, "SubDownloadLink"))?;
+            let file = s(x, "SubFileName");
+            let release = s(x, "MovieReleaseName");
+            let flag = |k: &str| s(x, k) == "1";
+            let num = |k: &str| s(x, k).parse::<f64>().unwrap_or(0.0);
+            let attr = json!({
+                "release": format!("{release} {file}"),
+                "title": if release.trim().is_empty() { file.trim_end_matches(".srt").to_owned() } else { release.trim().to_owned() },
+                "fps": num("MovieFPS"),
+                "download_count": num("SubDownloadsCnt"),
+                "hearing_impaired": flag("SubHearingImpaired"),
+                "machine_translated": flag("SubAutoTranslation"),
+                "from_trusted": flag("SubFromTrusted"),
+                "ratings": num("SubRating"),
+                "last": hms(&s(x, "SubLastTS")),
+                "hash": s(x, "MatchedBy") == "moviehash",
+            });
+            Some((lang, attr, Src::Org(s(x, "IDSubtitleFile"), url)))
+        })
+        .collect()
+}
+
+/// opensubtitles.org: one ask per language (its search takes one), by imdb id, and by the file's
+/// hash when it's known (those are made for these very bytes)
+async fn org_candidates(imdb: &str, season: Option<i64>, episode: Option<i64>, langs: &[String], hash: Option<(u64, String)>) -> Vec<(String, Value, Src)> {
+    let num: u64 = imdb.trim_start_matches("tt").parse().unwrap_or(0);
+    if num == 0 {
+        return Vec::new();
+    }
+    let mut codes: Vec<&str> = langs.iter().filter_map(|l| org_code(l)).collect();
+    codes.sort();
+    codes.dedup();
+    let ask = |path: String, ttl: i64| async move {
+        let r = Req::get(format!("{ORG}/search/{path}")).header("User-Agent", agent()).header("X-User-Agent", agent()).timeout(8);
+        match http::cached_json(&format!("orgsubs:{path}"), ttl, r).await {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!("opensubtitles.org: {e:#}");
+                Value::Null
+            }
+        }
+    };
+    // the parts in alphabetical order, the id 7 digits at least: anything else is redirected
+    let by_id = codes.iter().map(|c| {
+        let path = match (season, episode) {
+            (Some(s), Some(e)) => format!("episode-{e}/imdbid-{num:07}/season-{s}/sublanguageid-{c}"),
+            _ => format!("imdbid-{num:07}/sublanguageid-{c}"),
+        };
+        ask(path, 6 * 3600)
+    });
+    let by_hash = hash.iter().flat_map(|(size, h)| codes.iter().map(move |c| format!("moviebytesize-{size}/moviehash-{h}/sublanguageid-{c}"))).map(|p| ask(p, 24 * 3600));
+    let (a, b) = tokio::join!(futures::future::join_all(by_id), futures::future::join_all(by_hash));
+    // hash hits first: they keep their flag when the id search finds the same file again
+    b.iter().chain(a.iter()).flat_map(|v| org_parse(v, imdb)).collect()
+}
+
+/// the subtitle addons the user added (by hand or with an extension) that answer for this title
+async fn addon_list(kind: &str, id: &str) -> Vec<crate::stremio::Addon> {
+    crate::addons::list()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.enabled)
+        .filter_map(|r| r.addon)
+        // stremio's own v3 is asked already
+        .filter(|a| !a.manifest_url.starts_with(V3) && a.provides("subtitles", kind, id))
+        .collect()
+}
+
+fn addon_parse(name: &str, v: &[Value]) -> Vec<(String, Value, Src)> {
+    let wrapped = json!({ "subtitles": v });
+    v3_parse(&wrapped)
+        .into_iter()
+        .map(|(l, a, src)| match src {
+            Src::Addon(id, url) => (l, a, Src::Stremio(name.to_owned(), id, url)),
+            other => (l, a, other),
+        })
+        .collect()
+}
+
+/// one addon, asked the way stremio asks it: with the file's name, size and hash when known
+async fn addon_candidates(a: crate::stremio::Addon, imdb: String, season: Option<i64>, episode: Option<i64>, rel: Release, hash: Option<(u64, String)>) -> Vec<(String, Value, Src)> {
+    let (kind, id) = match (season, episode) {
+        (Some(s), Some(e)) => ("series", format!("{imdb}:{s}:{e}")),
+        _ => ("movie", imdb.clone()),
+    };
+    let mut extra: Vec<(&str, String)> = Vec::new();
+    if let Some((size, h)) = &hash {
+        extra.push(("videoHash", h.clone()));
+        extra.push(("videoSize", size.to_string()));
+    } else if rel.size > 0 {
+        extra.push(("videoSize", rel.size.to_string()));
+    }
+    if !rel.name.is_empty() {
+        extra.push(("filename", rel.name.clone()));
+    }
+    match crate::stremio::subtitles(&a, kind, &id, &extra).await {
+        Ok(list) => {
+            // the stremio fields, not the cut-down ones stremio::subtitles keeps
+            let raw: Vec<Value> = list.into_iter().map(|s| s.get("raw").cloned().unwrap_or(s)).collect();
+            addon_parse(&a.name, &raw)
+        }
+        Err(e) => {
+            tracing::warn!("subtitles from {}: {}", a.name, crate::config::redact(&format!("{e:#}")));
+            Vec::new()
+        }
+    }
+}
+
+/// the opensubtitles hash of the playing file: its size plus the first and last 64 kb read as
+/// little-endian u64 words. a local file is read; an http link answers two range asks
+async fn movie_hash(rel: &Release) -> Option<(u64, String)> {
+    const CHUNK: u64 = 65536;
+    let url = rel.url.clone()?;
+    let sum = |size: u64, head: &[u8], tail: &[u8]| -> Option<(u64, String)> {
+        if head.len() as u64 != CHUNK || tail.len() as u64 != CHUNK {
+            return None;
+        }
+        let words = |b: &[u8]| b.as_chunks::<8>().0.iter().map(|w| u64::from_le_bytes(*w)).fold(0u64, u64::wrapping_add);
+        Some((size, format!("{:016x}", size.wrapping_add(words(head)).wrapping_add(words(tail)))))
+    };
+    if url.starts_with("http://") || url.starts_with("https://") {
+        let range = |from: u64, to: u64| Req::get(url.clone()).header("Range", &format!("bytes={from}-{to}")).timeout(4);
+        let size = rel.size;
+        if size < 2 * CHUNK {
+            return None;
+        }
+        let (ra, rb) = (range(0, CHUNK - 1), range(size - CHUNK, size - 1));
+        let (a, b) = tokio::join!(http::send(&ra), http::send(&rb));
+        let (sa, head) = a.ok()?;
+        let (sb, tail) = b.ok()?;
+        // a server that ignores ranges sends the whole file: no hash then
+        if sa.as_u16() != 206 || sb.as_u16() != 206 {
+            return None;
+        }
+        return sum(size, &head, &tail);
+    }
+    if crate::shares::is_share(&url) {
+        return None;
+    }
+    tokio::task::spawn_blocking(move || {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut f = std::fs::File::open(&url).ok()?;
+        let size = f.metadata().ok()?.len();
+        if size < 2 * CHUNK {
+            return None;
+        }
+        let mut head = vec![0u8; CHUNK as usize];
+        let mut tail = vec![0u8; CHUNK as usize];
+        f.read_exact(&mut head).ok()?;
+        f.seek(SeekFrom::Start(size - CHUNK)).ok()?;
+        f.read_exact(&mut tail).ok()?;
+        sum(size, &head, &tail)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 /// how much the viewers' earlier picks lift a candidate: made for a group the show liked, from
 /// the same source, in the same language
 fn liked_bonus(attr: &Value, src: &Src, lang: &str, learn: &SubLearn) -> f64 {
@@ -559,26 +923,138 @@ fn ranked(set: &[String], pool: &[(String, Value, Src)], rel: &Release, learn: &
     c
 }
 
+type Pool = Vec<(String, Value, Src)>;
+
+/// which sources one round asks
+#[derive(Clone, Copy)]
+struct Ask {
+    /// the file's hash and the user's addons (a playing file; not the source list's ranking)
+    playing: bool,
+    wait: std::time::Duration,
+}
+
+/// every source for these language sets, each its own future that gives up after `ask.wait`
+async fn sources(imdb: &str, season: Option<i64>, episode: Option<i64>, sets: &[Vec<String>], rel: &Release, ask: Ask) -> Vec<futures::future::BoxFuture<'static, (String, Pool)>> {
+    use futures::FutureExt;
+    let mut langs: Vec<String> = sets.iter().flatten().cloned().collect();
+    langs.sort();
+    langs.dedup();
+    let mut out: Vec<futures::future::BoxFuture<'static, (String, Pool)>> = Vec::new();
+    if langs.is_empty() {
+        return out;
+    }
+    let limit = move |name: &str, f: futures::future::BoxFuture<'static, Pool>| {
+        let name = name.to_owned();
+        async move {
+            match tokio::time::timeout(ask.wait, f).await {
+                Ok(p) => (name, p),
+                Err(_) => {
+                    tracing::info!("subtitles: {name} took over {:.0} s, left out", ask.wait.as_secs_f64());
+                    (name, Vec::new())
+                }
+            }
+        }
+        .boxed()
+    };
+    let (imdb, rel) = (imdb.to_owned(), rel.clone());
+    // the file's hash: two small range reads, shared by the sources that use it
+    let hash = {
+        let rel = rel.clone();
+        async move {
+            if !ask.playing {
+                return None;
+            }
+            tokio::time::timeout(std::time::Duration::from_secs(3), movie_hash(&rel)).await.ok().flatten()
+        }
+        .boxed()
+        .shared()
+    };
+    if opensubtitles_on().await {
+        let (i, codes) = (imdb.clone(), os_codes(&langs));
+        out.push(limit("OpenSubtitles", async move {
+            os_candidates(&i, season, episode, &codes).await.unwrap_or_else(|e| {
+                tracing::warn!("opensubtitles: {e:#}");
+                Vec::new()
+            })
+        }.boxed()));
+    }
+    {
+        let (i, l) = (imdb.clone(), langs.clone());
+        out.push(limit("OpenSubtitles.org", async move { org_candidates(&i, season, episode, &l, None).await }.boxed()));
+    }
+    if ask.playing {
+        let (i, l, h) = (imdb.clone(), langs.clone(), hash.clone());
+        out.push(limit("OpenSubtitles.org (this file)", async move {
+            match h.await {
+                Some(h) => org_candidates(&i, season, episode, &l, Some(h)).await.into_iter().filter(|(_, a, _)| a["hash"] == true).collect(),
+                None => Vec::new(),
+            }
+        }.boxed()));
+    }
+    if crate::titlovi::on() && langs.iter().any(|l| ["sr", "hr", "bs", "sl", "mk", "en"].contains(&l.as_str())) {
+        let (i, l, t) = (imdb.clone(), langs.clone(), rel.title.clone());
+        out.push(limit("Titlovi.com", async move {
+            match crate::titlovi::search(&i, &t, season, episode, &l).await {
+                Ok(list) => list.into_iter().map(|(lang, attr, kind, id)| (lang, attr, Src::Titlovi(kind, id))).collect(),
+                Err(e) => {
+                    tracing::warn!("titlovi.com: {}", crate::config::redact(&format!("{e:#}")));
+                    Vec::new()
+                }
+            }
+        }.boxed()));
+    }
+    {
+        let i = imdb.clone();
+        out.push(limit("OpenSubtitles v3", async move {
+            v3_candidates(&i, season, episode).await.unwrap_or_else(|e| {
+                tracing::warn!("opensubtitles v3: {e:#}");
+                Vec::new()
+            })
+        }.boxed()));
+    }
+    if ask.playing {
+        let (kind, id) = match (season, episode) {
+            (Some(s), Some(e)) => ("series", format!("{imdb}:{s}:{e}")),
+            _ => ("movie", imdb.clone()),
+        };
+        for a in addon_list(kind, &id).await {
+            let (i, r, h, name) = (imdb.clone(), rel.clone(), hash.clone(), a.name.clone());
+            out.push(limit(&name, async move {
+                // stremio's own asks carry the hash when it's quick; an addon never waits long for it
+                let h = tokio::time::timeout(std::time::Duration::from_millis(1200), h).await.ok().flatten();
+                addon_candidates(a, i, season, episode, r, h).await
+            }.boxed()));
+        }
+    }
+    out
+}
+
+/// everything every source has for these sets (each within its limit)
+async fn gather(imdb: &str, season: Option<i64>, episode: Option<i64>, sets: &[Vec<String>], rel: &Release, ask: Ask) -> Pool {
+    let all = futures::future::join_all(sources(imdb, season, episode, sets, rel, ask).await).await;
+    let mut pool = Pool::new();
+    for (name, p) in all {
+        tracing::debug!("subtitles: {name} {}", p.len());
+        pool.extend(p);
+    }
+    pool
+}
+
+/// the candidates of one set, best first, each subtitle once
+fn ranked_all(set: &[String], pool: &[(String, Value, Src)], rel: &Release, learn: &SubLearn) -> Vec<Cand> {
+    let mut c = ranked(set, pool, rel, learn);
+    dedupe(&mut c);
+    c
+}
+
 /// every external subtitle of the title in the wanted languages (lang, attributes), for ranking
 /// releases before one plays. only cached or cheap lookups: no download, no quota
 pub async fn pool(imdb: &str, season: Option<i64>, episode: Option<i64>, prefs: &[String], original: Option<&str>) -> Vec<(String, Value)> {
     let sets = ranking::expand(prefs, original);
-    let mut codes: Vec<String> = sets.iter().flat_map(|s| os_codes(s)).collect();
-    codes.sort();
-    codes.dedup();
-    if codes.is_empty() {
-        return Vec::new();
-    }
-    let os = async {
-        if opensubtitles_on().await {
-            os_candidates(imdb, season, episode, &codes).await.unwrap_or_default()
-        } else {
-            Vec::new()
-        }
-    };
-    let (os, v3) = tokio::join!(os, v3_candidates(imdb, season, episode));
+    let ask = Ask { playing: false, wait: std::time::Duration::from_millis(3500) };
+    let p = gather(imdb, season, episode, &sets, &Release::default(), ask).await;
     let wanted = |l: &String| sets.iter().any(|s| s.contains(l));
-    os.into_iter().chain(v3.unwrap_or_default()).filter(|(l, _, _)| wanted(l)).map(|(l, a, _)| (l, a)).collect()
+    p.into_iter().filter(|(l, _, _)| wanted(l)).map(|(l, a, _)| (l, a)).collect()
 }
 
 /// (wanted sets with a subtitle made for this release, how many such subtitles). made for it =
@@ -589,14 +1065,203 @@ pub fn fits(pool: &[(String, Value)], sets: &[Vec<String>], rel: &Release) -> (u
     (covered.min(255) as u8, hits.len().min(255) as u8)
 }
 
-fn found(c: &Cand, path: String, name: &str, liked: bool) -> Found {
+fn found(c: &Cand, path: String, liked: bool) -> Found {
     // the release it was made for tells two of a language apart
-    let title = if c.release.is_empty() { name.to_owned() } else { c.release.clone() };
+    let title = if c.release.is_empty() { c.src.label() } else { c.release.clone() };
     Found { path, lang: c.lang.clone(), title, score: c.fit, key: c.src.key(), provider: c.src.provider().into(), src: c.src.json(), liked }
 }
 
+/// what one find round hands the player
+#[derive(Debug, Clone)]
+pub struct Delivery {
+    pub found: Vec<Found>,
+    /// a better one for a set that already has one: the preference set it is for
+    pub upgrade: Option<Vec<String>>,
+    /// its first one is for a language the viewer put above every one the file has a track for
+    pub outranks: bool,
+}
+
+/// how a find round ended
+#[derive(Debug, Clone, Default)]
+pub struct Outcome {
+    /// not one wanted language is there: no track in the file, nothing from any source
+    pub none: bool,
+}
+
+/// up to `n` of a set's candidates, downloaded, the wrong lengths skipped. the daily quota spent
+/// on opensubtitles.com stops its candidates (the free sources go on)
+async fn fill(cands: Vec<Cand>, n: usize, rel: &Release, tried: &std::collections::HashSet<String>) -> (Vec<(Cand, String)>, Vec<String>, bool) {
+    let mut got = Vec::new();
+    let mut seen = Vec::new();
+    let mut spent = false;
+    let mut wrong = 0;
+    for c in cands {
+        if got.len() >= n || wrong >= 4 {
+            break;
+        }
+        let key = c.src.key();
+        if tried.contains(&key) || (spent && c.src.metered()) {
+            continue;
+        }
+        seen.push(key);
+        match download(&c.src).await {
+            Ok(path) => match wrong_length(&path, rel) {
+                Some(why) => {
+                    tracing::info!("subtitle skipped, {why}: {}", c.release);
+                    wrong += 1;
+                }
+                None => {
+                    tracing::info!("subtitle {} from {}, fit {:.0} quality {:.1}: {}", c.lang, c.src.label(), c.fit, c.quality, c.release);
+                    got.push((c, path));
+                }
+            },
+            Err(e) => {
+                tracing::warn!("subtitle download ({}): {e:#}", c.src.label());
+                if c.src.metered() && format!("{e:#}").contains("no download link") {
+                    spent = true;
+                }
+            }
+        }
+    }
+    (got, seen, spent)
+}
+
 /// embedded = language tags of the file's own non-forced subtitle tracks (the ones the viewers
-/// reported left out). a subtitle liked with this file comes back first, embedded track or not
+/// reported left out). a subtitle liked with this file comes back first, embedded track or not.
+/// every source is asked at once; the first pick goes out once all are in or GRACE has passed,
+/// later ones only when they fit clearly better than what's on (`tx`)
+#[allow(clippy::too_many_arguments)]
+pub async fn find_live(
+    imdb: &str,
+    season: Option<i64>,
+    episode: Option<i64>,
+    prefs: &[String],
+    original: Option<&str>,
+    embedded: &[String],
+    rel: &Release,
+    learn: &SubLearn,
+    tx: tokio::sync::mpsc::UnboundedSender<Delivery>,
+) -> Result<Outcome> {
+    let all_sets = ranking::expand(prefs, original);
+    let have: Vec<String> = embedded.iter().filter_map(|t| two_letter(t)).collect();
+    let liked: Vec<&crate::matches::Sub> = learn.exact.iter().filter(|s| !s.is_embedded()).collect();
+    let missing: Vec<Vec<String>> = all_sets
+        .iter()
+        .filter(|set| !set.iter().any(|c| have.contains(c)) || liked.iter().any(|s| set.contains(&s.lang)))
+        .cloned()
+        .collect();
+    let embedded_cover = all_sets.len() > missing.len();
+    // the first preference the file covers itself: a find for one above it goes on over the file's track
+    let cover_at = all_sets.iter().position(|set| set.iter().any(|c| have.contains(c))).unwrap_or(usize::MAX);
+    let outranks = |set: &Vec<String>| all_sets.iter().position(|x| x == set).is_some_and(|i| i < cover_at);
+    if missing.is_empty() {
+        return Ok(Outcome::default());
+    }
+    let n = missing.len();
+    // per set: how many went out, and the best fit of them
+    let mut count = vec![0usize; n];
+    let mut best = vec![f64::MIN; n];
+    let mut tried: std::collections::HashSet<String> = Default::default();
+    let mut spent = false;
+
+    let mut first = Vec::new();
+    for (i, set) in missing.iter().enumerate() {
+        for s in liked.iter().filter(|s| set.contains(&s.lang)) {
+            let Some(src) = s.src.as_ref().and_then(Src::from_json) else { continue };
+            match download(&src).await {
+                Ok(path) => {
+                    let c = Cand { translated: false, fit: 100.0, lang_rank: 0, quality: 0.0, src, release: s.name.clone(), lang: s.lang.clone() };
+                    tracing::info!("subtitle {} liked with this release: {}", c.lang, c.release);
+                    tried.insert(c.src.key());
+                    first.push(found(&c, path, true));
+                    count[i] += 1;
+                    best[i] = best[i].max(100.0);
+                }
+                Err(e) => tracing::warn!("liked subtitle: {e:#}"),
+            }
+        }
+    }
+    if !first.is_empty() {
+        let _ = tx.send(Delivery { found: first, upgrade: None, outranks: false });
+    }
+
+    let start = tokio::time::Instant::now();
+    let ask = Ask { playing: true, wait: SOURCE_WAIT };
+    let mut pending: futures::stream::FuturesUnordered<_> = sources(imdb, season, episode, &missing, rel, ask).await.into_iter().collect();
+    let mut pool = Pool::new();
+    let mut fresh = false;
+    loop {
+        let done = pending.is_empty();
+        if fresh && (done || start.elapsed() >= GRACE) {
+            fresh = false;
+            // every set at once: their languages don't overlap, so neither do their downloads
+            let jobs = missing.iter().enumerate().filter_map(|(i, set)| {
+                let mut cands: Vec<Cand> = ranked_all(set, &pool, rel, learn).into_iter().filter(|c| !tried.contains(&c.src.key()) && !(spent && c.src.metered())).collect();
+                // a length that can't be this file's is known before the download (opensubtitles.org)
+                cands.retain(|c| length_off(pool.iter().find(|p| p.2 == c.src).and_then(|p| p.1.get("last")).and_then(Value::as_f64).unwrap_or(0.0), rel.duration).is_none());
+                if count[i] == 0 {
+                    (!cands.is_empty()).then_some((i, cands, PER_LANGUAGE, false))
+                } else {
+                    let top = cands.into_iter().next()?;
+                    (top.fit >= best[i] + UPGRADE_BY).then(|| (i, vec![top], 1, true))
+                }
+            });
+            let jobs: Vec<_> = jobs.collect();
+            let tried_now = tried.clone();
+            let results = futures::future::join_all(jobs.into_iter().map(|(i, cands, k, upgrade)| {
+                let tried = &tried_now;
+                async move { (i, upgrade, fill(cands, k, rel, tried).await) }
+            }))
+            .await;
+            let mut fresh_first = Vec::new();
+            let mut lead = false;
+            for (i, upgrade, (got, seen, sp)) in results {
+                tried.extend(seen);
+                spent |= sp;
+                if got.is_empty() {
+                    continue;
+                }
+                let top = got.iter().map(|(c, _)| c.fit).fold(f64::MIN, f64::max);
+                let out: Vec<Found> = got.iter().map(|(c, p)| found(c, p.clone(), false)).collect();
+                count[i] += out.len();
+                best[i] = best[i].max(top);
+                if upgrade {
+                    tracing::info!("subtitles: a better fit for {:?} came in ({top:.0})", missing[i]);
+                    let _ = tx.send(Delivery { found: out, upgrade: Some(missing[i].clone()), outranks: false });
+                } else {
+                    if fresh_first.is_empty() {
+                        lead = outranks(&missing[i]);
+                    }
+                    fresh_first.extend(out);
+                }
+            }
+            if !fresh_first.is_empty() {
+                let _ = tx.send(Delivery { found: fresh_first, upgrade: None, outranks: lead });
+            }
+        }
+        if done {
+            break;
+        }
+        // the next source, or the end of the grace time for the first pick
+        let grace = start + GRACE;
+        tokio::select! {
+            r = pending.next() => {
+                if let Some((name, p)) = r {
+                    tracing::info!("subtitles: {name} answered {} in {} ms", p.len(), start.elapsed().as_millis());
+                    fresh |= !p.is_empty();
+                    pool.extend(p);
+                }
+            }
+            _ = tokio::time::sleep_until(grace), if start.elapsed() < GRACE && !pool.is_empty() => { fresh = true; }
+        }
+        if pending.is_empty() {
+            fresh = true;
+        }
+    }
+    Ok(Outcome { none: !embedded_cover && count.iter().all(|c| *c == 0) })
+}
+
+/// find_live, all at once (the picker's search, tests)
 #[allow(clippy::too_many_arguments)]
 pub async fn find(
     imdb: &str,
@@ -608,66 +1273,11 @@ pub async fn find(
     rel: &Release,
     learn: &SubLearn,
 ) -> Result<Vec<Found>> {
-    let have: Vec<String> = embedded.iter().filter_map(|t| two_letter(t)).collect();
-    let liked: Vec<&crate::matches::Sub> = learn.exact.iter().filter(|s| !s.is_embedded()).collect();
-    let missing: Vec<Vec<String>> = ranking::expand(prefs, original)
-        .into_iter()
-        .filter(|set| !set.iter().any(|c| have.contains(c)) || liked.iter().any(|s| set.contains(&s.lang)))
-        .collect();
-    if missing.is_empty() {
-        return Ok(Vec::new());
-    }
-    let (os, v3) = candidates(imdb, season, episode, &missing).await;
-
-    let mut out: Vec<Found> = Vec::new();
-    let mut os_spent = false;
-    for set in &missing {
-        let mut got = 0;
-        for s in liked.iter().filter(|s| set.contains(&s.lang)) {
-            let Some(src) = s.src.as_ref().and_then(Src::from_json) else { continue };
-            match download(&src).await {
-                Ok(path) => {
-                    let c = Cand { translated: false, fit: 100.0, lang_rank: 0, quality: 0.0, src, release: s.name.clone(), lang: s.lang.clone() };
-                    tracing::info!("subtitle {} liked with this release: {}", c.lang, c.release);
-                    out.push(found(&c, path, "", true));
-                    got += 1;
-                }
-                Err(e) => tracing::warn!("liked subtitle: {e:#}"),
-            }
-        }
-        // a set is one preference: "balkan" takes the best fit of sr / bs / hr. opensubtitles
-        // first when it's on, v3 for whatever is still missing
-        for (pool, name) in [(&os, "OpenSubtitles"), (&v3, "OpenSubtitles v3")] {
-            if got >= PER_LANGUAGE || (name == "OpenSubtitles" && os_spent) {
-                continue;
-            }
-            for c in ranked(set, pool, rel, learn) {
-                if got >= PER_LANGUAGE {
-                    break;
-                }
-                if out.iter().any(|f| f.key == c.src.key()) {
-                    continue;
-                }
-                match download(&c.src).await {
-                    Ok(path) if wrong_length(&path, rel).is_some() => {
-                        tracing::info!("subtitle skipped, {}: {}", wrong_length(&path, rel).unwrap_or_default(), c.release);
-                    }
-                    Ok(path) => {
-                        tracing::info!("subtitle {} from {name}, fit {:.0} quality {:.1}: {}", c.lang, c.fit, c.quality, c.release);
-                        out.push(found(&c, path, name, false));
-                        got += 1;
-                    }
-                    Err(e) => {
-                        tracing::warn!("subtitle download ({name}): {e:#}");
-                        // the quota is per day: don't burn the rest of the list, v3 takes over
-                        if matches!(c.src, Src::OpenSubtitles(_)) && format!("{e:#}").contains("no download link") {
-                            os_spent = true;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    find_live(imdb, season, episode, prefs, original, embedded, rel, learn, tx).await?;
+    let mut out = Vec::new();
+    while let Ok(d) = rx.try_recv() {
+        out.extend(d.found);
     }
     Ok(out)
 }
@@ -684,7 +1294,7 @@ pub struct Listed {
     /// made for this release (or one cut the same way)
     pub fit: bool,
     pub hi: bool,
-    /// real counts only (opensubtitles.com); v3 just orders them
+    /// real counts only (opensubtitles); v3 just orders them
     pub downloads: Option<i64>,
     pub translated: bool,
 }
@@ -692,41 +1302,34 @@ pub struct Listed {
 // the last list shown, so a pick can fetch its line
 static LISTED: std::sync::LazyLock<std::sync::Mutex<Vec<Cand>>> = std::sync::LazyLock::new(Default::default);
 
-/// every subtitle found for the title in any language (opensubtitles.com only asks for the wanted
-/// ones: its search is per language), best first in each language. nothing downloaded
+/// every subtitle found for the title in any language (the searches that are per language only
+/// ask for the wanted ones), best first in each language. nothing downloaded
 pub async fn everything(imdb: &str, season: Option<i64>, episode: Option<i64>, wanted: &[String], rel: &Release, learn: &SubLearn) -> Vec<Listed> {
-    let (os, v3) = candidates(imdb, season, episode, &[wanted.to_vec()]).await;
-    let mut langs: Vec<String> = os.iter().chain(v3.iter()).map(|(l, _, _)| l.clone()).filter(|l| !l.is_empty()).collect();
+    let pool = gather(imdb, season, episode, &[wanted.to_vec()], rel, Ask { playing: true, wait: SOURCE_WAIT }).await;
+    let mut langs: Vec<String> = pool.iter().map(|(l, _, _)| l.clone()).filter(|l| !l.is_empty()).collect();
     langs.sort();
     langs.dedup();
     let mut all: Vec<Cand> = Vec::new();
-    let mut attrs: std::collections::HashMap<String, Value> = Default::default();
     for l in &langs {
-        let set = [l.clone()];
-        let mut c = ranked(&set, &os, rel, learn);
-        c.extend(ranked(&set, &v3, rel, learn));
-        order(&mut c);
-        let mut seen = std::collections::HashSet::new();
-        c.retain(|x| seen.insert(x.src.key()));
+        let mut c = ranked_all(std::slice::from_ref(l), &pool, rel, learn);
         c.truncate(40);
         all.extend(c);
     }
-    for (_, a, src) in os.iter().chain(v3.iter()) {
-        attrs.entry(src.key()).or_insert_with(|| a.clone());
-    }
+    let attrs: std::collections::HashMap<String, &Value> = pool.iter().map(|(_, a, src)| (src.key(), a)).collect();
     let out = all
         .iter()
         .map(|c| {
-            let a = attrs.get(&c.src.key()).cloned().unwrap_or(Value::Null);
+            let a = attrs.get(&c.src.key()).copied().cloned().unwrap_or(Value::Null);
+            let counted = matches!(c.src, Src::OpenSubtitles(_) | Src::Org(..));
             Listed {
                 key: c.src.key(),
                 lang: c.lang.clone(),
                 title: c.release.clone(),
-                provider: if matches!(c.src, Src::OpenSubtitles(_)) { "OpenSubtitles".into() } else { "OpenSubtitles v3".into() },
+                provider: c.src.label(),
                 made: crate::matches::sub_group_name(&c.release),
                 fit: match_score(&a, rel) >= 20.0,
                 hi: a.get("hearing_impaired").and_then(Value::as_bool).unwrap_or(false),
-                downloads: if matches!(c.src, Src::OpenSubtitles(_)) { a.get("download_count").and_then(Value::as_i64) } else { None },
+                downloads: if counted { a.get("download_count").and_then(Value::as_f64).map(|d| d as i64) } else { None },
                 translated: c.translated,
             }
         })
@@ -739,32 +1342,11 @@ pub async fn everything(imdb: &str, season: Option<i64>, episode: Option<i64>, w
 pub async fn fetch_listed(key: &str) -> Result<Found> {
     let c = LISTED.lock().unwrap().iter().find(|c| c.src.key() == key).cloned().context("that subtitle isn't in the list any more")?;
     let path = download(&c.src).await?;
-    let name = if matches!(c.src, Src::OpenSubtitles(_)) { "OpenSubtitles" } else { "OpenSubtitles v3" };
-    Ok(found(&c, path, name, false))
-}
-
-/// opensubtitles.com (when it's on) and v3 candidates for these sets
-async fn candidates(imdb: &str, season: Option<i64>, episode: Option<i64>, sets: &[Vec<String>]) -> (Vec<(String, Value, Src)>, Vec<(String, Value, Src)>) {
-    let os = if opensubtitles_on().await {
-        let mut codes: Vec<String> = sets.iter().flat_map(|s| os_codes(s)).collect();
-        codes.sort();
-        codes.dedup();
-        os_candidates(imdb, season, episode, &codes).await.unwrap_or_else(|e| {
-            tracing::warn!("opensubtitles: {e:#}");
-            Vec::new()
-        })
-    } else {
-        Vec::new()
-    };
-    let v3 = v3_candidates(imdb, season, episode).await.unwrap_or_else(|e| {
-        tracing::warn!("opensubtitles v3: {e:#}");
-        Vec::new()
-    });
-    (os, v3)
+    Ok(found(&c, path, false))
 }
 
 /// "try other subtitles": the next candidate of a language set past the ones already tried,
-/// ranked like find() across both sources. (the subtitle, how many are left after it)
+/// ranked like find() across every source. (the subtitle, how many are left after it)
 #[allow(clippy::too_many_arguments)]
 pub async fn next(
     imdb: &str,
@@ -776,15 +1358,11 @@ pub async fn next(
     skip: &std::collections::HashSet<String>,
     skip_names: &std::collections::HashSet<String>,
 ) -> Result<(Option<Found>, usize)> {
-    let (os, v3) = candidates(imdb, season, episode, &[set.to_vec()]).await;
-    let mut all = ranked(set, &os, rel, learn);
-    all.extend(ranked(set, &v3, rel, learn));
-    order(&mut all);
+    let pool = gather(imdb, season, episode, &[set.to_vec()], rel, Ask { playing: true, wait: SOURCE_WAIT }).await;
+    let mut all = ranked_all(set, &pool, rel, learn);
     // made for a release already ruled out: mostly the same file from the other source
     all.retain(|c| !skip.contains(&c.src.key()) && (c.release.is_empty() || !skip_names.contains(&c.release.to_lowercase())));
-    let mut seen = std::collections::HashSet::new();
-    all.retain(|c| seen.insert(c.src.key()));
-    // a few of the wrong length at most: every download counts against the daily quota
+    // a few of the wrong length at most: every download may count against a daily quota
     let mut wrong = 0;
     for (i, c) in all.iter().enumerate() {
         match download(&c.src).await {
@@ -792,7 +1370,7 @@ pub async fn next(
                 tracing::info!("subtitle skipped, {}: {}", wrong_length(&path, rel).unwrap_or_default(), c.release);
                 wrong += 1;
             }
-            Ok(path) => return Ok((Some(found(c, path, if matches!(c.src, Src::OpenSubtitles(_)) { "OpenSubtitles" } else { "OpenSubtitles v3" }, false)), all.len() - i - 1)),
+            Ok(path) => return Ok((Some(found(c, path, false)), all.len() - i - 1)),
             Err(e) => tracing::warn!("subtitle download: {e:#}"),
         }
     }
@@ -981,6 +1559,97 @@ mod tests {
         assert_eq!(Src::Addon("a/b.c".into(), "u".into()).key(), "ext:v3-a_b_c.srt");
     }
 
+    #[test]
+    fn org_answers() {
+        // the shape rest.opensubtitles.org returns (harry potter 1, trimmed)
+        let v = json!([
+            { "IDSubtitleFile": "1961541744", "ISO639": "sr", "SubLanguageID": "scc", "IDMovieImdb": "241527", "MatchedBy": "imdbid",
+              "SubFileName": "Hari Poter i Kamen Mudrosti.srt", "MovieReleaseName": "1080p.BluRay.EXTENDED [YTS.MX]",
+              "SubDownloadLink": "https://dl.opensubtitles.org/en/download/src-api/vrf-19ac0c53/filead/1961541744.gz",
+              "SubDownloadsCnt": "1733", "MovieFPS": "23.976", "SubHearingImpaired": "0", "SubAutoTranslation": "0", "SubLastTS": "02:29:53" },
+            { "IDSubtitleFile": "2", "ISO639": "hr", "SubLanguageID": "hrv", "IDMovieImdb": "295297", "MatchedBy": "moviehash",
+              "SubDownloadLink": "https://dl.opensubtitles.org/en/download/src-api/vrf-aa/filead/2.gz" },
+            { "IDSubtitleFile": "3", "ISO639": "en", "SubLanguageID": "eng", "IDMovieImdb": "0241527", "MatchedBy": "moviehash",
+              "SubDownloadLink": "https://dl.opensubtitles.org/en/download/src-api/vrf-bb/sid-x/filead/3.gz", "SubHearingImpaired": "1" },
+        ]);
+        let p = org_parse(&v, "tt0241527");
+        // another title's hash hit is dropped
+        assert_eq!(p.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["sr", "en"]);
+        assert_eq!(p[0].2, Src::Org("1961541744".into(), "https://dl.opensubtitles.org/en/download/src-api/vrf-19ac0c53/subencoding-utf8/file/1961541744".into()));
+        assert_eq!(p[0].1["last"], 8993.0);
+        assert_eq!(p[0].1["download_count"], 1733.0);
+        assert_eq!((p[1].1["hash"].as_bool(), p[1].1["hearing_impaired"].as_bool()), (Some(true), Some(true)));
+        assert_eq!(p[1].2, Src::Org("3".into(), "https://dl.opensubtitles.org/en/download/src-api/vrf-bb/subencoding-utf8/file/3".into()));
+        assert_eq!(org_code("sr"), Some("scc"));
+        assert_eq!(org_code("de"), Some("ger"));
+        // the hash beats every name match
+        let rel = Release { name: "x.mkv".into(), ..Default::default() };
+        assert!(match_score(&p[1].1, &rel) >= 60.0);
+        for src in [Src::Org("9".into(), "https://u".into()), Src::Stremio("Subs".into(), "1".into(), "https://u".into())] {
+            assert_eq!(Src::from_json(&src.json()), Some(src.clone()));
+        }
+    }
+
+    #[test]
+    fn ads_go_and_the_rest_stays() {
+        let t = "1\n00:00:06,000 --> 00:00:12,074\nWatch Online Movies and Series for FREE\nwww.osdb.link/lm\n\n2\n00:00:21,245 --> 00:00:23,545\nŠimširova ulica.\n";
+        assert_eq!(strip_ads(t), "2\n00:00:21,245 --> 00:00:23,545\nŠimširova ulica.\n");
+        let vtt = "WEBVTT\n\nheader\n00:00:01.000 --> 00:00:06.000\n>>OpenSubtitles v3+ v0.0.4<<\n\n1\n00:00:21.245 --> 00:00:23.545\nhi\n";
+        assert_eq!(strip_ads(vtt), "WEBVTT\n\n1\n00:00:21.245 --> 00:00:23.545\nhi\n");
+        assert_eq!(kind_of(vtt), "vtt");
+        assert_eq!(kind_of("\u{feff}1\n00:00:01,000"), "srt");
+        let plain = "1\n00:00:01,000 --> 00:00:02,000\nno ads\n";
+        assert_eq!(strip_ads(plain), plain);
+    }
+
+    #[test]
+    fn the_files_own_hash() {
+        // the reference file of the hash's docs is 12 909 756 bytes; here: a known pattern
+        let dir = std::env::temp_dir().join(format!("noonix-hash-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("v.bin");
+        let bytes: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&p, &bytes).unwrap();
+        let words = |b: &[u8]| b.as_chunks::<8>().0.iter().map(|w| u64::from_le_bytes(*w)).fold(0u64, u64::wrapping_add);
+        let want = 200_000u64.wrapping_add(words(&bytes[..65536])).wrapping_add(words(&bytes[200_000 - 65536..]));
+        let rel = Release { url: Some(p.to_string_lossy().into_owned()), ..Default::default() };
+        let got = crate::app::RUNTIME.block_on(movie_hash(&rel)).unwrap();
+        assert_eq!(got, (200_000, format!("{want:016x}")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn one_subtitle_once_across_sources() {
+        let mk = |src: Src, release: &str| Cand { translated: false, fit: 0.0, lang_rank: 0, quality: 0.0, src, release: release.into(), lang: "sr".into() };
+        let mut c = vec![
+            mk(Src::Org("1".into(), "u".into()), "A.720p-GRP"),
+            mk(Src::Org("2".into(), "v".into()), "A.720p-GRP"),
+            mk(Src::Addon("9".into(), "w".into()), "a.720p-grp"),
+            mk(Src::Addon("8".into(), "x".into()), "B.1080p"),
+        ];
+        dedupe(&mut c);
+        // two uploads on one source stay, the other source's copy goes
+        assert_eq!(c.iter().map(|x| x.src.key()).collect::<Vec<_>>(), ["ext:org-1.srt", "ext:org-2.srt", "ext:v3-8.srt"]);
+    }
+
+    /// live: XDG_* pointing at scratch dirs, then cargo test -- --ignored hp1_live
+    #[test]
+    #[ignore]
+    fn hp1_live() {
+        // the title that had no serbian (v3 alone has 13 subtitles for it, none sr/hr/bs/en)
+        let rel = Release { name: "Harry.Potter.and.the.Sorcerers.Stone.2001.EXTENDED.1080p.BluRay.x264-SPARKS".into(), group: Some("SPARKS".into()), resolution: 1080, codec: Some("AVC".into()), fps: 23.976, duration: 9180.0, ..Default::default() };
+        let t = std::time::Instant::now();
+        let found = crate::app::RUNTIME.block_on(find("tt0241527", None, None, &["balkan".into(), "en".into()], None, &[], &rel, &SubLearn::default())).unwrap();
+        eprintln!("{} found in {} ms", found.len(), t.elapsed().as_millis());
+        for f in &found {
+            eprintln!("{} {:.0} [{}] {} {}", f.lang, f.score, f.provider, f.title, f.path);
+            let text = std::fs::read_to_string(&f.path).unwrap();
+            assert!(text.len() > 1000 && !text.to_lowercase().contains("osdb.link"));
+        }
+        assert!(found.iter().any(|f| ["sr", "hr", "bs"].contains(&f.lang.as_str())));
+        assert!(found.iter().any(|f| f.lang == "en"));
+    }
+
     /// live: XDG_* pointing at scratch dirs, then cargo test -- --ignored v3_live
     #[test]
     #[ignore]
@@ -993,5 +1662,55 @@ mod tests {
         }
         assert!(found.iter().any(|f| f.lang == "en"));
         assert!(found.iter().any(|f| ["sr", "hr", "bs"].contains(&f.lang.as_str())));
+    }
+
+    /// live: XDG_* pointing at scratch dirs, then cargo test -- --ignored addon_live.
+    /// a subtitle addon added by an http address (v3's real answer, served from here) is
+    /// listed for the title, asked the way stremio asks, and its subtitle downloads
+    #[test]
+    #[ignore]
+    fn addon_live() {
+        crate::app::RUNTIME.block_on(async {
+            let (_, answer) = http::send(&Req::get(format!("{V3}/subtitles/movie/tt0241527.json")).timeout(10)).await.unwrap();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+            let seen = asked.clone();
+            tokio::spawn(async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                loop {
+                    let (mut sock, _) = listener.accept().await.unwrap();
+                    let mut buf = vec![0u8; 8192];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let path = String::from_utf8_lossy(&buf[..n]).split_whitespace().nth(1).unwrap_or("").to_owned();
+                    seen.lock().unwrap().push(path.clone());
+                    let body: Vec<u8> = if path == "/manifest.json" {
+                        json!({ "id": "test.local.subs", "name": "Local subs", "version": "1.0.0", "resources": ["subtitles"],
+                                "types": ["movie", "series"], "idPrefixes": ["tt"], "catalogs": [] }).to_string().into_bytes()
+                    } else if path.starts_with("/subtitles/movie/tt0241527") {
+                        answer.to_vec()
+                    } else {
+                        b"{\"subtitles\":[]}".to_vec()
+                    };
+                    let head = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
+                    let _ = sock.write_all(head.as_bytes()).await;
+                    let _ = sock.write_all(&body).await;
+                }
+            });
+            let row = crate::addons::add(&format!("http://127.0.0.1:{port}/manifest.json")).await.unwrap();
+            let listed = addon_list("movie", "tt0241527").await;
+            let a = listed.into_iter().find(|a| a.manifest_url.contains(&format!(":{port}/"))).expect("the added addon answers for the title");
+            let rel = Release { name: "Harry.Potter.and.the.Sorcerers.Stone.2001.1080p.BluRay.x264-SPARKS".into(), size: 9_000_000_000, ..Default::default() };
+            let found = addon_candidates(a, "tt0241527".into(), None, None, rel, None).await;
+            eprintln!("{} from the addon; asked {:?}", found.len(), asked.lock().unwrap());
+            assert!(!found.is_empty());
+            assert!(asked.lock().unwrap().iter().any(|p| p.contains("filename=Harry.Potter") && p.contains("videoSize=9000000000")));
+            let (lang, _, src) = &found[0];
+            assert!(matches!(src, Src::Stremio(n, ..) if n.starts_with("Local subs")));
+            let path = download(src).await.unwrap();
+            eprintln!("{lang} -> {path}");
+            assert!(std::fs::metadata(&path).unwrap().len() > 1000);
+            crate::addons::remove(row.id).await.unwrap();
+        });
     }
 }

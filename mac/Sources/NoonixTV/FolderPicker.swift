@@ -18,6 +18,15 @@ final class FolderPickerModel {
     var adding = false
     /// the share just added: opened once its login works
     @ObservationIgnored private var added = ""
+    /// opened to add a share (no folders before it): back from the kinds closes
+    @ObservationIgnored private var shareOnly = false
+
+    /// straight to a new network share's kind (ios: the system's picker has the folders)
+    func startShare(app: AppModel) {
+        shareOnly = true
+        adding = true
+        index = 0
+    }
     @ObservationIgnored var picked: (String) -> Void = { _ in }
     /// gone, picked or not (AppModel calls it)
     @ObservationIgnored var closed: () -> Void = {}
@@ -82,9 +91,10 @@ final class FolderPickerModel {
             }
             let parent = view["parent"] as? String ?? ""
             let parentName = (parent as NSString).lastPathComponent
-            out.append(Line(label: parent.isEmpty || parentName.isEmpty ? L("Back to the start") : L("Up to “%1”", parentName),
+            // opened for a share: its root is where it starts, nothing above it
+            if !(shareOnly && parent.isEmpty) { out.append(Line(label: parent.isEmpty || parentName.isEmpty ? L("Back to the start") : L("Up to “%1”", parentName),
                             detail: !parent.isEmpty ? view["parentLabel"] as? String ?? parent : files.isEmpty ? L("Back to where your videos may be") : L("Back to where it may be"),
-                            value: "‹", act: "up"))
+                            value: "‹", act: "up")) }
         }
         for f in view["files"] as? [[String: Any]] ?? [] {
             out.append(Line(label: f["name"] as? String ?? "", value: L("Open"), act: "file:" + (f["path"] as? String ?? "")))
@@ -113,8 +123,10 @@ final class FolderPickerModel {
                 app.toast(L("Couldn't open that folder"))
                 return
             }
-            view = v
-            index = 0
+            // the new folder's rows in place at once: no row's words turning into another's
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { view = v; index = 0 }
         }
     }
 
@@ -146,7 +158,9 @@ final class FolderPickerModel {
     }
 
     func up(app: AppModel) {
-        if adding { adding = false; index = 0 } else if path.isEmpty { app.folderPicker = nil } else { go(view["parent"] as? String ?? "", app: app) }
+        if adding, shareOnly { app.folderPicker = nil } else if adding { adding = false; index = 0 }
+        else if path.isEmpty || (shareOnly && view["shareRoot"] as? Bool == true) { app.folderPicker = nil }
+        else { go(view["parent"] as? String ?? "", app: app) }
     }
 
     func key(_ k: Key, app: AppModel) {
@@ -196,7 +210,8 @@ struct FolderPickerView: View {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
                         VStack(spacing: 0) {
-                            ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+                            // by what a row does: a new folder's rows are new rows, not the old ones rewritten
+                            ForEach(Array(lines.enumerated()), id: \.element.act) { i, l in
                                 SettingsRow(line: l, focused: model.index == i, u: u, grow: 1)
                                     .opacity(model.busy ? 0.5 : 1)
                                     .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }

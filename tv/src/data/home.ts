@@ -73,11 +73,12 @@ export function libraryRows(): RowDef[] {
     return out
 }
 
-/** local progress first, then what trakt has paused elsewhere */
+/** local progress first, then what trakt has paused elsewhere. movies: a show's episodes are up
+ * next's (resumed there), here only one paused elsewhere of a show not played on this tv */
 function continuing(): Promise<tmdb.Item[]> {
-    const local = progress.continuing().map(function (p) { return p.item })
+    const local = progress.continuing().map(function (p) { return p.item }).filter(function (it) { return it.kind === "movie" })
     const seen: { [k: string]: boolean } = {}
-    local.forEach(function (it) { seen[it.kind + ":" + it.id] = true })
+    progress.continuing().concat(progress.upNext()).forEach(function (p) { seen[p.item.kind + ":" + p.item.id] = true })
     return trakt.paused().then(function (list) {
         const more = list.filter(function (p) { return !seen[p.kind + ":" + p.tmdb] }).slice(0, 10)
         return Promise.all(more.map(function (p) {
@@ -116,10 +117,11 @@ export function row(id: string, page?: number): Promise<tmdb.Item[]> {
     if (id === "files") return files()
     if (id === "files-movie") return files("movie")
     if (id === "files-show") return files("show")
+    // every show going: the one half way through an episode (its card says which) or the next one up
     if (id === "upnext") {
-        const going: { [k: string]: boolean } = {}
-        progress.continuing().forEach(function (p) { going[p.item.kind + ":" + p.item.id] = true })
-        return Promise.resolve(progress.upNext().map(function (p) { return p.item }).filter(function (it) { return !going[it.kind + ":" + it.id] }))
+        const shows = progress.continuing().filter(function (p) { return p.item.kind === "show" }).concat(progress.upNext())
+        shows.sort(function (a, b) { return b.updated - a.updated })
+        return Promise.resolve(shows.map(function (p) { return p.item }))
     }
     if (id === "library") return Promise.resolve(progress.library())
     if (id === "history") return Promise.resolve(progress.history())

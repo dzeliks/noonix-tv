@@ -15,6 +15,13 @@ enum Theme {
     static let meta = Color(red: 0xad / 255, green: 0xad / 255, blue: 0xb0 / 255)
     static let fg3 = Color.white.opacity(0.42)
     static let accent = Color(red: 0xA5 / 255, green: 0x6B / 255, blue: 1)
+    /// the logo's plate (kitty plate.svg), dark to light: a live progress bar's fill
+    static let brand = LinearGradient(stops: [.init(color: Color(red: 0xB8 / 255, green: 0x24 / 255, blue: 0x6E / 255), location: 0),
+                                              .init(color: Color(red: 0xF0 / 255, green: 0x55 / 255, blue: 0x9F / 255), location: 0.55),
+                                              .init(color: Color(red: 1, green: 0x9B / 255, blue: 0xCF / 255), location: 1)],
+                                      startPoint: .leading, endPoint: .trailing)
+    /// white at rest, the brand while live (held, pointed at, focused)
+    static func barFill(_ live: Bool) -> AnyShapeStyle { live ? AnyShapeStyle(brand) : AnyShapeStyle(Color.white) }
     static let focusFg = Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255)
     static let cached = Color(red: 1, green: 0xD6 / 255, blue: 0x0A / 255)
     static let danger = Color(red: 1, green: 0x6F / 255, blue: 0x7D / 255)
@@ -24,6 +31,8 @@ enum Theme {
     /// content stays clear of them
     nonisolated(unsafe) static var safeSide: CGFloat = 0
     nonisolated(unsafe) static var safeBottom: CGFloat = 0
+    /// the island's room over an upright phone's header
+    nonisolated(unsafe) static var safeTop: CGFloat = 0
     /// a finger is what's in use (qml Theme.touch): the system keyboard types, no focus marks
     @MainActor static var touch: Bool { Platform.ios && PointerMode.shared.on }
     /// the system's interactive glass (ios 26 under a finger): it stretches and lights its own edge,
@@ -43,7 +52,25 @@ enum Theme {
     @MainActor static func lit(_ focused: Bool, _ over: Bool) -> Bool { focused && (!mouse || over) }
     /// the words for the remote, or for a finger (qml Theme.say)
     @MainActor static func say(_ remote: String, _ tap: String) -> String { touch ? tap : remote }
-    static func margin(_ u: CGFloat) -> CGFloat { max(96 * u, safeSide + 20 * u) }
+    /// the rail sits in the strip the system keeps clear for the camera when it fits there (iphone duo's
+    /// outer screen: 84). the plain margin already keeps that strip on both sides, so the rail needs no room
+    /// of its own then. 0: it doesn't fit (an iphone's 62, the island in its middle)
+    nonisolated(unsafe) static var railStrip: CGFloat = 0
+    static func margin(_ u: CGFloat) -> CGFloat { plainMargin(u) + (rail && railStrip == 0 ? railW + 12 : 0) }
+    /// pages the rail isn't on (a title, the player, prompts): the side margin without its room
+    static func plainMargin(_ u: CGFloat) -> CGFloat { max(96 * u, safeSide + 20 * u) }
+    /// phones: the side rail instead of the top bar (F1 step 1, landscape; dev: NOONIX_RAIL=0 brings the bar back)
+    static let railPhone = Platform.phone && ProcessInfo.processInfo.environment["NOONIX_RAIL"] != "0"
+    /// the rail only at a phone's size: a tablet-sized window (iphone duo's inner screen) gets the top bar.
+    /// RootView sets it from the size, before the pages lay out
+    nonisolated(unsafe) static var rail = railPhone
+    /// the rail's width in points: a finger's 44 plus its glass
+    static let railW: CGFloat = 60
+    /// with its words out, a moment after a tap
+    static let railWideW: CGFloat = 176
+    /// what the top bar took at the top of a page, given back under the rail: a page's top y
+    /// (a grid unit's y as if under the bar) lifted by it, never into the edge
+    static func top(_ y: CGFloat, _ u: CGFloat) -> CGFloat { rail ? max(44 * u, (y - 126) * u) : y * u }
 
     // sf pro is the system face: display/text by size, rounded for the clock
     static func display(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight) }
@@ -61,6 +88,8 @@ enum Theme {
     /// the focus lift every card and button shares (qml SpringAnimation spring 4.2, damping 0.62):
     /// a touch of give, no wobble
     static let lift = Animation.spring(response: 0.3, dampingFraction: 0.84)
+    /// the mouse coming onto or leaving something: one ease for its fill, ink, shadow and growth (qml Theme.hoverMs)
+    static let hoverEase = Animation.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.17)
     /// a row or page sliding to the focus: no overshoot, and a new target mid-way carries the speed
     /// on (a run of steps glides instead of starting from rest every time)
     static let slide = Animation.spring(response: 0.4, dampingFraction: 1)
@@ -93,6 +122,16 @@ enum Theme {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         return f.string(from: Date().addingTimeInterval(secs))
+    }
+    /// a moment past: "today at 14:20", "yesterday at 09:05", "Sat 5 Dec at 21:40"
+    static func when(_ unix: Double) -> String {
+        let d = Date(timeIntervalSince1970: unix), cal = Calendar.current
+        let ago = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: Date())).day ?? 99
+        let f = DateFormatter()
+        f.locale = UILang.shared.locale
+        f.dateFormat = "EEE d MMM"
+        let day = ago == 0 ? L("today") : ago == 1 ? L("yesterday") : f.string(from: d)
+        return L("%1 at %2", day, clock(d))
     }
     /// "today", "tomorrow", "Sat 25 Oct"
     static func day(_ iso: String) -> String {
@@ -252,6 +291,9 @@ struct TextShade {
     static func clock(u: CGFloat) -> TextShade { TextShade(u: u, strength: 0.17, reach: CGSize(width: 16, height: 6), blur: 16) }
     /// only the lines in this band (in the text's own coordinates) get a bar
     var window: ClosedRange<CGFloat>? = nil
+    /// a line's bar fades over this much at the window's edges, as its text does under a soft mask
+    /// (on/off at the line's middle flickered while the story rolled)
+    var fade: CGFloat = 0
 }
 
 /// the bars alone, unblurred: the copy behind the text draws them, the blur is the view's. a renderer's
@@ -264,8 +306,15 @@ struct ShadeBars: TextRenderer {
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
         for line in layout {
             let r = line.typographicBounds.rect
-            if let w = shade.window, !w.contains(r.midY) { continue }
-            ctx.fill(Capsule().path(in: r.insetBy(dx: -shade.reach.width * shade.u, dy: -shade.reach.height * shade.u)), with: .color(.black))
+            var a = 1.0
+            if let w = shade.window {
+                let m = r.midY, f = shade.fade
+                a = f > 0 ? Double(min(1, max(0, min(m - w.lowerBound, w.upperBound - m) / f))) : w.contains(m) ? 1 : 0
+            }
+            guard a > 0 else { continue }
+            var c = ctx
+            c.opacity = a
+            c.fill(Capsule().path(in: r.insetBy(dx: -shade.reach.width * shade.u, dy: -shade.reach.height * shade.u)), with: .color(.black))
         }
     }
 }
@@ -363,6 +412,12 @@ extension View {
                 .overlay { GlassRim(shape: shape, u: u) }
         }
     }
+}
+
+/// GlassGroup as a modifier (a chain of modifiers keeps going)
+struct GlassGroupMod: ViewModifier {
+    let spacing: CGFloat
+    func body(content: Content) -> some View { GlassGroup(spacing: spacing) { content } }
 }
 
 /// GlassEffectContainer where the system has it (glass shapes near each other melt together)

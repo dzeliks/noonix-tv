@@ -29,7 +29,16 @@ struct RailsPage: View {
 
         ZStack(alignment: .topLeading) {
             ScrollShift(scroll: rails.scroll, base: 0, slides: false) {
-                Hero(item: current, u: u, size: size, band: max(size.height * 0.475, rowsH))
+                VStack(spacing: 0) {
+                    Hero(item: current, u: u, size: size, band: max(size.height * 0.475, rowsH))
+                    // scrolled up, the hero's purple foot eases into the page under it instead of ending on a line
+                    LinearGradient(stops: [.init(color: Dusk.deep, location: 0), .init(color: Dusk.deep.opacity(0.55), location: 0.35),
+                                           .init(color: Dusk.deep.opacity(0), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(width: size.width, height: size.height * 0.6)
+                        .allowsHitTesting(false)
+                }
+                .frame(width: size.width, height: size.height, alignment: .top)
             }
 
             ScrollShift(scroll: rails.scroll, base: keyed, slides: false) {
@@ -40,7 +49,7 @@ struct RailsPage: View {
                              point: { idx in
                                  // a row behind the hero or fading out under the bar doesn't take the pointer
                                  let wheelY = rails.scroll.y
-                                 guard wheelY != nil || i >= top, y - (wheelY ?? keyed) + heights[i] / 2 >= 210 * u else { return }
+                                 guard wheelY != nil || i >= top, y - (wheelY ?? keyed) + heights[i] / 2 >= Theme.top(210, u) else { return }
                                  if app.navFocused { app.navFocused = false }
                                  rails.point(row, idx)
                              },
@@ -93,7 +102,7 @@ struct RailsPage: View {
             // a phone: the last row ends well clear of the home indicator
             rails.scroll.end = max(0, y + (app.short ? 56 * u + Theme.safeBottom : 0) - (size.height - rowsTop))
             rails.scroll.rowsTop = rowsTop
-            rails.scroll.clearY = 210 * u
+            rails.scroll.clearY = Theme.top(210, u)
             rails.scroll.height = size.height
         }
         .onChange(of: keyed, initial: true) { _, k in rails.scroll.start = k }
@@ -131,7 +140,8 @@ private struct ScrollFade: View {
                                    .init(color: .black.opacity(0.31), location: 0.5), .init(color: .black.opacity(0.1), location: 0.75),
                                    .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
         }
-        .frame(width: width, height: 340 * u)
+        // a phone's screen is short: the band ends higher, so a row of covers mid screen stays sharp
+        .frame(width: width, height: (Platform.phone ? 220 : 340) * u)
         .opacity(amount * amount * (3 - 2 * amount))
         // nothing to draw (the material samples the page every frame otherwise)
         .opacity(amount > 0 ? 1 : 0)
@@ -164,25 +174,25 @@ struct Hero: View {
         // grid units between the top bar (with air under it) and the info's bottom: a short screen
         // gets a smaller logo and fewer lines of story instead of text running into the bar
         // (a phone's top bar is smaller than the tv's)
-        let room = (size.height - infoBottom) / u - (app.short ? 135 : 165)
+        let room = (size.height - infoBottom) / u - (Theme.rail ? 44 : app.short ? 135 : 165)
         // a very short screen takes a smaller logo rather than one under the bar
         let logoH = max(app.short ? 40 : 96, min(190, room - 95 - (cur?.kind == "episode" ? 45 : 0))) * u
         // the info left, the story right: each 42 %, or half the room between the margins on a narrow
         // screen (iphone duo's outer one, its island at a side) so they never run into each other
-        let col = min(size.width * 0.42, (size.width - 2 * margin - 40 * u) / 2)
+        let col = min(size.width * 0.42, (size.width - margin - Theme.plainMargin(u) - 40 * u) / 2)
         ZStack(alignment: .bottomLeading) {
             Backdrop(url: wanted)
                 .frame(width: size.width, height: size.height)
 
             // legibility: dark from the left and towards the rows
-            LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0),
-                                   .init(color: .black.opacity(0.45), location: 0.45),
-                                   .init(color: .black.opacity(0), location: 0.8)],
+            LinearGradient(stops: [.init(color: .black.opacity(0.85), location: 0),
+                                   .init(color: .black.opacity(0.52), location: 0.45),
+                                   .init(color: .black.opacity(0.2), location: 1)],
                            startPoint: .leading, endPoint: .trailing)
-            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
-                                   .init(color: .black.opacity(0.55), location: 0.45),
-                                   .init(color: .black.opacity(0.9), location: 0.75),
-                                   .init(color: .black, location: 1)],
+            LinearGradient(stops: [.init(color: Dusk.deep.opacity(0), location: 0),
+                                   .init(color: Dusk.deep.opacity(0.55), location: 0.45),
+                                   .init(color: Dusk.deep.opacity(0.9), location: 0.75),
+                                   .init(color: Dusk.deep, location: 1)],
                            startPoint: .top, endPoint: .bottom)
                 .frame(height: size.height * 0.72)
 
@@ -259,7 +269,7 @@ struct Hero: View {
         .frame(maxHeight: max(0, height), alignment: .bottom)
         .textShade(TextShade(u: u))
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.trailing, margin)
+        .padding(.trailing, Theme.plainMargin(u))
         .padding(.bottom, infoBottom)
         .opacity(overview.isEmpty || lines < 1 ? 0 : textOpacity)
     }
@@ -278,7 +288,7 @@ struct Hero: View {
             }
             .frame(width: size.width * 0.42, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.trailing, margin)
+            .padding(.trailing, Theme.plainMargin(u))
         }
         .padding(.bottom, infoBottom)
         .transition(.opacity)
@@ -356,6 +366,9 @@ struct MetaLine: View {
                 line(genres: true, rating: true)
                 line(genres: false, rating: true)
                 line(genres: false, rating: false)
+                line(genres: false, rating: false, cert: false)
+                // a very narrow column (iphone duo's outer screen): the end time goes last, never over the story
+                line(genres: false, rating: false, cert: false, ends: false)
             }
             .frame(width: maxWidth, alignment: .leading)
         } else {
@@ -363,7 +376,7 @@ struct MetaLine: View {
         }
     }
 
-    private func line(genres: Bool, rating: Bool) -> some View {
+    private func line(genres: Bool, rating: Bool, cert: Bool = true, ends: Bool = true) -> some View {
         let episode = (item?.kind ?? details?.item.kind) == "episode"
         let runtime = episode ? (item?.runtime ?? details?.item.runtime ?? 0) : (details?.item.runtime ?? item?.runtime ?? 0)
         let remaining: Double = {
@@ -375,7 +388,7 @@ struct MetaLine: View {
         if let y = item?.year { parts.append(String(y)) }
         if genres, let g = item?.genres, !g.isEmpty { parts.append(g.prefix(2).map { Lc($0) }.joined(separator: ", ")) }
         if runtime > 0 { parts.append(Theme.runtime(runtime)) }
-        if let c = details?.certification, !c.isEmpty { parts.append(c) }
+        if cert, let c = details?.certification, !c.isEmpty { parts.append(c) }
 
         return HStack(spacing: 14 * u) {
             Text(parts.joined(separator: "  ·  ")).foregroundStyle(Theme.fg2)
@@ -383,7 +396,7 @@ struct MetaLine: View {
                 Text("★ " + (r.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(r)) : String(format: "%.1f", r)))
                     .foregroundStyle(Theme.fg2)
             }
-            if remaining > 0 {
+            if ends, remaining > 0 {
                 TimelineView(.everyMinute) { _ in
                     Text(L("Ends at %1", Theme.endsAt(remaining))).fontWeight(.semibold).foregroundStyle(Theme.fg)
                 }
