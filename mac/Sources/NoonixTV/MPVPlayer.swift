@@ -42,7 +42,7 @@ final class VideoLayer: CAMetalLayer {
 final class MPVPlayer {
     enum State: Equatable { case idle, opening, playing, ended, failed(String) }
 
-    var state: State = .idle { didSet { keepAwake() } }
+    var state: State = .idle { didSet { keepAwake(); told() } }
     var title = ""
     var subtitle: String?
     /// four times a second like qml's, and only while the controls show it: mpv says it every frame, and a
@@ -57,8 +57,10 @@ final class MPVPlayer {
     /// four times a second with the controls down too (the skip pill's check): not observed
     @ObservationIgnored var onTime: (() -> Void)?
     var duration: Double = 0
-    var paused = false { didSet { keepAwake() } }
+    var paused = false { didSet { keepAwake(); if paused != oldValue { told() } } }
     var logo: String?
+    /// the episode's still or the title's backdrop: the system's now playing picture
+    @ObservationIgnored var art: String?
     var cacheAhead: Double = 0
     /// the screen's refresh rate follows the video (qml Player.refreshMatch)
     var refreshMatch = false
@@ -232,6 +234,7 @@ final class MPVPlayer {
         title = target.title
         subtitle = target.season.map { "S\($0) · E\(target.episode ?? 0)" + (target.episodeTitle.map { "  " + $0 } ?? "") }
         logo = nil
+        art = nil
         tracks = []
         segments = []
         next = nil
@@ -253,6 +256,7 @@ final class MPVPlayer {
                 if let t = item["title"] as? String { title = t }
                 if let sub = item["subtitle"] as? String { subtitle = sub }
                 logo = item["logo"] as? String
+                art = (item["still"] as? String) ?? (item["backdrop"] as? String)
             }
             let headers = (r["headers"] as? [String] ?? []).map { $0.replacingOccurrences(of: ",", with: "\\,") }
             set("http-header-fields", headers.joined(separator: ","))
@@ -261,6 +265,8 @@ final class MPVPlayer {
             // a picked track number outlives a file in mpv: the languages choose again, and subtitles
             // turned off on this show's earlier episodes stay off
             set("aid", "auto")
+            // the picture, also after a video that ended while the app was away (background())
+            set("vid", "auto")
             set("sid", r["subsOff"] as? Bool == true ? "no" : "auto")
             set("force-media-title", title)
             set("pause", "yes")
@@ -308,7 +314,33 @@ final class MPVPlayer {
     }
     func setMuted(_ on: Bool) { set("mute", on ? "yes" : "no") }
     /// the app went to the background (ios): the video waits
+    #if os(iOS)
+    /// leaving the app (home, the screen off, another app): the sound plays on and the system's
+    /// controls take over; the picture stops (ios doesn't let the gpu draw in the background) and
+    /// comes back with the app
+    @ObservationIgnored private var hiddenVid: String?
+    func background() {
+        guard let mpv, hiddenVid == nil, state == .playing || state == .opening else { return }
+        let v = mpv_get_property_string(mpv, "vid")
+        hiddenVid = v.map { String(cString: $0) } ?? "auto"
+        mpv_free(v)
+        set("vid", "no")
+    }
+    func foreground() {
+        guard let v = hiddenVid else { return }
+        hiddenVid = nil
+        if mpv != nil, state == .playing || state == .opening { set("vid", v == "no" ? "auto" : v) }
+    }
+    /// the system's now playing follows what plays
+    private func told() {
+        NowPlaying.shared.sync(self)
+        Cast.shared.playing(state == .playing || state == .opening)
+    }
+    #else
     func background() { if mpv != nil, !paused { set("pause", "yes") } }
+    func foreground() {}
+    private func told() {}
+    #endif
     /// the player's hz button: on / off now and from now on
     func setRefreshMatch(_ on: Bool) {
         refreshMatch = on
@@ -347,6 +379,9 @@ final class MPVPlayer {
     /// leaves the video: saves the point (and scrobbles) like the tv app
     func stop(reason: String = "user") {
         stopTicks()
+        #if os(iOS)
+        hiddenVid = nil
+        #endif
         #if os(tvOS)
         TVDisplay.reset()
         #endif
@@ -446,11 +481,13 @@ final class MPVPlayer {
                     let t = data.assumingMemoryBound(to: Double.self).pointee
                     exactPosition = t
                     if abs(t - shownPos) > 1 || Date().timeIntervalSince(shownAt) >= 0.25 {
+                        // a jump: the system's clock is told the new place
+                        if abs(t - shownPos) > 1.5 { told() }
                         shownAt = Date(); shownPos = t
                         if positionShown { position = t }
                         onTime?()
                     }
-                case ("duration", MPV_FORMAT_DOUBLE): duration = data.assumingMemoryBound(to: Double.self).pointee
+                case ("duration", MPV_FORMAT_DOUBLE): duration = data.assumingMemoryBound(to: Double.self).pointee; told()
                 case ("pause", MPV_FORMAT_FLAG): paused = data.assumingMemoryBound(to: Int32.self).pointee != 0
                 case ("demuxer-cache-duration", MPV_FORMAT_DOUBLE):
                     let c = data.assumingMemoryBound(to: Double.self).pointee

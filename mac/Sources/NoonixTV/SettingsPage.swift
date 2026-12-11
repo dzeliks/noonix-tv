@@ -22,6 +22,32 @@ final class SettingsModel {
         var act = ""
         /// "brand": the app's own card at the top of about
         var kind = ""
+        /// an sf symbol before the label: what the line does at a glance (sources, profiles)
+        var symbol = ""
+
+        /// the source and profile lines' symbols, by what they do (qml SourcesFlow's symbol)
+        static func marked(_ ls: [Line]) -> [Line] {
+            ls.map { l in
+                guard !l.header, l.symbol.isEmpty else { return l }
+                var m = l
+                let a = l.act
+                m.symbol = a == "lib:on" ? "books.vertical"
+                    : a.hasPrefix("lib:remove:") || a == "lib:add" ? "folder"
+                    : a.hasPrefix("lib:share") ? "externaldrive.connected.to.line.below"
+                    : a == "lib:scan" ? "arrow.triangle.2.circlepath"
+                    : a.hasPrefix("ext:") ? "puzzlepiece.extension"
+                    : a.hasPrefix("addon:") || a == "src:url" ? "globe"
+                    : a == "src:file" ? "doc"
+                    : a.hasPrefix("cred:") ? "key"
+                    : a.hasPrefix("help:") ? "info.circle"
+                    : a == "torrents" ? "arrow.down.circle"
+                    : a == "tvserver" ? "tv"
+                    : a == "tvforget" ? "xmark"
+                    : a.hasPrefix("edit:") ? "person"
+                    : a == "add" ? "plus" : ""
+                return m
+            }
+        }
     }
 
     static var sections: [(id: String, name: String)] {
@@ -844,6 +870,12 @@ struct SettingsRow: View {
             if line.kind == "tmdb", let img = Platform.bundled("tmdb", "pdf") {
                 Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(height: 30 * u)
                     .padding(.trailing, 8 * u)
+            }
+            if !line.symbol.isEmpty {
+                Image(systemName: line.symbol).font(.system(size: 27 * u, weight: .regular))
+                    .foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
+                    .frame(width: 36 * u)
+                    .opacity(line.dim && !lit ? 0.45 : 1)
             }
             VStack(alignment: .leading, spacing: 4 * u) {
                 if !line.label.isEmpty {

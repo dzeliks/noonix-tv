@@ -144,12 +144,29 @@ struct Details: Decodable {
     var cast: [Person]?
     var more: [Item]?
     var nextAir: NextAir?
+    // the more info page (InfoView)
+    var trailer: Trailer?
+    var directors: [String]?
+    var creators: [String]?
+    var writers: [String]?
+    var studios: [String]?
+    var countries: [String]?
+    var originalTitle: String?
+    var budget: Double?
+    var revenue: Double?
+    var votes: Int?
+    var seasonCount: Int?
+    var episodeCount: Int?
 
+    struct Trailer: Decodable { var url: String; var name: String? }
     struct NextUp: Decodable { var season: Int; var episode: Int }
     struct NextAir: Decodable { var airDate: String? }
     struct Person: Decodable, Hashable { var name: String?; var role: String?; var photo: String? }
 
-    enum CodingKeys: String, CodingKey { case tagline, certification, network, status, seasons, next, cast, more, nextAir }
+    enum CodingKeys: String, CodingKey {
+        case tagline, certification, network, status, seasons, next, cast, more, nextAir
+        case trailer, directors, creators, writers, studios, countries, originalTitle, budget, revenue, votes, seasonCount, episodeCount
+    }
 
     init(from d: Decoder) throws {
         item = try Item(from: d)
@@ -163,6 +180,18 @@ struct Details: Decodable {
         cast = try? c.decode([Person].self, forKey: .cast)
         more = try? c.decode([Item].self, forKey: .more)
         nextAir = try? c.decode(NextAir.self, forKey: .nextAir)
+        trailer = try? c.decode(Trailer.self, forKey: .trailer)
+        directors = try? c.decode([String].self, forKey: .directors)
+        creators = try? c.decode([String].self, forKey: .creators)
+        writers = try? c.decode([String].self, forKey: .writers)
+        studios = try? c.decode([String].self, forKey: .studios)
+        countries = try? c.decode([String].self, forKey: .countries)
+        originalTitle = try? c.decode(String.self, forKey: .originalTitle)
+        budget = try? c.decode(Double.self, forKey: .budget)
+        revenue = try? c.decode(Double.self, forKey: .revenue)
+        votes = try? c.decode(Int.self, forKey: .votes)
+        seasonCount = try? c.decode(Int.self, forKey: .seasonCount)
+        episodeCount = try? c.decode(Int.self, forKey: .episodeCount)
     }
 }
 

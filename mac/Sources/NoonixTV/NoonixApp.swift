@@ -42,9 +42,10 @@ struct NoonixApp: App {
                 #endif
                 .task { await app.start() }
         }
-        // leaving the app pauses the video (the place is kept like a quit's)
+        // leaving the app: the phone and ipad play the sound on (the screen off too), the apple tv pauses
         .onChange(of: phase) { _, p in
             if p == .background { app.player.background() }
+            if p == .active { app.player.foreground() }
             // back from the files app: videos may have been copied in
             if p == .active { Task { _ = try? await Core.shared.raw("library.scan") } }
         }
@@ -153,6 +154,14 @@ final class Launch: NSObject, UIApplicationDelegate {
     }
 
     #if os(iOS)
+    /// a tv screen (airplay mirroring, a cable) gets a scene of its own: the video full screen there
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let c = UISceneConfiguration(name: nil, sessionRole: session.role)
+        if session.role == .windowExternalDisplayNonInteractive { c.delegateClass = TVScreenScene.self }
+        return c
+    }
+
     /// landscape, but for the player on a big phone screen (iphone duo open): turned upright, half
     /// folded like a laptop, the video sits above the fold and the controls below it (PlayerView).
     /// with the upright pages (Upright.on) a phone turns freely and the player turns it to landscape

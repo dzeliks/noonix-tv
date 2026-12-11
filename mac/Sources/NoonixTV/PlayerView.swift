@@ -51,6 +51,10 @@ struct VideoSurface: NSViewRepresentable {
 struct VideoSurface: UIViewRepresentable {
     let player: MPVPlayer
 
+    #if os(iOS)
+    // a tv screen (airplay mirroring) takes the video while it's there (ExternalScreen.swift)
+    func makeUIView(context: Context) -> UIView { VideoHome.phone(player) }
+    #else
     func makeUIView(context: Context) -> UIView {
         let v = Surface()
         v.video = player.layer
@@ -59,6 +63,7 @@ struct VideoSurface: UIViewRepresentable {
         v.backgroundColor = .black
         return v
     }
+    #endif
 
     func updateUIView(_ v: UIView, context: Context) {}
 
@@ -102,7 +107,13 @@ final class Osd {
     static weak var shared: Osd?
 
     enum Zone { case bar, row, skip, back }
-    enum Button: String { case subs, audio, match, rew, play, fwd, vol, fill, full }
+    enum Button: String { case subs, audio, match, rew, play, fwd, vol, fill, full, cast, more }
+    /// how the row fits the screen, worked out by OsdView from its widths: the match button joins the right
+    /// side when the left gets crowded, fit and airplay fold into "more", the transport leaves the middle
+    struct Row: Equatable { var matchRight = false; var more = false; var transportLeft = false; var compact = false }
+    var row = Row()
+    /// airplay (iphone, ipad): the system's list; the picture follows with screen mirroring (ExternalScreen.swift)
+    var castButton: Bool { Platform.ios && !Platform.tv }
     /// the way out is the back button top left for everyone (keys reach it going up, back arms it).
     /// the mouse also gets volume bottom right (refresh matching lives in settings)
     var mouse: Bool { Theme.mouse }
@@ -145,9 +156,15 @@ final class Osd {
         setFill(on)
     }
     var buttons: [Button] {
+        let cast: [Button] = castButton ? [.cast] : []
         // phones: play and the jumps lead the row on the left, the rest follow
-        (Platform.phone ? [.rew, .play, .fwd, .subs, .audio, .match] : [.subs, .audio, .match, .rew, .play, .fwd])
-            + (mouse ? [.vol] : []) + (fillButton ? [.fill] : []) + (fullButton ? [.full] : [])
+        if Platform.phone { return [.rew, .play, .fwd, .subs, .audio, .match] + cast + (mouse ? [.vol] : []) }
+        let tracks: [Button] = [.subs, .audio] + (row.matchRight ? [] : [.match])
+        let transport: [Button] = [.rew, .play, .fwd]
+        // the match button beside fit (the user's pick on a crowded ipad), then airplay
+        let right: [Button] = (mouse ? [.vol] : []) + (row.matchRight ? [.match] : [])
+            + (row.more ? [.more] : (fillButton ? [.fill] : []) + cast) + (fullButton ? [.full] : [])
+        return (row.transportLeft ? transport + tracks : tracks + transport) + right
     }
     /// "how's this one?" and the subtitle timing, over the left of the row
     var match: MatchModel?
@@ -420,6 +437,21 @@ final class Osd {
     var pickerLines: [TrackLine] {
         guard let picker else { return [] }
         var out: [TrackLine] = [], seen: [String: Int] = [:]
+        if picker == "more" {
+            out.append(TrackLine(kind: "", id: 0, label: L("More"), header: true))
+            if fillButton {
+                out.append(TrackLine(kind: "fill", id: 0, label: fill ? L("Fit to screen") : L("Fill the screen"),
+                                     detail: fill ? L("The whole picture, with black bars") : L("No black bars, the edges cut off")))
+            }
+            #if os(iOS)
+            if castButton {
+                let c = Cast.shared
+                out.append(TrackLine(kind: "cast", id: 0, label: "AirPlay",
+                                     detail: c.screen ? L("Playing on %1", c.name.isEmpty ? L("the TV") : c.name) : L("For the picture too, turn on Screen Mirroring")))
+            }
+            #endif
+            return out
+        }
         if picker == "audio" {
             out.append(TrackLine(kind: "", id: 0, label: L("Audio"), header: true))
             for t in player.tracks where t.type == "audio" {
@@ -653,6 +685,7 @@ final class Osd {
     func act(_ b: Button) {
         // one picker at a time, its own button closes it, anything else takes it down
         let same = (b == .subs && picker == "sub") || (b == .audio && picker == "audio") || (b == .match && match != nil)
+            || (b == .more && picker == "more")
         if picker != nil || match != nil {
             if same { picker = nil; match = nil; show(); return }
             // the open one stays until the next is up (the match panel waits on the core): no logo flash between
@@ -671,6 +704,13 @@ final class Osd {
         case .match: openMatch()
         case .vol: player.setMuted(!player.muted)
         case .fill: setFill(!fill)
+        case .cast:
+            #if os(iOS)
+            Cast.shared.pick()
+            #endif
+        case .more:
+            picker = "more"
+            pickerIndex = 1
         case .full:
             #if os(macOS)
             WindowState.shared.toggle()
@@ -683,6 +723,15 @@ final class Osd {
     func pick(_ i: Int) {
         guard let l = pickerLines[safe: i], !l.header else { return }
         if l.kind == "file" { addFile(); return }
+        if l.kind == "fill" { picker = nil; setFill(!fill); show(); return }
+        if l.kind == "cast" {
+            picker = nil
+            show()
+            #if os(iOS)
+            Cast.shared.pick()
+            #endif
+            return
+        }
         if l.kind == "timing" { picker = nil; openTiming(); return }
         if l.kind == "more" { expanded.toggle(); return }
         if l.kind == "size" {
@@ -1204,15 +1253,16 @@ final class MatchModel {
         let on = sub != nil
         var out = [Line(id: "good", icon: "checkmark.circle", label: liked ? L("Good match · saved") : L("Good match"),
                         detail: on ? L("Remember this source and subtitles") : L("Remember this source"))]
+        // the subtitle fixes together, the one done by hand first (the most used), then the release
         if on {
-            out.append(Line(id: "sync", icon: "arrow.triangle.2.circlepath", label: L("Subtitles out of sync"), detail: L("Try others, then set the timing")))
+            out.append(Line(id: "timing", icon: "slider.horizontal.3", label: L("Adjust subtitle timing"), detail: L("Move them earlier or later by hand")))
+            out.append(Line(id: "sync", icon: "arrow.triangle.2.circlepath", label: L("Find better-timed subtitles"), detail: L("These run early, late or drift")))
             out.append(Line(id: "wrong", icon: "captions.bubble", label: L("Wrong subtitles"), detail: L("Another episode, language or cut")))
         }
         // only when another source is left to move to
         if info["others"] as? Bool != false {
             out.append(Line(id: "av", icon: "film", label: L("Picture or sound problem"), detail: L("Another source, from the same spot")))
         }
-        if on { out.append(Line(id: "timing", icon: "slider.horizontal.3", label: L("Subtitle timing"), detail: L("Move them earlier or later"))) }
         return out
     }
 }
@@ -1443,6 +1493,20 @@ struct PlayerView: View {
             VideoSurface(player: player)
                 .frame(width: W, height: split?.top ?? app.size.height)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            #if os(iOS)
+            // the picture is on the tv (airplay mirroring): the phone says so, its controls work on
+            if Cast.shared.screen {
+                VStack(spacing: 14 * lowU) {
+                    Image(systemName: "airplayvideo").font(.system(size: 64 * lowU, weight: .semibold))
+                    Text(L("Playing on %1", Cast.shared.name.isEmpty ? L("the TV") : Cast.shared.name))
+                        .font(Theme.text(30 * lowU, .semibold))
+                }
+                .foregroundStyle(Theme.fg2)
+                .frame(width: W, height: split?.top ?? app.size.height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+            }
+            #endif
 
             if let osd {
                 // gone, not just see-through, while hidden: glass over a moving picture is redrawn by the
@@ -1628,9 +1692,9 @@ struct OsdView: View {
     let osd: Osd
     let u: CGFloat
     let size: CGSize
-    @State private var leftW: CGFloat = 0
     @State private var fullLeftW: CGFloat = 0
-    @State private var rightW: CGFloat = 0
+    @State private var iconW: CGFloat = 0
+    @State private var volW: CGFloat = 0
     @State private var transportW: CGFloat = 0
 
     var body: some View {
@@ -1711,11 +1775,14 @@ struct OsdView: View {
                 TrackPicker(osd: osd, u: u, size: size)
             }
             if let m = osd.match {
-                // spans the left group (subtitles, audio, match), its bottom just above the row
-                let w = max(osd.matchSpan.w, 540 * u)
+                // spans the left group (subtitles, audio, match), its bottom just above the row; with the
+                // match button on the right, it ends over that button instead
+                let right = osd.row.matchRight && !Platform.phone
+                let w = right ? min(640 * u, W - margin - rm) : max(osd.matchSpan.w, 540 * u)
+                let endX = osd.buttonFrames[.match]?.maxX ?? (W - rm)
                 MatchSheet(osd: osd, model: m, u: u)
                     .frame(width: w)
-                    .offset(x: min(osd.matchSpan.w > 0 ? osd.matchSpan.x : margin, W - w - rm))
+                    .offset(x: right ? max(margin, min(endX, W - rm) - w) : min(osd.matchSpan.w > 0 ? osd.matchSpan.x : margin, W - w - rm))
                     .frame(width: W, height: H - 140 * u, alignment: .bottomLeading)
             }
         }
@@ -1734,54 +1801,90 @@ struct OsdView: View {
             let known = !(t.lang ?? "").isEmpty && t.lang != "und"
             return (known ? Lang.name(t.lang) : L("Audio")) + (ch.isEmpty ? "" : "  ·  " + ch)
         }()
-        // a narrow screen: where the row runs into the right buttons, subtitles and audio go without
-        // their labels. phones: the capsule leads on the left, the rest follow it
-        let compact = margin + fullLeftW + 18 * u + transportW + 18 * u > W - Theme.rightMargin(u) - rightW
         let phone = Platform.phone
+        let gap = 18 * u, rm = Theme.rightMargin(u)
+        // what fits, tried in order: everything; the match button over to the right beside fit; fit and
+        // airplay folded into "more"; subtitles and audio without their labels; the transport off the
+        // middle to the left (where it can't be centred). never two rows, never a button cut off
+        let extras = (osd.fillButton ? 1 : 0) + (osd.castButton ? 1 : 0)
+        let fold = extras >= 2
+        func rightW(match: Bool, more: Bool) -> CGFloat {
+            let n = (match ? 1 : 0) + (more ? 1 : extras) + (osd.fullButton ? 1 : 0)
+            let parts = n + (volW > 0 ? 1 : 0)
+            return volW + CGFloat(n) * iconW + CGFloat(max(parts - 1, 0)) * gap
+        }
+        let centre = (W - transportW) / 2
+        func fits(_ left: CGFloat, _ right: CGFloat) -> Bool {
+            margin + left + gap <= centre && centre + transportW + gap <= W - rm - right
+        }
+        let iconsW = 2 * iconW + gap
+        let row: Osd.Row = {
+            if phone || iconW == 0 { return Osd.Row() }
+            if fits(fullLeftW + gap + iconW, rightW(match: false, more: false)) { return Osd.Row() }
+            if fits(fullLeftW, rightW(match: true, more: false)) { return Osd.Row(matchRight: true) }
+            if fold, fits(fullLeftW, rightW(match: true, more: true)) { return Osd.Row(matchRight: true, more: true) }
+            if fits(iconsW, rightW(match: true, more: fold)) { return Osd.Row(matchRight: true, more: fold, compact: true) }
+            let roomy = margin + transportW + gap + fullLeftW + gap <= W - rm - rightW(match: true, more: fold)
+            return Osd.Row(matchRight: true, more: fold, transportLeft: true, compact: !roomy)
+        }()
+        let r = osd.row
+        let compact = r.compact
         // a phone has nothing on the right (no volume, no full screen): the track buttons take that side,
         // the transport stays under the left thumb
         let toRight = phone && !osd.buttons.contains(.vol) && !osd.buttons.contains(.full) && !osd.buttons.contains(.fill)
-        let left = HStack(spacing: 18 * u) {
+        let left = HStack(spacing: gap) {
             rowButton(.subs, text: compact ? "" : subLabel, icon: "tv.subtitles", focused: focusOf(.subs))
             rowButton(.audio, text: compact ? "" : audioLabel, icon: "speaker.wave.2", focused: focusOf(.audio))
-            rowButton(.match, text: "", icon: "questionmark.circle", focused: focusOf(.match))
+            if phone || !r.matchRight { rowButton(.match, text: "", icon: "questionmark.circle", focused: focusOf(.match)) }
+            if phone, osd.castButton { rowButton(.cast, text: "", icon: "airplayvideo", focused: focusOf(.cast)) }
         }
+        let transportFirst = phone || r.transportLeft
         return ZStack(alignment: .topLeading) {
-            GlassGroup(spacing: 18 * u) {
-                HStack(spacing: 18 * u) {
-                    if toRight { Spacer(minLength: transportW + 18 * u) }
+            GlassGroup(spacing: gap) {
+                HStack(spacing: gap) {
+                    if toRight { Spacer(minLength: transportW + gap) }
                     left
-                        .padding(.leading, phone && !toRight ? transportW + 18 * u : 0)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { leftW = $0 }
-                        // the width with the labels, to know when they don't fit
+                        .padding(.leading, transportFirst && !toRight ? transportW + gap : 0)
+                        // the widths with the labels and of one round button, to know what fits
                         .background(alignment: .leading) {
-                            HStack(spacing: 18 * u) {
+                            HStack(spacing: gap) {
                                 GlassButton(text: subLabel, icon: "tv.subtitles", focused: false, u: u)
                                 GlassButton(text: audioLabel, icon: "speaker.wave.2", focused: false, u: u)
-                                GlassButton(text: "", icon: "questionmark.circle", focused: false, u: u)
                             }
                             .fixedSize()
                             .hidden()
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullLeftW = $0 }
                         }
+                        .background(alignment: .leading) {
+                            GlassButton(text: "", icon: "questionmark.circle", focused: false, u: u)
+                                .fixedSize()
+                                .hidden()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { iconW = $0 }
+                        }
                     if !toRight { Spacer(minLength: 0) }
-                    HStack(spacing: 18 * u) {
+                    HStack(spacing: gap) {
                         if osd.buttons.contains(.vol) {
                             VolumeControl(osd: osd, u: u)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { volW = $0 }
                         }
-                        if osd.buttons.contains(.fill) {
-                            rowButton(.fill, text: "", icon: osd.fill ? "rectangle.arrowtriangle.2.inward" : "rectangle.arrowtriangle.2.outward",
-                                      focused: focusOf(.fill))
+                        if !phone, r.matchRight { rowButton(.match, text: "", icon: "questionmark.circle", focused: focusOf(.match)) }
+                        if r.more {
+                            rowButton(.more, text: "", icon: "ellipsis", focused: focusOf(.more))
+                        } else {
+                            if osd.buttons.contains(.fill) {
+                                rowButton(.fill, text: "", icon: osd.fill ? "rectangle.arrowtriangle.2.inward" : "rectangle.arrowtriangle.2.outward",
+                                          focused: focusOf(.fill))
+                            }
+                            if !phone, osd.buttons.contains(.cast) { rowButton(.cast, text: "", icon: "airplayvideo", focused: focusOf(.cast)) }
                         }
                         if osd.buttons.contains(.full) {
                             rowButton(.full, text: "", icon: WindowState.shared.fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                                       focused: focusOf(.full))
                         }
                     }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rightW = $0 }
                 }
             }
-            .padding(.leading, margin).padding(.trailing, Theme.rightMargin(u))
+            .padding(.leading, margin).padding(.trailing, rm)
             .frame(width: W, height: 104 * u)
 
             // transport in one glass capsule: 14 round the 76 circles, 10 round play. iphone and ipad: as
@@ -1799,10 +1902,12 @@ struct OsdView: View {
             .nxGlass(.tinted(.white.opacity(0.12)), in: .capsule)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { transportW = $0 }
             .frame(height: 104 * u)
-            .offset(x: phone ? margin : max((W - transportW) / 2, margin + leftW + 18 * u))
+            // centred: the row above was picked so that it fits there
+            .offset(x: transportFirst ? margin : (W - transportW) / 2)
         }
         .frame(width: W, height: 104 * u, alignment: .topLeading)
         .offset(y: H - 86 * u - 52 * u)
+        .onChange(of: row, initial: true) { _, v in if osd.row != v { osd.row = v } }
     }
 
     private func rowButton(_ b: Osd.Button, text: String, icon: String, focused: Bool) -> some View {
@@ -2190,7 +2295,11 @@ struct TrackPicker: View {
         let h = min(size.height - 200 * u, linesH + 32 * u)
         let g = osd.leftGroup
         let m = Theme.plainMargin(u)
-        let w = min(size.width - m - Theme.rightMargin(u), max(g.w > 0 ? g.w : 470 * u, osd.picker == "sub" ? 760 * u : 0))
+        // "more" opens over its own button on the right
+        let more = osd.picker == "more"
+        let endX = min(osd.buttonFrames[.more]?.maxX ?? size.width, size.width - Theme.rightMargin(u))
+        let w = more ? min(size.width - m - Theme.rightMargin(u), 600 * u)
+            : min(size.width - m - Theme.rightMargin(u), max(g.w > 0 ? g.w : 470 * u, osd.picker == "sub" ? 760 * u : 0))
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
@@ -2202,7 +2311,7 @@ struct TrackPicker: View {
                                 .frame(maxWidth: .infinity, minHeight: 84 * u, alignment: .bottomLeading)
                         } else {
                             let value = l.kind == "more" ? (osd.expanded ? "⌃" : "⌄") : l.kind == "size" ? l.value
-                                : ["file", "timing"].contains(l.kind) ? "›" : l.selected ? "✓" : ""
+                                : ["file", "timing", "cast"].contains(l.kind) ? "›" : l.selected ? "✓" : ""
                             // no lift: it would eat the inset and crowd the corners
                             SettingsRow(line: SettingsModel.Line(label: l.label, detail: l.detail, value: value, dim: l.dim),
                                         focused: osd.pickerIndex == i, u: u, grow: 1)
@@ -2224,7 +2333,7 @@ struct TrackPicker: View {
         .panelGlass(40 * u, u: u, lift: -0.35)
         // from its pills' left edge, but never past the right margin (a phone: the subtitle pill sits far
         // right and the list is wider than the pills)
-        .offset(x: max(m, min(g.w > 0 ? g.x : m, size.width - m - w)), y: size.height - 140 * u - h)
+        .offset(x: more ? max(m, endX - w) : max(m, min(g.w > 0 ? g.x : m, size.width - m - w)), y: size.height - 140 * u - h)
     }
 }
 

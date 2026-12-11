@@ -122,7 +122,7 @@ final class SourcesFlow {
             out.append(Line(label: L("Open a .noonix file"), detail: Platform.ios ? L("A Noonix TV extension saved on this device") : L("A Noonix TV extension saved on this Mac"),
                             value: "+", act: "src:file"))
         }
-        return out
+        return Line.marked(out)
     }
 
     /// the debrid services an extension asked for (or with a key from before)
@@ -139,7 +139,7 @@ final class SourcesFlow {
                             value: set ? L("Change") : L("Add"), act: "cred:" + (d["key"] as? String ?? "")))
         }
         out.append(Line(label: L("What's this?"), detail: L("Debrid services in a few lines"), value: "?", act: "help:debrid"))
-        return out
+        return Line.marked(out)
     }
 
     /// torrents: once a source of the user's can answer with them, or they were decided before
@@ -164,7 +164,7 @@ final class SourcesFlow {
                 out.append(Line(label: L("Forget allowed TVs"), detail: L("Each TV asks again before it can use this device"), value: String(n), act: "tvforget"))
             }
         }
-        return out
+        return Line.marked(out)
     }
 
     private func reload() {

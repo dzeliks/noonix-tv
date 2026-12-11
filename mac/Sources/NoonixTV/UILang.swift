@@ -143,6 +143,15 @@ final class UILang: @unchecked Sendable {
         // apple tv
         "OK opens the keyboard, here or on your iPhone. Back closes this.":
             "OK otvara tastaturu, ovde ili na tvom iPhone-u. Nazad zatvara ovo.",
+        // the player's more menu, airplay
+        "More": "Još",
+        "Fit to screen": "Uklopi u ekran",
+        "Fill the screen": "Popuni ekran",
+        "The whole picture, with black bars": "Cela slika, sa crnim trakama",
+        "No black bars, the edges cut off": "Bez crnih traka, ivice se odseku",
+        "Playing on %1": "Pušta se na %1",
+        "the TV": "televizoru",
+        "For the picture too, turn on Screen Mirroring": "Za sliku uključi i Preslikavanje ekrana",
     ]
 }
 

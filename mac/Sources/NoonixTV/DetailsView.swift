@@ -122,8 +122,52 @@ final class DetailsModel: Identifiable {
 
     var startOver: Bool { isMovie && (details?.item.position ?? 0) > 60 }
 
-    enum Action { case back, play, over, sources, library }
-    var actions: [Action] { startOver ? [.play, .over, .sources, .library] : [.play, .sources, .library] }
+    enum Action { case back, play, over, sources, library, info }
+    var actions: [Action] { startOver ? [.play, .over, .sources, .library, .info] : [.play, .sources, .library, .info] }
+
+    /// the more info page over this one (InfoView): where a key is on it
+    enum InfoZone { case back, trailer, cast }
+    var infoOpen = false
+    var infoZone = InfoZone.trailer
+    var infoCast = 0
+    /// apple tv has no browser: the trailer stays a picture there
+    var canTrailer: Bool { !Platform.tv && details?.trailer != nil }
+    func openInfo() {
+        guard details != nil else { return }
+        infoZone = canTrailer ? .trailer : (details?.cast ?? []).isEmpty ? .back : .cast
+        infoCast = 0
+        withAnimation(.easeOut(duration: 0.2)) { infoOpen = true }
+    }
+    func closeInfo() { withAnimation(.easeOut(duration: 0.2)) { infoOpen = false } }
+    func playTrailer() {
+        guard let s = details?.trailer?.url, let url = URL(string: s) else { return }
+        Platform.open(url)
+    }
+    func infoKey(_ k: Key) {
+        let n = details?.cast?.count ?? 0
+        switch infoZone {
+        case .back:
+            switch k {
+            case .ok: closeInfo()
+            case .down, .right: infoZone = canTrailer ? .trailer : n > 0 ? .cast : .back
+            default: break
+            }
+        case .trailer:
+            switch k {
+            case .ok: playTrailer()
+            case .up, .left: infoZone = .back
+            case .down: if n > 0 { infoZone = .cast }
+            default: break
+            }
+        case .cast:
+            switch k {
+            case .left: if infoCast > 0 { infoCast -= 1 } else { infoZone = .back }
+            case .right: infoCast = min(n - 1, infoCast + 1)
+            case .up: infoZone = canTrailer ? .trailer : .back
+            default: break
+            }
+        }
+    }
 
     var playLabel: String {
         guard details != nil else { return L("Play") }
@@ -146,6 +190,7 @@ final class DetailsModel: Identifiable {
             app.play(t)
         case .sources: app.openSources(playTarget)
         case .library: toggleLibrary()
+        case .info: openInfo()
         }
     }
 
@@ -178,6 +223,7 @@ final class DetailsModel: Identifiable {
     }
 
     func key(_ k: Key) {
+        if infoOpen { infoKey(k); return }
         switch zone {
         case .back:
             switch k {
@@ -344,6 +390,10 @@ struct DetailsView: View {
             }
                 .offset(x: margin, y: WindowState.shared.belowLights(40 * u))
                 .transition(.opacity)
+            // the more info page over all of it (back closes it first: AppModel.back)
+            if model.infoOpen {
+                InfoView(model: model).transition(.opacity)
+            }
         }
         .onChange(of: model.zone) { old, _ in heldY = Input.pointerHolds ? heldY ?? yFor(old) : nil }
         .onChange(of: PointerMode.shared.on) { _, on in if !on { heldY = nil } }
@@ -442,6 +492,17 @@ struct DetailsView: View {
     }
 
     private func actions(u: CGFloat, margin: CGFloat) -> some View {
+        // short of room (an ipad held upright): info goes without its word first
+        return ViewThatFits(in: .horizontal) {
+            actionRow(u: u, infoWord: true)
+            actionRow(u: u, infoWord: false)
+        }
+        .frame(maxWidth: app.size.width - margin - Theme.rightMargin(u), alignment: .leading)
+        .frame(height: actionsH)
+        .padding(.leading, margin)
+    }
+
+    private func actionRow(u: CGFloat, infoWord: Bool) -> some View {
         let acts = model.actions
         return GlassGroup(spacing: 26 * u) {
             HStack(spacing: 26 * u * (tight ? 0.85 : 1)) {
@@ -449,7 +510,7 @@ struct DetailsView: View {
                     // the sources sheet over the page has the focus (qml: nothing here is lit then)
                     let focused = app.sources == nil && model.zone == .actions && min(model.action, acts.count - 1) == i
                     // tight: smaller buttons rather than the story moving up; a finger: play is the white one
-                    GlassButton(text: label(a), icon: icon(a), primary: a == .play && Theme.touch, focused: focused, u: u * (tight ? 0.85 : 1))
+                    GlassButton(text: a == .info && !infoWord ? "" : label(a), icon: icon(a), primary: a == .play && Theme.touch, focused: focused, u: u * (tight ? 0.85 : 1))
                         .opacity(a == .library && (!model.libraryReady || model.libraryBusy) ? 0.5 : 1)
                         .onContinuousHover { phase in
                             if case .active = phase, Input.hoverLive { if model.zone != .actions { model.zone = .actions }; if model.action != i { model.action = i } }
@@ -457,10 +518,9 @@ struct DetailsView: View {
                         .onTap { model.zone = .actions; model.action = i; model.act(a) }
                 }
             }
+            .fixedSize()
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionsW = $0 }
-        .frame(height: actionsH)
-        .padding(.leading, margin)
     }
 
     private func label(_ a: DetailsModel.Action) -> String {
@@ -470,6 +530,8 @@ struct DetailsView: View {
         case .over: L("Start Over")
         case .sources: L("Sources")
         case .library: L("Library")
+        // a phone: the icon alone
+        case .info: Platform.phone ? "" : L("Info")
         }
     }
 
@@ -480,6 +542,7 @@ struct DetailsView: View {
         case .over: "gobackward.10"
         case .sources: "list.bullet"
         case .library: model.inLibrary ? "checkmark" : "plus"
+        case .info: "info.circle"
         }
     }
 
@@ -777,6 +840,8 @@ struct RoundButton: View {
     let action: () -> Void
     @State private var hover = false
     @State private var box = PressRect()
+    /// the mouse button held on it (a finger comes through FingerDown)
+    @State private var pressed = false
 
     var body: some View {
         // under the mouse while it's the one in use (a key leaves it unlit, qml Theme.hover); a finger: while down
@@ -807,5 +872,12 @@ struct RoundButton: View {
             .onTap(perform: action)
             .pressBox(box)
             .onChange(of: down) { held?(down) }
+            #if !os(tvOS)
+            // the mouse held: the timing arrows run on too (the tap after a run is dropped: tapArrow)
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if held != nil, !Theme.touch, !pressed { pressed = true; held?(true) } }
+                .onEnded { _ in if pressed { pressed = false; held?(false) } },
+                including: held != nil && !Theme.touch ? .all : .subviews)
+            #endif
     }
 }

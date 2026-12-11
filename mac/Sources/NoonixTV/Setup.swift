@@ -128,6 +128,7 @@ final class SetupModel {
                 out.append(Line(label: p["name"] as? String ?? "", detail: traktName(p["trakt"] as? String), value: "›", act: "edit:\(i)"))
             }
             out.append(Line(label: L("Add Profile"), value: "+", act: "add"))
+            out = Line.marked(out)
         case "videos":
             out = app.flow.lines + app.flow.debridLines + app.flow.torrentLines
             // adding a source sits right under the library switch, not at the end of the list
@@ -139,7 +140,7 @@ final class SetupModel {
                 let set = tm["set"] as? Bool == true
                 out.append(Line(label: L("Movie and show info"), header: true))
                 out.append(Line(label: L("TMDB key"), detail: set ? L("Set up") : L("A free API key from themoviedb.org › Settings › API. Without it home stays empty"),
-                                value: set ? L("Change") : L("Add"), act: "cred:TMDB_API_KEY"))
+                                value: set ? L("Change") : L("Add"), act: "cred:TMDB_API_KEY", symbol: "key"))
             }
         case "trakt":
             for p in profiles {

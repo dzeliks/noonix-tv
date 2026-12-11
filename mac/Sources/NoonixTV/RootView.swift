@@ -297,14 +297,18 @@ struct TopNav: View {
     @State private var slideTab: Int?
 
     /// centred, unless that crowds the clock (a narrow screen, iphone duo's outer one with its island
-    /// at a side): then it moves left while the avatar keeps its air. no room for that either: the
-    /// clock goes (the status bar is hidden, so ios shows none there) and the pill stays centred
-    private func navFit(_ u: CGFloat, margin: CGFloat) -> (shift: CGFloat, clock: Bool) {
+    /// at a side): then it moves left while the avatar keeps its air. no room for that either (an
+    /// upright ipad): the pill gets a little smaller, centred between the two. too small then: the
+    /// clock goes (the status bar is hidden, so ios shows none there)
+    private func navFit(_ u: CGFloat, margin: CGFloat) -> (shift: CGFloat, clock: Bool, scale: CGFloat) {
         let half = (app.size.width - pillW) / 2 - margin
         // the clock wants real air (24 read as stuck on the duo), the avatar a little
         let right = half - clockW, left = half - 64 * u, want = 48 * u
-        guard pillW > 0, right < want else { return (0, true) }
-        return left - (want - right) >= 24 * u ? (right - want, true) : (0, false)
+        guard pillW > 0, right < want else { return (0, true, 1) }
+        if left - (want - right) >= 24 * u { return (right - want, true, 1) }
+        let side = max(clockW + want, 64 * u + 24 * u)
+        let scale = (app.size.width - 2 * margin - 2 * side) / pillW
+        return scale >= 0.74 ? (0, true, min(scale, 1)) : (0, false, 1)
     }
 
     var body: some View {
@@ -345,6 +349,7 @@ struct TopNav: View {
 
             pill(u)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillW = $0 }
+                .scaleEffect(fit.scale, anchor: .top)
                 .offset(x: fit.shift)
                 .padding(.top, top)
         }
