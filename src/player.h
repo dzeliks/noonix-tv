@@ -10,6 +10,7 @@
 #include <QTimer>
 #include <QVariantMap>
 #include <functional>
+#include <utility>
 
 struct mpv_handle;
 class Core;
@@ -50,6 +51,8 @@ class Player : public QObject
     Q_PROPERTY(int subSize READ subSize NOTIFY subSizeChanged)
     // when the line on screen came up (seconds, timing included; -1 none): only while watchSubLine is on
     Q_PROPERTY(double subStart READ subStart NOTIFY subTextChanged)
+    // android: the picture is in its small window (picture in picture), the controls stay away
+    Q_PROPERTY(bool pip READ pip NOTIFY pipChanged)
 
 public:
     // nativeVideo (windows hdr): mpv draws in its own d3d11 window instead of the qt scene
@@ -57,6 +60,12 @@ public:
     ~Player() override;
 
     mpv_handle *handle() const { return m_mpv; }
+    bool pip() const { return m_pip; }
+    void setPip(bool on)
+    {
+        if (std::exchange(m_pip, on) != on)
+            emit pipChanged();
+    }
     QString subText() const { return m_subText; }
     bool subLifted() const { return m_subLifted; }
     double subLiftPos() const { return m_subLiftPos; }
@@ -147,6 +156,7 @@ signals:
     void subDelayChanged();
     void subTextChanged();
     void subSizeChanged();
+    void pipChanged();
     void notice(const QString &text);
     void ended(bool completed);
 
@@ -185,7 +195,7 @@ private:
     bool m_renderReady = false;
     std::function<void()> m_pendingLoad;
     double m_pos = 0, m_dur = 0, m_cache = 0;
-    bool m_paused = false, m_buffering = false;
+    bool m_paused = false, m_buffering = false, m_pip = false;
     QElapsedTimer m_posEmit;
     QElapsedTimer m_stall;    // waiting for data while playing (the core counts them: "not smooth")
     QElapsedTimer m_restart;  // since the picture last (re)started: a wait right after a seek is the seek's

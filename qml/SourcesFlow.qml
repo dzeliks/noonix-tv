@@ -36,7 +36,7 @@ Item {
     readonly property var lines: {
         var out = [], l = lib || {}, on = l.on !== false, folders = l.folders || []
         out.push({ header: true, label: (Theme.android ? qsTr("On this device") : qsTr("On this PC")) })
-        out.push({ label: qsTr("Use the library"), checkable: true, checked: on, act: "lib:on",
+        out.push({ label: qsTr("Use the library"), symbol: "books", checkable: true, checked: on, act: "lib:on",
                    detail: !on ? qsTr("Off: only the sources below play")
                          : l.scanning ? qsTr("Looking through your folders…")
                          : !folders.length ? qsTr("Pick the folders your movies and shows are in")
@@ -44,32 +44,32 @@ Item {
         if (on) {
             folders.forEach(function (f) {
                 var asked = flow.removing === f.path
-                out.push({ label: f.label || f.path, value: asked ? qsTr("Press Again to Remove") : qsTr("Remove"), act: "lib:remove:" + f.path,
+                out.push({ label: f.label || f.path, symbol: "folder", value: asked ? qsTr("Press Again to Remove") : qsTr("Remove"), act: "lib:remove:" + f.path,
                            detail: asked ? qsTr("Takes it out of the library, the files stay")
                                          : Theme.counted(Theme.say(qsTr("%n video(s)  ·  OK takes it out of the library, the files stay", "", f.files), qsTr("%n video(s)  ·  tap to take it out of the library, the files stay", "", f.files), qsTr("%n video(s)  ·  click to take it out of the library, the files stay", "", f.files)), f.files) })
             })
-            out.push({ label: qsTr("Add a folder"), detail: qsTr("Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv"), value: "+", act: "lib:add" })
+            out.push({ label: qsTr("Add a folder"), symbol: "folder", detail: qsTr("Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv"), value: "+", act: "lib:add" })
             if (folders.length)
-                out.push({ label: qsTr("Look for new videos"), value: l.scanning ? "…" : qsTr("Scan"), act: "lib:scan",
+                out.push({ label: qsTr("Look for new videos"), symbol: "sync", value: l.scanning ? "…" : qsTr("Scan"), act: "lib:scan",
                            detail: (l.unmatchedNames || []).length ? qsTr("Not recognized: %1").arg(l.unmatchedNames.join(", ")) : qsTr("Runs by itself every time Noonix TV opens") })
         }
         out.push({ header: true, label: qsTr("Addons and extensions") })
         exts.forEach(function (e) {
             var missing = (e.missingKeys || [])[0]
-            out.push({ label: e.name, value: e.enabled ? "›" : qsTr("Off"), act: "ext:" + e.id,
+            out.push({ label: e.name, symbol: "puzzle", value: e.enabled ? "›" : qsTr("Off"), act: "ext:" + e.id,
                        detail: missing ? qsTr("Needs your %1 key").arg(missing.name)
                              : qsTr("Extension") + "  ·  " + Theme.counted(qsTr("%n source(s)", "", e.addons), e.addons) + (e.torrents ? "  ·  " + qsTr("torrents") : "") })
         })
         addons.forEach(function (a) {
             if (a.extension) return
-            out.push({ label: a.name, value: a.enabled ? "›" : qsTr("Off"), act: "addon:" + a.id,
+            out.push({ label: a.name, symbol: "globe", value: a.enabled ? "›" : qsTr("Off"), act: "addon:" + a.id,
                        detail: a.address + (a.formatting === "unsupported" ? "  ·  " + qsTr("Unsupported formatting") : "") + (a.lastError ? "  ·  " + qsTr("Didn't answer last time") : "") })
         })
         // one online by its link, the other a file already here: the two say which is which
-        out.push({ label: qsTr("Add an addon or extension by link"), detail: qsTr("Paste its address: a Stremio addon (ends in manifest.json) or a Noonix TV extension"), value: "+", act: "src:url" })
+        out.push({ label: qsTr("Add an addon or extension by link"), symbol: "globe", detail: qsTr("Paste its address: a Stremio addon (ends in manifest.json) or a Noonix TV extension"), value: "+", act: "src:url" })
         // android: only through the system's picker (an app can't browse files outside media folders)
         if (!Theme.android || flow.systemFiles)
-            out.push({ label: qsTr("Open a .noonix file"), value: "+", act: "src:file",
+            out.push({ label: qsTr("Open a .noonix file"), symbol: "doc", value: "+", act: "src:file",
                        detail: Theme.android ? qsTr("A Noonix TV extension saved on this device") : qsTr("A Noonix TV extension saved on this PC") })
         return out
     }
@@ -81,11 +81,11 @@ Item {
         var site = { torbox: "torbox.app › Settings", realdebrid: "real-debrid.com/apitoken", alldebrid: "alldebrid.com › Account › API keys" }
         out.push({ header: true, label: qsTr("Debrid services") })
         ds.forEach(function (d) {
-            out.push({ label: d.name, value: d.set ? qsTr("Change") : qsTr("Add"), act: "cred:" + d.key,
+            out.push({ label: d.name, symbol: "key", value: d.set ? qsTr("Change") : qsTr("Add"), act: "cred:" + d.key,
                        detail: d.set ? d.preview + (d.wanted ? "" : "  ·  " + qsTr("Nothing you added uses it now"))
                                      : qsTr("An extension of yours needs your key from %1").arg(site[d.id] || d.name) })
         })
-        out.push({ label: qsTr("What's this?"), detail: qsTr("Debrid services in a few lines"), value: "?", act: "help:debrid" })
+        out.push({ label: qsTr("What's this?"), symbol: "info", detail: qsTr("Debrid services in a few lines"), value: "?", act: "help:debrid" })
         return out
     }
 
@@ -94,17 +94,17 @@ Item {
         var t = acc.torrents || {}, out = []
         if (!t.wanted && (t.allowed === null || t.allowed === undefined)) return out
         out.push({ header: true, label: qsTr("Torrents") })
-        out.push({ label: qsTr("Allow torrents"), checkable: true, checked: t.allowed === true, act: "torrents",
+        out.push({ label: qsTr("Allow torrents"), symbol: "arrowdown", checkable: true, checked: t.allowed === true, act: "torrents",
                    detail: qsTr("Download only, at your own risk. While it's off, torrent sources stay hidden") })
-        out.push({ label: qsTr("What's this?"), detail: qsTr("Torrents in a few lines"), value: "?", act: "help:torrent" })
+        out.push({ label: qsTr("What's this?"), symbol: "info", detail: qsTr("Torrents in a few lines"), value: "?", act: "help:torrent" })
         // lg and samsung tvs stream torrents themselves; this computer can do it for them (more memory, a disk)
         if (t.allowed === true)
-            out.push({ label: qsTr("Stream torrents to TVs"), checkable: true, checked: tvs.on === true, act: "tvserver",
+            out.push({ label: qsTr("Stream torrents to TVs"), symbol: "tv", checkable: true, checked: tvs.on === true, act: "tvserver",
                        detail: !tvs.on ? qsTr("Noonix TV on an LG or Samsung TV plays torrent sources through this device. Each TV asks here first")
                              : tvs.error ? qsTranslate("core", tvs.error)
                              : qsTr("On the TV: Settings › Streaming server › %1, while Noonix TV is open here. Only on a home network you trust").arg(tvs.address || "") })
         if (t.allowed === true && tvs.on === true && tvs.allowed > 0)
-            out.push({ label: qsTr("Forget allowed TVs"), value: String(tvs.allowed), act: "tvforget",
+            out.push({ label: qsTr("Forget allowed TVs"), symbol: "xmark", value: String(tvs.allowed), act: "tvforget",
                        detail: qsTr("Each TV asks again before it can use this device") })
         return out
     }

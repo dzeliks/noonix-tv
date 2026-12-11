@@ -79,6 +79,13 @@ Item {
         // the match button: help (a question mark in a ring; a speech bubble read as subtitles, user)
         "feedback": "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 M9.3 9.4 A2.8 2.8 0 1 1 13.4 11.9 C12.5 12.4 12 13 12 13.9 V14.2 M12 17 H12.05",
         "checkcircle": "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 M8 12.2 L10.8 15 L16 9.4",
+        // setup's lines: an address online, a file here, a key, an extension
+        // cast: a screen with waves from its corner (android's cast mark)
+        "cast": "M3.5 9 V6.5 A1.5 1.5 0 0 1 5 5 H19 A1.5 1.5 0 0 1 20.5 6.5 V17.5 A1.5 1.5 0 0 1 19 19 H13.5 M3.5 19 H3.6 M3.5 15.5 A3.5 3.5 0 0 1 7 19 M3.5 12 A7 7 0 0 1 10.5 19",
+        "globe": "M3.5 12 A8.5 8.5 0 1 0 20.5 12 A8.5 8.5 0 1 0 3.5 12 M3.5 12 H20.5 M12 3.5 C8.6 7 8.6 17 12 20.5 M12 3.5 C15.4 7 15.4 17 12 20.5",
+        "doc": "M6.5 3.5 H13.5 L18.5 8.5 V20.5 H6.5 Z M13.5 3.5 V8.5 H18.5",
+        "key": "M3.5 16 A4 4 0 1 0 11.5 16 A4 4 0 1 0 3.5 16 M10.4 13.1 L19.5 4 M16.5 7 L19 9.5 M13.8 9.7 L15.8 11.7",
+        "puzzle": "M5 8 H9.2 A2.3 2.3 0 1 1 13.8 8 H18 V11.7 A2.3 2.3 0 1 1 18 16.3 V20 H5 Z",
         "folder": "M3.5 7.5 A2 2 0 0 1 5.5 5.5 H9.5 L11.5 7.5 H18.5 A2 2 0 0 1 20.5 9.5 V16.5 A2 2 0 0 1 18.5 18.5 H5.5 A2 2 0 0 1 3.5 16.5 Z",
         "server": "M4.5 5 H19.5 V10.5 H4.5 Z M4.5 13.5 H19.5 V19 H4.5 Z M8 7.8 H8.01 M8 16.2 H8.01",
         "film": "M4 5.5 H20 V18.5 H4 Z M8 5.5 V18.5 M16 5.5 V18.5 M4 9.8 H8 M4 14.2 H8 M16 9.8 H20 M16 14.2 H20",

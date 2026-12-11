@@ -12,7 +12,7 @@ FocusScope {
     property var info: null                // match.state: release, sub, marks
     readonly property bool subOn: !!(info && info.sub)
     signal closed()
-    signal chosen(string what)             // good | sync | wrong | av | timing
+    signal chosen(string what)             // good | timing | sync | wrong | av
 
     // shows once it knows what's playing: no empty header, no jump in size
     function open(x, w) {
@@ -33,16 +33,16 @@ FocusScope {
     readonly property var lines: {
         var out = [{ id: "good", icon: "checkcircle", label: liked ? qsTr("Good match · saved") : qsTr("Good match"),
                      detail: subOn ? qsTr("Remember this source and subtitles") : qsTr("Remember this source") }]
+        // the subtitle fixes together, the one done by hand first (the most used), then the release
         if (subOn) {
-            out.push({ id: "sync", icon: "sync", label: qsTr("Subtitles out of sync"), detail: qsTr("Try others, then set the timing") })
+            out.push({ id: "timing", icon: "sliders", label: qsTr("Adjust subtitle timing"),
+                       detail: Player.subDelay !== 0 ? Theme.signedSecs(Player.subDelay) + "  ·  " + (Player.subDelay > 0 ? qsTr("later") : qsTr("earlier")) : qsTr("Move them earlier or later by hand") })
+            out.push({ id: "sync", icon: "sync", label: qsTr("Find better-timed subtitles"), detail: qsTr("These run early, late or drift") })
             out.push({ id: "wrong", icon: "subtitles", label: qsTr("Wrong subtitles"), detail: qsTr("Another episode, language or cut") })
         }
         // only when another source is left to move to
         if (!info || info.others !== false)
             out.push({ id: "av", icon: "film", label: qsTr("Picture or sound problem"), detail: qsTr("Another source, from the same spot") })
-        if (subOn)
-            out.push({ id: "timing", icon: "sliders", label: qsTr("Subtitle timing"),
-                       detail: Player.subDelay !== 0 ? Theme.signedSecs(Player.subDelay) + "  ·  " + (Player.subDelay > 0 ? qsTr("later") : qsTr("earlier")) : qsTr("Move them earlier or later") })
         return out
     }
 

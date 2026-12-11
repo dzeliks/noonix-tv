@@ -584,7 +584,22 @@ FocusScope {
                         icon: page.inLibrary ? "check" : "plus"
                         text: qsTr("Library")
                         opacity: page.libraryBusy || !page.libraryReady ? 0.5 : 1
+                        KeyNavigation.left: srcBtn
+                        KeyNavigation.right: infoBtn
                         onClicked: page.toggleLibrary()
+                    }
+                    // more about it: the trailer, the whole story, the cast (Info.qml). a phone: the icon alone
+                    GlassButton {
+                        id: infoBtn
+                        glass: true
+                        source: artGlass
+                        u: page.bu
+                        icon: "info"
+                        text: Desktop.phone ? "" : qsTr("Info")
+                        enabled: !!page.details
+                        opacity: page.details ? 1 : 0.5
+                        KeyNavigation.left: wlBtn
+                        onClicked: page.openInfo()
                     }
                 }
                 Keys.onDownPressed: (seasonsRow.visible ? seasonsRow : more).forceActiveFocus()
@@ -801,6 +816,16 @@ FocusScope {
             GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0) }
         }
     }
+    // over the whole page; back closes it first (Main.back)
+    Info {
+        id: infoPage
+        anchors.fill: parent
+        z: 10
+        onClosed: infoBtn.forceActiveFocus()
+    }
+    readonly property bool infoOpen: infoPage.visible && infoPage.opacity > 0.5
+    function openInfo() { if (details) infoPage.open(details) }
+    function closeInfo() { infoPage.close() }
     RoundButton {
         id: backButton
         // in line with play under it

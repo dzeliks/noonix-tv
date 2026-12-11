@@ -138,6 +138,9 @@ class Desktop : public QObject
     Q_PROPERTY(bool tv READ tv CONSTANT)
     // android: the phone has a real haptic engine (settings › system › haptics shows then)
     Q_PROPERTY(bool canHaptic READ canHaptic CONSTANT)
+    // android phones and tablets: the system's cast screen (mirroring to a chromecast or a tv), the
+    // player's cast button opens it
+    Q_PROPERTY(bool canCast READ canCast CONSTANT)
     // how much larger than the 1920x1080 grid (phones, android tablets; dev: NOONIX_SCALE)
     Q_PROPERTY(double boost READ boost CONSTANT)
     // dev: NOONIX_GRIDW=1000, the narrowest grid before the ui shrinks (0 = the layouts' own)
@@ -186,6 +189,8 @@ public:
     // settings › system › haptics (the app flag haptics_off)
     Q_INVOKABLE void setHaptics(bool on) { m_haptics = on; }
     bool canHaptic() const;
+    bool canCast() const;
+    Q_INVOKABLE void castSettings();
     // the desktop's wallpaper picture as a url, "" when there's none (windows only for now)
     Q_INVOKABLE QString wallpaper() const;
     // dev (NOONIX_FPS): "mark <name> at <ms since the process started>" on stderr

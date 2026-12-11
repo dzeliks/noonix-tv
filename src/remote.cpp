@@ -778,6 +778,25 @@ bool Desktop::canHaptic() const
     return on;
 }
 
+bool Desktop::canCast() const
+{
+    static const bool on = [] {
+#ifdef Q_OS_ANDROID
+        return bool(QJniObject(QNativeInterface::QAndroidApplication::context()).callMethod<jboolean>("canCast", "()Z"));
+#else
+        return false;
+#endif
+    }();
+    return on;
+}
+
+void Desktop::castSettings()
+{
+#ifdef Q_OS_ANDROID
+    QJniObject(QNativeInterface::QAndroidApplication::context()).callMethod<void>("castSettings", "()V");
+#endif
+}
+
 void Desktop::haptic(const QString &kind)
 {
 #ifdef Q_OS_ANDROID

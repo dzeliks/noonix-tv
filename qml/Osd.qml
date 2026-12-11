@@ -33,10 +33,25 @@ FocusScope {
     readonly property bool fullButton: !Theme.android
     // fit or fill: a button next to full screen; phones pinch the picture instead (tablets have both)
     readonly property bool fillButton: !phone
+    // android: the system's cast screen (mirroring); a phone keeps it with the track buttons
+    readonly property bool castButton: Desktop.canCast
     // phones: play and the jumps lead the row on the left, the rest follow
     readonly property bool phone: Desktop.phone
-    readonly property var buttons: (phone ? ["rew", "play", "fwd", "subs", "audio", "match"] : ["subs", "audio", "match", "rew", "play", "fwd"])
-        .concat(mouse ? ["vol"] : [], fillButton ? ["fill"] : [], fullButton ? ["full"] : [])
+    // the row by its room: labels on and play centred; else feedback moves next to fit on the right;
+    // else the labels go; else play and the jumps lead on the left (a phone always)
+    readonly property int rowStep: phone ? 0 : rowFits(true, false) ? 0 : rowFits(true, true) ? 1 : rowFits(false, true) ? 2 : 3
+    readonly property bool matchRight: rowStep >= 1 && !phone
+    readonly property bool transportLeft: phone || rowStep === 3
+    function rowFits(labels, right) {
+        var g = 18 * u, tw = transport.width
+        var l = (labels ? subM.advanceWidth + audioM.advanceWidth + 2 * (64 + 44) * u : 2 * 76 * u) + g + (right ? 0 : 76 * u + g)
+        var r = chrome.rightFull + (right ? 76 * u + g : 0) + (castButton ? 76 * u + g : 0)
+        return Theme.margin + l + g <= (width - tw) / 2 && (width + tw) / 2 + g <= width - Theme.margin - r
+    }
+    readonly property var buttons: (transportLeft ? ["rew", "play", "fwd", "subs", "audio"] : ["subs", "audio"])
+        .concat(matchRight ? [] : ["match"], phone && castButton ? ["cast"] : [], transportLeft ? [] : ["rew", "play", "fwd"])
+        .concat(mouse ? ["vol"] : [], matchRight ? ["match"] : [], fillButton ? ["fill"] : [], !phone && castButton ? ["cast"] : [],
+                fullButton ? ["full"] : [])
     // fullscreen entered here from a window: back leaves that first, the player after
     property bool fullFromWindow: false
     function toggleFull() { fullFromWindow = !Remote.fullScreen; Remote.toggleFullScreen() }
@@ -258,8 +273,10 @@ FocusScope {
         if (segment) Player.seekTo(segment.kind === "outro" ? Math.max(0, dur - 1) : segment.end)
     }
     // the sheet spans the left group (subtitles, audio, this button), like the track picker
+    // on the right, it ends at this button
     function openMatch() {
-        var l = subsBtn.mapToItem(osd, 0, 0).x, r = matchBtn.mapToItem(osd, matchBtn.width, 0).x
+        var l = subsBtn.mapToItem(osd, 0, 0).x, r = (matchRight ? rightMatch : matchBtn).mapToItem(osd, matchBtn.width, 0).x
+        if (matchRight) l = r - Math.min(640 * u, width - 2 * Theme.margin)
         osd.rateMatch(l, r - l)
     }
     function act(b) {
@@ -276,6 +293,7 @@ FocusScope {
         else if (b === "match") openMatch()
         else if (b === "full") toggleFull()
         else if (b === "fill") Theme.videoFill = !Theme.videoFill
+        else if (b === "cast") Desktop.castSettings()
         else if (b === "vol") Player.setMuted(!Player.muted)
         else if (b === "exit") osd.exit()
         show()
@@ -766,25 +784,26 @@ FocusScope {
         TextMetrics { id: audioM; font: subM.font; text: osd.audioLabel }
         // the right row with its labels (not rightRow itself: its width follows compact)
         readonly property real rightFull: (osd.mouse ? (300 + 18) * osd.u : 0) + (osd.fullButton ? (76 + 18) * osd.u : 0) + (osd.fillButton ? (76 + 18) * osd.u : 0)
-        readonly property bool compact: Theme.margin + subM.advanceWidth + audioM.advanceWidth + 2 * (64 + 44) * osd.u + 76 * osd.u
-                                        + 3 * 18 * osd.u + transport.width + 18 * osd.u > width - Theme.margin - rightFull
+        readonly property bool compact: osd.rowStep >= 2 || osd.phone && Theme.margin + subM.advanceWidth + audioM.advanceWidth + 2 * (64 + 44) * osd.u + (osd.castButton ? 2 : 1) * 76 * osd.u
+                                        + (osd.castButton ? 4 : 3) * 18 * osd.u + transport.width + 18 * osd.u > width - Theme.margin - rightFull
         // the row at H-86: glass at rest, white when focused
         Row {
             id: leftRow
             // a phone with nothing on the right (no volume, no full screen): the track buttons take that
             // side, the transport stays under the left thumb
             readonly property bool toRight: osd.phone && !osd.mouse && !osd.fullButton && !osd.fillButton
-            x: toRight ? parent.width - Theme.margin - width : osd.phone ? transport.x + transport.width + 18 * osd.u : Theme.margin
+            x: toRight ? parent.width - Theme.margin - width : osd.transportLeft ? transport.x + transport.width + 18 * osd.u : Theme.margin
             y: parent.height - 86 * osd.u - height / 2
             spacing: 18 * osd.u
             RowButton { id: subsBtn; key: "subs"; icon: "subtitles"; text: chrome.compact ? "" : osd.subLabel }
             RowButton { id: audioBtn; key: "audio"; icon: "audio"; text: chrome.compact ? "" : osd.audioLabel }
-            RowButton { id: matchBtn; key: "match"; icon: "feedback" }
+            RowButton { id: matchBtn; key: "match"; icon: "feedback"; visible: !osd.matchRight }
+            RowButton { key: "cast"; icon: "cast"; visible: osd.phone && osd.castButton }
         }
         // transport in one glass capsule
         Item {
             id: transport
-            x: osd.phone ? Theme.margin : Math.max((parent.width - width) / 2, leftRow.x + leftRow.width + 18 * osd.u)
+            x: osd.transportLeft ? Theme.margin : (parent.width - width) / 2
             y: parent.height - 86 * osd.u - height / 2
             // 14 round the 76 circles and 10 round play: the end circles sit concentric in the capsule.
             // android: as tall as the other buttons (76), 6 round its 64 play
@@ -838,7 +857,9 @@ FocusScope {
             y: parent.height - 86 * osd.u - height / 2
             spacing: 18 * osd.u
             Volume { visible: osd.mouse; anchors.verticalCenter: parent.verticalCenter }
+            RowButton { id: rightMatch; key: "match"; icon: "feedback"; visible: osd.matchRight }
             RowButton { key: "fill"; icon: Theme.videoFill ? "fit" : "fill"; visible: osd.fillButton }
+            RowButton { key: "cast"; icon: "cast"; visible: !osd.phone && osd.castButton }
             RowButton { key: "full"; icon: Remote.fullScreen ? "unfullscreen" : "fullscreen"; visible: osd.fullButton }
         }
 

@@ -434,6 +434,7 @@ Window {
         if (menuPopup.visible) { menuPopup.visible = false; focusPage(); return }
         if (profileAdd.visible) { profileAdd.visible = false; profileReturn.forceActiveFocus(); return }
         if (profilePicker.visible) { profilePicker.close(); nav.forceActiveFocus(); return }
+        if (detailStack.length && detailsL.item && detailsL.item.infoOpen) { detailsL.item.closeInfo(); return }
         if (detailStack.length) {
             var s = detailStack.slice(); s.pop(); detailStack = s
             focusPage()
@@ -860,6 +861,13 @@ Window {
     }
     Connections {
         target: Player
+        // the small window (android picture in picture): the picture and its subtitles, nothing over them
+        function onPipChanged() {
+            if (!Player.pip) return
+            win.closePickers()
+            if (timing.visible) timing.finish(false)
+            osd.hide()
+        }
         function onStateChanged() {
             var s = Player.state
             if (win.switchingSource && (s === "playing" || s === "error")) {
@@ -906,7 +914,7 @@ Window {
         id: osd
         anchors.fill: parent
         // the tip pauses the video: no controls behind it
-        visible: win.videoUp && !matchTip.visible
+        visible: win.videoUp && !matchTip.visible && !Player.pip
         quiet: timing.visible
         focus: win.playing
         onExit: win.stopPlayback()

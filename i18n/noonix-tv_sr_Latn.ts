@@ -124,6 +124,10 @@
             <translation>Biblioteka</translation>
         </message>
         <message>
+            <source>Info</source>
+            <translation>Info</translation>
+        </message>
+        <message>
             <source>Season %1</source>
             <translation>Sezona %1</translation>
         </message>
@@ -500,6 +504,97 @@
         <message>
             <source>New episode %1</source>
             <translation>Nova epizoda %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>Info</name>
+        <message>
+            <source>Directors</source>
+            <translation>Režija</translation>
+        </message>
+        <message>
+            <source>Director</source>
+            <translation>Režija</translation>
+        </message>
+        <message>
+            <source>Created by</source>
+            <translation>Autori</translation>
+        </message>
+        <message>
+            <source>Writing</source>
+            <translation>Scenario</translation>
+        </message>
+        <message>
+            <source>Network</source>
+            <translation>Mreža</translation>
+        </message>
+        <message>
+            <source>Studios</source>
+            <translation>Studiji</translation>
+        </message>
+        <message>
+            <source>Studio</source>
+            <translation>Studio</translation>
+        </message>
+        <message>
+            <source>Countries</source>
+            <translation>Zemlje</translation>
+        </message>
+        <message>
+            <source>Country</source>
+            <translation>Zemlja</translation>
+        </message>
+        <message>
+            <source>Original title</source>
+            <translation>Originalni naslov</translation>
+        </message>
+        <message>
+            <source>Seasons</source>
+            <translation>Sezone</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n season(s)</source>
+            <translation>
+                <numerusform>%n sezona</numerusform>
+                <numerusform>%n sezone</numerusform>
+                <numerusform>%n sezona</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n episode(s)</source>
+            <translation>
+                <numerusform>%n epizoda</numerusform>
+                <numerusform>%n epizode</numerusform>
+                <numerusform>%n epizoda</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Budget</source>
+            <translation>Budžet</translation>
+        </message>
+        <message>
+            <source>Box office</source>
+            <translation>Zarada</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n vote(s)</source>
+            <translation>
+                <numerusform>%n glas</numerusform>
+                <numerusform>%n glasa</numerusform>
+                <numerusform>%n glasova</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Trailer</source>
+            <translation>Trejler</translation>
+        </message>
+        <message>
+            <source>Cast</source>
+            <translation>Glumci</translation>
+        </message>
+        <message>
+            <source>Details</source>
+            <translation>Detalji</translation>
         </message>
     </context>
     <context>
@@ -1009,14 +1104,6 @@
             <translation>Zapamti ovaj izvor</translation>
         </message>
         <message>
-            <source>Subtitles out of sync</source>
-            <translation>Titlovi kasne ili žure</translation>
-        </message>
-        <message>
-            <source>Try others, then set the timing</source>
-            <translation>Probaj druge, pa ih pomeri ručno</translation>
-        </message>
-        <message>
             <source>Wrong subtitles</source>
             <translation>Pogrešni titlovi</translation>
         </message>
@@ -1033,10 +1120,6 @@
             <translation>Drugi izvor, od istog mesta</translation>
         </message>
         <message>
-            <source>Subtitle timing</source>
-            <translation>Pomeri titlove</translation>
-        </message>
-        <message>
             <source>later</source>
             <translation>kasnije</translation>
         </message>
@@ -1045,8 +1128,20 @@
             <translation>ranije</translation>
         </message>
         <message>
-            <source>Move them earlier or later</source>
-            <translation>Ranije ili kasnije</translation>
+            <source>Adjust subtitle timing</source>
+            <translation>Podesi vreme titlova</translation>
+        </message>
+        <message>
+            <source>Move them earlier or later by hand</source>
+            <translation>Ručno ih pomeri ranije ili kasnije</translation>
+        </message>
+        <message>
+            <source>Find better-timed subtitles</source>
+            <translation>Nađi titlove koji se bolje poklapaju</translation>
+        </message>
+        <message>
+            <source>These run early, late or drift</source>
+            <translation>Ovi žure, kasne ili beže</translation>
         </message>
         <message>
             <source>How's this one?</source>

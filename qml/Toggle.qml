@@ -10,6 +10,7 @@ Item {
     property bool checked: false
     property string badge: ""            // a rank number for ordered choices
     property url icon: ""                // a wide logo before the label (credits)
+    property string symbol: ""           // a line icon before the label: what the line does at a glance
     property bool focused: false
     property bool dim: false             // nothing to do here right now: greyed out
     property bool selected: false        // the one picked (a section): a faint capsule while it isn't lit
@@ -49,9 +50,19 @@ Item {
         fillMode: Image.PreserveAspectFit
         smooth: true
     }
+    Symbol {
+        id: sy
+        visible: t.symbol !== ""
+        name: t.symbol
+        anchors { left: parent.left; leftMargin: 28 * t.u; verticalCenter: parent.verticalCenter }
+        width: visible ? 36 * t.u : 0; height: 36 * t.u
+        weight: 1.9
+        color: t.lit ? Theme.focusFg : Theme.fg2
+        opacity: t.dim && !t.lit ? 0.45 : 1
+    }
     Column {
         id: texts
-        anchors { left: ic.visible ? ic.right : parent.left; leftMargin: (ic.visible ? 26 : 30) * t.u; right: side.left; rightMargin: 20 * t.u; verticalCenter: parent.verticalCenter }
+        anchors { left: ic.visible ? ic.right : sy.visible ? sy.right : parent.left; leftMargin: (ic.visible ? 26 : sy.visible ? 22 : 30) * t.u; right: side.left; rightMargin: 20 * t.u; verticalCenter: parent.verticalCenter }
         spacing: 4 * t.u
         opacity: t.dim && !t.lit ? 0.45 : 1
         Text {

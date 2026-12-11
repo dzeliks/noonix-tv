@@ -123,8 +123,8 @@ FocusScope {
             out.push({ label: "English", checkable: true, checked: Desktop.language === "en", act: "uilang:en" })
             out.push({ label: "Srpski", checkable: true, checked: Desktop.language === "sr", act: "uilang:sr" })
         } else if (name === "profiles") {
-            (s.profiles || []).forEach(function (p, i) { out.push({ label: p.name, detail: setup.modeName(p.trakt), checkable: false, value: "›", act: "edit:" + i }) })
-            out.push({ label: qsTr("Add Profile"), checkable: false, value: "+", act: "add" })
+            (s.profiles || []).forEach(function (p, i) { out.push({ label: p.name, symbol: "person", detail: setup.modeName(p.trakt), checkable: false, value: "›", act: "edit:" + i }) })
+            out.push({ label: qsTr("Add Profile"), symbol: "plus", checkable: false, value: "+", act: "add" })
         } else if (name === "videos") {
             out = out.concat(flow.lines, flow.debridLines, flow.torrentLines)
             // adding a source sits right under the library switch, not at the end of the list
@@ -134,7 +134,7 @@ FocusScope {
             if (at >= 0) out.splice.apply(out, [at + 1, 0].concat(add)); else out = out.concat(add)
             if (acc.tmdb && !acc.tmdb.builtin) {
                 out.push({ header: true, label: qsTr("Movie and show info") })
-                out.push({ label: qsTr("TMDB key"), detail: acc.tmdb.set ? qsTr("Set up") : qsTr("A free API key from themoviedb.org › Settings › API. Without it home stays empty"),
+                out.push({ label: qsTr("TMDB key"), symbol: "key", detail: acc.tmdb.set ? qsTr("Set up") : qsTr("A free API key from themoviedb.org › Settings › API. Without it home stays empty"),
                            checkable: false, value: acc.tmdb.set ? qsTr("Change") : qsTr("Add"), act: "cred:TMDB_API_KEY" })
             }
         } else if (name === "trakt") {
@@ -544,6 +544,7 @@ FocusScope {
                             checkable: !!modelData.checkable
                             checked: !!modelData.checked
                             badge: modelData.badge || ""
+                            symbol: modelData.symbol || ""
                             grow: 1
                             inert: !modelData.act && !modelData.checkable
                             focused: list.currentIndex === index && list.activeFocus

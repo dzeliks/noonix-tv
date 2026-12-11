@@ -483,6 +483,11 @@ T = {
     "Add a subtitle file": "Dodavanje fajla s titlom",
     # ---- match sheet
     "How's this one?": "Ima problema?",
+    # ---- 1.6.0: feedback, the subtitle fixes told apart
+    "Adjust subtitle timing": "Podesi vreme titlova",
+    "Move them earlier or later by hand": "Ručno ih pomeri ranije ili kasnije",
+    "Find better-timed subtitles": "Nađi titlove koji se bolje poklapaju",
+    "These run early, late or drift": "Ovi žure, kasne ili beže",
     "Good match · saved": "Sve je u redu · zapamćeno",
     "Good match": "Sve je u redu",
     "Remember this source and subtitles": "Zapamti ovaj izvor i titlove",
@@ -1009,6 +1014,24 @@ T = {
     "Or type it on your phone: scan the code, or open %1": "Ili ukucaj na telefonu: skeniraj kod ili otvori %1",
     "Or type it on your phone": "Ili ukucaj na telefonu",
     "Scan it with the camera, or open": "Skeniraj kamerom ili otvori",
+    # more info (Info.qml)
+    "Info": "Info",
+    "Directors": "Režija",
+    "Director": "Režija",
+    "Created by": "Autori",
+    "Writing": "Scenario",
+    "Network": "Mreža",
+    "Studios": "Studiji",
+    "Studio": "Studio",
+    "Countries": "Zemlje",
+    "Country": "Zemlja",
+    "Original title": "Originalni naslov",
+    "Seasons": "Sezone",
+    "Budget": "Budžet",
+    "Box office": "Zarada",
+    "Trailer": "Trejler",
+    "Cast": "Glumci",
+    "Details": "Detalji",
 }
 
 # the same english, another meaning
@@ -1027,6 +1050,8 @@ PLURALS = {
     "%n video(s)  ·  tap to take it out of the library, the files stay": ["%n snimak  ·  dodirni da ga izvadiš iz biblioteke, fajlovi ostaju", "%n snimka  ·  dodirni da ga izvadiš iz biblioteke, fajlovi ostaju", "%n snimaka  ·  dodirni da ga izvadiš iz biblioteke, fajlovi ostaju"],
     "%n video(s)  ·  click to take it out of the library, the files stay": ["%n snimak  ·  klikni da ga izvadiš iz biblioteke, fajlovi ostaju", "%n snimka  ·  klikni da ga izvadiš iz biblioteke, fajlovi ostaju", "%n snimaka  ·  klikni da ga izvadiš iz biblioteke, fajlovi ostaju"],
     "%n season(s)": ["%n sezona", "%n sezone", "%n sezona"],
+    "%n episode(s)": ["%n epizoda", "%n epizode", "%n epizoda"],
+    "%n vote(s)": ["%n glas", "%n glasa", "%n glasova"],
     "%n more to try": ["još %n opcija", "još %n opcije", "još %n opcija"],
     "Adds %n source(s) from %1": ["Dodaje %n izvor sa %1", "Dodaje %n izvora sa %1", "Dodaje %n izvora sa %1"],
     "%n torrent source(s) hidden": ["%n torent izvor skriven", "%n torent izvora skrivena", "%n torent izvora skriveno"],

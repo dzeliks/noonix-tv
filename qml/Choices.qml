@@ -83,6 +83,7 @@ FocusScope {
                     width: list.width
                     label: modelData.label
                     detail: modelData.detail || ""
+                    symbol: modelData.symbol || ""
                     checkable: false
                     value: modelData.id === ch.current ? "✓" : ""
                     focused: ListView.isCurrentItem && list.activeFocus
