@@ -515,6 +515,8 @@ struct SetupView: View {
     var body: some View {
         let u = app.u
         let lines = model.lines(app: app)
+        // the page's own margins either side when the screen is narrower (an ipad held upright)
+        let paneW = min(1100 * u, app.size.width - Theme.plainMargin(u) - Theme.rightMargin(u))
         let bottomPad = max(40 * u, Theme.safeBottom + 28 * u)
         // a step taller than the screen: it scrolls, the buttons stay at the bottom. a
         // phone always: switching layouts by the measured height jumped the box for a frame
@@ -526,7 +528,7 @@ struct SetupView: View {
                     ScrollViewReader { proxy in
                         ScrollView(.vertical) {
                             head(lines, u)
-                                .frame(width: 1100 * u, alignment: .leading)
+                                .frame(width: paneW, alignment: .leading)
                                 // a short step sits in the middle, like the window it is elsewhere
                                 .frame(minHeight: max(0, app.size.height - 40 * u - under), alignment: .center)
                                 .padding(.top, 40 * u)
@@ -548,7 +550,7 @@ struct SetupView: View {
                         .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
                     }
                     buttons(u)
-                        .frame(width: 1100 * u, alignment: .leading)
+                        .frame(width: paneW, alignment: .leading)
                         .padding(.bottom, bottomPad)
                         .frame(maxWidth: .infinity)
                 }
@@ -557,7 +559,7 @@ struct SetupView: View {
                     head(lines, u)
                     buttons(u)
                 }
-                .frame(width: 1100 * u, alignment: .leading)
+                .frame(width: paneW, alignment: .leading)
             }
         }
         .opacity(model.paneOpacity)
