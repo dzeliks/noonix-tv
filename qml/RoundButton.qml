@@ -11,6 +11,7 @@ Item {
     // button itself and showed it blurred under it
     property GlassSource source: null
     signal clicked()
+    readonly property bool down: pt.down
     readonly property bool hovered: Theme.hover(pt)
     property bool lit: false              // white without the mouse too (back armed by a key)
     // a finger down lights and swells it like the mouse does, it springs back on lift

@@ -772,6 +772,8 @@ struct RoundButton: View {
     var size: CGFloat = 64
     /// white without the mouse too (the player's back, armed by a key)
     var lit = false
+    /// a finger down on it / lifted (the timing arrows run on while held)
+    var held: ((Bool) -> Void)? = nil
     let action: () -> Void
     @State private var hover = false
     @State private var box = PressRect()
@@ -804,5 +806,6 @@ struct RoundButton: View {
             }
             .onTap(perform: action)
             .pressBox(box)
+            .onChange(of: down) { held?(down) }
     }
 }

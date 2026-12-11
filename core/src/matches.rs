@@ -122,16 +122,17 @@ pub fn watched(c: &Connection, rel: &Rel, sub: Option<&Sub>) -> Result<()> {
 }
 
 /// timing set by hand: kept with the pair, and a sync report on it is settled
+/// timing kept by hand: the subtitle is a keeper too, so the show's next episodes pick one of its kind
+/// (same source, made for the same group) and the timing comes with it (offset_for)
 pub fn set_offset(c: &Connection, rel: &Rel, sub: &Sub, ms: i64) -> Result<()> {
     c.execute(
         "insert into match_marks (title, show, release, release_group, sub, sub_lang, sub_name, provider, sub_src, verdict, offset_ms, updated)
-         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?11)
+         values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?12, ?10, ?11)
          on conflict(title, release, sub) do update set offset_ms = excluded.offset_ms, updated = excluded.updated,
-           verdict = case when reason = 'sync' then 0 else verdict end,
-           reason = case when reason = 'sync' then null else reason end",
+           verdict = ?12, reason = null",
         params![
             rel.title, rel.show, rel.file, rel.group, sub.key, none_if_empty(&sub.lang), none_if_empty(&sub.name),
-            none_if_empty(&sub.provider), sub.src.as_ref().map(Value::to_string), ms, store::now()
+            none_if_empty(&sub.provider), sub.src.as_ref().map(Value::to_string), ms, store::now(), GOOD
         ],
     )?;
     Ok(())
@@ -387,11 +388,13 @@ mod tests {
         let s1 = ext("21", "Euphoria.US.S01E01.720p.HDTV.x264-OLD", "sr");
         judge(&c, &e1, Some(&s1), BAD, Some("sync")).unwrap();
         set_offset(&c, &e1, &s1, 1200).unwrap();
-        // the hand fix settles the report
-        assert_eq!(get(&c, &e1, &s1.key).unwrap().unwrap(), Mark { verdict: 0, reason: None, offset_ms: Some(1200) });
+        // the hand fix settles the report, and keeps the subtitle
+        assert_eq!(get(&c, &e1, &s1.key).unwrap().unwrap(), Mark { verdict: GOOD, reason: None, offset_ms: Some(1200) });
+        // the next episodes lean to its kind: same source, same group, same language
+        let e2 = rel("ep:85552:1:2", "e2-grp.mkv", "grp");
+        assert!(sub_learn(&c, &e2).unwrap().liked.contains(&(s1.provider.clone(), "old".to_owned(), "sr".to_owned())));
         assert_eq!(offset_for(&c, &e1, &s1).unwrap(), Some((1200, None)));
         // episode 2: same release group, a v3 subtitle made for the same group
-        let e2 = rel("ep:85552:1:2", "e2-grp.mkv", "grp");
         let s2 = ext("22", "Euphoria.US.S01E02.720p.HDTV.x264-OLD", "sr");
         assert_eq!(offset_for(&c, &e2, &s2).unwrap(), Some((1200, Some("ep:85552:1:1".into()))));
         assert_eq!(episode_label("ep:85552:1:1").as_deref(), Some("S1 · E1"));

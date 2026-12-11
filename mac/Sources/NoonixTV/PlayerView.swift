@@ -82,8 +82,23 @@ struct VideoSurface: UIViewRepresentable {
 #endif
 
 /// the osd's state and keys (qml Osd): zones bar / row, a track picker over the left side
+/// a held timing arrow's state (Osd.nudgeKey / holdArrow)
+@MainActor
+final class TimingHold {
+    var dir = 0.0
+    var from = Double.nan
+    var t0 = Date()
+    var last = Date()
+    var fast = false
+    var finger = false
+    var ran = false
+    var gen = 0
+    var task: Task<Void, Never>?
+}
+
 @MainActor @Observable
 final class Osd {
+    @ObservationIgnored let arrowHold = TimingHold()
     static weak var shared: Osd?
 
     enum Zone { case bar, row, skip, back }
@@ -788,8 +803,8 @@ final class Osd {
                 }
             case .ear, .set:
                 switch k {
-                case .left: nudge(-0.1)
-                case .right: nudge(0.1)
+                case .left: nudgeKey(-1)
+                case .right: nudgeKey(1)
                 case .down: timingPlay = true; timingAt = min(timingAt, timingOthers.count > 1 ? 3 : 2)
                 case .ok: if timingStep == .ear { heardIt() } else { closeTiming(save: true) }
                 case .back: closeTiming(save: false)
@@ -1027,6 +1042,61 @@ extension Osd {
         }
     }
 
+    /// held (a key, a pad, a finger on an arrow): after 0.4 s it runs on, slow at first (0.5 s a second),
+    /// then faster, 5 s a second from 3 s on (qml Timing holdShift)
+    static func holdShift(_ t: Double) -> Double { t <= 0 ? 0 : t < 3 ? 0.5 * t + t * t * t / 6 : 6 + 5 * (t - 3) }
+
+    /// a key or pad arrow: they come as repeats with no lift, a quick one (under 0.2 s) is the same press held
+    func nudgeKey(_ dir: Double) {
+        let now = Date()
+        if arrowHold.task != nil, !arrowHold.finger, arrowHold.dir == dir, now.timeIntervalSince(arrowHold.last) < 0.2 {
+            arrowHold.last = now
+            arrowHold.fast = true
+            return
+        }
+        nudge(0.1 * dir)
+        startHold(dir, finger: false)
+        arrowHold.from = player.subDelay
+    }
+
+    /// a finger down on an arrow (up: stop); its tap steps once, unless the hold ran
+    func holdArrow(_ dir: Double, down: Bool) {
+        if down { startHold(dir, finger: true) } else if arrowHold.finger, arrowHold.dir == dir { endHold() }
+    }
+
+    func tapArrow(_ dir: Double) {
+        if arrowHold.ran { arrowHold.ran = false } else { nudge(0.1 * dir) }
+    }
+
+    private func startHold(_ dir: Double, finger: Bool) {
+        arrowHold.task?.cancel()
+        arrowHold.gen += 1
+        let gen = arrowHold.gen
+        arrowHold.dir = dir; arrowHold.from = .nan; arrowHold.t0 = Date(); arrowHold.last = arrowHold.t0; arrowHold.fast = false; arrowHold.finger = finger; arrowHold.ran = false
+        arrowHold.task = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard let self, !Task.isCancelled, self.timing != nil else { break }
+                let now = Date()
+                // a key let go: no more repeats
+                if !self.arrowHold.finger, now.timeIntervalSince(self.arrowHold.last) > (self.arrowHold.fast ? 0.25 : 0.6) { break }
+                let t = now.timeIntervalSince(self.arrowHold.t0) - 0.4
+                guard t > 0, self.arrowHold.finger || self.arrowHold.fast else { continue }
+                if !self.arrowHold.ran {
+                    self.arrowHold.ran = true
+                    if self.arrowHold.from.isNaN { self.timingSetEarly(false); self.timingStep = .set; self.arrowHold.from = self.player.subDelay + self.arrowHold.dir * 0.1 }
+                }
+                self.player.setSubDelay(max(-60, min(60, ((self.arrowHold.from + self.arrowHold.dir * Self.holdShift(t)) * 10).rounded() / 10)))
+            }
+            if let self, self.arrowHold.gen == gen { self.arrowHold.task = nil }
+        }
+    }
+
+    private func endHold() {
+        arrowHold.task?.cancel()
+        arrowHold.task = nil
+    }
+
     func nudge(_ d: Double) {
         timingSetEarly(false)
         timingStep = .set
@@ -1076,6 +1146,7 @@ extension Osd {
 
     /// kept only when it moved (qml Timing.finish)
     func closeTiming(save: Bool) {
+        endHold()
         let before = timing
         // undo / back / close: the timing it had (the early lines go with it); kept: as it is now
         if save { timingSetEarly(false) } else { timingEarly = false; if let before { player.setSubDelay(before) } }
@@ -1254,21 +1325,21 @@ struct TimingSheet: View {
                 HStack(spacing: 20 * u) {
                     switch step {
                     case .ear:
-                        RoundButton(icon: "chevron.left", u: u) { osd.nudge(-0.1) }
+                        RoundButton(icon: "chevron.left", u: u, held: { osd.holdArrow(-1, down: $0) }) { osd.tapArrow(-1) }
                         GlassButton(text: L("Close"), focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: false) }
                         GlassButton(text: L("Heard It"), primary: true, focused: false, u: u * 0.85, flat: true).onTap { osd.heardIt() }
-                        RoundButton(icon: "chevron.right", u: u) { osd.nudge(0.1) }
+                        RoundButton(icon: "chevron.right", u: u, held: { osd.holdArrow(1, down: $0) }) { osd.tapArrow(1) }
                     case .which:
                         GlassButton(text: L("On Screen"), focused: false, u: u * 0.85, flat: true).onTap { osd.pickLine(0) }
                         GlassButton(text: L("Not Up Yet"), focused: false, u: u * 0.85, flat: true).onTap { osd.pickLine(1) }
                     case .wait:
                         GlassButton(text: L("Back"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingBack() }
                     case .set:
-                        RoundButton(icon: "chevron.left", u: u) { osd.nudge(-0.1) }
+                        RoundButton(icon: "chevron.left", u: u, held: { osd.holdArrow(-1, down: $0) }) { osd.tapArrow(-1) }
                         GlassButton(text: L("By Ear"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingStep = .ear }
                         GlassButton(text: L("Undo"), focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: false) }
                         GlassButton(text: L("Keep"), primary: true, focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: true) }
-                        RoundButton(icon: "chevron.right", u: u) { osd.nudge(0.1) }
+                        RoundButton(icon: "chevron.right", u: u, held: { osd.holdArrow(1, down: $0) }) { osd.tapArrow(1) }
                     }
                 }
                 .padding(.top, 18 * u)
@@ -1388,7 +1459,8 @@ struct PlayerView: View {
                     .allowsHitTesting(osd.timing == nil)
                 // the timing capsule stays up with the controls down
                 if osd.timing != nil {
-                    Color.clear.contentShape(.rect).onTapGesture { osd.closeTiming(save: true) }
+                    // a tap beside the box does nothing (it closes by Close, Undo or Keep only); it doesn't reach the player
+                    Color.clear.contentShape(.rect).onTapGesture {}
                     TimingSheet(osd: osd, u: lowU)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .padding(.top, 64 * lowU + (split?.bottom ?? 0))

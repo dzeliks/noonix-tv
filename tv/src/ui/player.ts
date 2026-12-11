@@ -1017,7 +1017,27 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         let choice = 0
         let row = "time"
         let at = 1
-        let lastNudge = 0
+        // held: the remote's repeats (a quick one, under 0.2 s, is the same press still down) run it on after
+        // 0.4 s, slow at first (0.5 s a second), then faster, 5 s a second from 3 s on (qml Timing holdShift)
+        const holdShift = function (t: number): number { return t <= 0 ? 0 : t < 3 ? 0.5 * t + t * t * t / 6 : 6 + 5 * (t - 3) }
+        let holdDir = 0, holdFrom = 0, holdT0 = 0, holdLast = 0, holdFast = false, holdTimer = 0
+        const holdEnd = function (): void { if (holdTimer) window.clearInterval(holdTimer); holdTimer = 0; holdDir = 0 }
+        const holdKey = function (dir: number): void {
+            const now = Date.now()
+            if (holdTimer && holdDir === dir && now - holdLast < 200) { holdLast = now; holdFast = true; return }
+            holdEnd()
+            nudge(0.1 * dir)
+            holdDir = dir; holdFrom = delay; holdT0 = now; holdLast = now; holdFast = false
+            holdTimer = window.setInterval(function () {
+                const at = Date.now()
+                if (at - holdLast > (holdFast ? 250 : 600)) { holdEnd(); return }
+                const t = (at - holdT0) / 1000 - 0.4
+                if (t <= 0 || !holdFast) return
+                delay = Math.max(-60, Math.min(60, Math.round((holdFrom + holdDir * holdShift(t)) * 10) / 10))
+                drawExt()
+                draw()
+            }, 50)
+        }
         // the other files of this language, closest to the release first
         const others = function (): subtitles.Found[] {
             const on = (found || []).filter(function (f) { return f.id === extId })[0]
@@ -1117,13 +1137,14 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         draw()
         const screen: Screen = {
             el: view,
-            // the browser version: a click on the capsule is ok (heard it, keep), the two choices pick, outside keeps
+            // the browser version: a click on the capsule is ok (heard it, keep), the two choices pick
             point(t: HTMLElement): boolean {
                 if (bar.contains(t)) {
                     for (let i = 0; i < btns.length; i++) if (btns[i].contains(t)) { press(i); draw(); return true }
                     return true
                 }
-                if (!box.contains(t)) { setEarly(false); app.pop(); return true }
+                // beside the box: nothing (it closes by back or OK only)
+                if (!box.contains(t)) return true
                 if (step === "which") {
                     if (onBtn.contains(t)) choice = 0
                     else if (nextBtn.contains(t)) choice = 1
@@ -1149,12 +1170,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                     draw()
                     return true
                 }
-                // held: the presses come quick, each moves more
-                const now = Date.now()
-                const by = now - lastNudge < 180 ? 0.2 : 0.1
-                if (a === "left" || a === "right") lastNudge = now
-                if (a === "left") nudge(-by)
-                else if (a === "right") nudge(by)
+                if (a === "left") holdKey(-1)
+                else if (a === "right") holdKey(1)
                 else if (a === "down") { row = "play"; at = Math.min(at, last) }
                 else if (a === "up") { /* the timing row is the top one */ }
                 else if (a === "ok" && step === "ear") {
@@ -1168,7 +1185,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 draw()
                 return true
             },
-            closed(): void { setEarly(false); clearInterval(live); el.classList.remove("timed") },
+            closed(): void { holdEnd(); setEarly(false); clearInterval(live); el.classList.remove("timed") },
         }
         app.push(screen, true)
     }

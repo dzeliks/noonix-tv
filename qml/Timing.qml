@@ -66,9 +66,34 @@ FocusScope {
         step = "set"
         Player.setSubDelay(Math.max(-60, Math.min(60, Math.round((Player.subDelay + d) * 10) / 10)))
     }
+    // held (a key, a finger on an arrow): after 0.4 s it runs on, slow at first (0.5 s a second), then
+    // faster, 5 s a second from 3 s on
+    function holdShift(t) { return t <= 0 ? 0 : t < 3 ? 0.5 * t + t * t * t / 6 : 6 + 5 * (t - 3) }
+    property int holdDir: 0
+    property real holdFrom: 0
+    property real holdT0: 0
+    property bool holdRan: false
+    // stepped: a key steps at once (it runs on from there); a finger steps on lift, unless it ran
+    function holdStart(dir, stepped) {
+        holdDir = dir; holdFrom = stepped ? Player.subDelay : NaN; holdT0 = Date.now(); holdRan = false
+    }
+    function holdEnd() { holdDir = 0 }
+    Timer {
+        interval: 50; repeat: true; running: tm.holdDir !== 0 && tm.visible
+        onTriggered: {
+            var t = (Date.now() - tm.holdT0) / 1000 - 0.4
+            if (t <= 0) return
+            if (!tm.holdRan) {
+                tm.holdRan = true
+                if (isNaN(tm.holdFrom)) { tm.setEarly(false); tm.step = "set"; tm.holdFrom = Player.subDelay + tm.holdDir * 0.1 }
+            }
+            Player.setSubDelay(Math.max(-60, Math.min(60, Math.round((tm.holdFrom + tm.holdDir * tm.holdShift(t)) * 10) / 10)))
+        }
+    }
     // the line's foot a little above the playback row
     onVisibleChanged: Player.setSubtitleLift(visible, height > 0 ? (height - 200 * u) / height * 100 : 80)
     function finish(save) {
+        holdEnd()
         setEarly(false)
         visible = false
         waitTimer.stop()
@@ -148,15 +173,22 @@ FocusScope {
             else if (k === Qt.Key_Up || back) row = "time"
             return
         }
-        // held: 0.2 s a repeat, a second in about five
-        var by = e.isAutoRepeat ? 0.2 : 0.1
-        if (k === Qt.Key_Left) nudge(-by)
-        else if (k === Qt.Key_Right) nudge(by)
+        // held: the timer runs it on (holdShift), the repeats themselves do nothing
+        if (k === Qt.Key_Left || k === Qt.Key_Right) {
+            var dir = k === Qt.Key_Left ? -1 : 1
+            if (e.isAutoRepeat && holdDir === dir) return
+            nudge(0.1 * dir)
+            holdStart(dir, true)
+        }
         else if (k === Qt.Key_Down) { row = "play"; playAt = Math.min(playAt, last) }
         else if (k === Qt.Key_Up) {}
         else if (ok) { if (step === "ear") heardIt(); else finish(true) }
         else if (back) finish(false)
         else e.accepted = false
+    }
+
+    Keys.onReleased: function (e) {
+        if (!e.isAutoRepeat && (e.key === Qt.Key_Left || e.key === Qt.Key_Right)) holdEnd()
     }
 
     readonly property string title: step === "ear" ? qsTr("Sync by Ear")
@@ -178,7 +210,8 @@ FocusScope {
                                  : step === "wait" ? qsTr("Back  back")
                                  : qsTr("◀ ▶  0.1 s (hold: faster)     ▼  playback     OK  keep     Back  undo")
 
-    Shield { visible: tm.visible; onOutside: tm.finish(true) }
+    // a click beside the box does nothing (it closes by Close, Undo or Keep only), nor reaches the player
+    Shield { visible: tm.visible }
     Item {
         id: cap
         anchors.horizontalCenter: parent.horizontalCenter
@@ -196,8 +229,11 @@ FocusScope {
                 y: 28 * tm.u
                 width: 64 * tm.u; height: width
                 RoundButton {
+                    id: arrow
                     icon: parent.modelData < 0 ? "chevronleft" : "chevronright"
-                    onClicked: tm.nudge(parent.modelData * 0.1)
+                    // held: runs on like a held key; a tap is one step
+                    onDownChanged: if (down) tm.holdStart(parent.modelData, false); else if (tm.holdDir === parent.modelData) tm.holdEnd()
+                    onClicked: if (tm.holdRan) tm.holdRan = false; else tm.nudge(parent.modelData * 0.1)
                 }
             }
         }
