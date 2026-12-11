@@ -76,7 +76,13 @@ struct InfoView: View {
                 .scrollIndicators(.hidden)
                 .coordinateSpace(name: "info")
                 .onChange(of: model.infoZone) { _, z in
-                    withAnimation(.easeOut(duration: 0.26)) { proxy.scrollTo(z == .cast ? "cast" : "top", anchor: z == .cast ? .center : .top) }
+                    withAnimation(.easeOut(duration: 0.26)) {
+                        switch z {
+                        case .cast: proxy.scrollTo("cast", anchor: .center)
+                        case .facts: proxy.scrollTo("facts", anchor: .bottom)
+                        default: proxy.scrollTo("top", anchor: .top)
+                        }
+                    }
                 }
             }
             // scrolled: the page fades out under the back button

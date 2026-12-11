@@ -126,7 +126,8 @@ final class DetailsModel: Identifiable {
     var actions: [Action] { startOver ? [.play, .over, .sources, .library, .info] : [.play, .sources, .library, .info] }
 
     /// the more info page over this one (InfoView): where a key is on it
-    enum InfoZone { case back, trailer, cast }
+    /// facts: nothing lit, the details under the cast in view (down from the cast)
+    enum InfoZone { case back, trailer, cast, facts }
     var infoOpen = false
     var infoZone = InfoZone.trailer
     var infoCast = 0
@@ -149,14 +150,14 @@ final class DetailsModel: Identifiable {
         case .back:
             switch k {
             case .ok: closeInfo()
-            case .down, .right: infoZone = canTrailer ? .trailer : n > 0 ? .cast : .back
+            case .down, .right: infoZone = canTrailer ? .trailer : n > 0 ? .cast : .facts
             default: break
             }
         case .trailer:
             switch k {
             case .ok: playTrailer()
             case .up, .left: infoZone = .back
-            case .down: if n > 0 { infoZone = .cast }
+            case .down: infoZone = n > 0 ? .cast : .facts
             default: break
             }
         case .cast:
@@ -164,8 +165,11 @@ final class DetailsModel: Identifiable {
             case .left: if infoCast > 0 { infoCast -= 1 } else { infoZone = .back }
             case .right: infoCast = min(n - 1, infoCast + 1)
             case .up: infoZone = canTrailer ? .trailer : .back
+            case .down: infoZone = .facts
             default: break
             }
+        case .facts:
+            if k == .up { infoZone = n > 0 ? .cast : canTrailer ? .trailer : .back }
         }
     }
 
