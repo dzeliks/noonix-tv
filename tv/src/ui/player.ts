@@ -302,9 +302,11 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 app.toast(tr("Good match · saved"))
             } },
             // only when another source is left to move to
+            // the subtitle fixes, the one done by hand first, then the release
+            ext ? { label: tr("Adjust subtitle timing"), run: function () { timing("") } } : null,
+            // here both kinds of misfit (wrong, badly timed) end in the same list to pick from
+            { label: tr("Try other subtitles"), run: subsMenu },
             at + 1 < list.length ? { label: tr("Picture or sound problem"), run: function () { memory.report(s); playedGroup = null; otherSource() } } : null,
-            { label: tr("Wrong subtitles"), run: subsMenu },
-            { label: tr("Subtitles out of sync"), run: function () { if (ext) timing(""); else subsMenu() } },
         ].filter(function (x) { return x !== null }) as MenuEntry[], above)
     }
 

@@ -24,7 +24,7 @@ export function libraryScreen(app: App): Screen {
         const folders = library.folders()
         const st = library.status()
         const rows: Row[] = [{
-            label: tr("Use the library"), value: function () { return on ? tr("On") : tr("Off") },
+            label: tr("Use the library"), sym: "books", value: function () { return on ? tr("On") : tr("Off") },
             hint: !on ? tr("Off: only your addons' sources play")
                 : library.isScanning() ? tr("Looking through your folders…")
                     : !folders.length ? tr("Movies and shows on a NAS or another computer: add the folder they're in")
@@ -35,7 +35,7 @@ export function libraryScreen(app: App): Screen {
         folders.forEach(function (f) {
             const n = library.folderFiles(f)
             rows.push({
-                label: shares.label(f), value: function () { return tr("Remove") },
+                label: shares.label(f), sym: "folder", value: function () { return tr("Remove") },
                 hint: trn("%n video(s)  ·  OK takes it out of the library, the files stay", n),
                 ok: function () {
                     app.menu(shares.label(f), [
@@ -46,12 +46,12 @@ export function libraryScreen(app: App): Screen {
             })
         })
         rows.push({
-            label: tr("Add a folder"), value: function () { return "+" },
+            label: tr("Add a folder"), sym: "folder", value: function () { return "+" },
             hint: tr("Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv"),
             ok: function () { app.push(pickerScreen(app, ""), false) },
         })
         if (folders.length) rows.push({
-            label: tr("Look for new videos"), value: function () { return library.isScanning() ? "…" : tr("Scan") },
+            label: tr("Look for new videos"), sym: "sync", value: function () { return library.isScanning() ? "…" : tr("Scan") },
             hint: st.unmatchedNames.length ? tr("Not recognized: %1", st.unmatchedNames.join(", ")) : tr("Runs by itself every time Noonix TV opens"),
             ok: function () {
                 if (library.isScanning()) return

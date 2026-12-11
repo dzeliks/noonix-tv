@@ -589,6 +589,8 @@ html, body {
     background: rgba(255, 255, 255, 0.07); font-size: 29px; font-weight: 600; line-height: 88px; white-space: nowrap;
     transition: background-color 0.12s ease, color 0.12s ease;
 }
+.list .lrow .lsym { display: inline-block; width: 34px; height: 34px; margin-right: 22px; vertical-align: -6px; line-height: 0; opacity: 0.7; }
+.list .lrow.lit .lsym { opacity: 1; }
 .list .lrow .lvalue { position: absolute; right: 32px; max-width: 700px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; opacity: 0.66; }
 .list .lrow.lit { background: #fff; color: #1c1c1e; }
 .list .tmdblogo { position: absolute; left: 1440px; top: 960px; height: 36px; }
@@ -679,6 +681,8 @@ html, body {
 }
 .setup .sline.lit { background: #fff; color: #1c1c1e; }
 .setup .scheck { width: 34px; height: 34px; margin-right: 22px; }
+.setup .ssym { width: 34px; height: 34px; margin-right: 22px; opacity: 0.7; }
+.setup .sline.lit .ssym { opacity: 1; }
 .setup .stext { -webkit-box-flex: 1; -webkit-flex: 1; flex: 1; min-width: 0; }
 .setup .slabel { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .setup .sdetail { margin-top: 2px; font-size: 21px; color: rgba(255, 255, 255, 0.58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -846,3 +850,44 @@ body.finger .card:active { -webkit-transform: scale(0.97); transform: scale(0.97
 .low .card.wide.lit .lines { -webkit-transform: none; transform: none; }
 /* and no bounce past the size: a slow tv shows that as a stutter */
 .low .card, .low .card.wide .art { -webkit-transition-timing-function: ease-out; transition-timing-function: ease-out; }
+
+/* more info (ui/info.ts): the trailer beside the story, the cast, the details */
+.infopage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #08080c; color: #fff; }
+.infopage .ibg { position: absolute; left: 0; top: 0; width: 1920px; height: 760px; object-fit: cover; opacity: 0.22; }
+.infopage .ishade { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+    background: -webkit-linear-gradient(top, rgba(8, 8, 12, 0.55) 0%, #08080c 60%); background: linear-gradient(to bottom, rgba(8, 8, 12, 0.55) 0%, #08080c 60%); }
+.infopage .ibody { position: absolute; left: 96px; top: 160px; width: 1728px; transition: -webkit-transform 0.26s ease-out, transform 0.26s ease-out; }
+.infopage .ihead { display: -webkit-box; display: -webkit-flex; display: flex; }
+.infopage .itile { position: relative; width: 795px; height: 447px; border-radius: 30px; overflow: hidden; background: rgba(255, 255, 255, 0.08);
+    -webkit-flex-shrink: 0; flex-shrink: 0; transition: -webkit-transform 0.18s ease-out, transform 0.18s ease-out; }
+.infopage .itile img { width: 100%; height: 100%; object-fit: cover; }
+.infopage .itile.can::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.28); border-radius: 30px; }
+.infopage .itile.lit { -webkit-transform: scale(1.03); transform: scale(1.03); box-shadow: inset 0 0 0 4px #fff; }
+.infopage .iplay { position: absolute; left: 0; right: 0; top: 50%; margin-top: -76px; text-align: center; z-index: 1; }
+.infopage .icircle { display: inline-block; width: 104px; height: 104px; border-radius: 52px; background: rgba(255, 255, 255, 0.22); line-height: 0; }
+.infopage .icircle .ico { display: inline-block; margin-top: 29px; margin-left: 6px; }
+.infopage .itile.lit .icircle { background: #fff; color: #1c1c1e; }
+.infopage .ilabel { margin-top: 14px; font-size: 28px; font-weight: 600; }
+.infopage .istory { margin-left: 64px; -webkit-box-flex: 1; -webkit-flex: 1; flex: 1; min-width: 0; }
+.infopage .ititle { font-size: 56px; font-weight: 700; line-height: 1.1; }
+.infopage .meta { margin-top: 16px; }
+.infopage .itag { margin-top: 16px; font-size: 26px; font-style: italic; color: rgba(255, 255, 255, 0.66); }
+.infopage .iplot { margin-top: 24px; font-size: 27px; line-height: 1.32; }
+.infopage .isection { margin-top: 56px; }
+.infopage .ish { font-size: 34px; font-weight: 700; margin-bottom: 24px; }
+.infopage .irow { overflow: hidden; width: 1824px; height: 320px; }
+.infopage .itrack { white-space: nowrap; transition: -webkit-transform 0.22s ease-out, transform 0.22s ease-out; }
+.infopage .iperson { display: inline-block; vertical-align: top; width: 176px; margin-right: 26px; text-align: center; white-space: normal; }
+.infopage .iface { position: relative; width: 150px; height: 150px; margin: 8px auto 16px; border-radius: 75px; overflow: hidden;
+    background: rgba(255, 255, 255, 0.1); transition: -webkit-transform 0.18s ease-out, transform 0.18s ease-out; }
+.infopage .iface span { display: block; line-height: 150px; font-size: 44px; font-weight: 600; color: rgba(255, 255, 255, 0.66); }
+.infopage .iface img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.infopage .iperson.lit .iface { -webkit-transform: scale(1.06); transform: scale(1.06); box-shadow: 0 0 0 4px #fff; }
+.infopage .iname { font-size: 22px; font-weight: 500; max-height: 56px; overflow: hidden; }
+.infopage .irole { margin-top: 4px; font-size: 19px; color: rgba(255, 255, 255, 0.42); max-height: 48px; overflow: hidden; }
+.infopage .ifacts { font-size: 0; }
+.infopage .ifact { display: inline-block; vertical-align: top; width: 540px; margin: 0 36px 30px 0; }
+.infopage .iflabel { font-size: 20px; font-weight: 500; color: rgba(255, 255, 255, 0.42); }
+.infopage .ifvalue { margin-top: 6px; font-size: 25px; }
+.infopage .itrailer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #000; z-index: 5; }
+.infopage .itrailer iframe { width: 1920px; height: 1080px; border: 0; }

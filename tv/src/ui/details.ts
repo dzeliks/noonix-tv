@@ -15,6 +15,7 @@ import { App, PlayReq, Screen, MenuEntry } from "./app"
 import * as tmdb from "../data/tmdb"
 import * as progress from "../data/progress"
 import * as trakt from "../data/trakt"
+import { infoScreen } from "./info"
 
 type Part = "actions" | "seasons" | "episodes" | "more"
 
@@ -208,6 +209,9 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         { id: "library", icon: function () { return progress.inLibrary(item.kind, item.id) ? "check" : "plus" }, show: function () { return true },
             label: function () { return tr("My List") },
             run: function () { app.toast(progress.toggleLibrary(details || item) ? tr("Added to My List") : tr("Removed from My List")) } },
+        // more about it: the trailer, the whole story, the cast (ui/info.ts)
+        { id: "info", icon: function () { return "info" }, show: function () { return !!details }, label: function () { return tr("Info") },
+            run: function () { if (details) app.push(infoScreen(details), false) } },
     ]
     let shownActs: Act[] = []
     let buttonEls: HTMLElement[] = []

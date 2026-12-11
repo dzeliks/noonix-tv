@@ -31,7 +31,7 @@ const termsVersion = 1
 export function needed(): boolean { return store.get<number>("setup", 0) < termsVersion }
 
 interface Button { label: string; run(): void }
-interface Line { label: string; detail?: string; value?: string; checked?: boolean; run(): void }
+interface Line { label: string; detail?: string; value?: string; checked?: boolean; sym?: string; run(): void }
 
 // a line and the gap under it; a list longer than the room scrolls, the lit one a couple in from the edges
 const lineH = 76 + 8
@@ -201,9 +201,9 @@ export function setupScreen(app: App, done: () => void): Screen {
             els.sub.textContent = tr("Everyone gets their own Up Next, progress and Trakt.")
             const cur = profiles.current()
             lines = profiles.list().map(function (p): Line {
-                return { label: profileName(p), detail: p.id === cur.id ? tr("This one starts") : "", value: "›", run: function () { profilesMenu(p) } }
+                return { label: profileName(p), sym: "person", detail: p.id === cur.id ? tr("This one starts") : "", value: "›", run: function () { profilesMenu(p) } }
             })
-            lines.push({ label: tr("Add Profile"), value: "+", run: function () {
+            lines.push({ label: tr("Add Profile"), sym: "plus", value: "+", run: function () {
                 app.push(inputScreen(tr("Add a profile"), tr("A name"), "", function (v) { if (v) profiles.add(v) }, app.pop), false)
             } })
             buttons = [{ label: tr("Continue"), run: next }]
@@ -220,18 +220,18 @@ export function setupScreen(app: App, done: () => void): Screen {
             els.title.textContent = tr("Your videos")
             els.sub.textContent = tr("Add a Stremio addon or a Noonix TV extension by its link. A debrid one plays best on a TV.")
             lines = extensions.list().map(function (e): Line {
-                return { label: e.name, detail: tr("Extension") + "  ·  " + trn("%n addon(s)", e.added.length), value: "›", run: function () {
+                return { label: e.name, sym: "puzzle", detail: tr("Extension") + "  ·  " + trn("%n addon(s)", e.added.length), value: "›", run: function () {
                     app.menu(e.name, [{ label: tr("Remove"), run: function () { extensions.remove(e.id); app.toast(tr("Removed %1", e.name)); draw(false) } }])
                 } }
             }).concat(added.filter(function (a) { return !a.ext }).map(function (a): Line {
-                return { label: a.name, value: "›", run: function () {
+                return { label: a.name, sym: "globe", value: "›", run: function () {
                     app.menu(a.name, [{ label: tr("Remove"), run: function () { sources.removeAddon(a.url); app.toast(tr("Removed %1", a.name)); draw(false) } }])
                 } }
             }))
-            lines.push({ label: tr("Add an addon or extension by link"), detail: tr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension"),
+            lines.push({ label: tr("Add an addon or extension by link"), sym: "globe", detail: tr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension"),
                 value: "+", run: function () { addByLink(app, function () { draw(false) }) } })
             // the tv's own way in: folders on a nas or another computer (the browser can't reach them)
-            if (engine.onTv()) lines.push({ label: tr("Library"), detail: tr("Movies and shows on a NAS or another computer: SMB, WebDAV or FTP"),
+            if (engine.onTv()) lines.push({ label: tr("Library"), sym: "folder", detail: tr("Movies and shows on a NAS or another computer: SMB, WebDAV or FTP"),
                 value: librarySummary(), run: function () { app.push(libraryScreen(app), false) } })
             buttons = [{ label: added.length ? tr("Continue") : tr("Skip for Now"), run: function () {
                 if (added.length || noSourceSure || (engine.onTv() && library.folders().length)) { next(); return }
@@ -292,7 +292,8 @@ export function setupScreen(app: App, done: () => void): Screen {
         els.list.style.display = lines.length ? "" : "none"
         clear(els.track)
         lines.forEach(function (l) {
-            const mark = l.checked !== undefined ? h("span.scheck", null, l.checked ? icon("check", 34) : null) : null
+            const mark = l.checked !== undefined ? h("span.scheck", null, l.checked ? icon("check", 34) : null)
+                : l.sym ? h("span.ssym", null, icon(l.sym, 34)) : null
             const text = h("div.stext", null, h("div.slabel", { text: l.label }), l.detail ? h("div.sdetail", { text: l.detail }) : null)
             els.track.appendChild(h("div.sline" + (l.detail ? ".two" : ""), null, mark, text, l.value ? h("span.svalue", { text: l.value }) : null))
         })

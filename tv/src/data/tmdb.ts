@@ -43,6 +43,19 @@ export interface Details extends Item {
     seasons?: { number: number; name: string; episodes: number; poster: string | null; airDate: string | null }[]
     nextAir?: EpisodeBrief | null
     lastAir?: EpisodeBrief | null
+    // the more info page (ui/info.ts)
+    trailer?: { site: string; key: string; name: string; url: string } | null
+    directors?: string[]
+    creators?: string[]
+    writers?: string[]
+    studios?: string[]
+    countries?: string[]
+    originalTitle?: string | null
+    budget?: number | null
+    revenue?: number | null
+    votes?: number | null
+    seasonCount?: number | null
+    episodeCount?: number | null
 }
 
 export interface EpisodeBrief { season: number; episode: number; title: string; airDate: string | null }
@@ -296,9 +309,10 @@ export function details(kind: Kind, id: number): Promise<Details> {
 
 function fetchDetails(kind: Kind, id: number): Promise<Details> {
     const append = kind === "movie"
-        ? "images,external_ids,credits,release_dates,recommendations,alternative_titles"
-        : "images,external_ids,credits,content_ratings,recommendations,alternative_titles"
-    return get("/" + pathKind(kind) + "/" + id, [["append_to_response", append], ["include_image_language", "en,null"]], ttlDetails)
+        ? "images,external_ids,credits,release_dates,recommendations,alternative_titles,videos"
+        : "images,external_ids,credits,content_ratings,recommendations,alternative_titles,videos"
+    return get("/" + pathKind(kind) + "/" + id, [["append_to_response", append], ["include_image_language", "en,null"],
+        ["include_video_language", "en,null"]], ttlDetails)
         .then(function (v) {
             const base = item(kind, v)
             const titles: string[] = []
@@ -332,8 +346,49 @@ function fetchDetails(kind: Kind, id: number): Promise<Details> {
                 d.nextAir = brief(v.next_episode_to_air)
                 d.lastAir = brief(v.last_episode_to_air)
             }
+            moreInfo(kind, v, d)
             return d
         })
+}
+
+// the more info page (the core's tmdb::more_info): the trailer, who made it, where and for how much
+export function moreInfo(kind: Kind, v: any, d: Details): void {
+    d.trailer = trailer(v.videos && v.videos.results)
+    const names = function (list: any[] | undefined, keep: (p: any) => boolean, n: number): string[] {
+        const out: string[] = []
+        ;(list || []).forEach(function (p) { if (out.length < n && keep(p) && p.name && out.indexOf(p.name) < 0) out.push(p.name) })
+        return out
+    }
+    const crew = (v.credits && v.credits.crew) || []
+    const job = function (jobs: string[]) { return function (p: any) { return jobs.indexOf(p.job) >= 0 } }
+    const all = function () { return true }
+    if (kind === "movie") {
+        d.directors = names(crew, job(["Director"]), 3)
+        d.budget = v.budget > 0 ? v.budget : null
+        d.revenue = v.revenue > 0 ? v.revenue : null
+    } else {
+        d.creators = names(v.created_by, all, 3)
+        d.seasonCount = v.number_of_seasons || null
+        d.episodeCount = v.number_of_episodes || null
+    }
+    d.writers = names(crew, job(["Screenplay", "Writer", "Novel", "Story", "Author"]), 3)
+    d.studios = names(v.production_companies, all, 2)
+    d.countries = names(v.production_countries, all, 3)
+    d.originalTitle = (kind === "movie" ? v.original_title : v.original_name) || null
+    d.votes = v.vote_count || null
+}
+
+// the official trailer on youtube or vimeo (a teaser when there's none)
+export function trailer(videos: any[] | undefined): Details["trailer"] {
+    let best: any = null, bestRank = 99
+    ;(videos || []).forEach(function (x: any) {
+        if ((x.site !== "YouTube" && x.site !== "Vimeo") || (x.type !== "Trailer" && x.type !== "Teaser")) return
+        const r = (x.type === "Trailer" ? 0 : 2) + (x.official ? 0 : 1)
+        if (r < bestRank) { best = x; bestRank = r }
+    })
+    if (!best) return null
+    const url = best.site === "Vimeo" ? "https://vimeo.com/" + best.key : "https://www.youtube.com/watch?v=" + best.key
+    return { site: best.site, key: best.key, name: best.name || "", url: url }
 }
 
 export function episode(show: number, e: any): Episode {

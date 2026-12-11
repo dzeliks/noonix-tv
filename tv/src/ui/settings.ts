@@ -1,6 +1,7 @@
 // settings (qml Settings, cut to what a tv app has): language, low memory, addons, trakt, keys, history
 import { indexIn } from "./pointer"
 import { h, clear } from "./dom"
+import { icon } from "./icons"
 import { tr, trn, language } from "../i18n"
 import { Action } from "../keys"
 import { platform } from "../platform"
@@ -31,7 +32,7 @@ import { libraryScreen, librarySummary } from "./library"
 declare const __VERSION__: string
 
 /** inert: a line that only says something (a click or a hover doesn't light it) */
-export interface Row { label: string; value(): string; ok(): void; hint?: string; inert?: boolean }
+export interface Row { label: string; value(): string; ok(): void; hint?: string; inert?: boolean; sym?: string }
 
 export type ListScreen = Screen & { redraw(): void; top(title?: string): void }
 
@@ -53,7 +54,7 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
         at = Math.max(0, Math.min(at, current.length - 1))
         clear(track)
         current.forEach(function (r, i) {
-            track.appendChild(h("div.lrow" + (i === at && !(r.inert && pointed) ? ".lit" : "") + (r.inert ? ".inert" : ""), null, h("span.llabel", { text: r.label }), h("span.lvalue", { text: r.value() })))
+            track.appendChild(h("div.lrow" + (i === at && !(r.inert && pointed) ? ".lit" : "") + (r.inert ? ".inert" : ""), null, r.sym ? h("span.lsym", null, icon(r.sym, 34)) : null, h("span.llabel", { text: r.label }), h("span.lvalue", { text: r.value() })))
         })
         hint.textContent = (current[at] && current[at].hint) || ""
         const first = Math.max(0, Math.min(at - 3, current.length - 8))
@@ -365,14 +366,14 @@ function profilesScreen(app: App): Screen {
 function addonsScreen(app: App): Screen {
     return listScreen(tr("Addons"), function (): Row[] {
         const rows: Row[] = [{
-            label: tr("Add an addon or extension by link"), value: function () { return "+" },
+            label: tr("Add an addon or extension by link"), sym: "globe", value: function () { return "+" },
             hint: tr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension"),
             ok: function () { addByLink(app) },
         }]
         // an extension: one line for all it added
         extensions.list().forEach(function (e) {
             rows.push({
-                label: e.name, value: function () { return (e.on ? tr("On") : tr("Off")) + "  ·  " + trn("%n addon(s)", e.added.length) },
+                label: e.name, sym: "puzzle", value: function () { return (e.on ? tr("On") : tr("Off")) + "  ·  " + trn("%n addon(s)", e.added.length) },
                 hint: [tr("Extension"), e.version, e.author].filter(function (x) { return !!x }).join("  ·  "),
                 ok: function () {
                     const entries: MenuEntry[] = [{ label: e.on ? tr("Turn off") : tr("Turn on"), run: function () { extensions.toggle(e.id) } }]
@@ -390,7 +391,7 @@ function addonsScreen(app: App): Screen {
         sources.addons().forEach(function (a) {
             if (a.ext) return
             rows.push({
-                label: a.name, value: function () { return a.on ? tr("On") : tr("Off") }, hint: a.url.replace(/^https?:\/\//, "").slice(0, 60) + "…",
+                label: a.name, sym: "globe", value: function () { return a.on ? tr("On") : tr("Off") }, hint: a.url.replace(/^https?:\/\//, "").slice(0, 60) + "…",
                 ok: function () {
                     app.menu(a.name, [
                         { label: a.on ? tr("Turn off") : tr("Turn on"), run: function () { sources.toggleAddon(a.url) } },
