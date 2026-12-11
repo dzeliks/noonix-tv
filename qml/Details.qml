@@ -595,7 +595,22 @@ FocusScope {
                         source: artGlass
                         u: page.bu
                         icon: "info"
-                        text: Desktop.phone ? "" : qsTr("Info")
+                        // short of room too (a tablet held upright): the icon alone
+                        text: Desktop.phone || others() + infoWord.advanceWidth + 108 * page.bu > actions.width ? "" : qsTr("Info")
+                        // the row without this button (its own width would loop)
+                        function others() {
+                            var w = 0
+                            for (var i = 0; i < actionsRow.children.length; i++) {
+                                var c = actionsRow.children[i]
+                                if (c !== infoBtn && c.visible) w += c.width + actionsRow.spacing
+                            }
+                            return w
+                        }
+                        TextMetrics {
+                            id: infoWord
+                            text: qsTr("Info")
+                            font { family: Theme.display; pixelSize: 27 * page.bu; weight: Font.DemiBold }
+                        }
                         enabled: !!page.details
                         opacity: page.details ? 1 : 0.5
                         KeyNavigation.left: wlBtn
