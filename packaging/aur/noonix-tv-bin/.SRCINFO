@@ -1,6 +1,6 @@
 pkgbase = noonix-tv-bin
 	pkgdesc = Movies and shows on the TV, made for a remote or a controller (release build)
-	pkgver = 1.5.1
+	pkgver = 1.5.2
 	pkgrel = 1
 	url = https://github.com/dzeliks/noonix-tv
 	arch = x86_64
@@ -12,12 +12,12 @@ pkgbase = noonix-tv-bin
 	depends = hicolor-icon-theme
 	provides = noonix-tv
 	conflicts = noonix-tv
-	noextract = Noonix-TV-1.5.1-x86_64.AppImage
+	noextract = Noonix-TV-1.5.2-x86_64.AppImage
 	options = !strip
 	options = !debug
-	source_x86_64 = https://github.com/dzeliks/noonix-tv/releases/download/v1.5.1/Noonix-TV-1.5.1-x86_64.AppImage
-	sha256sums_x86_64 = 21b6e892c2892553e3e53927f943f180863531ce56aa2b4604e036ccab27f9e8
-	source_aarch64 = https://github.com/dzeliks/noonix-tv/releases/download/v1.5.1/Noonix-TV-1.5.1-aarch64.AppImage
-	sha256sums_aarch64 = c2569cfbe436ce11b59d144a54e1fb94872ffc859f3d68a36a38e4338eee3925
+	source_x86_64 = https://github.com/dzeliks/noonix-tv/releases/download/v1.5.2/Noonix-TV-1.5.2-x86_64.AppImage
+	sha256sums_x86_64 = c18cbe611865499f0ef468c19385f6f042a102b76bc3da2bb8e611f145364376
+	source_aarch64 = https://github.com/dzeliks/noonix-tv/releases/download/v1.5.2/Noonix-TV-1.5.2-aarch64.AppImage
+	sha256sums_aarch64 = 7018e0dc9b8f0330cfb0f9e538610311a5246378771930ba534838054341ad8d
 
 pkgname = noonix-tv-bin
