@@ -199,9 +199,10 @@ struct PosterGrid: View {
                     .onTapGesture { if !PageScroll.caught { model.index = i; model.activate(i, app: app) } }
                     #if os(iOS)
                     .onLongPressGesture(minimumDuration: 0.45) {
+                        let moved = app.navFocused || model.head || model.index != i || app.page == .search && app.search.zone != "grid"
                         app.navFocused = false; model.head = false; model.index = i
                         if app.page == .search { app.search.zone = "grid" }
-                        _ = app.key(.menu)
+                        app.menuOnHeld(moved: moved)
                     }
                     #endif
                     .zIndex(active && model.index == i ? 1 : 0)

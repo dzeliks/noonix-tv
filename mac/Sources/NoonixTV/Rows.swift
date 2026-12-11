@@ -272,6 +272,9 @@ struct CardStrip: View {
         let first = free ? side.bucket : keyed
         let base = max(0, first - 3)..<min(items.count, first + visible + 3)
         let range = trail.map { min($0.lowerBound, base.lowerBound)..<min(items.count, max($0.upperBound, base.upperBound)) } ?? base
+        // keys: the cards past the left margin go. a row stopped short at its end (the next season's tile
+        // flush right) has cards before `first` in view: they stay
+        let shownFrom = free ? 0 : Int((slide(first) / max(1, step) - 0.01).rounded(.up))
         ScrollShift(scroll: side, base: slide(keyed), slides: false, sideways: true) {
         ZStack(alignment: .topLeading) {
             ForEach(range.map { ($0, items[$0]) }, id: \.1.id) { i, it in
@@ -290,14 +293,18 @@ struct CardStrip: View {
                     .contentShape(.rect)
                     // one faded out at the edge doesn't take the pointer
                     .onContinuousHover { phase in
-                        if case .active = phase, Input.hoverLive, i >= first { point(i) }
+                        if case .active = phase, Input.hoverLive, i >= shownFrom { point(i) }
                     }
                     .onTapGesture { if !PageScroll.caught { Dev.mark("tap"); point(i); activate(i) } }
                     #if os(iOS)
                     // held: its options (android's long press)
-                    .onLongPressGesture(minimumDuration: 0.45) { point(i); _ = AppModel.current?.key(.menu) }
+                    .onLongPressGesture(minimumDuration: 0.45) {
+                        let moved = !(focused && i == index)
+                        point(i)
+                        AppModel.current?.menuOnHeld(moved: moved)
+                    }
                     #endif
-                    .opacity(!free && i < first ? 0 : 1)
+                    .opacity(i < shownFrom ? 0 : 1)
                     // a page arrow's slide: the cards leaving fade with it, not before it
                     .animation(trail == nil ? .easeInOut(duration: 0.22) : .easeIn(duration: 0.55), value: first)
                     .zIndex(focused && i == index ? 1 : 0)

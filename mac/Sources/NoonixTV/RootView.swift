@@ -102,7 +102,7 @@ struct RootView: View {
                             .zIndex(p == app.page ? 1 : p == app.pageBehind ? 0.5 : 0)
                     }
                 }
-                .animation(.easeInOut(duration: AppModel.pageFade), value: app.page)
+                .animation(Theme.touch ? nil : .easeInOut(duration: AppModel.pageFade), value: app.page)
                 .offset(x: covered ? under : 0)
                 .overlay { if slides, covered { Color.black.opacity(0.25 * (1 - pull / max(1, W))).allowsHitTesting(false) } }
 
@@ -267,9 +267,10 @@ private struct SetupWindow: ViewModifier {
 
     func body(content: Content) -> some View {
         if let r = reveal {
-            // a phone: the steps fill the screen, so no window in the middle (its edges cut through
-            // the safe area in landscape), the whole app just blurs and darkens behind them
-            let win = !Platform.phone
+            // a phone or an ipad: the steps fill the screen, so no window in the middle (on a phone its
+            // edges cut through the safe area, on an ipad it read as a black box), the whole app just
+            // blurs and darkens behind them
+            let win = !Platform.ios || Platform.tv
             content
                 .blur(radius: 32 * u * (1 - r))
                 .clipShape(RoundedRectangle(cornerRadius: win ? 60 * u * (1 - r) : 0))
@@ -608,35 +609,26 @@ struct SideRail: View {
     private func go(_ i: Int) {
         let p = Page.allCases[i]
         guard p != app.page else { return }
-        withAnimation(RailState.spring) { app.choose(p) }
+        // only the pill moves (its own animation): the page switch in a spring made every change on the
+        // new page animate too
+        app.choose(p)
         app.navFocused = false
     }
 
-    /// the lens: the tab's icon and name on a capsule of interactive glass, a little larger than the tab
-    /// the selected tab's pill, always there: a finger holding the rail swells it into glass past the
-    /// rail's edges (the system tab bar's lens) and it follows the finger from tab to tab. one shape that
-    /// never comes or goes, so it never pops in, and it sits over the rail's glass instead of melting into it
-    private func pill(_ i: Int, _ f: CGRect, held: Bool, wide: Bool) -> some View {
-        let p = Page.allCases[i]
+    /// the selected tab's pill: a plain capsule behind the labels, which stay where they are (the system tab
+    /// bar's selection). it slides from tab to tab; a finger holding the rail swells it into glass past the
+    /// rail's edges and it follows the finger. one shape that never comes or goes
+    private func pill(_ f: CGRect, held: Bool) -> some View {
         let g: CGFloat = held ? 1 : 0
-        return HStack(spacing: 8) {
-            Image(systemName: icon(p))
-                .font(.system(size: held ? 21 : 19, weight: .semibold))
-                .symbolVariant(.fill)
-                .frame(width: 44)
-            if wide {
-                Text(name(p)).font(.system(size: held ? 17 : 16, weight: .semibold)).lineLimit(1).fixedSize()
-            }
-        }
-        .foregroundStyle(Theme.fg)
-        .padding(.leading, 4 + 9 * g)
-        .frame(width: f.width + 18 * g, height: f.height + 14 * g, alignment: .leading)
-        .background { Capsule().fill(.white.opacity(held ? 0.06 : 0.16)) }
-        .contentShape(.capsule)
-        .nxGlass(held ? .tinted(.white.opacity(0.08)) : .identity, in: .capsule, interactive: held)
-        .shadow(color: .black.opacity(0.32 * g), radius: 16, y: 6)
-        .position(x: f.midX, y: f.midY)
-        .allowsHitTesting(false)
+        return Capsule()
+            .fill(.white.opacity(held ? 0.08 : 0.16))
+            .nxGlass(held ? .tinted(.white.opacity(0.08)) : .identity, in: .capsule, interactive: false)
+            .shadow(color: .black.opacity(0.3 * g), radius: 14, y: 5)
+            .frame(width: f.width + 18 * g, height: f.height + 14 * g)
+            .position(x: f.midX, y: f.midY)
+            .animation(RailState.spring, value: f)
+            .animation(RailState.spring, value: held)
+            .allowsHitTesting(false)
     }
 
     /// the rail on the right, in the camera's strip there
@@ -677,8 +669,7 @@ struct SideRail: View {
                     }
                 }
                 .foregroundStyle(on ? Theme.fg : Theme.fg2)
-                // the pill over it shows its copy (no double label through the glass)
-                .opacity(on ? 0 : 1)
+                .animation(RailState.spring, value: on)
                 .padding(.leading, 4)
                 .frame(width: w - 8, height: tabH, alignment: .leading)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { tabs[i] = $0 }
@@ -742,10 +733,11 @@ struct SideRail: View {
         #endif
         // around the gesture: the finger's y and the tabs' frames are in the same space
         .coordinateSpace(.named("rail"))
-        .nxGlass(.tinted(.black.opacity(0.25)), in: RoundedRectangle(cornerRadius: Theme.railW / 2, style: .continuous), interactive: true)
-        .overlay(alignment: .topLeading) {
-            if let f = tabs[sel] { pill(sel, f, held: rail.lens != nil, wide: wide) }
+        // under the labels, over the rail's glass
+        .background(alignment: .topLeading) {
+            if let f = tabs[sel] { pill(f, held: rail.lens != nil) }
         }
+        .nxGlass(.tinted(.black.opacity(0.25)), in: RoundedRectangle(cornerRadius: Theme.railW / 2, style: .continuous), interactive: true)
         .shadow(color: .black.opacity(wide ? 0.35 : 0), radius: 24, x: right ? -8 : 8)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rail.frame = $0 }
         .onDisappear { rail.frame = .zero }

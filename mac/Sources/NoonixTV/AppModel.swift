@@ -217,6 +217,9 @@ final class AppModel {
         didSet {
             guard page != oldValue else { return }
             Frames.shared.boost()
+            // a finger: the page just switches, like the system's tab bar (two whole pages fading with
+            // their glass cost frames); the rail's pill is what moves
+            if Theme.touch { return }
             // the page it left stays whole under the fade
             pageBehind = oldValue
             fading?.cancel()
@@ -317,6 +320,18 @@ final class AppModel {
     var menu: CardMenu? { didSet { if oldValue == nil, menu != nil, Theme.touch { Haptics.pop() } } }
     /// the focused card's art in the window (Card reports it)
     @ObservationIgnored var focusedArt: CGRect?
+
+    /// a finger held on a card: its options, at that card. the focus moves to it first and the card
+    /// reports where it is a frame later: the menu waits for that (read at once it was the card focused
+    /// before: a spot that looked random with no focus mark on touch)
+    func menuOnHeld(moved: Bool) {
+        guard moved else { _ = key(.menu); return }
+        focusedArt = nil
+        Task { @MainActor in
+            for _ in 0..<15 where focusedArt == nil { try? await Task.sleep(for: .milliseconds(16)) }
+            _ = key(.menu)
+        }
+    }
     var toastText: String?
     /// what menu does while the toast is up (undo), and what runs once it's gone without it
     var toastAction = ""
@@ -1552,6 +1567,9 @@ final class SearchModel {
 
     private func show(_ s: [Item], _ m: [Item]) {
         let same = shows.items.map(\.id) == s.map(\.id) && movies.items.map(\.id) == m.map(\.id)
+        let loaded = popularKnown || typing
+        // the same again (a visit to the page): nothing changes, nothing is laid out again mid-switch
+        if same, shows.loaded == loaded, movies.loaded == loaded, !grid.items.isEmpty || s.isEmpty && m.isEmpty { return }
         shows.items = s
         movies.items = m
         shows.loaded = popularKnown || typing
