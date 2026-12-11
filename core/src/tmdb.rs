@@ -346,13 +346,17 @@ fn certification(kind: &str, v: &Value) -> Value {
 
 pub async fn details(kind: &str, id: i64) -> Result<Value> {
     let append = if kind == "movie" {
-        "images,external_ids,credits,release_dates,recommendations,alternative_titles"
+        "images,external_ids,credits,release_dates,recommendations,alternative_titles,videos"
     } else {
-        "images,external_ids,credits,content_ratings,recommendations,alternative_titles"
+        "images,external_ids,credits,content_ratings,recommendations,alternative_titles,videos"
     };
     let v = get(
         &format!("/{}/{id}", path_kind(kind)),
-        &[("append_to_response", append.into()), ("include_image_language", "en,null".into())],
+        &[
+            ("append_to_response", append.into()),
+            ("include_image_language", "en,null".into()),
+            ("include_video_language", "en,null".into()),
+        ],
         TTL_DETAILS,
     )
     .await?;
@@ -387,6 +391,7 @@ pub async fn details(kind: &str, id: i64) -> Result<Value> {
         .unwrap_or_default();
     o.insert("cast".into(), Value::Array(cast));
     o.insert("more".into(), results(kind, v.get("recommendations").unwrap_or(&Value::Null)));
+    more_info(kind, &v, o);
     if kind == "movie" {
         o.insert("runtime".into(), v.get("runtime").cloned().unwrap_or(Value::Null));
     } else {
@@ -423,6 +428,60 @@ pub async fn details(kind: &str, id: i64) -> Result<Value> {
         o.insert("lastAir".into(), v.get("last_episode_to_air").map(episode_brief).unwrap_or(Value::Null));
     }
     Ok(out)
+}
+
+/// the more info page: the trailer, who made it, where and for how much
+fn more_info(kind: &str, v: &Value, o: &mut Map<String, Value>) {
+    o.insert("trailer".into(), trailer(v.pointer("/videos/results")));
+    let names = |list: Option<&Value>, keep: &dyn Fn(&Value) -> bool, n: usize| -> Value {
+        let mut out: Vec<Value> = Vec::new();
+        for p in list.and_then(Value::as_array).into_iter().flatten().filter(|p| keep(p)) {
+            if let Some(name) = p.get("name").filter(|x| !out.contains(x)) {
+                out.push(name.clone());
+            }
+            if out.len() == n {
+                break;
+            }
+        }
+        Value::Array(out)
+    };
+    let crew = v.pointer("/credits/crew");
+    let job = |p: &Value, jobs: &[&str]| p.get("job").and_then(Value::as_str).is_some_and(|j| jobs.contains(&j));
+    if kind == "movie" {
+        o.insert("directors".into(), names(crew, &|p| job(p, &["Director"]), 3));
+        o.insert("budget".into(), v.get("budget").filter(|b| b.as_i64().unwrap_or(0) > 0).cloned().unwrap_or(Value::Null));
+        o.insert("revenue".into(), v.get("revenue").filter(|b| b.as_i64().unwrap_or(0) > 0).cloned().unwrap_or(Value::Null));
+    } else {
+        o.insert("creators".into(), names(v.get("created_by"), &|_| true, 3));
+        o.insert("seasonCount".into(), v.get("number_of_seasons").cloned().unwrap_or(Value::Null));
+        o.insert("episodeCount".into(), v.get("number_of_episodes").cloned().unwrap_or(Value::Null));
+    }
+    o.insert("writers".into(), names(crew, &|p| job(p, &["Screenplay", "Writer", "Novel", "Story", "Author"]), 3));
+    o.insert("studios".into(), names(v.get("production_companies"), &|_| true, 2));
+    o.insert("countries".into(), names(v.get("production_countries"), &|_| true, 3));
+    let original = v.get(if kind == "movie" { "original_title" } else { "original_name" }).cloned().unwrap_or(Value::Null);
+    o.insert("originalTitle".into(), original);
+    o.insert("votes".into(), v.get("vote_count").cloned().unwrap_or(Value::Null));
+}
+
+/// the official trailer on youtube or vimeo (a teaser when there's none)
+fn trailer(videos: Option<&Value>) -> Value {
+    let all = videos.and_then(Value::as_array).cloned().unwrap_or_default();
+    let rank = |x: &Value| {
+        let kind = x.get("type").and_then(Value::as_str).unwrap_or("");
+        let official = x.get("official").and_then(Value::as_bool).unwrap_or(false);
+        (if kind == "Trailer" { 0 } else if kind == "Teaser" { 2 } else { 4 }) + if official { 0 } else { 1 }
+    };
+    let best = all
+        .iter()
+        .filter(|x| matches!(x.get("site").and_then(Value::as_str), Some("YouTube" | "Vimeo")))
+        .filter(|x| matches!(x.get("type").and_then(Value::as_str), Some("Trailer" | "Teaser")))
+        .min_by_key(|x| rank(x));
+    let Some(t) = best else { return Value::Null };
+    let key = t.get("key").and_then(Value::as_str).unwrap_or("");
+    let site = t.get("site").and_then(Value::as_str).unwrap_or("");
+    let url = if site == "Vimeo" { format!("https://vimeo.com/{key}") } else { format!("https://www.youtube.com/watch?v={key}") };
+    json!({ "site": site, "key": key, "name": t.get("name"), "url": url })
 }
 
 fn episode_brief(e: &Value) -> Value {
@@ -496,6 +555,32 @@ pub async fn art(kind: &str, id: i64) -> Result<Map<String, Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn more_info_picks_the_official_trailer_and_the_people() {
+        let v = json!({
+            "videos": {"results": [
+                {"site": "YouTube", "type": "Featurette", "key": "f", "official": true},
+                {"site": "YouTube", "type": "Teaser", "key": "t", "official": true},
+                {"site": "YouTube", "type": "Trailer", "key": "fan", "official": false},
+                {"site": "YouTube", "type": "Trailer", "key": "real", "official": true, "name": "Official Trailer"},
+            ]},
+            "credits": {"crew": [
+                {"name": "Ann", "job": "Director"}, {"name": "Bo", "job": "Screenplay"}, {"name": "Ann", "job": "Writer"},
+                {"name": "Cy", "job": "Producer"},
+            ]},
+            "production_companies": [{"name": "A24"}], "budget": 0, "revenue": 1000, "original_title": "Orig", "vote_count": 12,
+        });
+        let mut o = Map::new();
+        more_info("movie", &v, &mut o);
+        assert_eq!(o["trailer"]["url"], "https://www.youtube.com/watch?v=real");
+        assert_eq!(o["directors"], json!(["Ann"]));
+        assert_eq!(o["writers"], json!(["Bo", "Ann"]));
+        assert_eq!(o["studios"], json!(["A24"]));
+        assert!(o["budget"].is_null());
+        assert_eq!(o["revenue"], 1000);
+        assert!(trailer(Some(&json!([{"site": "YouTube", "type": "Clip", "key": "c"}]))).is_null());
+    }
 
     #[test]
     fn suggestions_side_by_side() {
