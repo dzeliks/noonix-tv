@@ -74,6 +74,42 @@ pub fn sub_group(name: &str) -> Option<String> {
     sub_group_name(name).map(|g| g.to_lowercase())
 }
 
+/// a subtitle's release name with its episode taken out ("show.s01e0#.720p.hdtv-old"): the same kind
+/// on another episode, for names that carry no group
+pub fn sub_kind(name: &str) -> String {
+    let n = name.trim().to_lowercase();
+    let n = n.trim_end_matches(".srt").trim_end_matches(".ass").trim_end_matches(".vtt");
+    let b = n.as_bytes();
+    let mut out = String::with_capacity(n.len());
+    let mut i = 0;
+    while i < b.len() {
+        // s01e02 / 1x02: the digits go
+        let ep = (b[i] == b's' || b[i] == b'e' || b[i] == b'x') && i + 1 < b.len() && b[i + 1].is_ascii_digit();
+        if ep && (i == 0 || !b[i - 1].is_ascii_alphabetic() || b[i] != b's') {
+            out.push(b[i] as char);
+            out.push('#');
+            i += 1;
+            while i < b.len() && b[i].is_ascii_digit() {
+                i += 1;
+            }
+            continue;
+        }
+        out.push(b[i] as char);
+        i += 1;
+    }
+    out
+}
+
+/// the same kind of subtitle: made for the same group, or (no group in either name) the same name
+/// but the episode
+pub fn same_kind(a: &str, b: &str) -> bool {
+    match (sub_group(a), sub_group(b)) {
+        (Some(x), Some(y)) => x == y,
+        (None, None) => !a.trim().is_empty() && sub_kind(a) == sub_kind(b),
+        _ => false,
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Mark {
     pub verdict: i64,
@@ -135,6 +171,11 @@ pub fn set_offset(c: &Connection, rel: &Rel, sub: &Sub, ms: i64) -> Result<()> {
             none_if_empty(&sub.provider), sub.src.as_ref().map(Value::to_string), ms, store::now(), GOOD
         ],
     )?;
+    // the release it was tuned on is a keeper as well (a quiet good, like watching it to the end): the
+    // next episodes pick the same group, so the timing still fits even when this one isn't finished
+    if get(c, rel, "")?.is_none_or(|m| m.verdict == 0) {
+        judge(c, rel, None, WATCHED, None)?;
+    }
     Ok(())
 }
 
@@ -191,6 +232,9 @@ pub struct SubLearn {
     pub avoid_embedded: HashSet<String>,
     /// (provider, group the subtitle was made for, lang) the show liked
     pub liked: Vec<(String, String, String)>,
+    /// (provider, subtitle release name, lang) timed by hand on this video group's other episodes:
+    /// the viewers' own pairing, it comes first when its kind is there (same_kind)
+    pub tuned: Vec<(String, String, String)>,
 }
 
 pub fn sub_learn(c: &Connection, rel: &Rel) -> Result<SubLearn> {
@@ -238,6 +282,22 @@ pub fn sub_learn(c: &Connection, rel: &Rel) -> Result<SubLearn> {
                 }
             }
         }
+        if rel.group.is_some() {
+            let mut st = c.prepare(
+                "select provider, sub_name, sub_lang from match_marks
+                 where show = ?1 and release_group = ?2 and sub like 'ext:%' and offset_ms is not null and sub_name is not null
+                 order by updated desc",
+            )?;
+            let rows = st.query_map(params![rel.show, rel.group], |r| {
+                Ok((r.get::<_, Option<String>>(0)?.unwrap_or_default(), r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?.unwrap_or_default()))
+            })?;
+            for row in rows {
+                let t = row?;
+                if !l.tuned.iter().any(|x| x.0 == t.0 && x.2 == t.2 && same_kind(&x.1, &t.1)) {
+                    l.tuned.push(t);
+                }
+            }
+        }
     }
     Ok(l)
 }
@@ -269,7 +329,6 @@ pub fn offset_for(c: &Connection, rel: &Rel, sub: &Sub) -> Result<Option<(i64, O
         }
     }
     let (Some(show), Some(group)) = (rel.show, rel.group.as_deref()) else { return Ok(None) };
-    let sub_g = sub_group(&sub.name);
     let mut st = c.prepare(
         "select title, sub_name, offset_ms from match_marks
          where show = ?1 and release_group = ?2 and provider = ?3 and sub_lang = ?4 and offset_ms is not null and title != ?5
@@ -280,7 +339,7 @@ pub fn offset_for(c: &Connection, rel: &Rel, sub: &Sub) -> Result<Option<(i64, O
     })?;
     for row in rows {
         let (title, name, ms) = row?;
-        let same = sub.is_embedded() || (sub_g.is_some() && name.as_deref().and_then(sub_group) == sub_g);
+        let same = sub.is_embedded() || name.as_deref().is_some_and(|n| same_kind(n, &sub.name));
         if same {
             return Ok(Some((ms, Some(title))));
         }
@@ -406,5 +465,65 @@ mod tests {
         // a release of another group doesn't borrow it
         let e2b = rel("ep:85552:1:2", "e2-other.mkv", "other");
         assert_eq!(offset_for(&c, &e2b, &s2).unwrap(), None);
+    }
+
+    #[test]
+    fn a_tuned_pairing_survives_episodes_and_restarts() {
+        // the user's case: video from GRP, a subtitle made for another release (OLD) picked and timed by
+        // hand, left half way through
+        let dir = std::env::temp_dir().join(format!("nx-pair-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("t.db");
+        let e1 = rel("ep:85552:1:1", "euphoria.s01e01.1080p.web.h264-grp.mkv", "grp");
+        let s1 = ext("31", "Euphoria.US.S01E01.720p.HDTV.x264-OLD", "sr");
+        {
+            let c = store::open(&db).unwrap();
+            set_offset(&c, &e1, &s1, -2300).unwrap();
+        }
+        // a restart later
+        let c = store::open(&db).unwrap();
+        // the video: the group comes first on the next episodes (not watched to the end)
+        assert!(learned(&c, "ep:85552:1:2", Some(85552)).unwrap().good_groups.contains("grp"));
+        // the subtitle: its kind is the pairing for this video group
+        let e2 = rel("ep:85552:1:2", "euphoria.s01e02.1080p.web.h264-grp.mkv", "grp");
+        let l2 = sub_learn(&c, &e2).unwrap();
+        assert_eq!(l2.tuned.len(), 1);
+        assert!(same_kind(&l2.tuned[0].1, "Euphoria.US.S01E02.720p.HDTV.x264-OLD"));
+        // and its timing, on episode 2 and on 3 (ep 2 never tuned)
+        let s2 = ext("32", "Euphoria.US.S01E02.720p.HDTV.x264-OLD", "sr");
+        assert_eq!(offset_for(&c, &e2, &s2).unwrap(), Some((-2300, Some("ep:85552:1:1".into()))));
+        let e3 = rel("ep:85552:1:3", "euphoria.s01e03.1080p.web.h264-grp.mkv", "grp");
+        let s3 = ext("33", "Euphoria.US.S01E03.720p.HDTV.x264-OLD", "sr");
+        assert_eq!(offset_for(&c, &e3, &s3).unwrap(), Some((-2300, Some("ep:85552:1:1".into()))));
+        // retuned on episode 3: the newest timing leads from there
+        let e4 = rel("ep:85552:1:4", "euphoria.s01e04.1080p.web.h264-grp.mkv", "grp");
+        let s4 = ext("34", "Euphoria.US.S01E04.720p.HDTV.x264-OLD", "sr");
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        set_offset(&c, &e3, &s3, -2100).unwrap();
+        assert_eq!(offset_for(&c, &e4, &s4).unwrap(), Some((-2100, Some("ep:85552:1:3".into()))));
+        // a video group of its own doesn't get the pairing
+        let e4b = rel("ep:85552:1:4", "euphoria.s01e04.2160p.web.h265-other.mkv", "other");
+        assert!(sub_learn(&c, &e4b).unwrap().tuned.is_empty());
+        assert_eq!(offset_for(&c, &e4b, &s4).unwrap(), None);
+        // a report the viewer made on the release stays (the quiet good never overrides it)
+        let e5 = rel("ep:85552:1:5", "e5-grp.mkv", "grp");
+        judge(&c, &e5, None, BAD, Some("av")).unwrap();
+        set_offset(&c, &e5, &s4, 0).unwrap();
+        assert_eq!(get(&c, &e5, "").unwrap().unwrap().verdict, BAD);
+        drop(c);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn subtitles_without_a_group_pair_by_name() {
+        let c = store::open_memory().unwrap();
+        let e1 = rel("ep:1:1:1", "e1-grp.mkv", "grp");
+        let s1 = ext("41", "Show S01E01 sr prevod", "sr");
+        set_offset(&c, &e1, &s1, 800).unwrap();
+        let e2 = rel("ep:1:1:2", "e2-grp.mkv", "grp");
+        assert_eq!(offset_for(&c, &e2, &ext("42", "Show S01E02 sr prevod", "sr")).unwrap(), Some((800, Some("ep:1:1:1".into()))));
+        assert_eq!(offset_for(&c, &e2, &ext("43", "Show S01E02 drugi prevod", "sr")).unwrap(), None);
+        assert_eq!(sub_kind("Show.1x02.HDTV.x264-OLD.srt"), sub_kind("show.1x03.hdtv.x264-old"));
+        assert!(!same_kind("", ""));
     }
 }

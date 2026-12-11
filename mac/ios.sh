@@ -120,9 +120,10 @@ $([[ $tv == 1 ]] || echo '    <key>UILaunchScreen</key><dict><key>UIColorName</k
     <key>UIStatusBarHidden</key><true/>
     <key>UIViewControllerBasedStatusBarAppearance</key><false/>
     <key>UIUserInterfaceStyle</key><string>Dark</string>
-    <!-- every turn: a phone's window keeps itself landscape (Launch.mask), a tablet-sized screen turns freely -->
+    <!-- a phone launches landscape (no upright first frame); later turns follow Launch.mask, which lets a
+         tablet-sized phone screen (duo open) turn freely -->
     <key>UISupportedInterfaceOrientations</key>
-    <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationPortrait</string></array>
+    <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
     <key>UISupportedInterfaceOrientations~ipad</key>
     <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string></array>
     <key>UIApplicationSupportsIndirectInputEvents</key><true/>

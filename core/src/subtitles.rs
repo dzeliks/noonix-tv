@@ -895,7 +895,12 @@ async fn movie_hash(rel: &Release) -> Option<(u64, String)> {
 /// how much the viewers' earlier picks lift a candidate: made for a group the show liked, from
 /// the same source, in the same language
 fn liked_bonus(attr: &Value, src: &Src, lang: &str, learn: &SubLearn) -> f64 {
-    let release = attr.get("release").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    let name = attr.get("release").and_then(Value::as_str).unwrap_or("");
+    // timed by hand with this video group: the viewers' pairing beats a better guess, and its timing comes along
+    if learn.tuned.iter().any(|(provider, n, l)| provider == src.provider() && l == lang && crate::matches::same_kind(n, name)) {
+        return 100.0;
+    }
+    let release = name.to_lowercase();
     let hit = learn.liked.iter().any(|(provider, group, l)| provider == src.provider() && l == lang && release.contains(group.as_str()));
     if hit { 15.0 } else { 0.0 }
 }
@@ -1552,6 +1557,12 @@ mod tests {
         // the same liked group from another source or language doesn't count
         let learn = SubLearn { liked: vec![("opensubtitles".into(), "old".into(), "en".into()), ("v3".into(), "old".into(), "sr".into())], ..Default::default() };
         assert_eq!(ranked(&en, &pool, &rel, &learn)[0].src, Src::Addon("1".into(), "u1".into()));
+        // timed by hand with this video group: its kind wins over the exact group's subtitle
+        let mut pool2 = pool.clone();
+        pool2.push(("en".to_owned(), json!({ "release": "Euphoria.US.S01E02.1080p.WEB.H264-OTHER", "download_count": 9000 }), Src::Addon("4".into(), "u4".into())));
+        let tuned = SubLearn { tuned: vec![("v3".into(), "Euphoria.US.S01E01.720p.HDTV.x264-OLD".into(), "en".into())], ..Default::default() };
+        assert_eq!(ranked(&en, &pool2, &rel, &SubLearn::default())[0].src, Src::Addon("4".into(), "u4".into()));
+        assert_eq!(ranked(&en, &pool2, &rel, &tuned)[0].src, Src::Addon("2".into(), "u2".into()));
         // identity round trip
         for src in [Src::OpenSubtitles(42), Src::Addon("a/b.c".into(), "https://x".into())] {
             assert_eq!(Src::from_json(&src.json()), Some(src.clone()));
