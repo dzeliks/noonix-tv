@@ -1,7 +1,7 @@
 # Maintainer: dzeliks <127214601+dzeliks@users.noreply.github.com>
 pkgname=noonix-tv-bin
 _name=noonix-tv
-pkgver=1.5.2
+pkgver=1.5.3
 pkgrel=1
 pkgdesc='Movies and shows on the TV, made for a remote or a controller (release build)'
 arch=(x86_64 aarch64)
@@ -14,8 +14,8 @@ options=(!strip !debug)
 source_x86_64=("$url/releases/download/v$pkgver/Noonix-TV-$pkgver-x86_64.AppImage")
 source_aarch64=("$url/releases/download/v$pkgver/Noonix-TV-$pkgver-aarch64.AppImage")
 noextract=("Noonix-TV-$pkgver-$CARCH.AppImage")
-sha256sums_x86_64=('c18cbe611865499f0ef468c19385f6f042a102b76bc3da2bb8e611f145364376')
-sha256sums_aarch64=('7018e0dc9b8f0330cfb0f9e538610311a5246378771930ba534838054341ad8d')
+sha256sums_x86_64=('da16032d842a0e02a0e5fbd2e34e61397138d72963a7c6bd25139d9b66b8de88')
+sha256sums_aarch64=('986c067979a298e62c820bb397b3b9ee371c945e5e6fed82312951d6f3d4865b')
 
 prepare() {
     chmod +x Noonix-TV-$pkgver-$CARCH.AppImage
