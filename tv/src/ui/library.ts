@@ -46,7 +46,7 @@ export function libraryScreen(app: App): Screen {
             })
         })
         rows.push({
-            label: tr("Add a folder"), sym: "folder", value: function () { return "+" },
+            label: tr("Add a folder"), sym: "folder", mark: "plus", value: function () { return "+" },
             hint: tr("Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv"),
             ok: function () { app.push(pickerScreen(app, ""), false) },
         })

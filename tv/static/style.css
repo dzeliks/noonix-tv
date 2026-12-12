@@ -589,7 +589,15 @@ html, body {
     background: rgba(255, 255, 255, 0.07); font-size: 29px; font-weight: 600; line-height: 88px; white-space: nowrap;
     transition: background-color 0.12s ease, color 0.12s ease;
 }
-.list .lrow .lsym { display: inline-block; width: 34px; height: 34px; margin-right: 22px; vertical-align: -6px; line-height: 0; opacity: 0.7; }
+.list .lrow .lsym { display: inline-block; width: 34px; height: 34px; margin-right: 22px; vertical-align: -6px; line-height: 0; position: relative; opacity: 0.7; }
+/* the icon's corner: a plus in a disc adds one, a green dot is one in use */
+.lmark { position: absolute; right: -6px; bottom: -6px; width: 19px; height: 19px; border-radius: 50%; background: #fff; color: #000;
+         box-shadow: 0 0 0 3px #000; display: flex; align-items: center; justify-content: center; }
+.lmark svg { width: 15px; height: 15px; stroke-width: 3.6; }
+.lmark.on { width: 15px; height: 15px; right: -3px; bottom: -3px; background: #34c759; }
+.lrow.lit .lmark, .sline.lit .lmark { background: #1c1c1e; color: #fff; box-shadow: 0 0 0 3px #fff; }
+.lrow.lit .lmark.on, .sline.lit .lmark.on { background: #34c759; }
+.llabel.dim { opacity: 0.45; }
 .list .lrow.lit .lsym { opacity: 1; }
 .list .lrow .lvalue { position: absolute; right: 32px; max-width: 700px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; opacity: 0.66; }
 .list .lrow.lit { background: #fff; color: #1c1c1e; }
@@ -681,7 +689,7 @@ html, body {
 }
 .setup .sline.lit { background: #fff; color: #1c1c1e; }
 .setup .scheck { width: 34px; height: 34px; margin-right: 22px; }
-.setup .ssym { width: 34px; height: 34px; margin-right: 22px; opacity: 0.7; }
+.setup .ssym { width: 34px; height: 34px; margin-right: 22px; opacity: 0.7; position: relative; }
 .setup .sline.lit .ssym { opacity: 1; }
 .setup .stext { -webkit-box-flex: 1; -webkit-flex: 1; flex: 1; min-width: 0; }
 .setup .slabel { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

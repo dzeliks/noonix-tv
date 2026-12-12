@@ -13,7 +13,7 @@ import * as extensions from "../data/extensions"
 import * as engine from "../data/engine"
 import * as library from "../data/library"
 import { libraryScreen, librarySummary } from "./library"
-import { traktScreen, qualityName } from "./settings"
+import { traktScreen, qualityName, symEl } from "./settings"
 import { profileName } from "./profiles"
 import { icon } from "./icons"
 import * as look from "./look"
@@ -31,7 +31,7 @@ const termsVersion = 1
 export function needed(): boolean { return store.get<number>("setup", 0) < termsVersion }
 
 interface Button { label: string; run(): void }
-interface Line { label: string; detail?: string; value?: string; checked?: boolean; sym?: string; run(): void }
+interface Line { label: string; detail?: string; value?: string; checked?: boolean; sym?: string; mark?: string; run(): void }
 
 // a line and the gap under it; a list longer than the room scrolls, the lit one a couple in from the edges
 const lineH = 76 + 8
@@ -220,15 +220,15 @@ export function setupScreen(app: App, done: () => void): Screen {
             els.title.textContent = tr("Your videos")
             els.sub.textContent = tr("Add a Stremio addon or a Noonix TV extension by its link. A debrid one plays best on a TV.")
             lines = extensions.list().map(function (e): Line {
-                return { label: e.name, sym: "puzzle", detail: tr("Extension") + "  ·  " + trn("%n addon(s)", e.added.length), value: "›", run: function () {
+                return { label: e.name, sym: "puzzle", mark: "on", detail: tr("Extension") + "  ·  " + trn("%n addon(s)", e.added.length), value: "›", run: function () {
                     app.menu(e.name, [{ label: tr("Remove"), run: function () { extensions.remove(e.id); app.toast(tr("Removed %1", e.name)); draw(false) } }])
                 } }
             }).concat(added.filter(function (a) { return !a.ext }).map(function (a): Line {
-                return { label: a.name, sym: "globe", value: "›", run: function () {
+                return { label: a.name, sym: "globe", mark: "on", value: "›", run: function () {
                     app.menu(a.name, [{ label: tr("Remove"), run: function () { sources.removeAddon(a.url); app.toast(tr("Removed %1", a.name)); draw(false) } }])
                 } }
             }))
-            lines.push({ label: tr("Add an addon or extension by link"), sym: "globe", detail: tr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension"),
+            lines.push({ label: tr("Add an addon or extension by link"), sym: "globe", mark: "plus", detail: tr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension"),
                 value: "+", run: function () { addByLink(app, function () { draw(false) }) } })
             // the tv's own way in: folders on a nas or another computer (the browser can't reach them)
             if (engine.onTv()) lines.push({ label: tr("Library"), sym: "folder", detail: tr("Movies and shows on a NAS or another computer: SMB, WebDAV or FTP"),
@@ -293,7 +293,7 @@ export function setupScreen(app: App, done: () => void): Screen {
         clear(els.track)
         lines.forEach(function (l) {
             const mark = l.checked !== undefined ? h("span.scheck", null, l.checked ? icon("check", 34) : null)
-                : l.sym ? h("span.ssym", null, icon(l.sym, 34)) : null
+                : l.sym ? symEl("span.ssym", l.sym, l.mark) : null
             const text = h("div.stext", null, h("div.slabel", { text: l.label }), l.detail ? h("div.sdetail", { text: l.detail }) : null)
             els.track.appendChild(h("div.sline" + (l.detail ? ".two" : ""), null, mark, text, l.value ? h("span.svalue", { text: l.value }) : null))
         })
