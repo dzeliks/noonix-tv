@@ -304,8 +304,9 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             // only when another source is left to move to
             // the subtitle fixes, then the release. out of sync: the timing, which leads with other subtitles
             ext ? { label: tr("Subtitles out of sync"), run: function () { timing("") } } : null,
-            // wrong ones (or timing that can't move: subtitles in the file): the list to pick from
-            { label: tr("Wrong subtitles"), run: subsMenu },
+            // wrong ones (or timing that can't move: subtitles in the file): the list to pick from. off: nothing
+            // to call wrong (qml Match, subOn)
+            ext || video.textTracks().some(function (t) { return t.on }) ? { label: tr("Wrong subtitles"), run: subsMenu } : null,
             at + 1 < list.length ? { label: tr("Picture or sound problem"), run: function () { memory.report(s); playedGroup = null; otherSource() } } : null,
         ].filter(function (x) { return x !== null }) as MenuEntry[], above)
     }
