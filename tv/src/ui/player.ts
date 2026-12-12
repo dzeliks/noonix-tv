@@ -302,10 +302,10 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 app.toast(tr("Good match · saved"))
             } },
             // only when another source is left to move to
-            // the subtitle fixes, the one done by hand first, then the release
-            ext ? { label: tr("Adjust subtitle timing"), run: function () { timing("") } } : null,
-            // here both kinds of misfit (wrong, badly timed) end in the same list to pick from
-            { label: tr("Try other subtitles"), run: subsMenu },
+            // the subtitle fixes, then the release. out of sync: the timing, which leads with other subtitles
+            ext ? { label: tr("Subtitles out of sync"), run: function () { timing("") } } : null,
+            // wrong ones (or timing that can't move: subtitles in the file): the list to pick from
+            { label: tr("Wrong subtitles"), run: subsMenu },
             at + 1 < list.length ? { label: tr("Picture or sound problem"), run: function () { memory.report(s); playedGroup = null; otherSource() } } : null,
         ].filter(function (x) { return x !== null }) as MenuEntry[], above)
     }
@@ -1015,7 +1015,9 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             delay = Math.max(-60, Math.min(60, delay + (on ? -advance : advance)))
             drawExt()
         }
-        let step = "ear"
+        // pick: the three ways first, other subtitles (the only fix for a drift) leading
+        let step = "pick"
+        let pickAt = 0
         let choice = 0
         let row = "time"
         let at = 1
@@ -1079,9 +1081,12 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         const onBtn = h("div.tchoice", { text: tr("On Screen") })
         const nextBtn = h("div.tchoice", { text: tr("Not Up Yet") })
         const choices = h("div.tchoices", null, onBtn, nextBtn)
+        const pickBtns = [h("div.tchoice", null, icon("sync", 26), h("span", { text: tr("Other Subtitles") })),
+                          h("div.tchoice", { text: tr("By Ear") }), h("div.tchoice", { text: tr("By Hand") })]
+        const picks = h("div.tchoices", null, pickBtns[0], pickBtns[1], pickBtns[2])
         const hintEl = h("div.thint")
         const whyEl = h("div.twhy", { text: why })
-        const box = h("div.tbox", null, whyEl, titleEl, detailEl, lineEl, choices, hintEl)
+        const box = h("div.tbox", null, whyEl, titleEl, detailEl, lineEl, choices, picks, hintEl)
         const view = h("div.timing", null, box, bar)
         frost.glass(box)
         // by ear needs the sound
@@ -1090,11 +1095,13 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         el.classList.add("timed")
         const secs = function (): string { return Math.abs(delay).toFixed(1) + " s" }
         const draw = function (): void {
-            whyEl.style.display = why && step === "ear" ? "" : "none"
-            titleEl.textContent = step === "ear" ? tr("Sync by Ear") : step === "which" ? tr("Which line was it?")
+            whyEl.style.display = why && (step === "pick" || step === "ear") ? "" : "none"
+            whyEl.textContent = why
+            titleEl.textContent = step === "pick" ? tr("Subtitles out of sync") : step === "ear" ? tr("Sync by Ear") : step === "which" ? tr("Which line was it?")
                 : (delay > 0 ? "+" : delay < 0 ? "−" : "") + secs()
             titleEl.className = "ttitle" + (step === "set" ? " big" : "")
-            detailEl.textContent = step === "ear" ? tr("Press OK the moment you hear a line start")
+            detailEl.textContent = step === "pick" ? tr("Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.")
+                : step === "ear" ? tr("Press OK the moment you hear a line start")
                 : step === "which" ? tr("The one on screen, or one that isn't up yet?")
                 : delay > 0 ? tr("Subtitles come %1 s later", Math.abs(delay).toFixed(1)) : delay < 0 ? tr("Subtitles come %1 s earlier", Math.abs(delay).toFixed(1)) : tr("Subtitles as they came")
             const line = step === "which" && ext && heardCue >= 0 ? ext[heardCue].text : subs.textContent || ""
@@ -1102,6 +1109,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             lineEl.textContent = flat ? "“" + flat + "”" : "…"
             lineEl.className = "tline" + (flat ? "" : " none")
             choices.style.display = step === "which" ? "" : "none"
+            picks.style.display = step === "pick" ? "" : "none"
+            pickBtns.forEach(function (b, i) { b.className = "tchoice" + (row === "time" && pickAt === i ? " lit" : "") })
             const o = others()
             const d = video.duration()
             bar.style.display = step === "which" ? "none" : ""
@@ -1115,7 +1124,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             onBtn.className = "tchoice" + (choice === 0 ? " lit" : "")
             nextBtn.className = "tchoice" + (choice === 1 ? " lit" : "")
             hintEl.textContent = row === "play" && step !== "which" ? tr("◀ ▶  choose     OK  press     ▲  timing")
-                : step === "ear" ? tr("OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  close")
+                : step === "pick" ? tr("◀ ▶  choose     OK  pick     ▼  playback     Back  close")
+                : step === "ear" ? tr("OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  back")
                 : step === "which" ? tr("◀ ▶  choose     OK  pick     Back  back")
                 : tr("◀ ▶  0.1 s (hold: faster)     ▼  playback     OK  keep     Back  undo")
         }
@@ -1134,7 +1144,20 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             } else setEarly(false)
             drawExt()
         }
-        setEarly(true)
+        const choose = function (i: number): void {
+            if (i === 0) {
+                // the next file of this language (closest to the release first), timed as it came
+                const o = others()
+                if (o.length < 2) { why = tr("No other subtitles fit, so set the timing by ear or by hand"); pickAt = 1; return }
+                const i2 = o.map(function (f) { return f.id }).indexOf(extId)
+                useExt(o[(i2 + 1) % o.length], false)
+                delay = 0
+                drawExt()
+                const left = o.length - 1 - ((i2 + 1) % o.length)
+                why = tr("Switched, see if these fit") + (left > 0 ? "  ·  " + trn("%n more to try", left) : "")
+            } else if (i === 1) { why = ""; step = "ear"; setEarly(true) }
+            else { why = ""; setEarly(false); step = "set" }
+        }
         const live = window.setInterval(draw, 250)
         draw()
         const screen: Screen = {
@@ -1147,6 +1170,10 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 }
                 // beside the box: nothing (it closes by back or OK only)
                 if (!box.contains(t)) return true
+                if (step === "pick") {
+                    for (let i = 0; i < pickBtns.length; i++) if (pickBtns[i].contains(t)) { choose(i); draw(); return true }
+                    return true
+                }
                 if (step === "which") {
                     if (onBtn.contains(t)) choice = 0
                     else if (nextBtn.contains(t)) choice = 1
@@ -1164,6 +1191,15 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                     return true
                 }
                 const last = others().length > 1 ? 3 : 2
+                if (step === "pick" && row === "time") {
+                    if (a === "left") pickAt = Math.max(0, pickAt - 1)
+                    else if (a === "right") pickAt = Math.min(2, pickAt + 1)
+                    else if (a === "ok") choose(pickAt)
+                    else if (a === "down") { row = "play"; at = Math.min(at, last) }
+                    else if (a === "back") { early = false; delay = before; drawExt(); app.pop() }
+                    draw()
+                    return true
+                }
                 if (row === "play") {
                     if (a === "left") at = Math.max(0, at - 1)
                     else if (a === "right") at = Math.min(last, at + 1)
@@ -1183,6 +1219,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                     // nothing up: it can only be the next one, and its start is known
                     if (heardCue < 0) match(cueNext()); else step = "which"
                 } else if (a === "ok") { setEarly(false); app.pop() }
+                else if (a === "back" && step === "ear") { setEarly(false); step = "pick" }
                 else if (a === "back") { early = false; delay = before; drawExt(); app.pop() }
                 draw()
                 return true
