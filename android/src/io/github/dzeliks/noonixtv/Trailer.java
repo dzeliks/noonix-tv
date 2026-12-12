@@ -2,6 +2,7 @@ package io.github.dzeliks.noonixtv;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.view.ViewGroup;
@@ -34,26 +35,37 @@ final class Trailer {
         if (src == null)
             return false;
         a.runOnUiThread(() -> {
-            Dialog d = new Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-            WebView w = new WebView(a);
-            w.setBackgroundColor(Color.BLACK);
-            WebSettings s = w.getSettings();
-            s.setJavaScriptEnabled(true);
-            s.setDomStorageEnabled(true);
-            s.setMediaPlaybackRequiresUserGesture(false);
-            w.setWebChromeClient(new WebChromeClient());
-            String html = "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                    + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>"
-                    + "</head><body><iframe src=\"" + src + "\" allow=\"autoplay; fullscreen; encrypted-media\" allowfullscreen"
-                    + " referrerpolicy=\"strict-origin-when-cross-origin\"></iframe></body></html>";
-            w.loadDataWithBaseURL(BASE, html, "text/html", "utf-8", null);
-            d.setContentView(w, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            d.setOnDismissListener(x -> w.destroy());
-            Window win = d.getWindow();
-            if (win != null)
-                win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            d.show();
+            try {
+                open(a, src);
+            } catch (Exception e) {
+                // no web view (missing, or updating: some tv boxes): the link opens elsewhere
+                try {
+                    a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+                } catch (Exception e2) { /* nothing opens links */ }
+            }
         });
         return true;
+    }
+
+    private static void open(Activity a, String src) {
+        Dialog d = new Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        WebView w = new WebView(a);
+        w.setBackgroundColor(Color.BLACK);
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        w.setWebChromeClient(new WebChromeClient());
+        String html = "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>"
+                + "</head><body><iframe src=\"" + src + "\" allow=\"autoplay; fullscreen; encrypted-media\" allowfullscreen"
+                + " referrerpolicy=\"strict-origin-when-cross-origin\"></iframe></body></html>";
+        w.loadDataWithBaseURL(BASE, html, "text/html", "utf-8", null);
+        d.setContentView(w, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        d.setOnDismissListener(x -> w.destroy());
+        Window win = d.getWindow();
+        if (win != null)
+            win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        d.show();
     }
 }
