@@ -140,11 +140,19 @@ final class DetailsModel: Identifiable {
         withAnimation(.easeOut(duration: 0.2)) { infoOpen = true }
     }
     func closeInfo() { withAnimation(.easeOut(duration: 0.2)) { infoOpen = false } }
+    /// the trailer playing in the app (Trailer.swift), over the info page
+    var trailerOn = false
     func playTrailer() {
-        guard let s = details?.trailer?.url, let url = URL(string: s) else { return }
-        Platform.open(url)
+        guard let s = details?.trailer?.url else { return }
+        #if !os(tvOS)
+        if TrailerEmbed.on, TrailerEmbed.url(s) != nil { withAnimation(.easeOut(duration: 0.2)) { trailerOn = true }; return }
+        #endif
+        if let url = URL(string: s) { Platform.open(url) }
     }
+    func closeTrailer() { withAnimation(.easeOut(duration: 0.2)) { trailerOn = false } }
     func infoKey(_ k: Key) {
+        // the trailer: only back, it ends it (the web player has its own keys and clicks)
+        if trailerOn { if k == .back { closeTrailer() }; return }
         let n = details?.cast?.count ?? 0
         switch infoZone {
         case .back:

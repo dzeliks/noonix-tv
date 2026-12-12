@@ -24,13 +24,22 @@ final class SettingsModel {
         var kind = ""
         /// an sf symbol before the label: what the line does at a glance (sources, profiles)
         var symbol = ""
+        /// on the symbol's corner: "plus" adds one, "on" is one in use (qml Toggle.mark)
+        var mark = ""
 
         /// the source and profile lines' symbols, by what they do (qml SourcesFlow's symbol)
         static func marked(_ ls: [Line]) -> [Line] {
             ls.map { l in
-                guard !l.header, l.symbol.isEmpty else { return l }
+                guard !l.header else { return l }
                 var m = l
                 let a = l.act
+                // a line that adds one shows a plus; an addon or extension in use a green dot, one off is greyed
+                if ["lib:add", "lib:share", "src:url", "src:file"].contains(a) { m.mark = "plus" }
+                if a.hasPrefix("ext:") || a.hasPrefix("addon:") {
+                    m.mark = l.value == L("Off") ? "" : "on"
+                    m.dim = l.value == L("Off")
+                }
+                guard l.symbol.isEmpty else { return m }
                 m.symbol = a == "lib:on" ? "books.vertical"
                     : a.hasPrefix("lib:remove:") || a == "lib:add" ? "folder"
                     : a.hasPrefix("lib:share") ? "externaldrive.connected.to.line.below"
@@ -875,6 +884,16 @@ struct SettingsRow: View {
                 Image(systemName: line.symbol).font(.system(size: 27 * u, weight: .regular))
                     .foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
                     .frame(width: 36 * u)
+                    .overlay(alignment: .bottomTrailing) {
+                        if !line.mark.isEmpty {
+                            let plus = line.mark == "plus"
+                            Circle().fill(plus ? (lit ? Theme.focusFg : Theme.fg) : Color(red: 0.2, green: 0.78, blue: 0.35))
+                                .overlay { if plus { Image(systemName: "plus").font(.system(size: 11 * u, weight: .heavy)).foregroundStyle(lit ? .white : .black) } }
+                                .frame(width: (plus ? 19 : 15) * u, height: (plus ? 19 : 15) * u)
+                                .overlay(Circle().stroke(lit ? Color.white : Color.black, lineWidth: 2.5 * u))
+                                .offset(x: (plus ? 5 : 3) * u, y: (plus ? 5 : 3) * u)
+                        }
+                    }
                     .opacity(line.dim && !lit ? 0.45 : 1)
             }
             VStack(alignment: .leading, spacing: 4 * u) {

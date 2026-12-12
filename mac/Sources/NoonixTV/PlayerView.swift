@@ -110,7 +110,7 @@ final class Osd {
     enum Button: String { case subs, audio, match, rew, play, fwd, vol, fill, full, cast, more }
     /// how the row fits the screen, worked out by OsdView from its widths: the match button joins the right
     /// side when the left gets crowded, fit and airplay fold into "more", the transport leaves the middle
-    struct Row: Equatable { var matchRight = false; var more = false; var transportLeft = false; var compact = false }
+    struct Row: Equatable { var matchRight = false; var more = false; var transportLeft = false; var compact = false; var short = false }
     var row = Row()
     /// airplay (iphone, ipad): the system's list; the picture follows with screen mirroring (ExternalScreen.swift)
     var castButton: Bool { Platform.ios && !Platform.tv }
@@ -189,8 +189,11 @@ final class Osd {
     var timing: Double?        // the delay before the timing sheet opened
     /// the timing sheet is listening: the lines run `advance` early
     @ObservationIgnored var timingEarly = false
-    enum TimingStep { case ear, which, wait, set }
-    var timingStep = TimingStep.ear
+    enum TimingStep { case pick, ear, which, wait, set }
+    var timingStep = TimingStep.pick
+    /// pick: 0 other subtitles, 1 by ear, 2 by hand; busy: other subtitles asked for, no answer yet
+    var timingPick = 0
+    var timingBusy = false
     var timingWhy = ""
     var timingChoice = 0
     /// the remote in the playback row under the timing (qml Timing.row "play"), and where in it
@@ -528,7 +531,7 @@ final class Osd {
         if subs.contains(where: \.selected) {
             out.append(TrackLine(kind: "timing", id: -3, label: L("Subtitle Timing"),
                                  detail: player.subDelay != 0 ? (player.subDelay > 0 ? "+" : "−") + String(format: "%.1f s", abs(player.subDelay))
-                                     : L("Earlier or later, by ear or by hand")))
+                                     : L("Other subtitles, by ear or by hand")))
         }
         out.append(TrackLine(kind: "size", id: -6, label: L("Subtitle Size"), detail: L("For this title"), value: Self.sizeName(player.subSize)))
         out.append(TrackLine(kind: "file", id: -2, label: L("Add Subtitle File"), detail: L("An .srt or .ass file of your own")))
@@ -832,6 +835,15 @@ final class Osd {
         if let before = timing {
             if k == .playPause { player.togglePause(); return true }
             switch timingStep {
+            case .pick where !timingPlay:
+                switch k {
+                case .left: timingPick = max(0, timingPick - 1)
+                case .right: timingPick = min(2, timingPick + 1)
+                case .ok: timingChoose(timingPick)
+                case .down: timingPlay = true; timingAt = min(timingAt, timingOthers.count > 1 ? 3 : 2)
+                case .back: closeTiming(save: false)
+                default: break
+                }
             case .which:
                 switch k {
                 case .left, .right: timingChoice = k == .left ? 0 : 1
@@ -841,7 +853,7 @@ final class Osd {
                 }
             case .wait:
                 if k == .back { timingBack() }
-            case .ear where timingPlay, .set where timingPlay:
+            case .ear where timingPlay, .set where timingPlay, .pick:
                 let last = timingOthers.count > 1 ? 3 : 2
                 switch k {
                 case .left: timingAt = max(0, timingAt - 1)
@@ -856,7 +868,7 @@ final class Osd {
                 case .right: nudgeKey(1)
                 case .down: timingPlay = true; timingAt = min(timingAt, timingOthers.count > 1 ? 3 : 2)
                 case .ok: if timingStep == .ear { heardIt() } else { closeTiming(save: true) }
-                case .back: closeTiming(save: false)
+                case .back: if timingStep == .ear { timingSetEarly(false); timingStep = .pick } else { closeTiming(save: false) }
                 default: break
                 }
             }
@@ -950,7 +962,8 @@ extension Osd {
     // ---- the match sheet's fixes (qml Main.matchAction)
     func choose(_ what: String) {
         match = nil
-        if what == "timing" { openTiming(); return }
+        // out of sync: the timing sheet, which leads with other subtitles
+        if what == "sync" { openTiming(); return }
         Task {
             if what == "good" {
                 let ok = (try? await Core.shared.raw("match.rate", ["verdict": "good"])) != nil
@@ -965,28 +978,59 @@ extension Osd {
         }
     }
 
-    private func nextSubs(_ why: String) async {
-        startSwitch(L("Finding other subtitles…"))
+    /// the next subtitles: (asked ok, switched, how many are left). quiet: the timing sheet tells it
+    @discardableResult
+    private func nextSubs(_ why: String, quiet: Bool = false) async -> (Bool, Bool, Int) {
+        if !quiet { startSwitch(L("Finding other subtitles…")) }
         let subs = player.tracks.filter { $0.type == "sub" }.map(\.json)
         let data = try? await Core.shared.raw("match.nextSub", ["tracks": subs])
-        stopSwitch()
+        if !quiet { stopSwitch() }
         guard let data, let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            app?.toast(L("Couldn't look for other subtitles"))
-            return
+            if !quiet { app?.toast(L("Couldn't look for other subtitles")) }
+            return (false, false, 0)
         }
         let left = (d["left"] as? NSNumber)?.intValue ?? 0
         let more = left > 0 ? "  ·  " + Ln("%n more to try", left) : ""
+        var switched = false
         if let sel = (d["select"] as? NSNumber)?.intValue, sel > 0 {
             player.select("sub", sel)
-            app?.toast(L("Subtitles switched") + more)
+            switched = true
         } else if d["added"] as? Bool == true || (d["added"] as? NSNumber)?.intValue ?? 0 > 0 {
-            app?.toast(L("Subtitles switched") + more)
-        } else if why == "sync" {
-            openTiming(why: L("No other subtitles fit, so set the timing here"))
-        } else {
-            app?.toast(L("No other subtitles in your languages"))
+            switched = true
+        }
+        if !quiet { app?.toast(switched ? L("Subtitles switched") + more : L("No other subtitles in your languages")) }
+        return (true, switched, left)
+    }
+
+    /// the timing sheet's three ways (qml Timing.choose)
+    func timingChoose(_ i: Int) {
+        switch i {
+        case 0:
+            guard !timingBusy else { return }
+            timingBusy = true
+            timingWhy = L("Finding other subtitles…")
+            Task {
+                // these are reported out of sync, then the next ones come
+                let rated = (try? await Core.shared.raw("match.rate", ["verdict": "bad", "reason": "sync"])) != nil
+                let (ok, switched, left) = rated ? await nextSubs("sync", quiet: true) : (false, false, 0)
+                timingBusy = false
+                guard timing != nil else { return }
+                if switched {
+                    // undo goes back to these as they came, not to the old file's timing
+                    try? await Task.sleep(for: .milliseconds(300))
+                    timing = player.subDelay
+                    timingWhy = L("Switched, see if these fit") + (left > 0 ? "  ·  " + Ln("%n more to try", left) : "")
+                } else {
+                    timingWhy = ok ? L("No other subtitles fit, so set the timing by ear or by hand") : L("Couldn't look for other subtitles")
+                    timingPick = 1
+                }
+            }
+        case 1: timingToEar()
+        default: timingWhy = ""; timingSetEarly(false); timingStep = .set
         }
     }
+
+    func timingToEar() { timingWhy = ""; timingStep = .ear; timingSetEarly(true) }
 
     /// another source at the same spot; none left = the sources sheet
     /// keepIfNone: nothing else left keeps this one playing (dolby vision 5 still plays, the colours are off)
@@ -1047,12 +1091,13 @@ extension Osd {
         hideNow()
         timing = player.subDelay
         timingWhy = why
-        timingStep = .ear
+        timingStep = .pick
+        timingPick = 0
+        timingBusy = false
         timingChoice = 0
         timingPlay = false
         timingAt = 1
         timingEarly = false
-        timingSetEarly(true)
         player.onSubLine = { [weak self] in self?.lineCame() }
         player.watchSubLine(true)
         player.setSubtitleLift(true)
@@ -1208,7 +1253,9 @@ extension Osd {
         guard save, player.subDelay != before else { return }
         Task {
             let ok = (try? await Core.shared.raw("match.offset", ["ms": Int((player.subDelay * 1000).rounded())])) != nil
-            app?.toast(ok ? L("Timing kept for these subtitles") : L("Couldn't keep the timing"))
+            // an episode: the same subtitles' timing carries on to the next ones (core set_offset)
+            let episode = app?.playTarget?.season != nil
+            app?.toast(!ok ? L("Couldn't keep the timing") : episode ? L("Timing kept, for the next episodes too") : L("Timing kept for these subtitles"))
         }
     }
 }
@@ -1253,10 +1300,10 @@ final class MatchModel {
         let on = sub != nil
         var out = [Line(id: "good", icon: "checkmark.circle", label: liked ? L("Good match · saved") : L("Good match"),
                         detail: on ? L("Remember this source and subtitles") : L("Remember this source"))]
-        // the subtitle fixes together, the one done by hand first (the most used), then the release
+        // the subtitle fixes together, then the release. one line for timing: the sheet leads with other
+        // subtitles, then by ear, by hand
         if on {
-            out.append(Line(id: "timing", icon: "slider.horizontal.3", label: L("Adjust subtitle timing"), detail: L("Move them earlier or later by hand")))
-            out.append(Line(id: "sync", icon: "arrow.triangle.2.circlepath", label: L("Find better-timed subtitles"), detail: L("These run early, late or drift")))
+            out.append(Line(id: "sync", icon: "arrow.triangle.2.circlepath", label: L("Subtitles out of sync"), detail: L("Other subtitles, by ear or by hand")))
             out.append(Line(id: "wrong", icon: "captions.bubble", label: L("Wrong subtitles"), detail: L("Another episode, language or cut")))
         }
         // only when another source is left to move to
@@ -1279,7 +1326,7 @@ struct MatchSheet: View {
     /// the timing line says where it's set now
     private func detail(_ l: MatchModel.Line) -> String {
         let d = osd.player.subDelay
-        guard l.id == "timing", d != 0 else { return l.detail }
+        guard l.id == "sync", d != 0 else { return l.detail }
         return (d > 0 ? "+" : "−") + String(format: "%.1f s", abs(d)) + "  ·  " + (d > 0 ? L("later") : L("earlier"))
     }
 
@@ -1337,12 +1384,14 @@ struct TimingSheet: View {
         let pointing = Theme.mouse || Theme.touch
         let secs = String(format: "%.1f", abs(d))
         let title: String = switch step {
+        case .pick: L("Subtitles out of sync")
         case .ear: L("Sync by Ear")
         case .which: L("Which line was it?")
         case .wait: L("Waiting for the line…")
         case .set: (d > 0 ? "+" : d < 0 ? "−" : "") + secs + " s"
         }
         let detail: String = switch step {
+        case .pick: L("Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.")
         case .ear: Theme.touch ? L("Tap Heard It the moment you hear a line start") : Theme.mouse ? L("Click Heard It the moment you hear a line start")
             : L("Press OK the moment you hear a line start")
         case .which: L("The one on screen, or one that isn't up yet?")
@@ -1350,8 +1399,9 @@ struct TimingSheet: View {
         case .set: d > 0 ? L("Subtitles come %1 s later").replacingOccurrences(of: "%1", with: secs)
             : d < 0 ? L("Subtitles come %1 s earlier").replacingOccurrences(of: "%1", with: secs) : L("Subtitles as they came")
         }
-        let hint: String = if osd.timingPlay && (step == .ear || step == .set) { L("◀ ▶  choose     OK  press     ▲  timing") } else { switch step {
-        case .ear: L("OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  close")
+        let hint: String = if osd.timingPlay && (step == .pick || step == .ear || step == .set) { L("◀ ▶  choose     OK  press     ▲  timing") } else { switch step {
+        case .pick: L("◀ ▶  choose     OK  pick     ▼  playback     Back  close")
+        case .ear: L("OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  back")
         case .which: L("◀ ▶  choose     OK  pick     Back  back")
         case .wait: L("Back  back")
         case .set: L("◀ ▶  0.1 s     ▼  playback     OK  keep     Back  undo")
@@ -1359,7 +1409,7 @@ struct TimingSheet: View {
         let raw = step == .which ? osd.heardLine : player.subText
         let line = raw.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
         VStack(spacing: 2 * u) {
-            if !osd.timingWhy.isEmpty && step == .ear {
+            if !osd.timingWhy.isEmpty && (step == .pick || step == .ear) {
                 Text(osd.timingWhy).font(Theme.text(21 * u, .semibold)).foregroundStyle(Theme.accent)
             }
             Text(title).font(Theme.rounded((step == .set ? 50 : 40) * u, .bold)).monospacedDigit().foregroundStyle(Theme.fg).lineLimit(1)
@@ -1374,9 +1424,14 @@ struct TimingSheet: View {
             if pointing {
                 HStack(spacing: 20 * u) {
                     switch step {
+                    case .pick:
+                        GlassButton(text: L("Other Subtitles"), icon: "arrow.triangle.2.circlepath", primary: true, focused: false, u: u * 0.85, flat: true).onTap { osd.timingChoose(0) }
+                        GlassButton(text: L("By Ear"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingChoose(1) }
+                        GlassButton(text: L("By Hand"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingChoose(2) }
+                        GlassButton(text: L("Close"), focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: false) }
                     case .ear:
                         RoundButton(icon: "chevron.left", u: u, held: { osd.holdArrow(-1, down: $0) }) { osd.tapArrow(-1) }
-                        GlassButton(text: L("Close"), focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: false) }
+                        GlassButton(text: L("Back"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingSetEarly(false); osd.timingStep = .pick }
                         GlassButton(text: L("Heard It"), primary: true, focused: false, u: u * 0.85, flat: true).onTap { osd.heardIt() }
                         RoundButton(icon: "chevron.right", u: u, held: { osd.holdArrow(1, down: $0) }) { osd.tapArrow(1) }
                     case .which:
@@ -1386,7 +1441,7 @@ struct TimingSheet: View {
                         GlassButton(text: L("Back"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingBack() }
                     case .set:
                         RoundButton(icon: "chevron.left", u: u, held: { osd.holdArrow(-1, down: $0) }) { osd.tapArrow(-1) }
-                        GlassButton(text: L("By Ear"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingStep = .ear }
+                        GlassButton(text: L("By Ear"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingToEar() }
                         GlassButton(text: L("Undo"), focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: false) }
                         GlassButton(text: L("Keep"), primary: true, focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: true) }
                         RoundButton(icon: "chevron.right", u: u, held: { osd.holdArrow(1, down: $0) }) { osd.tapArrow(1) }
@@ -1394,6 +1449,14 @@ struct TimingSheet: View {
                 }
                 .padding(.top, 18 * u)
             } else {
+                if step == .pick {
+                    HStack(spacing: 20 * u) {
+                        GlassButton(text: L("Other Subtitles"), icon: "arrow.triangle.2.circlepath", focused: !osd.timingPlay && osd.timingPick == 0, u: u * 0.8, flat: true)
+                        GlassButton(text: L("By Ear"), focused: !osd.timingPlay && osd.timingPick == 1, u: u * 0.8, flat: true)
+                        GlassButton(text: L("By Hand"), focused: !osd.timingPlay && osd.timingPick == 2, u: u * 0.8, flat: true)
+                    }
+                    .padding(.top, 12 * u)
+                }
                 if step == .which {
                     HStack(spacing: 20 * u) {
                         GlassButton(text: L("On Screen"), focused: osd.timingChoice == 0, u: u * 0.8, flat: true)
@@ -1693,6 +1756,7 @@ struct OsdView: View {
     let u: CGFloat
     let size: CGSize
     @State private var fullLeftW: CGFloat = 0
+    @State private var shortLeftW: CGFloat = 0
     @State private var iconW: CGFloat = 0
     @State private var volW: CGFloat = 0
     @State private var transportW: CGFloat = 0
@@ -1794,6 +1858,8 @@ struct OsdView: View {
         let p = osd.player
         let focusOf: (Osd.Button) -> Bool = { b in osd.lit(b) }
         let subLabel = p.tracks.first { $0.type == "sub" && $0.selected }.map { Lang.name($0.lang) } ?? L("Off")
+        let subCode = p.tracks.first { $0.type == "sub" && $0.selected }.map { Lang.code($0.lang) } ?? L("Off")
+        let audioCode = p.tracks.first { $0.type == "audio" && $0.selected }.map { ($0.lang ?? "").isEmpty || $0.lang == "und" ? "" : Lang.code($0.lang) } ?? ""
         let audioLabel: String = {
             guard let t = p.tracks.first(where: { $0.type == "audio" && $0.selected }) else { return L("Audio") }
             let ch = t.channels == 6 ? "5.1" : t.channels == 8 ? "7.1" : t.channels == 2 ? L("Stereo") : ""
@@ -1804,7 +1870,7 @@ struct OsdView: View {
         let phone = Platform.phone
         let gap = 18 * u, rm = Theme.rightMargin(u)
         // what fits, tried in order: everything; the match button over to the right beside fit; fit and
-        // airplay folded into "more"; subtitles and audio without their labels; the transport off the
+        // airplay folded into "more"; the languages short (EN); subtitles and audio without their labels; the transport off the
         // middle to the left (where it can't be centred). never two rows, never a button cut off
         let extras = (osd.fillButton ? 1 : 0) + (osd.castButton ? 1 : 0)
         let fold = extras >= 2
@@ -1823,9 +1889,11 @@ struct OsdView: View {
             if fits(fullLeftW + gap + iconW, rightW(match: false, more: false)) { return Osd.Row() }
             if fits(fullLeftW, rightW(match: true, more: false)) { return Osd.Row(matchRight: true) }
             if fold, fits(fullLeftW, rightW(match: true, more: true)) { return Osd.Row(matchRight: true, more: true) }
+            if shortLeftW > 0, fits(shortLeftW, rightW(match: true, more: fold)) { return Osd.Row(matchRight: true, more: fold, short: true) }
             if fits(iconsW, rightW(match: true, more: fold)) { return Osd.Row(matchRight: true, more: fold, compact: true) }
-            let roomy = margin + transportW + gap + fullLeftW + gap <= W - rm - rightW(match: true, more: fold)
-            return Osd.Row(matchRight: true, more: fold, transportLeft: true, compact: !roomy)
+            func roomy(_ w: CGFloat) -> Bool { margin + transportW + gap + w + gap <= W - rm - rightW(match: true, more: fold) }
+            let short = !roomy(fullLeftW) && shortLeftW > 0 && roomy(shortLeftW)
+            return Osd.Row(matchRight: true, more: fold, transportLeft: true, compact: !roomy(fullLeftW) && !short, short: short)
         }()
         let r = osd.row
         let compact = r.compact
@@ -1833,8 +1901,8 @@ struct OsdView: View {
         // the transport stays under the left thumb
         let toRight = phone && !osd.buttons.contains(.vol) && !osd.buttons.contains(.full) && !osd.buttons.contains(.fill)
         let left = HStack(spacing: gap) {
-            rowButton(.subs, text: compact ? "" : subLabel, icon: "tv.subtitles", focused: focusOf(.subs))
-            rowButton(.audio, text: compact ? "" : audioLabel, icon: "speaker.wave.2", focused: focusOf(.audio))
+            rowButton(.subs, text: compact ? "" : r.short ? subCode : subLabel, icon: "tv.subtitles", focused: focusOf(.subs))
+            rowButton(.audio, text: compact ? "" : r.short ? audioCode : audioLabel, icon: "speaker.wave.2", focused: focusOf(.audio))
             if phone || !r.matchRight { rowButton(.match, text: "", icon: "questionmark.circle", focused: focusOf(.match)) }
             if phone, osd.castButton { rowButton(.cast, text: "", icon: "airplayvideo", focused: focusOf(.cast)) }
         }
@@ -1854,6 +1922,15 @@ struct OsdView: View {
                             .fixedSize()
                             .hidden()
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullLeftW = $0 }
+                        }
+                        .background(alignment: .leading) {
+                            HStack(spacing: gap) {
+                                GlassButton(text: subCode, icon: "tv.subtitles", focused: false, u: u)
+                                GlassButton(text: audioCode, icon: "speaker.wave.2", focused: false, u: u)
+                            }
+                            .fixedSize()
+                            .hidden()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shortLeftW = $0 }
                         }
                         .background(alignment: .leading) {
                             GlassButton(text: "", icon: "questionmark.circle", focused: false, u: u)
@@ -2339,6 +2416,20 @@ struct TrackPicker: View {
 
 /// track language tags (iso 639-1/2, with or without a region: en-US, es-419) as names (qml Theme.langName)
 enum Lang {
+    /// the tag short, for a button with little room: EN, SR, PT-BR (qml Theme.langCode)
+    static func code(_ tag: String?) -> String {
+        let parts = (tag ?? "").split(whereSeparator: { $0 == "-" || $0 == "_" }).map(String.init)
+        guard let first = parts.first?.lowercased(), !first.isEmpty, first != "und" else { return L("On") }
+        let two = ["eng": "en", "srp": "sr", "scc": "sr", "hrv": "hr", "scr": "hr", "bos": "bs", "ger": "de", "deu": "de",
+                   "fre": "fr", "fra": "fr", "spa": "es", "ita": "it", "rus": "ru", "jpn": "ja", "kor": "ko", "por": "pt",
+                   "slv": "sl", "mac": "mk", "mkd": "mk", "pol": "pl", "dut": "nl", "nld": "nl", "tur": "tr", "chi": "zh",
+                   "zho": "zh", "bul": "bg", "gre": "el", "ell": "el", "cze": "cs", "ces": "cs", "slo": "sk", "slk": "sk",
+                   "hun": "hu", "rum": "ro", "ron": "ro", "swe": "sv", "dan": "da", "nor": "no", "nob": "nb", "nno": "nn",
+                   "fin": "fi", "ukr": "uk", "ara": "ar", "heb": "he", "hin": "hi", "tha": "th", "vie": "vi", "ind": "id",
+                   "alb": "sq", "sqi": "sq"]
+        let code = (two[first] ?? first).uppercased()
+        return parts.count > 1 && parts[1].count == 2 ? code + "-" + parts[1].uppercased() : code
+    }
     private static let regional = ["es-419": "Spanish (Latin America)", "pt-BR": "Portuguese (Brazil)", "fr-CA": "French (Canada)",
                                    "zh-HANT": "Chinese (Traditional)", "zh-TW": "Chinese (Traditional)", "zh-HK": "Chinese (Hong Kong)"]
     private static let names = [

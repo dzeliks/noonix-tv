@@ -26,8 +26,8 @@ struct MatchTipView: View {
                 // (the siri remote has no menu key: its hint says the click, held)
                 if Theme.mouse || (Platform.ios && (PointerMode.shared.on || Platform.phone)) {
                     Balanced(slack: 40 * u) {
-                        Text(Theme.mouse ? L("Click the speech bubble while watching to say if the source and subtitles fit.")
-                                         : L("Tap the screen while watching, then the speech bubble, to say if the source and subtitles fit."))
+                        Text(Theme.mouse ? L("Click the ? button while watching to say if the source and subtitles fit.")
+                                         : L("Tap the screen while watching, then the ? button, to say if the source and subtitles fit."))
                             .font(Theme.text(27 * u, .medium)).foregroundStyle(Theme.fg2)
                             .multilineTextAlignment(.center)
                     }

@@ -96,6 +96,12 @@ struct InfoView: View {
                         lit: model.infoZone == .back && !PointerMode.shared.on) { model.closeInfo() }
                 .padding(.leading, margin)
                 .padding(.top, 56 * u)
+            #if !os(tvOS)
+            if model.trailerOn, let s = d?.trailer?.url, let embed = TrailerEmbed.url(s) {
+                TrailerLayer(embed: embed, u: u, margin: margin) { model.closeTrailer() }
+                    .transition(.opacity)
+            }
+            #endif
         }
         .frame(width: W, height: H)
         .contentShape(.rect)

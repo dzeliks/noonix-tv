@@ -908,6 +908,7 @@ final class AppModel {
 
     func back() {
         // the more info page over a title goes first
+        if let d = detailStack.last, d.trailerOn { d.closeTrailer(); return }
         if let d = detailStack.last, d.infoOpen { d.closeInfo(); return }
         finishPop()
         guard !detailStack.isEmpty else { navFocused = true; return }
