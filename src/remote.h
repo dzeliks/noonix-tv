@@ -191,6 +191,8 @@ public:
     bool canHaptic() const;
     bool canCast() const;
     Q_INVOKABLE void castSettings();
+    // android: the trailer in the app (the system's web view, full screen); false = open it elsewhere
+    Q_INVOKABLE bool playTrailer(const QString &url);
     // the desktop's wallpaper picture as a url, "" when there's none (windows only for now)
     Q_INVOKABLE QString wallpaper() const;
     // dev (NOONIX_FPS): "mark <name> at <ms since the process started>" on stderr

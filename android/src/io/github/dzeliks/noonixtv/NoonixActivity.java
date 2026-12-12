@@ -403,6 +403,11 @@ public class NoonixActivity extends QtActivity {
         return !leanback() && new Intent(CAST_SETTINGS).resolveActivity(getPackageManager()) != null;
     }
 
+    // the info page's trailer, in the app (Trailer.java)
+    public boolean playTrailer(String url) {
+        return Trailer.show(this, url);
+    }
+
     public void castSettings() {
         runOnUiThread(() -> {
             try {

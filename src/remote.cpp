@@ -797,6 +797,17 @@ void Desktop::castSettings()
 #endif
 }
 
+bool Desktop::playTrailer(const QString &url)
+{
+#ifdef Q_OS_ANDROID
+    return QJniObject(QNativeInterface::QAndroidApplication::context())
+        .callMethod<jboolean>("playTrailer", "(Ljava/lang/String;)Z", QJniObject::fromString(url).object<jstring>());
+#else
+    Q_UNUSED(url)
+    return false;
+#endif
+}
+
 void Desktop::haptic(const QString &kind)
 {
 #ifdef Q_OS_ANDROID

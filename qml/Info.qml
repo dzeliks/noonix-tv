@@ -24,7 +24,8 @@ FocusScope {
         closed()
     }
     function playTrailer() {
-        if (d && d.trailer && d.trailer.url) Qt.openUrlExternally(d.trailer.url)
+        // android plays it in the app; elsewhere the browser does
+        if (d && d.trailer && d.trailer.url && !Desktop.playTrailer(d.trailer.url)) Qt.openUrlExternally(d.trailer.url)
     }
 
     // where a key is: back | trailer | cast
