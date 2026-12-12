@@ -17,7 +17,7 @@ FocusScope {
 
     Column {
         anchors.centerIn: parent
-        width: Math.min(de.width - 2 * Theme.margin, 1100 * de.u)
+        width: Math.min(de.width - Theme.margin - Theme.sideMargin, 1100 * de.u)
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter

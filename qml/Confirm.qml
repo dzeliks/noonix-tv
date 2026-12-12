@@ -31,7 +31,7 @@ FocusScope {
     Column {
         anchors.centerIn: parent
         // the title on one line (as long as it fits), the detail a little narrower, everything centred
-        width: Math.max(buttons.width, Math.min(titleText.implicitWidth, cf.width - 2 * Theme.margin))
+        width: Math.max(buttons.width, Math.min(titleText.implicitWidth, cf.width - Theme.margin - Theme.sideMargin))
         scale: cf.opacity > 0.5 ? 1 : 0.96
         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         Text {

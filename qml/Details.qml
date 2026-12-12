@@ -526,7 +526,7 @@ FocusScope {
             FocusScope {
                 id: actions
                 x: Theme.margin
-                width: page.width - 2 * Theme.margin
+                width: page.width - Theme.margin - Theme.sideMargin
                 height: (page.tight ? 66 : 90) * page.u
                 focus: true
                 // back up on the buttons: the page's top (title and all) in view again

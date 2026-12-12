@@ -29,7 +29,7 @@ FocusScope {
     readonly property real cardW: (style === "poster" ? posterW : 400) * u
     readonly property int restSlot: style === "poster" ? 2 : 1
     // a hair too wide for the screen (4 landscape cards): the margin gives way, the row stays put
-    readonly property real overrun: items.length * (cardW + list.spacing) - list.spacing + 2 * Theme.margin - width
+    readonly property real overrun: items.length * (cardW + list.spacing) - list.spacing + Theme.margin + Theme.sideMargin - width
     readonly property real slack: overrun > 0 && overrun < Theme.margin / 2 ? overrun : 0
     // first card left in view: the rest slot, or less once the row has hit its end
     // (the mouse doesn't scroll the row: then it's where the row really is)
@@ -146,7 +146,7 @@ FocusScope {
     }
     // the options are one key away: say so on the focused row
     KeyHint {
-        anchors { right: parent.right; rightMargin: Theme.margin; verticalCenter: header.verticalCenter }
+        anchors { right: parent.right; rightMargin: Theme.sideMargin; verticalCenter: header.verticalCenter }
         visible: opacity > 0
         opacity: row.optionsEnabled && row.activeFocus && row.items.length ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220 } }
@@ -167,7 +167,7 @@ FocusScope {
         focus: true
         spacing: (row.style === "poster" ? 34 : 44) * row.u
         leftMargin: Theme.margin
-        rightMargin: Theme.margin - row.slack
+        rightMargin: Theme.sideMargin - row.slack
         clip: false
         reuseItems: true
         cacheBuffer: (Theme.lowMemory ? 500 : 1200) * row.u

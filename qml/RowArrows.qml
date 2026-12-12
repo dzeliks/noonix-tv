@@ -58,7 +58,7 @@ Item {
     RoundButton {
         id: fwd
         icon: "chevronright"
-        x: ra.width - Theme.margin / 2 - width / 2
+        x: ra.width - Theme.sideMargin / 2 - width / 2
         y: ra.artH / 2 - height / 2
         opacity: ra.shown && ra.view.contentX < ra.endX - 1 ? 1 : 0
         visible: opacity > 0

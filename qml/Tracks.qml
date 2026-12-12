@@ -187,9 +187,9 @@ FocusScope {
         id: panel
         kind: "panel"
         // as wide as the buttons under it, never so narrow the lines get cut (one short button on a phone)
-        width: Math.min(tr.width - 2 * Theme.margin, Math.max(tr.anchorW, (tr.kind === "sub" ? 760 : 560) * tr.u))
+        width: Math.min(tr.width - Theme.margin - Theme.sideMargin, Math.max(tr.anchorW, (tr.kind === "sub" ? 760 : 560) * tr.u))
         // from its pills, never past the right margin (a phone: the subtitle pill sits far right)
-        x: Math.max(Theme.margin, Math.min(tr.anchorX, tr.width - Theme.margin - width))
+        x: Math.max(Theme.margin, Math.min(tr.anchorX, tr.width - Theme.sideMargin - width))
         // bottom sits just above the osd's button row
         y: tr.height - 140 * tr.u - height
         height: Math.min(tr.height - 200 * tr.u, tr.linesHeight + 32 * tr.u)

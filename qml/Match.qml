@@ -57,7 +57,7 @@ FocusScope {
         id: panel
         kind: "panel"
         width: Math.max(sheet.anchorW, 540 * sheet.u)
-        x: Math.min(sheet.anchorX, sheet.width - width - Theme.margin)
+        x: Math.min(sheet.anchorX, sheet.width - width - Theme.sideMargin)
         // bottom sits just above the osd's button row, like the track picker
         y: sheet.height - 140 * sheet.u - height
         // a phone's short screen: never past the top, the lines scroll instead

@@ -30,8 +30,8 @@ FocusScope {
     // where a key is: back | trailer | cast
     property string zone: "trailer"
     readonly property real gap: 22 * u
-    readonly property bool wide: width - 2 * Theme.margin >= 1300 * u
-    readonly property real colW: width - 2 * Theme.margin
+    readonly property bool wide: width - Theme.margin - Theme.sideMargin >= 1300 * u
+    readonly property real colW: width - Theme.margin - Theme.sideMargin
 
     function money(n) {
         return n >= 1e9 ? "$" + (n / 1e9).toFixed(1) + " B" : "$" + Math.round(n / 1e6) + " M"

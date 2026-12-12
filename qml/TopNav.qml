@@ -193,7 +193,7 @@ FocusScope {
     }
     Text {
         id: navClock
-        anchors { right: parent.right; rightMargin: Theme.margin - Theme.railRoom; verticalCenter: pill.verticalCenter }
+        anchors { right: parent.right; rightMargin: Theme.sideMargin; verticalCenter: pill.verticalCenter }
         // only with real air from the pill (a narrow window): never stuck to it
         visible: Theme.railK < 1 && pill.x + pill.width + 48 * nav.u <= x
         opacity: 1 - Theme.railK
@@ -255,7 +255,7 @@ FocusScope {
         visible: Theme.railK > 0
         kind: "panel"
         // in from a little to the left as it fades in
-        x: Theme.safeSide + 24 * nav.u - (1 - Theme.railK) * 48 * nav.u
+        x: Theme.safeLeft + 24 * nav.u - (1 - Theme.railK) * 48 * nav.u
         y: ((nav.parent ? nav.parent.height : 1080 * nav.u) - height + railClock.implicitHeight + nav.railGap) / 2
         width: (nav.railWords ? 352 : Theme.railW) * nav.u
         Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }

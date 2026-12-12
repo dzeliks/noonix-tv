@@ -85,8 +85,10 @@ QtObject {
     readonly property color cached: "#FFD60A"
     readonly property color danger: "#FF6F7D"
 
-    // a notch or punch hole on a side (android, either landscape): content stays clear of it
-    property real safeSide: 0
+    // a notch or punch hole on a side (android, either landscape): content stays clear of it on that
+    // side only, the other one keeps its usual margin
+    property real safeLeft: 0
+    property real safeRight: 0
     property real safeBottom: 0         // a gesture bar / nav bar along the bottom
     // phones: a slim rail at the left edge instead of the top bar (F1 step 1, like the iphone's); pages keep
     // their layout, the side margin makes room for it
@@ -104,8 +106,8 @@ QtObject {
     // units, as if under the bar) lifted by it, never into the edge
     function top(y) { return y * u + railK * (Math.max(44 * u, (y - 126) * u) - y * u) }
     readonly property real railRoom: railShown ? railK * (railW + 24) * u : 0
-    readonly property real margin: Math.max(96 * u, safeSide + 20 * u) + railRoom   // tv side margin
-    readonly property real sideMargin: Math.max(96 * u, safeSide + 20 * u)   // the right side: the rail's room is on the left only
+    readonly property real margin: Math.max(96 * u, safeLeft + 20 * u) + railRoom   // the left side margin (tv: both)
+    readonly property real sideMargin: Math.max(96 * u, safeRight + 20 * u)   // the right side: the rail's room is on the left only
     // every on-screen keyboard's width (search's column, the cards' content), on the 1080 grid
     readonly property real keyboardW: 575
     readonly property real radius: 22 * u

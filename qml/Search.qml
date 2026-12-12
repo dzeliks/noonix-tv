@@ -62,7 +62,7 @@ FocusScope {
 
     // terminal metrics on the 1080 grid
     readonly property real columnW: Theme.keyboardW * u
-    readonly property real columnX: width - Theme.margin - columnW
+    readonly property real columnX: width - Theme.sideMargin - columnW
     readonly property real topY: Theme.top(150)
     // touch on android: the phone's own keyboard types, ours goes away. the layout ends where it starts
     property bool ime: false
@@ -72,7 +72,7 @@ FocusScope {
     readonly property real imeTop: Math.min(height, mapFromItem(null, 0, imeIn.keyboardTop).y)
     readonly property real bottomY: Math.min(height, imeTop) - 44 * u
     readonly property real gridGap: 40 * u
-    readonly property real fullW: width - 2 * Theme.margin
+    readonly property real fullW: width - Theme.margin - Theme.sideMargin
     readonly property real listTop: (chips.visible ? chips.y + chips.height : field.y + field.height) + 26 * u
     // the results' box: left of the column with the keyboard, under the field without it
     readonly property real areaTop: osk ? topY : listTop
@@ -273,7 +273,7 @@ FocusScope {
         }
         // new results on the way over the old ones
         Spinner {
-            anchors { right: parent.right; rightMargin: Theme.margin }
+            anchors { right: parent.right; rightMargin: Theme.sideMargin }
             y: 2 * search.u
             width: 30 * search.u; height: width
             color: Theme.fg2
@@ -568,7 +568,7 @@ FocusScope {
         y: field.y + field.height + 18 * search.u
         width: search.width
         leftMargin: Theme.margin
-        rightMargin: Theme.margin
+        rightMargin: Theme.sideMargin
         height: 56 * search.u
         orientation: ListView.Horizontal
         spacing: 12 * search.u
@@ -590,7 +590,7 @@ FocusScope {
         keyNavigationEnabled: true
         highlightRangeMode: Input.pointing ? ListView.NoHighlightRange : ListView.ApplyRange
         preferredHighlightBegin: Theme.margin
-        preferredHighlightEnd: width - Theme.margin
+        preferredHighlightEnd: width - Theme.sideMargin
         onActiveFocusChanged: if (activeFocus) search.zone = "chips"
         Keys.onUpPressed: { if (kinds.visible) { search.zone = "kinds"; kinds.forceActiveFocus() } else search.focusField() }
         Keys.onDownPressed: { if (search.squeezed) { if (search.shown.length) { search.zone = "grid"; grid.forceActiveFocus() } } else search.focusRows(0) }

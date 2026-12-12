@@ -38,7 +38,8 @@ Window {
     Timer { interval: 30000; repeat: true; running: true; onTriggered: Theme.nap++ }
     // the window's safe area: backgrounds still go under a cutout, the side margins clear it
     Item { id: safeProbe; anchors.fill: parent }
-    Binding { target: Theme; property: "safeSide"; value: Math.max(safeProbe.SafeArea.margins.left, safeProbe.SafeArea.margins.right) }
+    Binding { target: Theme; property: "safeLeft"; value: safeProbe.SafeArea.margins.left }
+    Binding { target: Theme; property: "safeRight"; value: safeProbe.SafeArea.margins.right }
     Binding { target: Theme; property: "safeBottom"; value: safeProbe.SafeArea.margins.bottom }
     onWidthChanged: { Theme.gw = width / u; railCheck() }
     onHeightChanged: { Theme.gh = height / u; railCheck() }
@@ -1218,7 +1219,7 @@ Window {
             id: profList
             anchors.centerIn: parent
             orientation: ListView.Horizontal
-            width: Math.min(parent.width - 2 * Theme.margin, count * 240 * win.u + (count - 1) * 60 * win.u)
+            width: Math.min(parent.width - Theme.margin - Theme.sideMargin, count * 240 * win.u + (count - 1) * 60 * win.u)
             // short screens: no slack under the names, so the gaps above and below match
             height: (Theme.short ? 270 : 320) * win.u
             spacing: 60 * win.u

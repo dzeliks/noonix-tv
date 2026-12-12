@@ -51,7 +51,7 @@ FocusScope {
         var g = 18 * u, tw = transport.width
         var l = labelsW(labels) + g + (right ? 0 : 76 * u + g)
         var r = chrome.rightFull + (right ? 76 * u + g : 0) + (castButton ? 76 * u + g : 0)
-        return Theme.margin + l + g <= (width - tw) / 2 && (width + tw) / 2 + g <= width - Theme.margin - r
+        return Theme.margin + l + g <= (width - tw) / 2 && (width + tw) / 2 + g <= width - Theme.sideMargin - r
     }
     readonly property var buttons: (transportLeft ? ["rew", "play", "fwd", "subs", "audio"] : ["subs", "audio"])
         .concat(matchRight ? [] : ["match"], phone && castButton ? ["cast"] : [], transportLeft ? [] : ["rew", "play", "fwd"])
@@ -289,7 +289,7 @@ FocusScope {
     // on the right, it ends at this button
     function openMatch() {
         var l = subsBtn.mapToItem(osd, 0, 0).x, r = (matchRight ? rightMatch : matchBtn).mapToItem(osd, matchBtn.width, 0).x
-        if (matchRight) l = r - Math.min(640 * u, width - 2 * Theme.margin)
+        if (matchRight) l = r - Math.min(640 * u, width - Theme.margin - Theme.sideMargin)
         osd.rateMatch(l, r - l)
     }
     function act(b) {
@@ -547,7 +547,7 @@ FocusScope {
             texts: [osdClock, osdEnds]
         }
         Column {
-            anchors { right: parent.right; rightMargin: Theme.margin; top: parent.top; topMargin: 56 * osd.u }
+            anchors { right: parent.right; rightMargin: Theme.sideMargin; top: parent.top; topMargin: 56 * osd.u }
             spacing: 2 * osd.u
             Text {
                 id: osdClock
@@ -606,7 +606,7 @@ FocusScope {
         Item {
             id: bar
             x: Theme.margin
-            width: parent.width - 2 * Theme.margin
+            width: parent.width - Theme.margin - Theme.sideMargin
             y: parent.height - 224 * osd.u
             height: 8 * osd.u
             readonly property real frac: osd.dur > 0 ? Math.min(1, osd.barPos / osd.dur) : 0
@@ -727,7 +727,7 @@ FocusScope {
                 readonly property real at: osd.dragging ? osd.dragT / osd.dur * bar.width : Math.max(0, Math.min(bar.width, barMa.mouseX))
                 width: tipText.width + 36 * osd.u
                 height: 48 * osd.u
-                x: Math.max(-Theme.margin + 24 * osd.u, Math.min(bar.width - width + Theme.margin - 24 * osd.u, at - width / 2))
+                x: Math.max(-Theme.margin + 24 * osd.u, Math.min(bar.width - width + Theme.sideMargin - 24 * osd.u, at - width / 2))
                 y: -height - 26 * osd.u
                 opacity: on ? 1 : 0
                 visible: opacity > 0
@@ -747,7 +747,7 @@ FocusScope {
                 readonly property bool on: osd.scrubLevel > 0 || osd.bubble !== ""
                 width: chipRow.width + 40 * osd.u
                 height: 56 * osd.u
-                x: Math.max(-Theme.margin + 24 * osd.u, Math.min(bar.width - width + Theme.margin - 24 * osd.u, bar.frac * bar.width - width / 2))
+                x: Math.max(-Theme.margin + 24 * osd.u, Math.min(bar.width - width + Theme.sideMargin - 24 * osd.u, bar.frac * bar.width - width / 2))
                 y: -height - 26 * osd.u
                 opacity: on ? 1 : 0
                 visible: opacity > 0
@@ -784,7 +784,7 @@ FocusScope {
             font { family: Theme.text; pixelSize: 25 * osd.u; weight: Font.Medium; features: { "tnum": 1 } }
         }
         Text {
-            anchors { right: parent.right; rightMargin: Theme.margin }
+            anchors { right: parent.right; rightMargin: Theme.sideMargin }
             y: parent.height - 180 * osd.u
             text: "-" + Theme.time(osd.dur - osd.timePos)
             color: Theme.fg2
@@ -801,7 +801,7 @@ FocusScope {
         readonly property real rightFull: (osd.mouse ? (300 + 18) * osd.u : 0) + (osd.fullButton ? (76 + 18) * osd.u : 0) + (osd.fillButton ? (76 + 18) * osd.u : 0)
         function phoneFits(labels) {
             return Theme.margin + osd.labelsW(labels) + (osd.castButton ? 2 : 1) * 76 * osd.u + (osd.castButton ? 4 : 3) * 18 * osd.u
-                   + transport.width + 18 * osd.u <= width - Theme.margin - rightFull
+                   + transport.width + 18 * osd.u <= width - Theme.sideMargin - rightFull
         }
         readonly property int labels: osd.phone ? (phoneFits(2) ? 2 : phoneFits(1) ? 1 : 0) : osd.rowStep <= 1 ? 2 : osd.rowStep === 2 ? 1 : 0
         // the row at H-86: glass at rest, white when focused
@@ -810,7 +810,7 @@ FocusScope {
             // a phone with nothing on the right (no volume, no full screen): the track buttons take that
             // side, the transport stays under the left thumb
             readonly property bool toRight: osd.phone && !osd.mouse && !osd.fullButton && !osd.fillButton
-            x: toRight ? parent.width - Theme.margin - width : osd.transportLeft ? transport.x + transport.width + 18 * osd.u : Theme.margin
+            x: toRight ? parent.width - Theme.sideMargin - width : osd.transportLeft ? transport.x + transport.width + 18 * osd.u : Theme.margin
             y: parent.height - 86 * osd.u - height / 2
             spacing: 18 * osd.u
             RowButton { id: subsBtn; key: "subs"; icon: "subtitles"; text: chrome.labels === 2 ? osd.subLabel : chrome.labels === 1 ? osd.subCode : "" }
@@ -871,7 +871,7 @@ FocusScope {
         }
         Row {
             id: rightRow
-            anchors { right: parent.right; rightMargin: Theme.margin }
+            anchors { right: parent.right; rightMargin: Theme.sideMargin }
             y: parent.height - 86 * osd.u - height / 2
             spacing: 18 * osd.u
             Volume { visible: osd.mouse; anchors.verticalCenter: parent.verticalCenter }
@@ -973,7 +973,7 @@ FocusScope {
         // alone on screen it's the white one; with the controls up, the mouse lights it by being on it
         property bool foc: true
         Binding on foc { when: osd.pillShown; value: !osd.shown || (Theme.pointing ? Theme.hover(pillPt) : osd.zone === "skip"); restoreMode: Binding.RestoreNone }
-        anchors { right: parent.right; rightMargin: Theme.margin }
+        anchors { right: parent.right; rightMargin: Theme.sideMargin }
         y: parent.height - (osd.shown ? 300 : 150) * osd.u - height
         Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
         width: next ? 340 * osd.u : pillText.implicitWidth + 80 * osd.u

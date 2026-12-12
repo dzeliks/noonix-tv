@@ -593,7 +593,7 @@ FocusScope {
         visible: settings.ready
         // the clip is wider than the rows: a lifted row keeps its rounded corners
         readonly property real pad: 24 * settings.u
-        anchors { left: menu.right; leftMargin: 80 * settings.u - pad; right: parent.right; rightMargin: Theme.margin - pad; top: menu.top; bottom: parent.bottom }
+        anchors { left: menu.right; leftMargin: 80 * settings.u - pad; right: parent.right; rightMargin: Theme.sideMargin - pad; top: menu.top; bottom: parent.bottom }
         topMargin: 12 * settings.u
         bottomMargin: 40 * settings.u
         clip: true
