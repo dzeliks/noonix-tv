@@ -48,7 +48,7 @@ Item {
                            detail: asked ? qsTr("Takes it out of the library, the files stay")
                                          : Theme.counted(Theme.say(qsTr("%n video(s)  ·  OK takes it out of the library, the files stay", "", f.files), qsTr("%n video(s)  ·  tap to take it out of the library, the files stay", "", f.files), qsTr("%n video(s)  ·  click to take it out of the library, the files stay", "", f.files)), f.files) })
             })
-            out.push({ label: qsTr("Add a folder"), symbol: "folder", detail: qsTr("Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv"), value: "+", act: "lib:add" })
+            out.push({ label: qsTr("Add a folder"), symbol: "folder", mark: "plus", detail: qsTr("Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv"), value: "+", act: "lib:add" })
             if (folders.length)
                 out.push({ label: qsTr("Look for new videos"), symbol: "sync", value: l.scanning ? "…" : qsTr("Scan"), act: "lib:scan",
                            detail: (l.unmatchedNames || []).length ? qsTr("Not recognized: %1").arg(l.unmatchedNames.join(", ")) : qsTr("Runs by itself every time Noonix TV opens") })
@@ -56,20 +56,20 @@ Item {
         out.push({ header: true, label: qsTr("Addons and extensions") })
         exts.forEach(function (e) {
             var missing = (e.missingKeys || [])[0]
-            out.push({ label: e.name, symbol: "puzzle", value: e.enabled ? "›" : qsTr("Off"), act: "ext:" + e.id,
+            out.push({ label: e.name, symbol: "puzzle", mark: e.enabled ? "on" : "", dim: !e.enabled, value: e.enabled ? "›" : qsTr("Off"), act: "ext:" + e.id,
                        detail: missing ? qsTr("Needs your %1 key").arg(missing.name)
                              : qsTr("Extension") + "  ·  " + Theme.counted(qsTr("%n source(s)", "", e.addons), e.addons) + (e.torrents ? "  ·  " + qsTr("torrents") : "") })
         })
         addons.forEach(function (a) {
             if (a.extension) return
-            out.push({ label: a.name, symbol: "globe", value: a.enabled ? "›" : qsTr("Off"), act: "addon:" + a.id,
+            out.push({ label: a.name, symbol: "globe", mark: a.enabled ? "on" : "", dim: !a.enabled, value: a.enabled ? "›" : qsTr("Off"), act: "addon:" + a.id,
                        detail: a.address + (a.formatting === "unsupported" ? "  ·  " + qsTr("Unsupported formatting") : "") + (a.lastError ? "  ·  " + qsTr("Didn't answer last time") : "") })
         })
         // one online by its link, the other a file already here: the two say which is which
-        out.push({ label: qsTr("Add an addon or extension by link"), symbol: "globe", detail: qsTr("Paste its address: a Stremio addon (ends in manifest.json) or a Noonix TV extension"), value: "+", act: "src:url" })
+        out.push({ label: qsTr("Add an addon or extension by link"), symbol: "globe", mark: "plus", detail: qsTr("Paste its address: a Stremio addon (ends in manifest.json) or a Noonix TV extension"), value: "+", act: "src:url" })
         // android: only through the system's picker (an app can't browse files outside media folders)
         if (!Theme.android || flow.systemFiles)
-            out.push({ label: qsTr("Open a .noonix file"), symbol: "doc", value: "+", act: "src:file",
+            out.push({ label: qsTr("Open a .noonix file"), symbol: "doc", mark: "plus", value: "+", act: "src:file",
                        detail: Theme.android ? qsTr("A Noonix TV extension saved on this device") : qsTr("A Noonix TV extension saved on this PC") })
         return out
     }

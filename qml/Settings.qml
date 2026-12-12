@@ -568,7 +568,7 @@ FocusScope {
     }
     function norm(l) {
         return { label: l.label || "", detail: l.detail || "", value: l.value || "", checkable: !!l.checkable, checked: !!l.checked,
-                 badge: l.badge || "", act: l.act || "", header: !!l.header, icon: l.icon || "", symbol: l.symbol || "", kind: l.kind || "" }
+                 badge: l.badge || "", act: l.act || "", header: !!l.header, icon: l.icon || "", symbol: l.symbol || "", mark: l.mark || "", dim: !!l.dim, kind: l.kind || "" }
     }
     function syncRows() {
         var L = lines
@@ -716,6 +716,8 @@ FocusScope {
                     badge: model.badge
                     icon: model.icon
                     symbol: model.symbol
+                    mark: model.mark
+                    dim: model.dim
                     inert: !model.act && !model.checkable
                     focused: page.currentIndex === index && page.activeFocus
                 }

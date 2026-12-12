@@ -11,6 +11,7 @@ Item {
     property string badge: ""            // a rank number for ordered choices
     property url icon: ""                // a wide logo before the label (credits)
     property string symbol: ""           // a line icon before the label: what the line does at a glance
+    property string mark: ""             // on the icon's corner: "plus" adds one, "on" is one in use
     property bool focused: false
     property bool dim: false             // nothing to do here right now: greyed out
     property bool selected: false        // the one picked (a section): a faint capsule while it isn't lit
@@ -59,6 +60,21 @@ Item {
         weight: 1.9
         color: t.lit ? Theme.focusFg : Theme.fg2
         opacity: t.dim && !t.lit ? 0.45 : 1
+        // a plus in a disc for a line that adds, a green dot for one that's in use
+        Rectangle {
+            visible: t.mark !== ""
+            x: parent.width - width * 0.7; y: parent.height - height * 0.75
+            width: (t.mark === "plus" ? 19 : 15) * t.u; height: width; radius: width / 2
+            color: t.mark === "on" ? "#34c759" : t.lit ? Theme.focusFg : Theme.fg
+            border { width: 2.5 * t.u; color: t.lit ? "white" : Theme.bg }
+            Symbol {
+                visible: t.mark === "plus"
+                anchors.centerIn: parent
+                width: parent.width * 0.78; height: width
+                name: "plus"; weight: 3.6
+                color: t.lit ? "white" : Theme.bg
+            }
+        }
     }
     Column {
         id: texts
