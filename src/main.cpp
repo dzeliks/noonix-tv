@@ -43,6 +43,7 @@
 
 #ifdef Q_OS_ANDROID
 extern "C" int av_jni_set_java_vm(void *vm, void *log_ctx);   // libavcodec/jni.h
+void androidMediaSetup(Player *p);   // media_android.cpp
 #endif
 // core/src/bridge.rs
 extern "C" size_t noonix_app_text(const char *key, char *buf, size_t len);
@@ -247,6 +248,9 @@ int main(int argc, char *argv[])
     input.setWindow(window);
     if (core)
         player.setCore(core);
+#ifdef Q_OS_ANDROID
+    androidMediaSetup(&player);
+#endif
     QObject::connect(&video, &VideoSurface::renderReady, &player, &Player::setRenderReady, Qt::SingleShotConnection);
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &player, &Player::shutdown);
     // the wallpaper runs again once we're gone (the kwin reporter skips noonix tv)

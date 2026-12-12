@@ -1,6 +1,8 @@
 package io.github.dzeliks.noonixtv;
 
 import android.Manifest;
+import android.app.PictureInPictureParams;
+import android.content.res.Configuration;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -16,6 +18,7 @@ import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.OpenableColumns;
+import android.util.Rational;
 import android.system.Os;
 import android.view.Display;
 import android.view.WindowManager;
@@ -57,9 +60,13 @@ public class NoonixActivity extends QtActivity {
     }
 
     // the decoder's picture fills the view: the view takes the video's shape then (w, h: display
-    // size), 0 = the whole screen (mpv letterboxes itself)
+    // size), 0 = the whole screen (mpv letterboxes itself). again when the window changes size
+    // (picture in picture)
+    private int fitW, fitH;
     public void videoFit(final int w, final int h) {
         runOnUiThread(() -> {
+            fitW = w;
+            fitH = h;
             if (video == null)
                 return;
             View content = findViewById(android.R.id.content);
@@ -99,6 +106,9 @@ public class NoonixActivity extends QtActivity {
             video.setVisibility(on ? View.VISIBLE : View.GONE);
             videoUp = on;
             applyBars();
+            // off the player page: home leaves the app as usual
+            if (playingNow != null)
+                pipParams();
         });
     }
 
@@ -355,6 +365,146 @@ public class NoonixActivity extends QtActivity {
         }
     }
 
+    // what plays (src/media_android.cpp): the media notification, picture in picture. its buttons
+    // reach mpv straight (static: the notification's service calls them too)
+    static native void mediaAction(String what, long ms);
+    private static native void appAway(boolean away);
+    private static native void pipMode(boolean on);
+    private static NoonixActivity self;
+    private PlayingNow playingNow;
+    private int picW, picH;
+
+    static void mediaPressed(String what) {
+        NoonixActivity a = self;
+        if (a != null)
+            a.runOnUiThread(() -> a.playingNow.pressed(what));
+    }
+
+    public void mediaState(final String line1, final String line2, final String art, final boolean on, final boolean playing,
+                           final long pos, final long dur, final int w, final int h) {
+        runOnUiThread(() -> {
+            picW = w;
+            picH = h;
+            playingNow.update(line1, line2, art, on, playing, pos, dur);
+            pipParams();
+        });
+    }
+
+    private Boolean leanback;
+    boolean leanback() {
+        if (leanback == null)
+            leanback = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        return leanback;
+    }
+
+    // the player's cast button: the system's own cast screen (screen mirroring), where the phone has one
+    private static final String CAST_SETTINGS = "android.settings.CAST_SETTINGS";
+    public boolean canCast() {
+        return !leanback() && new Intent(CAST_SETTINGS).resolveActivity(getPackageManager()) != null;
+    }
+
+    public void castSettings() {
+        runOnUiThread(() -> {
+            try {
+                startActivity(new Intent(CAST_SETTINGS));
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    // swiped up or home pressed while a video plays: it goes on in a small window (not on a tv)
+    private boolean pipOk() {
+        return Build.VERSION.SDK_INT >= 26 && !leanback() && getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+
+    private PictureInPictureParams pipBuild() {
+        PictureInPictureParams.Builder b = new PictureInPictureParams.Builder();
+        if (picW > 0 && picH > 0) {
+            // the system takes 1:2.39 to 2.39:1
+            double r = Math.max(1 / 2.39, Math.min(2.39, (double) picW / picH));
+            b.setAspectRatio(new Rational((int) Math.round(r * 1000), 1000));
+        }
+        if (Build.VERSION.SDK_INT >= 31)
+            b.setAutoEnterEnabled(videoUp && playingNow.playing()).setSeamlessResizeEnabled(false);
+        return b.build();
+    }
+
+    private void pipParams() {
+        if (pipOk())
+            setPictureInPictureParams(pipBuild());
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        // android 12+ goes in on its own (auto enter)
+        if (Build.VERSION.SDK_INT < 31 && pipOk() && videoUp && playingNow.playing()) {
+            try {
+                enterPictureInPictureMode(pipBuild());
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private boolean inPip, pipLeft;
+    @Override
+    public void onPictureInPictureModeChanged(boolean on, Configuration c) {
+        super.onPictureInPictureModeChanged(on, c);
+        // out of the small window: back to full screen (resumed next) or closed (stopped next)
+        pipLeft = inPip && !on;
+        inPip = on;
+        try {
+            pipMode(on);
+        } catch (UnsatisfiedLinkError notYet) {
+        }
+    }
+
+    // out of sight, not in a small window: the sound goes on without the picture. a tv stops
+    private boolean away;
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!playingNow.playing())
+            return;
+        try {
+            // the small window closed: the video stops with it. still in the small window = the
+            // screen went off: only the sound goes on, the picture comes back in onStart
+            if (!inPip && (leanback() || pipLeft)) {
+                mediaAction("pause", 0);
+            } else {
+                appAway(true);
+                away = true;
+            }
+        } catch (UnsatisfiedLinkError notYet) {
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        pipLeft = false;
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (away) {
+            away = false;
+            try {
+                appAway(false);
+            } catch (UnsatisfiedLinkError notYet) {
+            }
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        playingNow.stop();
+        if (self == this)
+            self = null;
+        super.onDestroy();
+    }
+
     // tests: am start ... --es noonixEnv "NOONIX_HIDE=1,2 NOONIX_MUTE=1". qt takes no launch arguments
     // in a release build, and there only these harmless few are let in (a debuggable build takes any).
     // any app can send this extra: nothing here may reach mpv's options or write a file
@@ -379,6 +529,13 @@ public class NoonixActivity extends QtActivity {
             }
         }
         super.onCreate(state);
+        self = this;
+        playingNow = new PlayingNow(this);
+        // picture in picture: the window shrinks, the video's view follows
+        findViewById(android.R.id.content).addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot)
+                videoFit(fitW, fitH);
+        });
         // qt hides the bars again on its own (full screen): put the gesture line back after it
         getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(() -> {
             if (!videoUp)
