@@ -67,8 +67,8 @@ FocusScope {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 lineHeight: 1.12
-                text: Theme.mouse ? qsTr("Click the speech bubble while watching to say if the source and subtitles fit.")
-                                  : qsTr("Tap the screen while watching, then the speech bubble, to say if the source and subtitles fit.")
+                text: Theme.mouse ? qsTr("Click the ? button while watching to say if the source and subtitles fit.")
+                                  : qsTr("Tap the screen while watching, then the ? button, to say if the source and subtitles fit.")
                 color: Theme.fg2
                 font { family: Theme.text; pixelSize: 27 * tip.u; weight: Font.Medium }
             }

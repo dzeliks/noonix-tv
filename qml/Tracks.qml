@@ -153,7 +153,7 @@ FocusScope {
         }
         if (tracks.some(function (t) { return t.selected }))
             out.push({ kind: "timing", id: -3, label: qsTr("Subtitle Timing"),
-                       detail: Player.subDelay ? Theme.signedSecs(Player.subDelay) : qsTr("Earlier or later, by ear or by hand") })
+                       detail: Player.subDelay ? Theme.signedSecs(Player.subDelay) : qsTr("Other subtitles, by ear or by hand") })
         out.push({ kind: "size", id: -6, label: qsTr("Subtitle Size"), detail: qsTr("For this title"), valueText: tr.sizeName(Player.subSize) })
         out.push({ kind: "file", id: -2, label: qsTr("Add Subtitle File"), detail: qsTr("An .srt or .ass file of your own") })
         var n = rest.reduce(function (a, g) { return a + g.lines.length }, 0)

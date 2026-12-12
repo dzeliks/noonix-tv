@@ -33,11 +33,12 @@ FocusScope {
     readonly property var lines: {
         var out = [{ id: "good", icon: "checkcircle", label: liked ? qsTr("Good match · saved") : qsTr("Good match"),
                      detail: subOn ? qsTr("Remember this source and subtitles") : qsTr("Remember this source") }]
-        // the subtitle fixes together, the one done by hand first (the most used), then the release
+        // the subtitle fixes together, then the release
         if (subOn) {
-            out.push({ id: "timing", icon: "sliders", label: qsTr("Adjust subtitle timing"),
-                       detail: Player.subDelay !== 0 ? Theme.signedSecs(Player.subDelay) + "  ·  " + (Player.subDelay > 0 ? qsTr("later") : qsTr("earlier")) : qsTr("Move them earlier or later by hand") })
-            out.push({ id: "sync", icon: "sync", label: qsTr("Find better-timed subtitles"), detail: qsTr("These run early, late or drift") })
+            // one line for timing: the panel leads with other subtitles, then by ear, by hand
+            out.push({ id: "sync", icon: "sync", label: qsTr("Subtitles out of sync"),
+                       detail: Player.subDelay !== 0 ? Theme.signedSecs(Player.subDelay) + "  ·  " + (Player.subDelay > 0 ? qsTr("later") : qsTr("earlier"))
+                                                     : qsTr("Other subtitles, by ear or by hand") })
             out.push({ id: "wrong", icon: "subtitles", label: qsTr("Wrong subtitles"), detail: qsTr("Another episode, language or cut") })
         }
         // only when another source is left to move to

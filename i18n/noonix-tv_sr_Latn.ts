@@ -1001,16 +1001,16 @@
             <translation>Pomeranje sačuvano za ove titlove</translation>
         </message>
         <message>
-            <source>No other subtitles fit, so set the timing here</source>
-            <translation>Drugi titlovi ne odgovaraju, pa ih pomeri ovde</translation>
-        </message>
-        <message>
             <source>That source took too long, trying another</source>
             <translation>Taj izvor se predugo učitava, probam drugi</translation>
         </message>
         <message>
             <source>Couldn't keep the timing</source>
             <translation>Pomeranje nije sačuvano</translation>
+        </message>
+        <message>
+            <source>Timing kept, for the next episodes too</source>
+            <translation>Pomeranje sačuvano, i za sledeće epizode</translation>
         </message>
         <message>
             <source>That source sent an error clip · trying another</source>
@@ -1104,6 +1104,14 @@
             <translation>Zapamti ovaj izvor</translation>
         </message>
         <message>
+            <source>Subtitles out of sync</source>
+            <translation>Titlovi kasne ili žure</translation>
+        </message>
+        <message>
+            <source>Other subtitles, by ear or by hand</source>
+            <translation>Drugi titlovi, po sluhu ili ručno</translation>
+        </message>
+        <message>
             <source>Wrong subtitles</source>
             <translation>Pogrešni titlovi</translation>
         </message>
@@ -1126,22 +1134,6 @@
         <message>
             <source>earlier</source>
             <translation>ranije</translation>
-        </message>
-        <message>
-            <source>Adjust subtitle timing</source>
-            <translation>Podesi vreme titlova</translation>
-        </message>
-        <message>
-            <source>Move them earlier or later by hand</source>
-            <translation>Ručno ih pomeri ranije ili kasnije</translation>
-        </message>
-        <message>
-            <source>Find better-timed subtitles</source>
-            <translation>Nađi titlove koji se bolje poklapaju</translation>
-        </message>
-        <message>
-            <source>These run early, late or drift</source>
-            <translation>Ovi žure, kasne ili beže</translation>
         </message>
         <message>
             <source>How's this one?</source>
@@ -1175,16 +1167,16 @@
             <translation>Ima problema?</translation>
         </message>
         <message>
+            <source>Click the ? button while watching to say if the source and subtitles fit.</source>
+            <translation>Dok gledaš, klikni dugme ? da kažeš da li izvor i titlovi odgovaraju.</translation>
+        </message>
+        <message>
+            <source>Tap the screen while watching, then the ? button, to say if the source and subtitles fit.</source>
+            <translation>Dok gledaš, dodirni ekran pa dugme ? da kažeš da li izvor i titlovi odgovaraju.</translation>
+        </message>
+        <message>
             <source>While watching: say if the source and subtitles fit</source>
             <translation>Tokom gledanja: reci da li se izvor i titlovi poklapaju</translation>
-        </message>
-        <message>
-            <source>Tap the screen while watching, then the speech bubble, to say if the source and subtitles fit.</source>
-            <translation>Dok gledaš, dodirni ekran pa oblačić da kažeš da li izvor i titlovi odgovaraju.</translation>
-        </message>
-        <message>
-            <source>Click the speech bubble while watching to say if the source and subtitles fit.</source>
-            <translation>Dok gledaš, klikni oblačić da kažeš da li izvor i titlovi odgovaraju.</translation>
         </message>
         <message>
             <source>Good match</source>
@@ -3426,6 +3418,10 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Čeka se replika…</translation>
         </message>
         <message>
+            <source>Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.</source>
+            <translation>Sve gore kako ide: drugi titlovi. Ceo film isto kasne ili žure: po sluhu ili ručno.</translation>
+        </message>
+        <message>
             <source>Press OK the moment you hear a line start</source>
             <translation>Pritisni OK čim čuješ da replika počinje</translation>
         </message>
@@ -3462,10 +3458,6 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>◀ ▶  biraj     OK  pritisni     ▲  vreme</translation>
         </message>
         <message>
-            <source>OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  close</source>
-            <translation>OK  čujem     ◀ ▶  0,1 s     ▼  reprodukcija     Nazad  zatvori</translation>
-        </message>
-        <message>
             <source>◀ ▶  0.1 s (hold: faster)     ▼  playback     OK  keep     Back  undo</source>
             <translation>◀ ▶  0,1 s (drži: brže)     ▼  reprodukcija     OK  sačuvaj     Nazad  poništi</translation>
         </message>
@@ -3478,8 +3470,52 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>◀ ▶  biraj     OK  izaberi     Nazad  nazad</translation>
         </message>
         <message>
+            <source>Finding other subtitles…</source>
+            <translation>Tražim druge titlove…</translation>
+        </message>
+        <message>
+            <source>Switched, see if these fit</source>
+            <translation>Zamenjeni, vidi da li ovi odgovaraju</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n more to try</source>
+            <translation>
+                <numerusform>još %n opcija</numerusform>
+                <numerusform>još %n opcije</numerusform>
+                <numerusform>još %n opcija</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>No other subtitles fit, so set the timing by ear or by hand</source>
+            <translation>Drugi titlovi ne odgovaraju, pa ih pomeri po sluhu ili ručno</translation>
+        </message>
+        <message>
+            <source>Couldn't look for other subtitles</source>
+            <translation>Pretraga titlova nije uspela</translation>
+        </message>
+        <message>
+            <source>Subtitles out of sync</source>
+            <translation>Titlovi kasne ili žure</translation>
+        </message>
+        <message>
+            <source>◀ ▶  choose     OK  pick     ▼  playback     Back  close</source>
+            <translation>◀ ▶  biraj     OK  izaberi     ▼  reprodukcija     Nazad  zatvori</translation>
+        </message>
+        <message>
+            <source>OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  back</source>
+            <translation>OK  čujem     ◀ ▶  0,1 s     ▼  reprodukcija     Nazad  nazad</translation>
+        </message>
+        <message>
             <source>Back  back</source>
             <translation>Nazad  nazad</translation>
+        </message>
+        <message>
+            <source>Other Subtitles</source>
+            <translation>Drugi titlovi</translation>
+        </message>
+        <message>
+            <source>By Hand</source>
+            <translation>Ručno</translation>
         </message>
         <message>
             <source>On Screen</source>
@@ -3574,6 +3610,10 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>made for %1</source>
             <translation>za verziju %1</translation>
+        </message>
+        <message>
+            <source>Other subtitles, by ear or by hand</source>
+            <translation>Drugi titlovi, po sluhu ili ručno</translation>
         </message>
         <message numerus="yes">
             <source>%n more, by language</source>
@@ -3670,10 +3710,6 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Subtitle Timing</source>
             <translation>Pomeri titlove</translation>
-        </message>
-        <message>
-            <source>Earlier or later, by ear or by hand</source>
-            <translation>Ranije ili kasnije, po sluhu ili ručno</translation>
         </message>
         <message>
             <source>Add Subtitle File</source>

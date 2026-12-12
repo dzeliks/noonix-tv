@@ -38,13 +38,18 @@ FocusScope {
     // phones: play and the jumps lead the row on the left, the rest follow
     readonly property bool phone: Desktop.phone
     // the row by its room: labels on and play centred; else feedback moves next to fit on the right;
-    // else the labels go; else play and the jumps lead on the left (a phone always)
-    readonly property int rowStep: phone ? 0 : rowFits(true, false) ? 0 : rowFits(true, true) ? 1 : rowFits(false, true) ? 2 : 3
+    // else the languages go short (EN); else the labels go; else play and the jumps lead on the left (a phone always)
+    readonly property int rowStep: phone ? 0 : rowFits(2, false) ? 0 : rowFits(2, true) ? 1 : rowFits(1, true) ? 2 : rowFits(0, true) ? 3 : 4
     readonly property bool matchRight: rowStep >= 1 && !phone
-    readonly property bool transportLeft: phone || rowStep === 3
+    readonly property bool transportLeft: phone || rowStep === 4
+    // labels: 2 the whole name, 1 the short code, 0 none
+    function labelsW(labels) {
+        return labels === 2 ? subM.advanceWidth + audioM.advanceWidth + 2 * (64 + 44) * u
+             : labels === 1 ? subC.advanceWidth + audioC.advanceWidth + 2 * (64 + 44) * u : 2 * 76 * u
+    }
     function rowFits(labels, right) {
         var g = 18 * u, tw = transport.width
-        var l = (labels ? subM.advanceWidth + audioM.advanceWidth + 2 * (64 + 44) * u : 2 * 76 * u) + g + (right ? 0 : 76 * u + g)
+        var l = labelsW(labels) + g + (right ? 0 : 76 * u + g)
         var r = chrome.rightFull + (right ? 76 * u + g : 0) + (castButton ? 76 * u + g : 0)
         return Theme.margin + l + g <= (width - tw) / 2 && (width + tw) / 2 + g <= width - Theme.margin - r
     }
@@ -69,6 +74,14 @@ FocusScope {
         var t = (Player.subtitleTracks || []).filter(function (x) { return x.selected })[0]
         // a file without a language in its name: on, not "unknown"
         return !t ? qsTr("Off") : t.lang && t.lang !== "und" ? Theme.langName(t.lang) : qsTr("On")
+    }
+    readonly property string subCode: {
+        var t = (Player.subtitleTracks || []).filter(function (x) { return x.selected })[0]
+        return !t ? qsTr("Off") : t.lang && t.lang !== "und" ? Theme.langCode(t.lang) : qsTr("On")
+    }
+    readonly property string audioCode: {
+        var t = (Player.audioTracks || []).filter(function (x) { return x.selected })[0]
+        return t && t.lang && t.lang !== "und" ? Theme.langCode(t.lang) : ""
     }
     readonly property string audioLabel: {
         var t = (Player.audioTracks || []).filter(function (x) { return x.selected })[0]
@@ -779,13 +792,18 @@ FocusScope {
         }
 
         // a narrow screen (phones): the capsule moves next to the left buttons, and where the row still
-        // runs out of room every button goes without its label (the icons say it)
+        // runs out of room the languages go short (EN), then every button goes without its label
         TextMetrics { id: subM; font: Qt.font({ family: Theme.display, pixelSize: 27 * osd.u, weight: Font.DemiBold }); text: osd.subLabel }
         TextMetrics { id: audioM; font: subM.font; text: osd.audioLabel }
-        // the right row with its labels (not rightRow itself: its width follows compact)
+        TextMetrics { id: subC; font: subM.font; text: osd.subCode }
+        TextMetrics { id: audioC; font: subM.font; text: osd.audioCode }
+        // the right row with its labels (not rightRow itself: its width follows the labels)
         readonly property real rightFull: (osd.mouse ? (300 + 18) * osd.u : 0) + (osd.fullButton ? (76 + 18) * osd.u : 0) + (osd.fillButton ? (76 + 18) * osd.u : 0)
-        readonly property bool compact: osd.rowStep >= 2 || osd.phone && Theme.margin + subM.advanceWidth + audioM.advanceWidth + 2 * (64 + 44) * osd.u + (osd.castButton ? 2 : 1) * 76 * osd.u
-                                        + (osd.castButton ? 4 : 3) * 18 * osd.u + transport.width + 18 * osd.u > width - Theme.margin - rightFull
+        function phoneFits(labels) {
+            return Theme.margin + osd.labelsW(labels) + (osd.castButton ? 2 : 1) * 76 * osd.u + (osd.castButton ? 4 : 3) * 18 * osd.u
+                   + transport.width + 18 * osd.u <= width - Theme.margin - rightFull
+        }
+        readonly property int labels: osd.phone ? (phoneFits(2) ? 2 : phoneFits(1) ? 1 : 0) : osd.rowStep <= 1 ? 2 : osd.rowStep === 2 ? 1 : 0
         // the row at H-86: glass at rest, white when focused
         Row {
             id: leftRow
@@ -795,8 +813,8 @@ FocusScope {
             x: toRight ? parent.width - Theme.margin - width : osd.transportLeft ? transport.x + transport.width + 18 * osd.u : Theme.margin
             y: parent.height - 86 * osd.u - height / 2
             spacing: 18 * osd.u
-            RowButton { id: subsBtn; key: "subs"; icon: "subtitles"; text: chrome.compact ? "" : osd.subLabel }
-            RowButton { id: audioBtn; key: "audio"; icon: "audio"; text: chrome.compact ? "" : osd.audioLabel }
+            RowButton { id: subsBtn; key: "subs"; icon: "subtitles"; text: chrome.labels === 2 ? osd.subLabel : chrome.labels === 1 ? osd.subCode : "" }
+            RowButton { id: audioBtn; key: "audio"; icon: "audio"; text: chrome.labels === 2 ? osd.audioLabel : chrome.labels === 1 ? osd.audioCode : "" }
             RowButton { id: matchBtn; key: "match"; icon: "feedback"; visible: !osd.matchRight }
             RowButton { key: "cast"; icon: "cast"; visible: osd.phone && osd.castButton }
         }

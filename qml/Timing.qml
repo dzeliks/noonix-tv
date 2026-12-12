@@ -1,8 +1,9 @@
 import QtQuick
 
-// subtitle timing: a glass capsule at the top while the subtitles stay where they are, the line on
-// screen shown live in it, and the playback under it (it plays on: timing by ear needs sound). the
-// quick way is by ear: ok the moment a line starts being spoken, and if a line is up already, say
+// subtitles out of sync: a glass capsule at the top while the subtitles stay where they are, the line on
+// screen shown live in it, and the playback under it (it plays on: timing by ear needs sound). it opens
+// on three ways, the cheapest first: other subtitles (the only fix for a drift; it stays open to judge
+// them), by ear, by hand. by ear: ok the moment a line starts being spoken, and if a line is up already, say
 // whether it was that one or one still to come. by hand: left / right 0.1 s (held: faster). down
 // goes to the playback row (10 s back, play, 10 s on, another subtitle file). ok keeps it for this
 // release + subtitle, back puts it back. the mouse or a finger get buttons for all of it
@@ -11,8 +12,10 @@ FocusScope {
     readonly property real u: Theme.u
     visible: false
     property real before: 0
-    property string why: ""              // why it opened by itself ("no other subtitles fit")
-    property string step: "ear"          // ear | which | wait | set
+    property string why: ""              // a line over the title: what the last try did ("no other subtitles fit")
+    property string step: "pick"         // pick | ear | which | wait | set
+    property int pickAt: 0               // pick: 0 other subtitles, 1 by ear, 2 by hand
+    property bool busy: false            // other subtitles asked for, no answer yet
     property int choice: 0               // which: 0 the line on screen, 1 one still to come
     property real heard: 0               // when the viewer heard a line start (picture time)
     property string heardLine: ""        // the line that was up then
@@ -45,21 +48,41 @@ FocusScope {
         Player.setSubDelay(Math.max(-60, Math.min(60, Player.subDelay + (on ? -advance : advance))))
     }
     signal closed(bool saved)
+    signal wantOther()                   // other subtitles: the window reports these and asks for the next
 
     function open(reason) {
         before = Player.subDelay
         why = reason || ""
-        step = "ear"
+        step = "pick"
+        pickAt = 0
+        busy = false
         choice = 0
         row = "time"
         playAt = 1
         visible = true
         early = false
-        setEarly(true)
         Player.watchSubLine(true)
         // by ear needs the sound
         if (Player.paused) Player.setPaused(false)
         forceActiveFocus()
+    }
+    function toEar() { why = ""; step = "ear"; setEarly(true) }
+    function choose(i) {
+        if (i === 0) { if (!busy) { busy = true; why = qsTr("Finding other subtitles…"); wantOther() } }
+        else if (i === 1) toEar()
+        else { why = ""; setEarly(false); step = "set" }
+    }
+    // the window's answer: switched (and how many are left), or nothing else fits
+    function otherDone(ok, switched, left) {
+        busy = false
+        if (switched) {
+            // undo goes back to these as they came, not to the old file's timing
+            before = Player.subDelay
+            why = qsTr("Switched, see if these fit") + (left > 0 ? "  ·  " + qsTr("%n more to try", "", left) : "")
+        } else {
+            why = ok ? qsTr("No other subtitles fit, so set the timing by ear or by hand") : qsTr("Couldn't look for other subtitles")
+            pickAt = 1
+        }
     }
     function nudge(d) {
         setEarly(false)
@@ -155,6 +178,14 @@ FocusScope {
         if (k === Qt.Key_MediaTogglePlayPause || k === Qt.Key_MediaPlay || k === Qt.Key_MediaPause || k === Qt.Key_Space) { Player.togglePause(); return }
         var ok = k === Qt.Key_Return || k === Qt.Key_Enter
         var back = k === Qt.Key_Escape || k === Qt.Key_Back
+        if (step === "pick" && row === "time") {
+            if (k === Qt.Key_Left) pickAt = Math.max(0, pickAt - 1)
+            else if (k === Qt.Key_Right) pickAt = Math.min(2, pickAt + 1)
+            else if (ok) choose(pickAt)
+            else if (k === Qt.Key_Down) { row = "play"; playAt = Math.min(playAt, others.length > 1 ? 3 : 2) }
+            else if (back) finish(false)
+            return
+        }
         if (step === "which") {
             if (k === Qt.Key_Left || k === Qt.Key_Right) choice = k === Qt.Key_Left ? 0 : 1
             else if (ok) pick(choice)
@@ -183,6 +214,7 @@ FocusScope {
         else if (k === Qt.Key_Down) { row = "play"; playAt = Math.min(playAt, last) }
         else if (k === Qt.Key_Up) {}
         else if (ok) { if (step === "ear") heardIt(); else finish(true) }
+        else if (back && step === "ear") { setEarly(false); step = "pick" }
         else if (back) finish(false)
         else e.accepted = false
     }
@@ -191,12 +223,14 @@ FocusScope {
         if (!e.isAutoRepeat && (e.key === Qt.Key_Left || e.key === Qt.Key_Right)) holdEnd()
     }
 
-    readonly property string title: step === "ear" ? qsTr("Sync by Ear")
+    readonly property string title: step === "pick" ? qsTr("Subtitles out of sync")
+                                  : step === "ear" ? qsTr("Sync by Ear")
                                   : step === "which" ? qsTr("Which line was it?")
                                   : step === "wait" ? qsTr("Waiting for the line…")
                                   : Theme.signedSecs(Player.subDelay)
     readonly property string detail: {
         var secs = Math.abs(Player.subDelay).toFixed(1).replace(".", Qt.locale().decimalPoint)
+        if (step === "pick") return qsTr("Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.")
         if (step === "ear") return Theme.say(qsTr("Press OK the moment you hear a line start"), qsTr("Tap Heard It the moment you hear a line start"),
                                              qsTr("Click Heard It the moment you hear a line start"))
         if (step === "which") return qsTr("The one on screen, or one that isn't up yet?")
@@ -204,8 +238,9 @@ FocusScope {
         return Player.subDelay > 0 ? qsTr("Subtitles come %1 s later").arg(secs)
              : Player.subDelay < 0 ? qsTr("Subtitles come %1 s earlier").arg(secs) : qsTr("Subtitles as they came")
     }
-    readonly property string hint: row === "play" && (step === "ear" || step === "set") ? qsTr("◀ ▶  choose     OK  press     ▲  timing")
-                                 : step === "ear" ? qsTr("OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  close")
+    readonly property string hint: row === "play" && (step === "pick" || step === "ear" || step === "set") ? qsTr("◀ ▶  choose     OK  press     ▲  timing")
+                                 : step === "pick" ? qsTr("◀ ▶  choose     OK  pick     ▼  playback     Back  close")
+                                 : step === "ear" ? qsTr("OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  back")
                                  : step === "which" ? qsTr("◀ ▶  choose     OK  pick     Back  back")
                                  : step === "wait" ? qsTr("Back  back")
                                  : qsTr("◀ ▶  0.1 s (hold: faster)     ▼  playback     OK  keep     Back  undo")
@@ -217,7 +252,7 @@ FocusScope {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 64 * tm.u
         width: 760 * tm.u
-        height: col.height + (Theme.pointing ? 150 : tm.step === "which" ? 164 : 84) * tm.u
+        height: col.height + (Theme.pointing ? 150 : tm.step === "which" || tm.step === "pick" ? 164 : 84) * tm.u
         opacity: tm.visible ? 1 : 0
         Glass { anchors.fill: parent; kind: "panel"; radius: 44 * tm.u }
         // by hand with a pointer: the arrows either side of the value
@@ -245,7 +280,7 @@ FocusScope {
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                visible: tm.why !== "" && tm.step === "ear"
+                visible: tm.why !== "" && (tm.step === "pick" || tm.step === "ear")
                 text: tm.why
                 color: Theme.accent
                 font { family: Theme.text; pixelSize: 21 * tm.u; weight: Font.DemiBold }
@@ -283,7 +318,15 @@ FocusScope {
                 font { family: Theme.text; pixelSize: 27 * tm.u; weight: Font.Medium; italic: line !== "" }
             }
         }
-        // the remote: two choices to move between, else the keys' hints
+        // the remote: the three ways, or two choices to move between, else the keys' hints
+        Row {
+            visible: tm.step === "pick" && !Theme.pointing
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: hintText.top; bottomMargin: 12 * tm.u }
+            spacing: 20 * tm.u
+            GlassButton { u: tm.u * 0.8; pointerFocus: false; focused: tm.row === "time" && tm.pickAt === 0; icon: "sync"; text: qsTr("Other Subtitles") }
+            GlassButton { u: tm.u * 0.8; pointerFocus: false; focused: tm.row === "time" && tm.pickAt === 1; text: qsTr("By Ear") }
+            GlassButton { u: tm.u * 0.8; pointerFocus: false; focused: tm.row === "time" && tm.pickAt === 2; text: qsTr("By Hand") }
+        }
         Row {
             visible: tm.step === "which" && !Theme.pointing
             anchors { horizontalCenter: parent.horizontalCenter; bottom: hintText.top; bottomMargin: 12 * tm.u }
@@ -303,12 +346,17 @@ FocusScope {
             visible: Theme.pointing
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 28 * tm.u }
             spacing: 20 * tm.u
+            GlassButton { visible: tm.step === "pick"; u: tm.u * 0.85; pointerFocus: false; primary: true; icon: "sync"; text: qsTr("Other Subtitles"); onClicked: tm.choose(0) }
+            GlassButton { visible: tm.step === "pick"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("By Ear"); onClicked: tm.choose(1) }
+            GlassButton { visible: tm.step === "pick"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("By Hand"); onClicked: tm.choose(2) }
+            GlassButton { visible: tm.step === "pick"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("Close"); onClicked: tm.finish(false) }
             GlassButton { visible: tm.step === "ear"; u: tm.u * 0.85; pointerFocus: false; primary: true; text: qsTr("Heard It"); onClicked: tm.heardIt() }
             GlassButton { visible: tm.step === "which"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("On Screen"); onClicked: tm.pick(0) }
             GlassButton { visible: tm.step === "which"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("Not Up Yet"); onClicked: tm.pick(1) }
             GlassButton { visible: tm.step === "wait"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("Back"); onClicked: { waitTimer.stop(); tm.step = "ear" } }
-            GlassButton { visible: tm.step === "set"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("By Ear"); onClicked: tm.step = "ear" }
-            GlassButton { visible: tm.step === "set" || tm.step === "ear"; u: tm.u * 0.85; pointerFocus: false; text: tm.step === "ear" ? qsTr("Close") : qsTr("Undo"); onClicked: tm.finish(false) }
+            GlassButton { visible: tm.step === "set"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("By Ear"); onClicked: tm.toEar() }
+            GlassButton { visible: tm.step === "ear"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("Back"); onClicked: { tm.setEarly(false); tm.step = "pick" } }
+            GlassButton { visible: tm.step === "set"; u: tm.u * 0.85; pointerFocus: false; text: qsTr("Undo"); onClicked: tm.finish(false) }
             GlassButton { visible: tm.step === "set"; u: tm.u * 0.85; pointerFocus: false; primary: true; text: qsTr("Keep"); onClicked: tm.finish(true) }
         }
     }

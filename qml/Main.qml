@@ -685,7 +685,8 @@ Window {
         timing.open(why)
     }
     function matchAction(what) {
-        if (what === "timing") { openTiming(); return }
+        // out of sync: the timing panel, which leads with other subtitles
+        if (what === "sync") { openTiming(); return }
         if (what === "good") {
             Api.call("match.rate", { verdict: "good" }, function (ok) {
                 toast.show(ok ? qsTr("Saved · Noonix TV picks these again") : qsTr("Couldn't save that"))
@@ -697,17 +698,29 @@ Window {
             if (what === "av") nextSource(); else nextSubs(what)
         })
     }
-    function nextSubs(why) {
-        switching.start(qsTr("Finding other subtitles…"))
+    // done(ok, switched, left): the timing panel tells it in place, else a toast does
+    function nextSubs(why, done) {
+        if (!done) switching.start(qsTr("Finding other subtitles…"))
         Api.call("match.nextSub", { tracks: Player.subtitleTracks }, function (ok, d) {
-            switching.stop()
-            var more = d && d.left > 0 ? "  ·  " + qsTr("%n more to try", "", d.left) : ""
+            if (!done) switching.stop()
+            var left = ok && d && d.left > 0 ? d.left : 0
+            var switched = ok && !!d && (!!d.select || !!d.added)
+            if (ok && d.select) Player.setSubtitleTrack(d.select)
+            if (done) { done(ok, switched, left); return }
+            var more = left > 0 ? "  ·  " + qsTr("%n more to try", "", left) : ""
             if (!ok) toast.show(qsTr("Couldn't look for other subtitles"))
-            else if (d.select) { Player.setSubtitleTrack(d.select); toast.show(qsTr("Subtitles switched") + more) }
-            else if (d.added) toast.show(qsTr("Subtitles switched") + more)
-            // nothing else fits: the timing by hand
-            else if (why === "sync") openTiming(qsTr("No other subtitles fit, so set the timing here"))
+            else if (switched) toast.show(qsTr("Subtitles switched") + more)
             else toast.show(qsTr("No other subtitles in your languages"))
+        })
+    }
+    // the timing panel's other subtitles: these are reported out of sync, then the next ones come
+    function timingOther() {
+        Api.call("match.rate", { verdict: "bad", reason: "sync" }, function (ok) {
+            if (!ok) { timing.otherDone(false, false, 0); return }
+            nextSubs("sync", function (ok2, switched, left) {
+                // the new file's timing shows a moment later: undo goes back to that
+                Qt.callLater(function () { timing.otherDone(ok2, switched, left) })
+            })
         })
     }
     // kind: offline | nosources | failed | noneleft. raw: the player's own words (failed), known: a sources
@@ -965,10 +978,14 @@ Window {
     Timing {
         id: timing
         anchors.fill: parent
+        onWantOther: win.timingOther()
         onClosed: function (saved) {
             osd.forceActiveFocus()
+            // an episode: the same subtitles' timing carries on to the next ones (core set_offset)
+            var episode = !!(Player.item && Player.item.subtitle)
             if (saved) Api.call("match.offset", { ms: Math.round(Player.subDelay * 1000) }, function (ok) {
-                toast.show(ok ? qsTr("Timing kept for these subtitles") : qsTr("Couldn't keep the timing"))
+                toast.show(!ok ? qsTr("Couldn't keep the timing") : episode ? qsTr("Timing kept, for the next episodes too")
+                                                                      : qsTr("Timing kept for these subtitles"))
             })
         }
     }

@@ -242,4 +242,15 @@ QtObject {
                       yue: "Cantonese", nno: "Norwegian", und: qsTr("Unknown") }
         return names[l] ? qsTranslate("core", names[l]) : (l ? l.toUpperCase() : qsTr("Unknown"))
     }
+    // the same tag short, for a button with little room: EN, SR, PT-BR
+    function langCode(tag) {
+        var parts = (tag || "").split(/[-_]/), l = parts[0].toLowerCase()
+        var two = { eng: "en", srp: "sr", scc: "sr", hrv: "hr", scr: "hr", bos: "bs", ger: "de", deu: "de", fre: "fr", fra: "fr",
+                    spa: "es", ita: "it", rus: "ru", jpn: "ja", kor: "ko", por: "pt", slv: "sl", mac: "mk", mkd: "mk", pol: "pl",
+                    dut: "nl", nld: "nl", tur: "tr", chi: "zh", zho: "zh", bul: "bg", gre: "el", ell: "el", cze: "cs", ces: "cs",
+                    slo: "sk", slk: "sk", hun: "hu", rum: "ro", ron: "ro", swe: "sv", dan: "da", nor: "no", nob: "nb", nno: "nn",
+                    fin: "fi", ukr: "uk", ara: "ar", heb: "he", hin: "hi", tha: "th", vie: "vi", ind: "id", alb: "sq", sqi: "sq" }
+        var code = (two[l] || l).toUpperCase()
+        return parts[1] && parts[1].length === 2 ? code + "-" + parts[1].toUpperCase() : code
+    }
 }
