@@ -32,7 +32,7 @@ Item {
     }
     readonly property bool hasSources: (lib.folders || []).length > 0 || addons.length > 0
 
-    // on this pc, then the addons and extensions
+    // on this pc, adding an addon or extension, then the ones added
     readonly property var lines: {
         var out = [], l = lib || {}, on = l.on !== false, folders = l.folders || []
         out.push({ header: true, label: (Theme.android ? qsTr("On this device") : qsTr("On this PC")) })
@@ -53,24 +53,28 @@ Item {
                 out.push({ label: qsTr("Look for new videos"), symbol: "sync", value: l.scanning ? "…" : qsTr("Scan"), act: "lib:scan",
                            detail: (l.unmatchedNames || []).length ? qsTr("Not recognized: %1").arg(l.unmatchedNames.join(", ")) : qsTr("Runs by itself every time Noonix TV opens") })
         }
+        // adding one: its own section, never between the library and its folders nor under a long list
         out.push({ header: true, label: qsTr("Addons and extensions") })
-        exts.forEach(function (e) {
-            var missing = (e.missingKeys || [])[0]
-            out.push({ label: e.name, symbol: "puzzle", mark: e.enabled ? "on" : "", dim: !e.enabled, value: e.enabled ? "›" : qsTr("Off"), act: "ext:" + e.id,
-                       detail: missing ? qsTr("Needs your %1 key").arg(missing.name)
-                             : qsTr("Extension") + "  ·  " + Theme.counted(qsTr("%n source(s)", "", e.addons), e.addons) + (e.torrents ? "  ·  " + qsTr("torrents") : "") })
-        })
-        addons.forEach(function (a) {
-            if (a.extension) return
-            out.push({ label: a.name, symbol: "globe", mark: a.enabled ? "on" : "", dim: !a.enabled, value: a.enabled ? "›" : qsTr("Off"), act: "addon:" + a.id,
-                       detail: a.address + (a.formatting === "unsupported" ? "  ·  " + qsTr("Unsupported formatting") : "") + (a.lastError ? "  ·  " + qsTr("Didn't answer last time") : "") })
-        })
         // one online by its link, the other a file already here: the two say which is which
         out.push({ label: qsTr("Add an addon or extension by link"), symbol: "globe", mark: "plus", detail: qsTr("Paste its address: a Stremio addon (ends in manifest.json) or a Noonix TV extension"), value: "+", act: "src:url" })
         // android: only through the system's picker (an app can't browse files outside media folders)
         if (!Theme.android || flow.systemFiles)
             out.push({ label: qsTr("Open a .noonix file"), symbol: "doc", mark: "plus", value: "+", act: "src:file",
                        detail: Theme.android ? qsTr("A Noonix TV extension saved on this device") : qsTr("A Noonix TV extension saved on this PC") })
+        // and what's added, apart from the adding
+        var mine = []
+        exts.forEach(function (e) {
+            var missing = (e.missingKeys || [])[0]
+            mine.push({ label: e.name, symbol: "puzzle", mark: e.enabled ? "on" : "", dim: !e.enabled, value: e.enabled ? "›" : qsTr("Off"), act: "ext:" + e.id,
+                        detail: missing ? qsTr("Needs your %1 key").arg(missing.name)
+                              : qsTr("Extension") + "  ·  " + Theme.counted(qsTr("%n source(s)", "", e.addons), e.addons) + (e.torrents ? "  ·  " + qsTr("torrents") : "") })
+        })
+        addons.forEach(function (a) {
+            if (a.extension) return
+            mine.push({ label: a.name, symbol: "globe", mark: a.enabled ? "on" : "", dim: !a.enabled, value: a.enabled ? "›" : qsTr("Off"), act: "addon:" + a.id,
+                        detail: a.address + (a.formatting === "unsupported" ? "  ·  " + qsTr("Unsupported formatting") : "") + (a.lastError ? "  ·  " + qsTr("Didn't answer last time") : "") })
+        })
+        if (mine.length) out = out.concat([{ header: true, label: qsTr("Your addons and extensions") }], mine)
         return out
     }
 

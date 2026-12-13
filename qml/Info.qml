@@ -337,11 +337,11 @@ FocusScope {
         }
     }
 
-    // the way back, top left like every page's
+    // the way back: the title page's own size and spot, so back stays put
     RoundButton {
         x: Theme.margin
-        y: 56 * info.u
-        size: 76
+        y: 40 * info.u
+        size: 72
         icon: "chevronleft"
         lit: info.zone === "back" && info.activeFocus && !Theme.pointing
         onClicked: info.close()

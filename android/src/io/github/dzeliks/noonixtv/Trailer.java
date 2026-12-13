@@ -30,8 +30,8 @@ final class Trailer {
         return id == null ? null : "https://www.youtube.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0";
     }
 
-    // off until it's seen playing on a phone (1.6.1): youtube's player may refuse the web view's page
-    static final boolean ON = false;
+    // seen playing on a phone (oneplus 6, 1.6.1); off sends the link out instead
+    static final boolean ON = true;
 
     static boolean show(Activity a, String link) {
         if (!ON)

@@ -127,11 +127,6 @@ FocusScope {
             out.push({ label: qsTr("Add Profile"), symbol: "plus", checkable: false, value: "+", act: "add" })
         } else if (name === "videos") {
             out = out.concat(flow.lines, flow.debridLines, flow.torrentLines)
-            // adding a source sits right under the library switch, not at the end of the list
-            var add = out.filter(function (l) { return l.act === "src:url" || l.act === "src:file" })
-            out = out.filter(function (l) { return l.act !== "src:url" && l.act !== "src:file" })
-            var at = out.findIndex(function (l) { return l.act === "lib:on" })
-            if (at >= 0) out.splice.apply(out, [at + 1, 0].concat(add)); else out = out.concat(add)
             if (acc.tmdb && !acc.tmdb.builtin) {
                 out.push({ header: true, label: qsTr("Movie and show info") })
                 out.push({ label: qsTr("TMDB key"), symbol: "key", detail: acc.tmdb.set ? qsTr("Set up") : qsTr("A free API key from themoviedb.org › Settings › API. Without it home stays empty"),

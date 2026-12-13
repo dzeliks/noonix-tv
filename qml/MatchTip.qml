@@ -5,6 +5,8 @@ import QtQuick
 FocusScope {
     id: tip
     readonly property real u: Theme.u
+    // a short screen (a phone turned): the same card, closer together, so the buttons stay inside it
+    readonly property bool tight: Theme.short
     property int choice: 0               // 0 ok, 1 don't show again
     signal done(bool forever)
     visible: opacity > 0
@@ -20,9 +22,8 @@ FocusScope {
     Item {
         id: card
         anchors.centerIn: parent
-        anchors.horizontalCenterOffset: -btns.shift
         width: 1040 * tip.u
-        height: body.height + 112 * tip.u
+        height: body.height + (tip.tight ? 76 : 112) * tip.u
         Resize on height {}
         scale: tip.opacity > 0.5 ? 1 : 0.96
         Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
@@ -30,23 +31,23 @@ FocusScope {
 
         Column {
             id: body
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 56 * tip.u }
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: (tip.tight ? 38 : 56) * tip.u }
             width: parent.width - 120 * tip.u
             spacing: 0
 
             // the button it's about, as it looks when focused
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 104 * tip.u; height: width; radius: width / 2
+                width: (tip.tight ? 76 : 104) * tip.u; height: width; radius: width / 2
                 color: "white"
                 Symbol {
                     anchors.centerIn: parent
-                    width: 50 * tip.u; height: width
+                    width: parent.width * 0.48; height: width
                     name: "feedback"; weight: 1.8
                     color: Theme.focusFg
                 }
             }
-            Item { width: 1; height: 30 * tip.u }
+            Item { width: 1; height: (tip.tight ? 18 : 30) * tip.u }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -54,7 +55,7 @@ FocusScope {
                 color: Theme.fg
                 font { family: Theme.display; pixelSize: 46 * tip.u; weight: Font.Bold }
             }
-            Item { width: 1; height: 26 * tip.u }
+            Item { width: 1; height: (tip.tight ? 14 : 26) * tip.u }
             // the pointer: where to tap or click. keys: the key itself, as the remote, keyboard or pad has it
             TextMetrics { id: hintM; font: hintText.font; text: hintText.text }
             Text {
@@ -82,7 +83,7 @@ FocusScope {
                 labelSize: 27 * tip.u
                 labelColor: Theme.fg2
             }
-            Item { width: 1; height: 46 * tip.u }
+            Item { width: 1; height: (tip.tight ? 26 : 46) * tip.u }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 12 * tip.u
@@ -120,7 +121,7 @@ FocusScope {
                     }
                 }
             }
-            Item { width: 1; height: 26 * tip.u }
+            Item { width: 1; height: (tip.tight ? 16 : 26) * tip.u }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -129,15 +130,14 @@ FocusScope {
                 color: Theme.fg3
                 font { family: Theme.text; pixelSize: 22 * tip.u }
             }
-            Item { width: 1; height: btns.side ? 0 : 44 * tip.u }
-            SideButtons {
-                id: btns
-                card: card
-                extra: 44 * tip.u
+            // the buttons last, inside the card (beside it, they read as part of the video)
+            Item { width: 1; height: (tip.tight ? 28 : 44) * tip.u }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 24 * tip.u
                 GlassButton {
-                    u: btns.side ? btns.bu : tip.u
-                    width: btns.w(360 * tip.u)
+                    u: tip.tight ? tip.u * 0.85 : tip.u
+                    width: 360 * tip.u
                     text: qsTr("OK")
                     primary: Theme.touch
                     focused: tip.activeFocus && tip.choice === 0
@@ -146,8 +146,8 @@ FocusScope {
                     onClicked: tip.pick(false)
                 }
                 GlassButton {
-                    u: btns.side ? btns.bu : tip.u
-                    width: btns.w(360 * tip.u)
+                    u: tip.tight ? tip.u * 0.85 : tip.u
+                    width: 360 * tip.u
                     text: qsTr("Don't show again")
                     focused: tip.activeFocus && tip.choice === 1
                     pointerFocus: false
@@ -160,8 +160,6 @@ FocusScope {
 
     Keys.onLeftPressed: choice = 0
     Keys.onRightPressed: choice = 1
-    Keys.onUpPressed: if (btns.side) choice = 0
-    Keys.onDownPressed: if (btns.side) choice = 1
     Keys.onReturnPressed: pick(choice === 1)
     Keys.onEnterPressed: pick(choice === 1)
     Keys.onEscapePressed: pick(false)

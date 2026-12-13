@@ -3006,6 +3006,10 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Noonix TV ekstenzija sačuvana na ovom računaru</translation>
         </message>
         <message>
+            <source>Your addons and extensions</source>
+            <translation>Tvoji addoni i ekstenzije</translation>
+        </message>
+        <message>
             <source>Debrid services</source>
             <translation>Debrid servisi</translation>
         </message>

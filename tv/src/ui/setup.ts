@@ -214,12 +214,20 @@ export function setupScreen(app: App, done: () => void): Screen {
                 : tr("Without one, there's nothing to play here yet. You can add an addon or extension any time in Settings › Sources.")
             buttons = [
                 { label: tr("Continue"), run: function () { noSource = false; noSourceSure = true; next() } },
-                { label: tr("Add One"), run: function () { noSource = false; at = 0; zone = "lines"; line = lines.length; draw(false) } },
+                // on the add line (the library's is above it on a tv)
+                { label: tr("Add One"), run: function () { noSource = false; at = 0; zone = "lines"; line = engine.onTv() ? 1 : 0; draw(false) } },
             ]
         } else if (name === "sources") {
             els.title.textContent = tr("Your videos")
             els.sub.textContent = tr("Add a Stremio addon or a Noonix TV extension by its link. A debrid one plays best on a TV.")
-            lines = extensions.list().map(function (e): Line {
+            // the library first (the tv's own way in: folders on a nas or another computer, the browser can't
+            // reach them), then adding one, then what's added
+            lines = []
+            if (engine.onTv()) lines.push({ label: tr("Library"), sym: "folder", detail: tr("Movies and shows on a NAS or another computer: SMB, WebDAV or FTP"),
+                value: librarySummary(), run: function () { app.push(libraryScreen(app), false) } })
+            lines.push({ label: tr("Add an addon or extension by link"), sym: "globe", mark: "plus", detail: tr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension"),
+                value: "+", run: function () { addByLink(app, function () { draw(false) }) } })
+            lines = lines.concat(extensions.list().map(function (e): Line {
                 return { label: e.name, sym: "puzzle", mark: "on", detail: tr("Extension") + "  ·  " + trn("%n addon(s)", e.added.length), value: "›", run: function () {
                     app.menu(e.name, [{ label: tr("Remove"), run: function () { extensions.remove(e.id); app.toast(tr("Removed %1", e.name)); draw(false) } }])
                 } }
@@ -227,12 +235,7 @@ export function setupScreen(app: App, done: () => void): Screen {
                 return { label: a.name, sym: "globe", mark: "on", value: "›", run: function () {
                     app.menu(a.name, [{ label: tr("Remove"), run: function () { sources.removeAddon(a.url); app.toast(tr("Removed %1", a.name)); draw(false) } }])
                 } }
-            }))
-            lines.push({ label: tr("Add an addon or extension by link"), sym: "globe", mark: "plus", detail: tr("Its web address: a Stremio addon (…/manifest.json) or a Noonix TV extension"),
-                value: "+", run: function () { addByLink(app, function () { draw(false) }) } })
-            // the tv's own way in: folders on a nas or another computer (the browser can't reach them)
-            if (engine.onTv()) lines.push({ label: tr("Library"), sym: "folder", detail: tr("Movies and shows on a NAS or another computer: SMB, WebDAV or FTP"),
-                value: librarySummary(), run: function () { app.push(libraryScreen(app), false) } })
+            })))
             buttons = [{ label: added.length ? tr("Continue") : tr("Skip for Now"), run: function () {
                 if (added.length || noSourceSure || (engine.onTv() && library.folders().length)) { next(); return }
                 noSource = true

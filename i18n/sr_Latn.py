@@ -886,6 +886,7 @@ T = {
     "Not recognized: %1": "Nije prepoznato: %1",
     "Runs by itself every time Noonix TV opens": "Pokreće se samo svaki put kad se Noonix TV otvori",
     "Addons and extensions": "Addoni i ekstenzije",
+    "Your addons and extensions": "Tvoji addoni i ekstenzije",
     "Needs your %1 key": "Treba mu tvoj %1 ključ",
     "Extension": "Ekstenzija",
     "torrents": "torenti",
