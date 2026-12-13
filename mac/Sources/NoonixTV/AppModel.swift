@@ -414,7 +414,7 @@ final class AppModel {
                 try? await Task.sleep(for: .milliseconds(250))
                 if Task.isCancelled { return }
                 for r in self.rails.values { r.refreshPersonal() }
-                self.detailStack.last?.reload()
+                self.detailStack.last?.refresh()
                 if self.page == .library { await self.library.load() }
             }
         }
@@ -953,7 +953,7 @@ final class AppModel {
         guard let i = d.map({ d in detailStack.lastIndex { $0 === d } }) ?? detailStack.indices.last else { return }
         Dev.mark("popped")
         detailStack.remove(at: i)
-        detailStack.last?.reload()
+        detailStack.last?.refresh()
     }
 
     // ---- playback: the finder looks for the best source unless one was picked

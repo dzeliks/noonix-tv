@@ -881,6 +881,10 @@ enum DevKeys {
         if line == "rail:open" { RailState.shared.hold(); return }
         if line.hasPrefix("rail:lens:"), let i = Int(line.dropFirst(10)) { RailState.shared.hold(); withAnimation(RailState.spring) { RailState.shared.lens = i }; return }
         if line == "rail:close" { RailState.shared.lens = nil; RailState.shared.close(); return }
+        // a tap on the rail's tab for that page, the way a finger's goes: railtap:<page>
+        if line.hasPrefix("railtap:"), let p = Page(rawValue: String(line.dropFirst(8))), let i = Page.allCases.firstIndex(of: p) {
+            Input.touched(); Frames.shared.boost(1.2); RailState.shared.tapped(i); return
+        }
         if line == "addprofile" { Input.touched(); AppModel.current?.addProfile(); return }
         if line.hasPrefix("kind:") { withAnimation(.easeOut(duration: 0.24)) { AppModel.current?.search.kind = String(line.dropFirst(5)) }; return }
         if line.hasPrefix("page:"), let p = Page(rawValue: String(line.dropFirst(5))) { Input.touched(); AppModel.current?.choose(p); AppModel.current?.navFocused = false; return }
@@ -912,6 +916,10 @@ enum DevKeys {
         if line == "ime" { Input.touched(); AppModel.current?.search.imeOpen(); return }
         if line.hasPrefix("safe:") { DevKeys.safe(String(line.dropFirst(5))); return }
         if line == "tapback" { Input.touched(); AppModel.current?.back(); return }
+        // a card in the title page's more like this row, as a finger's tap: moretap:<i>
+        if line.hasPrefix("moretap:"), let i = Int(line.dropFirst(8)), let app = AppModel.current, let d = app.detailStack.last, let it = d.more.items[safe: i] {
+            Input.touched(); Frames.shared.boost(1.2); d.zone = .more; d.more.index = i; app.open(it); return
+        }
         // a title page pulled back by x points (pull:<x>), let go (pullend:1 goes back, 0 springs home)
         if line.hasPrefix("pull:"), let x = Double(line.dropFirst(5)) { AppModel.current?.backDrag = x; return }
         if line.hasPrefix("pullend:") { AppModel.current?.endPull(commit: line.hasSuffix("1")); return }

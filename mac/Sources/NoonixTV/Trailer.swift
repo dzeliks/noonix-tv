@@ -78,9 +78,8 @@ struct TrailerLayer: View {
             TrailerWeb(embed: embed)
                 .padding(.top, 140 * u)
                 .padding(.bottom, 40 * u)
-            RoundButton(icon: "chevron.left", u: u, size: 76, lit: false) { close() }
-                .padding(.leading, margin)
-                .padding(.top, 40 * u)
+            RoundButton(icon: "chevron.left", u: u, size: 72, lit: false) { close() }
+                .offset(x: margin, y: WindowState.shared.belowLights(40 * u))
         }
         .ignoresSafeArea()
     }

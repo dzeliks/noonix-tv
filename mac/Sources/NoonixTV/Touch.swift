@@ -195,6 +195,24 @@ enum Touch {
     }
 }
 
+/// the field takes the keyboard only when asked (open) or touched: the system gave it back by itself
+/// whenever a page it had it on showed again, so passing through search brought the keyboard up and down
+final class AskedField: UITextField {
+    var asked = false
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        asked = true
+        super.touchesBegan(touches, with: event)
+    }
+    override func becomeFirstResponder() -> Bool {
+        guard asked else { return false }
+        return super.becomeFirstResponder()
+    }
+    override func resignFirstResponder() -> Bool {
+        asked = false
+        return super.resignFirstResponder()
+    }
+}
+
 /// the phone's own keyboard typing into a field, unseen (qml ImeInput): the field's line shows what's
 /// typed. `open` changing brings the keyboard up; return is done
 struct ImeField: UIViewRepresentable {
@@ -213,7 +231,7 @@ struct ImeField: UIViewRepresentable {
     let done: () -> Void
 
     func makeUIView(context: Context) -> UITextField {
-        let f = UITextField()
+        let f = AskedField()
         f.alpha = shown ? 1 : 0.02
         f.tintColor = shown ? .white : .clear
         f.textColor = shown ? .white : .clear
@@ -239,7 +257,7 @@ struct ImeField: UIViewRepresentable {
         if f.text != text { f.text = text }
         if context.coordinator.opened != open {
             context.coordinator.opened = open
-            DispatchQueue.main.async { f.becomeFirstResponder() }
+            DispatchQueue.main.async { (f as? AskedField)?.asked = true; f.becomeFirstResponder() }
         }
     }
 

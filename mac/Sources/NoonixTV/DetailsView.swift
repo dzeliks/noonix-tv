@@ -13,6 +13,8 @@ final class DetailsModel: Identifiable {
     var inLibrary = false
     var libraryReady = false
     let scroll = PageScroll()
+    /// DetailsView's measured heights (info, identity, plot spare, buttons' width, meta, page)
+    @ObservationIgnored var measured: [CGFloat] = [0, 0, 0, 0, 0, 0]
     /// where each part of the page starts
     @ObservationIgnored var zoneTops: [(Zone, CGFloat)] = []
     /// a key after the wheel: what has the focus if it's still in view, else the first thing in view
@@ -57,6 +59,28 @@ final class DetailsModel: Identifiable {
             let st = try? await Core.shared.call("library.state", ["kind": kind, "tmdb": tmdbId], as: [String: Bool].self)
             inLibrary = st?["inLibrary"] ?? false
             libraryReady = st != nil
+        }
+    }
+
+    /// in front again (the title over it closed, progress came in): what changed meanwhile (watched,
+    /// progress, the library) without moving anything: the season shown and its episode stay, and the
+    /// row under it isn't handed the same titles again
+    func refresh() {
+        guard details != nil, isMovie || season != nil else { reload(); return }
+        Task {
+            if let d = try? await Core.shared.call("tmdb.details", ["kind": kind, "id": tmdbId], as: Details.self) {
+                details = d
+                if let m = d.more, m != more.items { more.items = m }
+                let n = seasonNo
+                if !isMovie, let s = try? await Core.shared.call("tmdb.season", ["show": tmdbId, "season": n], as: Season.self), n == seasonNo {
+                    season = s
+                    episodeIndex = min(episodeIndex, max(0, s.episodes.count - 1))
+                }
+            }
+            if let st = try? await Core.shared.call("library.state", ["kind": kind, "tmdb": tmdbId], as: [String: Bool].self) {
+                inLibrary = st["inLibrary"] ?? false
+                libraryReady = true
+            }
         }
     }
 
@@ -301,14 +325,23 @@ extension Array {
 struct DetailsView: View {
     @Environment(AppModel.self) private var app
     let model: DetailsModel
-    @State private var infoH: CGFloat = 0
-    @State private var identityH: CGFloat = 0
+    @State private var infoH: CGFloat
+    @State private var identityH: CGFloat
     @State private var heldY: CGFloat?
-    @State private var plotSpare: CGFloat = 0
-    @State private var actionsW: CGFloat = 0
-    @State private var metaH: CGFloat = 0
+    @State private var plotSpare: CGFloat
+    @State private var actionsW: CGFloat
+    @State private var metaH: CGFloat
     /// the whole page's height: its end is what's really there (the row's title, the home bar)
-    @State private var pageH: CGFloat = 0
+    @State private var pageH: CGFloat
+
+    /// the page under another title is taken down and made again on the way back: it starts from
+    /// what it measured before, not from nothing (the first frames laid it out wrong, then it jumped)
+    init(model: DetailsModel) {
+        self.model = model
+        let m = model.measured
+        _infoH = State(initialValue: m[0]); _identityH = State(initialValue: m[1]); _plotSpare = State(initialValue: m[2])
+        _actionsW = State(initialValue: m[3]); _metaH = State(initialValue: m[4]); _pageH = State(initialValue: m[5])
+    }
     /// the season pill under the mouse: only that one is lit for it
     @State private var overSeason: Int?
 
@@ -419,6 +452,7 @@ struct DetailsView: View {
             model.scroll.end = model.more.items.isEmpty ? yFor(shows ? .episodes : .actions)
                 : max(0, max(yMore + MediaRowView.height("poster", u: u) + 80 * u, pageH) + Theme.safeBottom - H)
         }
+        .onChange(of: [infoH, identityH, plotSpare, actionsW, metaH, pageH]) { _, m in model.measured = m }
         .frame(width: W, height: H, alignment: .topLeading)
         .clipped()
         .background { Dusk() }

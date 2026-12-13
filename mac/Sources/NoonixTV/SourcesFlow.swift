@@ -64,7 +64,7 @@ final class SourcesFlow {
 
     var hasSources: Bool { !(lib["folders"] as? [[String: Any]] ?? []).isEmpty || !addons.isEmpty }
 
-    // ---- on this mac, then the addons and extensions
+    // ---- on this mac, adding an addon or extension, then the ones added
     var lines: [Line] {
         var out: [Line] = []
         let on = lib["on"] as? Bool != false, folders = lib["folders"] as? [[String: Any]] ?? []
@@ -99,28 +99,35 @@ final class SourcesFlow {
                                 value: scanning ? "…" : L("Scan"), act: "lib:scan"))
             }
         }
+        // adding one: its own section, never between the library and its folders nor under a long list
         out.append(Line(label: L("Addons and extensions"), header: true))
-        for e in exts {
-            let missing = (e["missingKeys"] as? [[String: Any]])?.first
-            let n = (e["addons"] as? NSNumber)?.intValue ?? 0
-            out.append(Line(label: e["name"] as? String ?? "",
-                            detail: missing.map { L("Needs your %1 key", $0["name"] as? String ?? "") }
-                                ?? L("Extension") + "  ·  " + Ln("%n source(s)", n) + (e["torrents"] as? Bool == true ? "  ·  " + L("torrents") : ""),
-                            value: e["enabled"] as? Bool == true ? "›" : L("Off"), act: "ext:" + (e["id"] as? String ?? "")))
-        }
-        for a in addons where (a["extension"] as? String ?? "").isEmpty {
-            let id = (a["id"] as? NSNumber)?.intValue ?? 0
-            out.append(Line(label: UILang.addonName(a["name"] as? String ?? ""),
-                            detail: (a["address"] as? String ?? "") + (a["formatting"] as? String == "unsupported" ? "  ·  " + L("Unsupported formatting") : "")
-                                + (a["lastError"] as? String != nil ? "  ·  " + L("Didn't answer last time") : ""),
-                            value: a["enabled"] as? Bool == true ? "›" : L("Off"), act: "addon:\(id)"))
-        }
         // one online by its link, the other a file already here: the two say which is which
         out.append(Line(label: L("Add an addon or extension by link"), detail: L("Paste its address: a Stremio addon (ends in manifest.json) or a Noonix TV extension"), value: "+", act: "src:url"))
         // apple tv has no files to open
         if !Platform.tv {
             out.append(Line(label: L("Open a .noonix file"), detail: Platform.ios ? L("A Noonix TV extension saved on this device") : L("A Noonix TV extension saved on this Mac"),
                             value: "+", act: "src:file"))
+        }
+        // and what's added, apart from the adding
+        var mine: [Line] = []
+        for e in exts {
+            let missing = (e["missingKeys"] as? [[String: Any]])?.first
+            let n = (e["addons"] as? NSNumber)?.intValue ?? 0
+            mine.append(Line(label: e["name"] as? String ?? "",
+                             detail: missing.map { L("Needs your %1 key", $0["name"] as? String ?? "") }
+                                 ?? L("Extension") + "  ·  " + Ln("%n source(s)", n) + (e["torrents"] as? Bool == true ? "  ·  " + L("torrents") : ""),
+                             value: e["enabled"] as? Bool == true ? "›" : L("Off"), act: "ext:" + (e["id"] as? String ?? "")))
+        }
+        for a in addons where (a["extension"] as? String ?? "").isEmpty {
+            let id = (a["id"] as? NSNumber)?.intValue ?? 0
+            mine.append(Line(label: UILang.addonName(a["name"] as? String ?? ""),
+                             detail: (a["address"] as? String ?? "") + (a["formatting"] as? String == "unsupported" ? "  ·  " + L("Unsupported formatting") : "")
+                                 + (a["lastError"] as? String != nil ? "  ·  " + L("Didn't answer last time") : ""),
+                             value: a["enabled"] as? Bool == true ? "›" : L("Off"), act: "addon:\(id)"))
+        }
+        if !mine.isEmpty {
+            out.append(Line(label: L("Your addons and extensions"), header: true))
+            out += mine
         }
         return Line.marked(out)
     }

@@ -92,10 +92,10 @@ struct InfoView: View {
                 .opacity(scrolled ? 1 : 0)
                 .animation(.easeOut(duration: 0.2), value: scrolled)
                 .allowsHitTesting(false)
-            RoundButton(icon: "chevron.left", u: u, size: 76,
+            // where the title page has its own: the same size and spot, so back stays put
+            RoundButton(icon: "chevron.left", u: u, size: 72,
                         lit: model.infoZone == .back && !PointerMode.shared.on) { model.closeInfo() }
-                .padding(.leading, margin)
-                .padding(.top, 56 * u)
+                .offset(x: margin, y: WindowState.shared.belowLights(40 * u))
             #if !os(tvOS)
             if model.trailerOn, let s = d?.trailer?.url, let embed = TrailerEmbed.url(s) {
                 TrailerLayer(embed: embed, u: u, margin: margin) { model.closeTrailer() }

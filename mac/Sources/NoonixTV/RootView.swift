@@ -94,8 +94,10 @@ struct RootView: View {
                 ZStack(alignment: .topLeading) {
                     ForEach(Page.allCases.filter { $0 == app.page || $0 == app.pageBehind || ($0 != .settings && app.built.contains($0)) }) { p in
                         page(p)
-                            // one layer: a fade would thin its shading along with the rest
-                            .compositingGroup()
+                            // one layer: a fade would thin its shading along with the rest. not on a phone or
+                            // an ipad, where a finger switches pages without one: the layer cost a whole screen's
+                            // offscreen surface every frame, and a new one at each switch (the rail's lag)
+                            .modifier(PageLayer(on: !Platform.ios || Platform.tv))
                             .opacity(p == app.page || p == app.pageBehind ? 1 : 0)
                             .allowsHitTesting(p == app.page)
                             .environment(\.pageLive, p == app.page && app.detailStack.isEmpty)
@@ -526,6 +528,24 @@ final class RailState {
 
     func hold() { closing?.cancel(); if !open { withAnimation(Self.spring) { open = true } } }
 
+    /// a tap on tab i (the rail's own, or the dev script's railtap:<page>): there, and the words for a
+    /// moment (on the open one: the words in or out)
+    func tapped(_ i: Int) {
+        guard let app = AppModel.current, let p = Page.allCases[safe: i] else { return }
+        if p == app.page {
+            Haptics.soft(0.5)
+            if open { close() } else { show() }
+            return
+        }
+        Haptics.select()
+        // only the pill moves (its own animation): the page switch in a spring made every change on the
+        // new page animate too
+        app.choose(p)
+        app.navFocused = false
+        // search: the field and the keyboard come up, the words stay in (they'd cover it)
+        if p == .search { close() } else { show() }
+    }
+
     func close() {
         closing?.cancel()
         if open { withAnimation(Self.spring) { open = false } }
@@ -614,26 +634,51 @@ struct SideRail: View {
     private func go(_ i: Int) {
         let p = Page.allCases[i]
         guard p != app.page else { return }
-        // only the pill moves (its own animation): the page switch in a spring made every change on the
-        // new page animate too
         app.choose(p)
         app.navFocused = false
     }
 
-    /// the selected tab's pill: a plain capsule behind the labels, which stay where they are (the system tab
-    /// bar's selection). it slides from tab to tab; a finger holding the rail swells it into glass past the
-    /// rail's edges and it follows the finger. one shape that never comes or goes
+    /// the selected tab's pill at rest: a plain capsule behind the labels (the system tab bar's
+    /// selection). it slides from tab to tab and gives way to the lens while a finger holds the rail
     private func pill(_ f: CGRect, held: Bool) -> some View {
-        let g: CGFloat = held ? 1 : 0
-        return Capsule()
-            .fill(.white.opacity(held ? 0.08 : 0.16))
-            .nxGlass(held ? .tinted(.white.opacity(0.08)) : .identity, in: .capsule, interactive: false)
-            .shadow(color: .black.opacity(0.3 * g), radius: 14, y: 5)
-            .frame(width: f.width + 18 * g, height: f.height + 14 * g)
+        Capsule()
+            .fill(.white.opacity(held ? 0 : 0.16))
+            .frame(width: f.width, height: f.height)
             .position(x: f.midX, y: f.midY)
             .animation(RailState.spring, value: f)
             .animation(RailState.spring, value: held)
             .allowsHitTesting(false)
+    }
+
+    /// the held lens (the system tab bar's): clear glass over the rail, past its edges, on the tab under
+    /// the finger; the icon and name under it show through, a little larger. always there (identity glass
+    /// at the pill's size when nothing holds it), so it grows out of the pill instead of popping in
+    private func lens(_ f: CGRect, held: Bool) -> some View {
+        let g: CGFloat = held ? 1 : 0
+        return Capsule()
+            .fill(.clear)
+            .frame(width: f.width + 26 * g, height: f.height + 18 * g)
+            .nxGlass(held ? .clear : .identity, in: .capsule)
+            .shadow(color: .black.opacity(0.28 * g), radius: 14, y: 5)
+            .position(x: f.midX, y: f.midY)
+            .animation(RailState.spring, value: f)
+            .animation(RailState.spring, value: held)
+            .allowsHitTesting(false)
+    }
+
+    private func label(_ p: Page, on: Bool, wide: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon(p))
+                .font(.system(size: 19, weight: on ? .semibold : .medium))
+                .symbolVariant(on ? .fill : .none)
+                .frame(width: 44)
+            if wide {
+                Text(name(p)).font(.system(size: 16, weight: on ? .semibold : .medium))
+                    .lineLimit(1).fixedSize()
+                    .transition(.opacity.combined(with: .offset(x: -8)))
+            }
+        }
+        .foregroundStyle(on ? Theme.fg : Theme.fg2)
     }
 
     /// the rail on the right, in the camera's strip there
@@ -662,19 +707,11 @@ struct SideRail: View {
             }
             ForEach(Array(Page.allCases.enumerated()), id: \.element) { i, p in
                 let on = i == sel
-                HStack(spacing: 8) {
-                    Image(systemName: icon(p))
-                        .font(.system(size: 19, weight: on ? .semibold : .medium))
-                        .symbolVariant(on ? .fill : .none)
-                        .frame(width: 44)
-                    if wide {
-                        Text(name(p)).font(.system(size: 16, weight: on ? .semibold : .medium))
-                            .lineLimit(1).fixedSize()
-                            .transition(.opacity.combined(with: .offset(x: -8)))
-                    }
-                }
-                .foregroundStyle(on ? Theme.fg : Theme.fg2)
+                label(p, on: on, wide: wide)
+                // under the lens: a touch larger, as if through it
+                .scaleEffect(on && rail.lens != nil ? 1.12 : 1, anchor: .leading)
                 .animation(RailState.spring, value: on)
+                .animation(RailState.spring, value: rail.lens != nil)
                 .padding(.leading, 4)
                 .frame(width: w - 8, height: tabH, alignment: .leading)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { tabs[i] = $0 }
@@ -723,16 +760,7 @@ struct SideRail: View {
                     rail.close()
                     app.openPicker()
                 } else if let i = tab(at: v.location.y, near: false) {
-                    // a tap: there, and the words for a moment (on the open one: the words in or out)
-                    if Page.allCases[i] == app.page {
-                        Haptics.soft(0.5)
-                        if rail.open { rail.close() } else { rail.show() }
-                    } else {
-                        Haptics.select()
-                        go(i)
-                        // search: the field and the keyboard come up, the words stay in (they'd cover it)
-                        if Page.allCases[i] == .search { rail.close() } else { rail.show() }
-                    }
+                    rail.tapped(i)
                 }
             })
         #endif
@@ -743,6 +771,21 @@ struct SideRail: View {
             if let f = tabs[sel] { pill(f, held: rail.lens != nil) }
         }
         .nxGlass(.tinted(.black.opacity(0.25)), in: RoundedRectangle(cornerRadius: Theme.railW / 2, style: .continuous), interactive: true)
+        // over the rail's glass, never melted into it (no shared container)
+        .overlay(alignment: .topLeading) {
+            if let f = tabs[sel] { lens(f, held: rail.lens != nil) }
+            // the held tab sharp on the lens (glass blurs what it sits over)
+            if let i = rail.lens, let f = tabs[i] {
+                label(Page.allCases[i], on: true, wide: wide)
+                    .scaleEffect(1.12, anchor: .leading)
+                    .padding(.leading, 4)
+                    .frame(width: f.width, height: f.height, alignment: .leading)
+                    .position(x: f.midX, y: f.midY)
+                    .id(i)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
         .shadow(color: .black.opacity(wide ? 0.35 : 0), radius: 24, x: right ? -8 : 8)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rail.frame = $0 }
         .onDisappear { rail.frame = .zero }
@@ -759,6 +802,14 @@ struct SideRail: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // the strip on the right: the rail mirrored there (icons on the outside, words opening inwards)
         .environment(\.layoutDirection, right ? .rightToLeft : .leftToRight)
+    }
+}
+
+/// a page as one layer (on: fixed per platform, so the page's state never resets with it)
+private struct PageLayer: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.compositingGroup() } else { content }
     }
 }
 

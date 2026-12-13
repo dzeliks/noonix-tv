@@ -116,51 +116,45 @@ enum Theme {
         let (h, m) = (mins / 60, mins % 60)
         return h > 0 ? "\(h)h" + (m > 0 ? " \(m)m" : "") : "\(m)m"
     }
-    /// the tv clock: 24 h, like Clock.hhmm
-    static func clock(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f.string(from: d)
+    /// made once: a formatter made per call was a share of every title page's first frame (episode dates)
+    nonisolated(unsafe) private static let hhmm: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f }()
+    nonisolated(unsafe) private static let isoDay: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); return f
+    }()
+    nonisolated(unsafe) private static let shortDay: DateFormatter = { let f = DateFormatter(); f.dateFormat = "EEE d MMM"; return f }()
+    nonisolated(unsafe) private static let longDay: DateFormatter = { let f = DateFormatter(); f.dateFormat = "d MMM yyyy"; return f }()
+    /// the language can change while the app runs: set it on the way in (a no-op when it's the same)
+    private static func localized(_ f: DateFormatter) -> DateFormatter {
+        let l = UILang.shared.locale
+        if f.locale != l { f.locale = l }
+        return f
     }
+
+    /// the tv clock: 24 h, like Clock.hhmm
+    static func clock(_ d: Date) -> String { hhmm.string(from: d) }
     static func endsAt(_ secs: Double) -> String {
         guard secs > 0 else { return "" }
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f.string(from: Date().addingTimeInterval(secs))
+        return hhmm.string(from: Date().addingTimeInterval(secs))
     }
     /// a moment past: "today at 14:20", "yesterday at 09:05", "Sat 5 Dec at 21:40"
     static func when(_ unix: Double) -> String {
         let d = Date(timeIntervalSince1970: unix), cal = Calendar.current
         let ago = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: Date())).day ?? 99
-        let f = DateFormatter()
-        f.locale = UILang.shared.locale
-        f.dateFormat = "EEE d MMM"
-        let day = ago == 0 ? L("today") : ago == 1 ? L("yesterday") : f.string(from: d)
+        let day = ago == 0 ? L("today") : ago == 1 ? L("yesterday") : localized(shortDay).string(from: d)
         return L("%1 at %2", day, clock(d))
     }
     /// "today", "tomorrow", "Sat 25 Oct"
     static func day(_ iso: String) -> String {
-        let p = DateFormatter()
-        p.dateFormat = "yyyy-MM-dd"
-        guard let d = p.date(from: String(iso.prefix(10))) else { return "" }
+        guard let d = isoDay.date(from: String(iso.prefix(10))) else { return "" }
         let cal = Calendar.current
         let diff = cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: d)).day ?? 99
         if diff == 0 { return L("today") }
         if diff == 1 { return L("tomorrow") }
-        let f = DateFormatter()
-        f.locale = UILang.shared.locale
-        f.dateFormat = "EEE d MMM"
-        return f.string(from: d)
+        return localized(shortDay).string(from: d)
     }
     static func airDate(_ iso: String?) -> String? {
-        guard let iso else { return nil }
-        let p = DateFormatter()
-        p.dateFormat = "yyyy-MM-dd"
-        guard let d = p.date(from: String(iso.prefix(10))) else { return nil }
-        let f = DateFormatter()
-        f.locale = UILang.shared.locale
-        f.dateFormat = "d MMM yyyy"
-        return f.string(from: d)
+        guard let iso, let d = isoDay.date(from: String(iso.prefix(10))) else { return nil }
+        return localized(longDay).string(from: d)
     }
 }
 
@@ -373,7 +367,7 @@ struct GlassRim<S: InsettableShape>: View {
 /// what the glass looks like: liquid glass on macos / ios / tvos 26 and later, before that a dark
 /// material in the same shape (same sizes, same layout)
 enum GlassLook: Equatable {
-    case regular, tinted(Color), identity
+    case regular, tinted(Color), identity, clear
 
     @available(macOS 26, iOS 26, tvOS 26, *)
     var glass: Glass {
@@ -381,6 +375,7 @@ enum GlassLook: Equatable {
         case .regular: .regular
         case .tinted(let c): .regular.tint(c)
         case .identity: .identity
+        case .clear: .clear
         }
     }
 }
@@ -392,7 +387,7 @@ extension View {
         if #available(macOS 26, iOS 26, tvOS 26, *) {
             glassEffect(look.glass.interactive(interactive), in: shape)
         } else {
-            let tint: Color = if case .tinted(let c) = look { c } else { .clear }
+            let tint: Color = if case .tinted(let c) = look { c } else if look == .clear { .white.opacity(0.06) } else { .clear }
             background {
                 ZStack {
                     shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)

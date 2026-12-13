@@ -131,10 +131,6 @@ final class SetupModel {
             out = Line.marked(out)
         case "videos":
             out = app.flow.lines + app.flow.debridLines + app.flow.torrentLines
-            // adding a source sits right under the library switch, not at the end of the list
-            let add = out.filter { $0.act == "src:url" || $0.act == "src:file" }
-            out.removeAll { $0.act == "src:url" || $0.act == "src:file" }
-            if let i = out.firstIndex(where: { $0.act == "lib:on" }) { out.insert(contentsOf: add, at: i + 1) } else { out += add }
             let tm = account("tmdb")
             if !tm.isEmpty, tm["builtin"] as? Bool != true {
                 let set = tm["set"] as? Bool == true

@@ -574,8 +574,11 @@ struct SearchPage: View {
             if s.osk, s.zone == "field" || s.zone == "chips" { s.zone = "keys" }
             // opened by touch: typing is what search is for. not when the page is only built again under
             // a title (back from the player): the keyboard came up over the details
-            // after the page's fade: the keyboard's slide and the fade don't share frames
-            if s.ime, app.detailStack.isEmpty, !app.playing { DispatchQueue.main.asyncAfter(deadline: .now() + AppModel.pageFade) { if app.page == .search { imeOpen += 1 } } }
+            // after the page's fade: the keyboard's slide and the fade don't share frames. a finger waits
+            // a little longer: passing through search on the way to another tab brings no keyboard up and
+            // down (its show and hide were most of a quick switch's dropped frames)
+            let settle = Theme.touch ? 0.45 : AppModel.pageFade
+            if s.ime, app.detailStack.isEmpty, !app.playing { DispatchQueue.main.asyncAfter(deadline: .now() + settle) { if app.page == .search { imeOpen += 1 } } }
         }
         // back online: what didn't come while offline
         .onChange(of: Net.shared.online) { _, on in
