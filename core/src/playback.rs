@@ -536,10 +536,10 @@ pub async fn track_pick(args: &Value) -> Result<Value> {
         };
         (s.profile, s.item.clone(), s.rel.clone(), picked)
     };
-    // a subtitle picked by hand: the pair is kept right away (a quiet good, like watching it through),
-    // so leaving early and coming back brings the same file and subtitle
+    // a subtitle picked by hand: kept with this file right away (the newest pick wins), so leaving early
+    // and coming back brings the same file and subtitle
     if let Some(sub) = picked {
-        store::with(move |c| matches::watched(c, &rel, Some(&sub))).await.ok();
+        store::with(move |c| matches::picked(c, &rel, &sub)).await.ok();
     }
     if item.kind != "episode" {
         return Ok(json!({}));
@@ -578,7 +578,7 @@ pub async fn sub_changed(args: &Value) -> Result<Value> {
             }
         }
         s.sub = sub.clone();
-        let by_hand = sub.is_some() && std::mem::take(&mut s.sub_by_hand);
+        let by_hand = std::mem::take(&mut s.sub_by_hand) && sub.is_some();
         (s.rel.clone(), sub, by_hand)
     };
     let Some(sub) = sub else { return Ok(json!({ "delayMs": 0 })) };
@@ -586,7 +586,7 @@ pub async fn sub_changed(args: &Value) -> Result<Value> {
     // still brings these back
     if by_hand {
         let (rel, sub) = (rel.clone(), sub.clone());
-        store::with(move |c| matches::watched(c, &rel, Some(&sub))).await.ok();
+        store::with(move |c| matches::picked(c, &rel, &sub)).await.ok();
     }
     let found = store::with(move |c| matches::offset_for(c, &rel, &sub)).await.unwrap_or(None);
     if let Some(s) = SESSION.lock().await.as_mut() {
@@ -1254,11 +1254,7 @@ pub async fn pick_sub(args: &Value) -> Result<Value> {
     };
     if let Some(sub) = sub {
         // the release as well (a quiet good): the next play picks this file, so the subtitle fits again
-        store::with(move |c| {
-            matches::judge(c, &rel, Some(&sub), matches::GOOD, None)?;
-            matches::watched(c, &rel, None)
-        })
-        .await?;
+        store::with(move |c| matches::picked(c, &rel, &sub)).await?;
     }
     Ok(out)
 }

@@ -870,7 +870,8 @@ final class Osd {
                 case .right: nudgeKey(1)
                 case .down: timingPlay = true; timingAt = min(timingAt, timingOthers.count > 1 ? 3 : 2)
                 case .ok: if timingStep == .ear { heardIt() } else { closeTiming(save: true) }
-                case .back: if timingStep == .ear { timingSetEarly(false); timingStep = .pick } else { closeTiming(save: false) }
+                // the mouse's right click leaves with what's on screen; a key's back is undo (its hint)
+                case .back: if timingStep == .ear { timingSetEarly(false); timingStep = .pick } else { closeTiming(save: Input.pointing) }
                 default: break
                 }
             }

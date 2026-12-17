@@ -157,6 +157,13 @@ pub fn watched(c: &Connection, rel: &Rel, sub: Option<&Sub>) -> Result<()> {
     Ok(())
 }
 
+/// a subtitle picked by hand: a good pair (the newest pick wins on the next play, by its time) and a quiet
+/// good for the release, so the next play takes this file again
+pub fn picked(c: &Connection, rel: &Rel, sub: &Sub) -> Result<()> {
+    judge(c, rel, Some(sub), GOOD, None)?;
+    watched(c, rel, None)
+}
+
 /// timing set by hand: kept with the pair, and a sync report on it is settled
 /// timing kept by hand: the subtitle is a keeper too, so the show's next episodes pick one of its kind
 /// (same source, made for the same group) and the timing comes with it (offset_for)
@@ -246,7 +253,9 @@ pub fn sub_learn(c: &Connection, rel: &Rel) -> Result<SubLearn> {
     let mut langs = HashSet::new();
     for row in st.query_map(params![rel.title, rel.file], sub_row)? {
         let (s, v) = row?;
-        if v > 0 && langs.insert(s.lang.clone()) {
+        // one per language however it's tagged (a file's track says "srp", opensubtitles "sr"): the newest pick
+        let lang = crate::subtitles::two_letter(&s.lang).unwrap_or_else(|| s.lang.to_lowercase());
+        if v > 0 && langs.insert(lang) {
             l.exact.push(s);
         }
     }
@@ -390,6 +399,23 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(1100));
         judge(&c, &e2, None, BAD, Some("av")).unwrap();
         assert!(!learned(&c, "ep:85552:1:3", Some(85552)).unwrap().good_groups.contains("grp"));
+    }
+
+    #[test]
+    fn the_newest_hand_pick_comes_back() {
+        let c = store::open_memory().unwrap();
+        let e1 = rel("ep:1:1:1", "a-grp.mkv", "grp");
+        let x = ext("7", "Show.S01E01.1080p.WEB.H264-GRP", "sr");
+        let y = Sub::embedded("srp", "", "subrip");
+        picked(&c, &e1, &x).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        picked(&c, &e1, &y).unwrap();
+        assert_eq!(sub_learn(&c, &e1).unwrap().exact.iter().map(|s| s.key.clone()).collect::<Vec<_>>(), vec![y.key.clone()]);
+        assert_eq!(get(&c, &e1, "").unwrap().unwrap().verdict, WATCHED);
+        // and back to the first one
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        picked(&c, &e1, &x).unwrap();
+        assert_eq!(sub_learn(&c, &e1).unwrap().exact.iter().map(|s| s.key.clone()).collect::<Vec<_>>(), vec![x.key.clone()]);
     }
 
     #[test]
