@@ -22,15 +22,15 @@ FocusScope {
     signal finished()
 
     // the card's lockup (the overlay tools/make_tiles.py): an 800x480 art box at 62.5 % of the
-    // width, centred; icon 168 at x 91, name 88 px bold at x 289 on a baseline of 270.8
+    // width, centred; icon 168 at x 91, name 88 px bold at x 289 on a baseline of 270.8. everything
+    // moves in the box's own units: a window that resizes mid-glide (full screen coming late, another
+    // screen) only rescales the box, the icon still lands in the middle and the name all the way in
     readonly property real k: width * 0.625 / 800
     readonly property real bx: (width - 800 * k) / 2
     readonly property real by: (height - 480 * k) / 2
-    readonly property real iconSize: 168 * k
-    readonly property real iconX: bx + 91 * k
-    readonly property real shift: width / 2 - (bx + 175 * k)   // the icon's way to the middle
+    readonly property real shift: 400 - 175        // the icon's centre to the box's middle
     readonly property real slow: Desktop.splashSlow   // dev: NOONIX_SPLASH_SLOW=4 for recordings
-    readonly property real res: Math.max(0.25, iconSize * 1.25 * Theme.dpr / 1024)   // svg px per icon unit
+    readonly property real res: Math.max(0.25, 168 * k * 1.25 * Theme.dpr / 1024)   // svg px per icon unit
 
     function play() {
         if (phase !== "waiting" || !introDone) return
@@ -114,57 +114,64 @@ FocusScope {
         fragmentShader: "qrc:/shaders/splash.frag.qsb"
     }
 
-    // the name, clipped at the icon's centre: it slides in behind the icon, all of it, and
-    // never comes out the other side
     Item {
-        id: nameClip
-        x: splash.bx + 175 * splash.k
-        opacity: splash.intro ? 0 : 1
-        width: splash.width - x
-        height: splash.height
-        clip: true
-        Text {
-            id: name
-            x: 114 * splash.k
-            y: splash.by + 270.8 * splash.k - baselineOffset
-            text: "Noonix TV"
-            color: "white"
-            renderType: Text.CurveRendering
-            font { family: Theme.display; weight: Font.Bold; pixelSize: 88 * splash.k; letterSpacing: -2 * splash.k }
-        }
-    }
-
-    Item {
-        id: logo
-        x: splash.iconX
-        y: splash.by + 156 * splash.k
-        opacity: splash.intro ? 0 : 1
-        width: splash.iconSize; height: width
-        // the rise is an offset: the window may still be growing to full screen as it starts (windows)
+        id: art
+        x: splash.bx; y: splash.by
+        width: 800; height: 480
+        scale: splash.k
+        transformOrigin: Item.TopLeft
+        // the name, clipped at the icon's centre: it slides in behind the icon, all of it, and
+        // never comes out the other side
         Item {
-            id: lift
-            width: parent.width; height: parent.height
+            id: nameClip
+            x: 175
+            opacity: splash.intro ? 0 : 1
+            width: 1000
+            height: 480
+            clip: true
+            Text {
+                id: name
+                x: 114
+                y: 270.8 - baselineOffset
+                text: "Noonix TV"
+                color: "white"
+                renderType: Text.CurveRendering
+                font { family: Theme.display; weight: Font.Bold; pixelSize: 88; letterSpacing: -2 }
+            }
+        }
+
+        Item {
+            id: logo
+            x: 91
+            y: 156
+            opacity: splash.intro ? 0 : 1
+            width: 168; height: width
+            // the rise is an offset: the window may still be growing to full screen as it starts (windows)
             Item {
-                id: zoom
-                anchors.fill: parent
+                id: lift
+                width: parent.width; height: parent.height
                 Item {
-                    width: 1024; height: 1024
-                    scale: logo.width / 1024
-                    transformOrigin: Item.TopLeft
-                    Part { file: "plate"; box: Qt.rect(0, 0, 1024, 1024) }
-                    Antenna { id: antL; file: "antenna-left" }
-                    // mirrored, same beat: they spread apart, swing back together and settle
-                    Antenna { id: antR; file: "antenna-right"; amp: -1 }
-                    Part { file: "head"; box: Qt.rect(232, 300, 560, 544) }
-                    // each eye closes into itself, then opens again as a happy arc in the same spot
-                    Part { id: eyeL; file: "eye-left"; box: Qt.rect(376, 544, 88, 112) }
-                    Part { id: eyeR; file: "eye-right"; box: Qt.rect(560, 544, 88, 112) }
-                    Part { id: happyL; file: "eye-happy-left"; box: Qt.rect(376, 544, 88, 112); opacity: 0 }
-                    Part { id: happyR; file: "eye-happy-right"; box: Qt.rect(560, 544, 88, 112); opacity: 0 }
-                    Part { file: "features"; box: Qt.rect(280, 640, 464, 96) }
-                    Part { id: mouth; file: "mouth"; box: Qt.rect(456, 688, 112, 48) }
-                    Part { id: smile; file: "smile"; box: Qt.rect(432, 680, 160, 112); opacity: 0; transformOrigin: Item.Top }
-                    Part { id: blush; file: "blush"; box: Qt.rect(334, 662, 356, 56); opacity: 0.5625 }   // 0.45 of the svg's 0.8
+                    id: zoom
+                    anchors.fill: parent
+                    Item {
+                        width: 1024; height: 1024
+                        scale: logo.width / 1024
+                        transformOrigin: Item.TopLeft
+                        Part { file: "plate"; box: Qt.rect(0, 0, 1024, 1024) }
+                        Antenna { id: antL; file: "antenna-left" }
+                        // mirrored, same beat: they spread apart, swing back together and settle
+                        Antenna { id: antR; file: "antenna-right"; amp: -1 }
+                        Part { file: "head"; box: Qt.rect(232, 300, 560, 544) }
+                        // each eye closes into itself, then opens again as a happy arc in the same spot
+                        Part { id: eyeL; file: "eye-left"; box: Qt.rect(376, 544, 88, 112) }
+                        Part { id: eyeR; file: "eye-right"; box: Qt.rect(560, 544, 88, 112) }
+                        Part { id: happyL; file: "eye-happy-left"; box: Qt.rect(376, 544, 88, 112); opacity: 0 }
+                        Part { id: happyR; file: "eye-happy-right"; box: Qt.rect(560, 544, 88, 112); opacity: 0 }
+                        Part { file: "features"; box: Qt.rect(280, 640, 464, 96) }
+                        Part { id: mouth; file: "mouth"; box: Qt.rect(456, 688, 112, 48) }
+                        Part { id: smile; file: "smile"; box: Qt.rect(432, 680, 160, 112); opacity: 0; transformOrigin: Item.Top }
+                        Part { id: blush; file: "blush"; box: Qt.rect(334, 662, 356, 56); opacity: 0.5625 }   // 0.45 of the svg's 0.8
+                    }
                 }
             }
         }
@@ -183,7 +190,7 @@ FocusScope {
 
     readonly property var glide: [0.5, 0.0, 0.1, 1.0, 1, 1]
     readonly property var rise: [0.16, 1.0, 0.3, 1.0, 1, 1]
-    readonly property real riseBy: 70 * k
+    readonly property real riseBy: 70
 
     // the intro: the pink fades in over the black while the lockup rises into its place, a breath
     SequentialAnimation {
@@ -203,9 +210,9 @@ FocusScope {
     ParallelAnimation {
         id: show
         // the icon to the middle; the name goes the other way, all of it in behind the icon
-        XAnimator { target: logo; from: splash.iconX; to: splash.iconX + splash.shift; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
-        XAnimator { target: nameClip; from: splash.bx + 175 * splash.k; to: splash.bx + 175 * splash.k + splash.shift; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
-        XAnimator { target: name; from: 114 * splash.k; to: -name.width - 4 * splash.k; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
+        XAnimator { target: logo; from: 91; to: 91 + splash.shift; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
+        XAnimator { target: nameClip; from: 175; to: 175 + splash.shift; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
+        XAnimator { target: name; from: 114; to: -name.width - 4; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
         // the smile: eyes close into themselves and open as happy arcs, the mouth grows open
         // from under the nose as the old one goes, cheeks warm up. staggered, never two faces at once
         SequentialAnimation {
