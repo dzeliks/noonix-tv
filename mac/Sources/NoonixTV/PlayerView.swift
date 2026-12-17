@@ -1122,7 +1122,12 @@ extension Osd {
         let o = timingOthers
         guard o.count > 1 else { return }
         let at = o.firstIndex(where: \.selected) ?? -1
-        player.select("sub", o[(at + 1) % o.count].id)
+        let next = o[(at + 1) % o.count]
+        player.select("sub", next.id)
+        // switched by hand: stays with this file at once (the core keeps the pair)
+        if let info = player.tracks.first(where: { $0.type == "sub" && $0.id == next.id }) {
+            Task { _ = try? await Core.shared.raw("playback.trackPick", ["kind": "sub", "off": false, "track": info.json]) }
+        }
         timingEarly = false
         player.setSubDelay(0)
         timingSetEarly(true)

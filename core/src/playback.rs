@@ -82,6 +82,8 @@ struct Session {
     /// every external subtitle handed to the player, by path
     ext: Vec<subtitles::Found>,
     tried_subs: HashSet<String>,
+    /// "other subtitles" switched by hand: the next one the player puts on is the viewer's pick
+    sub_by_hand: bool,
     reported: bool,
     /// an error clip, not the title: nothing saved or scrobbled for it
     dud: bool,
@@ -241,6 +243,7 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         sub: None,
         ext: Vec::new(),
         tried_subs: HashSet::new(),
+        sub_by_hand: false,
         reported: false,
         dud: false,
         dud_checked: false,
@@ -564,7 +567,7 @@ pub async fn track_pick(args: &Value) -> Result<Value> {
 
 /// the player switched subtitles (or turned them off): the timing that goes with this one
 pub async fn sub_changed(args: &Value) -> Result<Value> {
-    let (rel, sub) = {
+    let (rel, sub, by_hand) = {
         let mut g = SESSION.lock().await;
         let Some(s) = g.as_mut() else { return Ok(json!({ "delayMs": 0 })) };
         let sub = args.get("track").filter(|t| t.is_object()).and_then(|t| track_sub(s, t));
@@ -575,9 +578,16 @@ pub async fn sub_changed(args: &Value) -> Result<Value> {
             }
         }
         s.sub = sub.clone();
-        (s.rel.clone(), sub)
+        let by_hand = sub.is_some() && std::mem::take(&mut s.sub_by_hand);
+        (s.rel.clone(), sub, by_hand)
     };
     let Some(sub) = sub else { return Ok(json!({ "delayMs": 0 })) };
+    // switched to by hand: kept with this file at once (like a pick from the list), so leaving now
+    // still brings these back
+    if by_hand {
+        let (rel, sub) = (rel.clone(), sub.clone());
+        store::with(move |c| matches::watched(c, &rel, Some(&sub))).await.ok();
+    }
     let found = store::with(move |c| matches::offset_for(c, &rel, &sub)).await.unwrap_or(None);
     if let Some(s) = SESSION.lock().await.as_mut() {
         s.delay_ms = found.as_ref().map_or(0, |f| f.0);
@@ -936,6 +946,7 @@ pub async fn match_next_sub(args: &Value) -> Result<Value> {
         if let Some(c) = &s.sub {
             s.tried_subs.insert(c.key.clone());
         }
+        s.sub_by_hand = false;
         let mut keyed: Vec<(i64, bool, Sub)> = tracks
             .iter()
             .filter(|t| !t.get("forced").and_then(Value::as_bool).unwrap_or(false))
@@ -964,7 +975,10 @@ pub async fn match_next_sub(args: &Value) -> Result<Value> {
     let there: Vec<&(i64, bool, Sub)> = keyed.iter().filter(|(_, ext, s)| in_set(s) && fresh(*ext, s)).collect();
     if let Some((tid, _, s)) = there.first() {
         tracing::info!("trying subtitle track {tid}: {}", s.name);
-        return Ok(json!({ "select": tid, "left": there.len() - 1 }));
+        let tid = *tid;
+        let left = there.len() - 1;
+        hand_picked().await;
+        return Ok(json!({ "select": tid, "left": left }));
     }
     let Some(imdb) = item.imdb.clone() else { return Ok(json!({ "none": true })) };
     // the ones the player has count as tried here
@@ -973,6 +987,7 @@ pub async fn match_next_sub(args: &Value) -> Result<Value> {
     match found {
         Some(f) => {
             tracing::info!("trying subtitle {} {}: {}", f.provider, f.key, f.title);
+            hand_picked().await;
             hand_over(id, vec![f], true).await;
             Ok(json!({ "added": true, "left": left }))
         }
@@ -980,6 +995,12 @@ pub async fn match_next_sub(args: &Value) -> Result<Value> {
             tracing::info!("no other subtitles to try");
             Ok(json!({ "none": true }))
         }
+    }
+}
+
+async fn hand_picked() {
+    if let Some(s) = SESSION.lock().await.as_mut() {
+        s.sub_by_hand = true;
     }
 }
 
@@ -1232,7 +1253,12 @@ pub async fn pick_sub(args: &Value) -> Result<Value> {
         }
     };
     if let Some(sub) = sub {
-        store::with(move |c| matches::judge(c, &rel, Some(&sub), matches::GOOD, None)).await?;
+        // the release as well (a quiet good): the next play picks this file, so the subtitle fits again
+        store::with(move |c| {
+            matches::judge(c, &rel, Some(&sub), matches::GOOD, None)?;
+            matches::watched(c, &rel, None)
+        })
+        .await?;
     }
     Ok(out)
 }

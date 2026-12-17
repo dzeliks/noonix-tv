@@ -1491,17 +1491,25 @@ Window {
             HoverHandler {
                 id: edgeHover
                 acceptedDevices: PointerDevice.Mouse
-                // a short dwell: aiming at the tabs and overshooting doesn't pull it
+                // a short dwell: aiming at the tabs and overshooting doesn't pull it. the bar sliding past a
+                // real pointer flips hovered off and on with the mouse still at the top: that's no leaving
+                function pull() {
+                    if (!hovered) return
+                    if (fullEdge.out) edgeAway.stop()
+                    else if (Input.pointerLive() && !edgeDwell.running) edgeDwell.restart()
+                }
                 onHoveredChanged: {
-                    if (hovered && Input.pointerLive()) { edgeDwell.restart(); return }
+                    if (hovered) { pull(); return }
                     edgeDwell.stop()
                     // pulled, then the mouse went elsewhere without the bar
                     if (fullEdge.out && !barHover.hovered) edgeAway.restart()
                 }
+                // already at the top (full screen asked from there): moving along it pulls too
+                onPointChanged: pull()
             }
             Timer { id: edgeDwell; interval: 140; onTriggered: if (edgeHover.hovered) { fullEdge.out = true; edgeAway.stop() } }
         }
-        Timer { id: edgeAway; interval: 450; onTriggered: fullEdge.out = false }
+        Timer { id: edgeAway; interval: 450; onTriggered: if (!edgeHover.hovered && !barHover.hovered) fullEdge.out = false }
         Glass {
             id: fullBar
             kind: "panel"

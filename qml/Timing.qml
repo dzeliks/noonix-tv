@@ -6,7 +6,7 @@ import QtQuick
 // them), by ear, by hand. by ear: ok the moment a line starts being spoken, and if a line is up already, say
 // whether it was that one or one still to come. by hand: left / right 0.1 s (held: faster). down
 // goes to the playback row (10 s back, play, 10 s on, another subtitle file). ok keeps it for this
-// release + subtitle, back puts it back. the mouse or a finger get buttons for all of it
+// release + subtitle, back puts it back (a right click keeps it). the mouse or a finger get buttons for all of it
 FocusScope {
     id: tm
     readonly property real u: Theme.u
@@ -151,7 +151,10 @@ FocusScope {
     // the next file of that language, timed as it came (undo still puts the old timing back)
     function nextFile() {
         if (others.length < 2) return
-        Player.setSubtitleTrack(others[(otherAt + 1) % others.length].id)
+        var t = others[(otherAt + 1) % others.length]
+        Player.setSubtitleTrack(t.id)
+        // switched by hand: stays with this file at once (the core keeps the pair)
+        Api.call("playback.trackPick", { kind: "sub", off: false, track: t }, function () {})
         early = false
         Player.setSubDelay(0)
         setEarly(true)
@@ -223,7 +226,8 @@ FocusScope {
         else if (k === Qt.Key_Up) {}
         else if (ok) { if (step === "ear") heardIt(); else finish(true) }
         else if (back && step === "ear") { setEarly(false); step = "pick" }
-        else if (back) finish(false)
+        // the mouse's right click (a phone's back) leaves with what's on screen; a key's back is undo (its hint)
+        else if (back) finish(Input.pointing)
         else e.accepted = false
     }
 
