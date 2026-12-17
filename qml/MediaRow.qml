@@ -137,12 +137,11 @@ FocusScope {
         Behavior on color { ColorAnimation { duration: 180 } }
     }
     // a placeholder row (no title yet) has a placeholder title
-    Rectangle {
+    SkeletonBar {
         visible: row.title === ""
         x: Theme.margin
         anchors.verticalCenter: header.verticalCenter
         width: 260 * row.u; height: 24 * row.u; radius: height / 2
-        color: Theme.skeleton
     }
     // the options are one key away: say so on the focused row
     KeyHint {

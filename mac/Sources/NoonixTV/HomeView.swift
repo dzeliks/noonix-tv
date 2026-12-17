@@ -134,10 +134,11 @@ private struct ScrollFade: View {
         let amount = min(1, max(0, (scroll.y ?? 0) / (560 * u)))
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.75), location: 0.4),
+                .mask(LinearGradient(stops: [.init(color: .black.opacity(0.85), location: 0), .init(color: .black.opacity(0.5), location: 0.4),
                                              .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.61), location: 0.25),
-                                   .init(color: .black.opacity(0.31), location: 0.5), .init(color: .black.opacity(0.1), location: 0.75),
+            // soft: lighter at the top, eased out (no line where it ends)
+            LinearGradient(stops: [.init(color: .black.opacity(0.7), location: 0), .init(color: .black.opacity(0.45), location: 0.25),
+                                   .init(color: .black.opacity(0.22), location: 0.5), .init(color: .black.opacity(0.07), location: 0.75),
                                    .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
         }
         // a phone's screen is short: the band ends higher, so a row of covers mid screen stays sharp
@@ -277,13 +278,13 @@ struct Hero: View {
     private func skeleton(margin: CGFloat, infoBottom: CGFloat) -> some View {
         ZStack(alignment: .bottomLeading) {
             VStack(alignment: .leading, spacing: 26 * u) {
-                RoundedRectangle(cornerRadius: 26 * u).fill(Theme.skeleton).frame(width: 460 * u, height: 120 * u)
-                Capsule().fill(Theme.skeleton).frame(width: 380 * u, height: 26 * u)
+                RoundedRectangle(cornerRadius: 26 * u).fill(Theme.skeleton).frame(width: 460 * u, height: 120 * u).skeletonWait()
+                Capsule().fill(Theme.skeleton).frame(width: 380 * u, height: 26 * u).skeletonWait()
             }
             .padding(.leading, margin)
             VStack(alignment: .leading, spacing: 18 * u) {
                 ForEach([1, 0.96, 0.98, 0.9, 0.6], id: \.self) { f in
-                    Capsule().fill(Theme.skeleton).frame(width: size.width * 0.42 * f, height: 22 * u)
+                    Capsule().fill(Theme.skeleton).frame(width: size.width * 0.42 * f, height: 22 * u).skeletonWait()
                 }
             }
             .frame(width: size.width * 0.42, alignment: .leading)

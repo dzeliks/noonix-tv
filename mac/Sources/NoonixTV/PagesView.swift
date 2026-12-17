@@ -83,7 +83,7 @@ struct LibraryPage: View {
                     .offset(y: Theme.top(260, u) + 25 * u)
             }
 
-            if m.items.isEmpty && m.loading {
+            if m.items.isEmpty && m.loading && !m.known(m.section) {
                 // loading with nothing to show yet: placeholder cards where the grid will be
                 SkeletonGrid(style: history ? "landscape" : "poster", cols: cols, cellW: cellW, cellH: cellH,
                              height: H - Theme.top(380, u) - 40 * u, cardW: (history ? 400 : 214) * u, u: u)
@@ -129,6 +129,7 @@ extension GridModel {
         }
         if !picked { headIndex = Self.librarySections.firstIndex(of: section) ?? 1 }
         await load()
+        await prefetch()
     }
 
     func pickSection(_ s: String) {
@@ -502,7 +503,7 @@ struct SearchPage: View {
                             // the suggestions on their way: chip shaped placeholders
                             if sugs.isEmpty && s.suggestionsLoading {
                                 ForEach([190, 150, 230, 170, 140], id: \.self) { w in
-                                    Capsule().fill(Theme.skeleton).frame(width: w * u, height: chipsH)
+                                    Capsule().fill(Theme.skeleton).frame(width: w * u, height: chipsH).skeletonWait()
                                 }
                             }
                             ForEach(Array(sugs.enumerated()), id: \.offset) { i, t in
@@ -532,6 +533,7 @@ struct SearchPage: View {
                         RoundedRectangle(cornerRadius: 14 * u).fill(Theme.skeleton)
                             .frame(width: columnW, height: 54 * u)
                             .offset(x: columnX, y: sugY + titleH + 12 * u + CGFloat(i) * 62 * u)
+                            .skeletonWait()
                     }
                 }
                 if !sugs.isEmpty {
@@ -619,7 +621,7 @@ private struct TouchResults: View {
                         HStack(spacing: 12 * u) {
                             if sugs.isEmpty && s.suggestionsLoading {
                                 ForEach([190, 150, 230, 170, 140], id: \.self) { w in
-                                    Capsule().fill(Theme.skeleton).frame(width: w * u, height: 56 * u)
+                                    Capsule().fill(Theme.skeleton).frame(width: w * u, height: 56 * u).skeletonWait()
                                 }
                             }
                             ForEach(Array(sugs.enumerated()), id: \.offset) { _, t in

@@ -349,14 +349,13 @@ FocusScope {
                         title: page.details ? page.details.title : (page.item ? page.item.showTitle || page.item.title || "" : "")
                         titleSize: (page.tight ? 56 : 72) * page.u
                         // the details still coming: the logo's place
-                        Rectangle {
+                        SkeletonBar {
                             visible: !page.details
                             x: (parent.width - width) / 2
                             y: (parent.height - parent.bottomPad - height) / 2
                             width: parent.width * 0.72
                             height: Math.min(120 * page.u, (parent.height - parent.bottomPad) * 0.6)
                             radius: 26 * page.u
-                            color: Theme.skeleton
                         }
                     }
                     MetaLine {
@@ -365,11 +364,10 @@ FocusScope {
                         details: page.details
                         // up to the story
                         maxWidth: story.x - identity.x - 24 * page.u
-                        Rectangle {
+                        SkeletonBar {
                             visible: !page.details
                             anchors.verticalCenter: parent.verticalCenter
                             width: 380 * page.u; height: 24 * page.u; radius: height / 2
-                            color: Theme.skeleton
                         }
                     }
                 }
@@ -536,7 +534,7 @@ FocusScope {
                         spacing: 14 * page.u
                         Repeater {
                             model: [0.92, 1, 0.96, 0.6]
-                            Rectangle { required property real modelData; width: parent.width * modelData; height: 22 * page.u; radius: height / 2; color: Theme.skeleton }
+                            SkeletonBar { required property real modelData; width: parent.width * modelData; height: 22 * page.u; radius: height / 2 }
                         }
                     }
                     Text {
@@ -703,12 +701,11 @@ FocusScope {
                     spacing: seasonsRow.spacing
                     Repeater {
                         model: [190, 190, 190]
-                        Rectangle {
+                        SkeletonBar {
                             required property real modelData
                             width: modelData * page.bu
                             height: (page.tight ? 44 : 56) * page.u
                             radius: height / 2
-                            color: Theme.skeleton
                         }
                     }
                 }
@@ -740,6 +737,8 @@ FocusScope {
                     var i = Math.max(0, Math.min(count - 1, Math.round((contentX - originX + leftMargin) / stepX)))
                     snapAnim.to = xFor(i)
                     snapAnim.lit = i
+                    snapAnim.duration = 220
+                    snapAnim.easing.type = Easing.OutCubic
                     snapAnim.restart()
                 }
                 NumberAnimation {
@@ -755,6 +754,23 @@ FocusScope {
                     }
                 }
                 onMovementStarted: if (snaps) { snapAnim.stop(); resting = false }
+                // a throw: where it would come to rest, the card nearest it, and straight there with its
+                // speed (no slow coast first, then the snap)
+                onFlickStarted: {
+                    if (!snaps) return
+                    var v = horizontalVelocity
+                    var far = contentX + v * Math.abs(v) / (2 * Math.max(1, flickDeceleration))
+                    var i = Math.max(0, Math.min(count - 1, Math.round((far - originX + leftMargin) / stepX)))
+                    var to = xFor(i)
+                    cancelFlick()
+                    snapAnim.stop()
+                    snapAnim.to = to
+                    snapAnim.lit = i
+                    // out-quad starts at 2 d / t: the throw's own speed
+                    snapAnim.duration = Math.max(160, Math.min(360, 2000 * Math.abs(to - contentX) / Math.max(1, Math.abs(v))))
+                    snapAnim.easing.type = Easing.OutQuad
+                    snapAnim.restart()
+                }
                 onMovementEnded: if (snaps && !snapAnim.running) settle()
                 readonly property var eps: page.season ? page.season.episodes || [] : []
                 model: eps.length
@@ -915,13 +931,16 @@ FocusScope {
     // the player's). scrolled, the page slides under a shade like under a toolbar
     Rectangle {
         width: page.width
-        height: 190 * page.u
+        // soft: lighter at the top and eased out over a longer way (no line where it ends)
+        height: 240 * page.u
         visible: opacity > 0
         opacity: scroller.contentY > 20 * page.u ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: 220 } }
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.92) }
-            GradientStop { position: 0.6; color: Qt.rgba(0, 0, 0, 0.7) }
+            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.62) }
+            GradientStop { position: 0.25; color: Qt.rgba(0, 0, 0, 0.46) }
+            GradientStop { position: 0.5; color: Qt.rgba(0, 0, 0, 0.26) }
+            GradientStop { position: 0.75; color: Qt.rgba(0, 0, 0, 0.09) }
             GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0) }
         }
     }

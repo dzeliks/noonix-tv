@@ -513,13 +513,80 @@ final class RailState {
     /// the finger's y in the rail and its speed while it holds it (the lens follows both)
     var lensY: CGFloat = 0
     var lensV: CGFloat = 0
-    @ObservationIgnored private var still: Task<Void, Never>?
+    /// 0 the pill, 1 the drop: its size, the copy's scale and the glass all come with it (one thing,
+    /// the system tab bar's selection lifting into its lens and settling back)
+    var lift: CGFloat = 0
+    /// the drop is out: from a finger down until it rests on its tab as the pill again
+    var dropUp = false
+    /// (the drop is on screen at the pill: the finger's y goes to it from now on)
+    @ObservationIgnored private var live = false
+    @ObservationIgnored private var want: CGFloat = 0
+    @ObservationIgnored private var landing = 0
+    /// ios 18: the flat look of the other glass there (a plain pill with a rim, no lens)
+    static var flat: Bool {
+        if #available(iOS 26, macOS 26, tvOS 26, *) { return false }
+        return true
+    }
+    #if os(iOS)
+    private static var still: Bool { UIAccessibility.isReduceMotionEnabled }
+    #else
+    private static var still: Bool { false }
+    #endif
+    /// up: a little past and back (it pops out of the pill); down: no bounce (it lands on the pill's size)
+    static var liftUp: Animation { still ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.62) }
+    static var liftDown: Animation { still ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.9) }
+    /// how the drop follows a finger (the drop's and the hole's own, while held)
+    static let follow = Animation.interactiveSpring(response: 0.24, dampingFraction: 0.72)
+
+    /// a finger holds tab i at y: the pill (resting at rest) lifts into the drop and goes to the finger
+    func lift(_ i: Int, y: CGFloat, rest: CGFloat) {
+        landing += 1
+        want = y
+        closing?.cancel()
+        if !dropUp {
+            // on screen first exactly where and as the pill is, then it grows and moves
+            live = false
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { lensY = rest; lift = 0; dropUp = true }
+        }
+        lensV = 0
+        withAnimation(Self.spring) { lens = i }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.lens != nil else { return }
+            self.live = true
+            // the words out only now: the drop's copy of the rail is there already and widens with it
+            if !self.open { withAnimation(Self.spring) { self.open = true } }
+            withAnimation(Self.liftUp) { self.lift = 1 }
+            self.lensY = self.want
+        }
+    }
+
+    /// the finger's gone: the drop shrinks back into the pill on its tab (mid) and hands over once it's
+    /// there (the same pixels: nothing fades)
+    func land(at mid: CGFloat) {
+        live = false
+        lensV = 0
+        landing += 1
+        let n = landing
+        withAnimation(Self.liftDown, completionCriteria: .removed) {
+            lift = 0
+            lensY = mid
+            lens = nil
+        } completion: { [weak self] in
+            guard let self, self.landing == n, self.lens == nil else { return }
+            self.dropUp = false
+        }
+    }
+    @ObservationIgnored private var stopped: Task<Void, Never>?
     /// the finger moved on the held rail: the drop goes there; a finger that stops lets the stretch go
     func moved(_ y: CGFloat, speed: CGFloat) {
+        want = y
+        guard live else { return }
         lensY = y
         lensV = speed
-        still?.cancel()
-        still = Task { [weak self] in
+        stopped?.cancel()
+        stopped = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(90))
             guard let self, !Task.isCancelled else { return }
             self.lensV = 0
@@ -657,16 +724,24 @@ struct SideRail: View {
     }
 
     /// the selected tab's pill at rest: a plain capsule behind the labels (the system tab bar's
-    /// selection). it slides from tab to tab and gives way to the lens while a finger holds the rail
-    private func pill(_ f: CGRect, held: Bool) -> some View {
+    /// selection). it slides from tab to tab; while the drop is out the drop is the pill (it lifts out of
+    /// it and lands back on it), so this one steps aside at once, no fade
+    private func pill(_ f: CGRect) -> some View {
         Capsule()
-            .fill(.white.opacity(held ? 0 : 0.16))
+            .fill(.white.opacity(0.16))
             .frame(width: f.width, height: f.height)
             .position(x: f.midX, y: f.midY)
             .animation(RailState.spring, value: f)
-            .animation(RailState.spring, value: held)
+            .opacity(rail.dropUp ? 0 : 1)
+            .animation(nil, value: rail.dropUp)
             .allowsHitTesting(false)
     }
+
+    /// a tab's pill size (the drop's size at rest)
+    private func f0(_ i: Int) -> CGSize { tabs[i]?.size ?? CGSize(width: Theme.railW - 8, height: tabH) }
+
+    /// the selected tab's middle (where the pill rests)
+    private var restY: CGFloat { tabs[Page.allCases.firstIndex(of: app.page) ?? 1]?.midY ?? rail.lensY }
 
     private func label(_ p: Page, on: Bool, wide: Bool) -> some View {
         HStack(spacing: 8) {
@@ -727,7 +802,7 @@ struct SideRail: View {
         let sel = rail.lens ?? Page.allCases.firstIndex(of: app.page) ?? 1
         column(wide: wide, w: w, sel: sel, measure: true)
             // under the lens the tabs give way to its larger copy (no double image)
-            .mask { if rail.lens != nil, tabs[0] != nil { LensHole(rail: rail, lo: tabs[0]?.midY ?? 0, hi: tabs[Page.allCases.count - 1]?.midY ?? 0, w: w, h: tabH) } else { Rectangle() } }
+            .mask { if rail.dropUp, !RailState.flat, tabs[0] != nil { LensHole(rail: rail, lo: tabs[0]?.midY ?? 0, hi: tabs[Page.allCases.count - 1]?.midY ?? 0, w: w, h: tabH, pill: tabs[sel]?.size ?? .zero) } else { Rectangle() } }
         .contentShape(.rect)
         // (no drags on apple tv, which never shows the rail)
         #if !os(tvOS)
@@ -741,21 +816,15 @@ struct SideRail: View {
                         try? await Task.sleep(for: .milliseconds(260))
                         guard !Task.isCancelled, pressed, rail.lens == nil, let i = tab(at: v.startLocation.y, near: false) else { return }
                         Haptics.pop()
-                        rail.hold()
-                        rail.lensY = v.startLocation.y
-                        rail.lensV = 0
-                        withAnimation(RailState.spring) { rail.lens = i }
+                        rail.lift(i, y: v.startLocation.y, rest: restY)
                     }
                 }
                 if rail.lens != nil { rail.moved(v.location.y, speed: v.velocity.height) }
                 // a slide along it does the same at once
                 if rail.lens == nil, abs(v.translation.height) > 10, !faceFrame.contains(v.startLocation) {
                     held?.cancel()
-                    rail.hold()
                     Haptics.select()
-                    rail.lensY = v.location.y
-                    rail.lensV = 0
-                    withAnimation(RailState.spring) { rail.lens = tab(at: v.location.y, near: true) }
+                    if let i = tab(at: v.location.y, near: true) { rail.lift(i, y: v.location.y, rest: restY) } else { rail.hold() }
                 } else if let now = rail.lens, let i = tab(at: v.location.y, near: true), i != now {
                     Haptics.select()
                     withAnimation(RailState.spring) { rail.lens = i }
@@ -765,9 +834,8 @@ struct SideRail: View {
                 held?.cancel()
                 pressed = false
                 if let i = rail.lens {
-                    // the drop springs onto the tab as it goes
-                    rail.lensV = 0
-                    withAnimation(RailState.spring) { if let f = tabs[i] { rail.lensY = f.midY }; rail.lens = nil }
+                    // the drop shrinks back into the pill on the tab it went to
+                    rail.land(at: tabs[i]?.midY ?? rail.lensY)
                     go(i)
                     rail.show(for: 1.4)
                 } else if faceFrame.contains(v.location) {
@@ -783,16 +851,20 @@ struct SideRail: View {
         .coordinateSpace(.named("rail"))
         // under the labels, over the rail's glass
         .background(alignment: .topLeading) {
-            if let f = tabs[sel] { pill(f, held: rail.lens != nil) }
+            if let f = tabs[sel] { pill(f) }
+            // ios 18: the drop is a flat pill under the labels (no lens to show them larger)
+            if RailState.flat, rail.dropUp, let lo = tabs[0]?.midY, let hi = tabs[Page.allCases.count - 1]?.midY {
+                FlatDrop(rail: rail, lo: lo, hi: hi, w: w, h: tabH, pill: f0(sel))
+            }
         }
         .nxGlass(.tinted(.black.opacity(0.25)), in: RoundedRectangle(cornerRadius: Theme.railW / 2, style: .continuous), interactive: true)
         // over the rail's glass, never melted into it (no shared container)
         // over the rail's glass: our own drop of glass while a finger holds it (RailDrop)
         .overlay(alignment: .topLeading) {
-            if rail.lens != nil, let lo = tabs[0]?.midY, let hi = tabs[Page.allCases.count - 1]?.midY {
-                RailDrop(rail: rail, lo: lo, hi: hi, w: w, h: tabH,
+            if rail.dropUp, !RailState.flat, let lo = tabs[0]?.midY, let hi = tabs[Page.allCases.count - 1]?.midY {
+                RailDrop(rail: rail, lo: lo, hi: hi, w: w, h: tabH, pill: f0(sel),
                          copy: column(wide: wide, w: w, sel: sel, measure: false))
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    .transition(.identity)
                     .allowsHitTesting(false)
             }
         }
@@ -818,64 +890,134 @@ struct SideRail: View {
 /// where the held drop sits on the rail: the finger's y, kept between the first and the last tab
 @MainActor private func dropY(_ rail: RailState, lo: CGFloat, hi: CGFloat) -> CGFloat { min(max(rail.lensY, lo - 6), hi + 6) }
 
-/// the rail's own tabs with a hole where the drop is (its larger copy shows there instead). reads the
-/// finger on its own: a frame of the drag lays out nothing else
+/// the drop's size: the pill's at rest (lift 0), larger than the rail as it lifts (lift 1)
+@MainActor private func dropSize(_ rail: RailState, w: CGFloat, h: CGFloat, pill: CGSize) -> CGSize {
+    let l = rail.lift
+    return CGSize(width: pill.width + (w + 18 - pill.width) * l, height: pill.height + (h + 12 - pill.height) * l)
+}
+
+/// the drop follows a held finger with its own little spring; let go, the landing's spring carries it
+private struct Follow: ViewModifier {
+    let rail: RailState
+    func body(content: Content) -> some View {
+        content.transaction(value: rail.lensY) { t in
+            if rail.lens != nil, t.animation == nil { t.animation = RailState.follow }
+        }
+    }
+}
+
+/// the rail's own tabs with a hole where the drop is (its copy shows there instead: the same pixels at
+/// rest, larger as it lifts). reads the finger on its own: a frame of the drag lays out nothing else
 private struct LensHole: View {
     let rail: RailState
     let lo: CGFloat, hi: CGFloat, w: CGFloat, h: CGFloat
+    let pill: CGSize
     var body: some View {
+        let size = dropSize(rail, w: w, h: h, pill: pill)
         ZStack(alignment: .topLeading) {
             Rectangle()
             Capsule()
-                .frame(width: w + 18, height: h + 12)
+                .frame(width: size.width, height: size.height)
                 .position(x: w / 2, y: dropY(rail, lo: lo, hi: hi))
                 .blendMode(.destinationOut)
         }
         .compositingGroup()
-        .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.72), value: rail.lensY)
+        .modifier(Follow(rail: rail))
     }
 }
 
-/// the held lens: a drop of clear glass of our own (no system material, nothing blurred live). it follows
-/// the finger with a little spring and stretches with its speed; the tabs under it come up larger (a
-/// copy of the column scaled around it), a bright rim lit from the top left, a glint along its top.
-/// only offsets, scales and a mask move per frame
+/// the held lens: a drop of clear glass of our own (no system material, nothing blurred live). it grows
+/// out of the pill (lift), follows the finger with a little spring and stretches with its speed; the tabs
+/// under it come up larger (a copy of the column scaled around it), a bright rim lit from the top left,
+/// a glint along its top, a shadow: the glass gets thicker as it grows. let go, it lands back on the pill
+/// (lift 0: the pill's size and white, the copy at 1:1). only offsets, scales and a mask move per frame
 private struct RailDrop<Copy: View>: View {
     let rail: RailState
     let lo: CGFloat, hi: CGFloat, w: CGFloat, h: CGFloat
+    let pill: CGSize
     let copy: Copy
     var body: some View {
         let y = dropY(rail, lo: lo, hi: hi)
-        let size = CGSize(width: w + 18, height: h + 12)
+        let size = dropSize(rail, w: w, h: h, pill: pill)
+        let l = rail.lift, g = min(1, max(0, l))
         let k = min(1, abs(rail.lensV) / 1600)
+        let capsule = Capsule().size(size).offset(x: (w - size.width) / 2, y: y - size.height / 2)
+        let anchor = UnitPoint(x: 0.5, y: y / max(1, rail.frame.height))
         ZStack(alignment: .topLeading) {
-            // the glass body under the copy: the rail's dark, a touch lighter, and its shadow
-            Capsule()
-                .fill(Color.black.opacity(0.32))
-                .overlay(Capsule().fill(Color.white.opacity(0.07)))
-                .frame(width: size.width, height: size.height)
-                .shadow(color: .black.opacity(0.3), radius: 12, y: 5)
-                .position(x: w / 2, y: y)
+            // the glass body under the copy: from the pill's white to nearly clear (the system lens)
+            capsule
+                .fill(Color.black.opacity(0.12 * g))
+                .overlay(capsule.fill(Color.white.opacity(0.16 + (0.05 - 0.16) * g)))
+                .shadow(color: .black.opacity(0.2 * g), radius: 12, y: 5)
             // what's under it, larger
             copy
-                .scaleEffect(1.14, anchor: UnitPoint(x: 0.5, y: y / max(1, rail.frame.height)))
-                .mask { Capsule().frame(width: size.width, height: size.height).position(x: w / 2, y: y) }
-            // the rim and the glint
+                .scaleEffect(1 + 0.14 * l, anchor: anchor)
+                .mask { capsule }
+            // its rounded shoulder bends it like the app's other glass: along the rim the same seen squeezed
+            // (less magnified), blended in softly
+            if g > 0.01 {
+                copy
+                    .scaleEffect(1 + 0.14 * l - 0.22 * g, anchor: anchor)
+                    .mask {
+                        Capsule().strokeBorder(lineWidth: 7)
+                            .frame(width: size.width, height: size.height)
+                            .position(x: w / 2, y: y)
+                            .blur(radius: 2.5)
+                            .mask { capsule }
+                    }
+                // the colours part a little where it bends most
+                Capsule()
+                    .strokeBorder(Color(red: 1, green: 0.35, blue: 0.55).opacity(0.16 * g), lineWidth: 2)
+                    .frame(width: size.width, height: size.height)
+                    .position(x: w / 2 - 0.8, y: y - 0.6)
+                    .blur(radius: 1.4)
+                    .blendMode(.plusLighter)
+                Capsule()
+                    .strokeBorder(Color(red: 0.35, green: 0.8, blue: 1).opacity(0.16 * g), lineWidth: 2)
+                    .frame(width: size.width, height: size.height)
+                    .position(x: w / 2 + 0.8, y: y + 0.6)
+                    .blur(radius: 1.4)
+                    .blendMode(.plusLighter)
+            }
+            // a hairline rim, brightest along the top and the bottom, and a soft sheen inside the top
             Capsule()
-                .strokeBorder(LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.18), .white.opacity(0.45)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.3)
+                .strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(0.5), location: 0), .init(color: .white.opacity(0.07), location: 0.45),
+                                                     .init(color: .white.opacity(0.07), location: 0.6), .init(color: .white.opacity(0.3), location: 1)],
+                                             startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
                 .frame(width: size.width, height: size.height)
                 .position(x: w / 2, y: y)
+                .opacity(g)
             Capsule()
-                .fill(LinearGradient(colors: [.white.opacity(0.2), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
-                .frame(width: size.width - 16, height: size.height * 0.46)
+                .fill(LinearGradient(colors: [.white.opacity(0.1), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                .frame(width: max(0, size.width - 16), height: size.height * 0.46)
                 .position(x: w / 2, y: y - size.height * 0.2)
+                .opacity(g)
         }
         .frame(width: w, height: rail.frame.height, alignment: .topLeading)
         // a liquid stretch along the way it moves
         .modifier(DropStretch(k: k, y: y, h: rail.frame.height))
-        .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.72), value: rail.lensY)
+        .modifier(Follow(rail: rail))
         .animation(.easeOut(duration: 0.16), value: k)
+    }
+}
+
+/// ios 18's drop: the pill itself, a little larger and lighter with a rim while held (the flat look of
+/// the other glass there), under the labels
+private struct FlatDrop: View {
+    let rail: RailState
+    let lo: CGFloat, hi: CGFloat, w: CGFloat, h: CGFloat
+    let pill: CGSize
+    var body: some View {
+        let l = rail.lift, g = min(1, max(0, l))
+        let size = CGSize(width: pill.width + 8 * l, height: pill.height + 6 * l)
+        Capsule()
+            .fill(.white.opacity(0.16 + 0.08 * g))
+            .overlay { GlassRim(shape: Capsule(), u: 1, glint: false).opacity(g) }
+            .frame(width: size.width, height: size.height)
+            .position(x: w / 2, y: dropY(rail, lo: lo, hi: hi))
+            .frame(width: w, height: rail.frame.height, alignment: .topLeading)
+            .modifier(Follow(rail: rail))
+            .allowsHitTesting(false)
     }
 }
 

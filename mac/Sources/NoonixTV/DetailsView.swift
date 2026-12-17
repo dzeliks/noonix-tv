@@ -434,9 +434,11 @@ struct DetailsView: View {
             // the way back, top left in line with play wherever the page is scrolled (keys reach it going up
             // from the buttons, like the player's). scrolled, the page slides under a shade like under a toolbar
             ScrollShade(scroll: model.scroll, base: keyedY, past: 20 * u) {
-                LinearGradient(stops: [.init(color: .black.opacity(0.92), location: 0), .init(color: .black.opacity(0.7), location: 0.6),
+                // soft: lighter at the top and eased out over a longer way (no line where it ends)
+                LinearGradient(stops: [.init(color: .black.opacity(0.62), location: 0), .init(color: .black.opacity(0.46), location: 0.25),
+                                       .init(color: .black.opacity(0.26), location: 0.5), .init(color: .black.opacity(0.09), location: 0.75),
                                        .init(color: .black.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                    .frame(width: W, height: 190 * u)
+                    .frame(width: W, height: 240 * u)
             }
             .allowsHitTesting(false)
             RoundButton(icon: "chevron.left", u: u, size: 72, lit: app.sources == nil && model.zone == .back && !Input.pointing) {
@@ -618,7 +620,7 @@ struct DetailsView: View {
             // still coming: the pills' places
             if model.seasons.isEmpty {
                 ForEach(0..<3, id: \.self) { _ in
-                    Capsule().fill(Theme.skeleton).frame(width: 190 * u * (tight ? 0.85 : 1), height: (tight ? 44 : 56) * u)
+                    Capsule().fill(Theme.skeleton).frame(width: 190 * u * (tight ? 0.85 : 1), height: (tight ? 44 : 56) * u).skeletonWait()
                 }
             }
             ForEach(Array(model.seasons.enumerated()), id: \.offset) { i, s in

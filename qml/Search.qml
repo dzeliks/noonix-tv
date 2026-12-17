@@ -584,7 +584,7 @@ FocusScope {
             width: visible ? implicitWidth : 0
             Repeater {
                 model: [190, 150, 230, 170, 140]
-                Rectangle { required property var modelData; width: modelData * search.u; height: chips.height; radius: height / 2; color: Theme.skeleton }
+                SkeletonBar { required property var modelData; width: modelData * search.u; height: chips.height; radius: height / 2 }
             }
         }
         keyNavigationEnabled: true
@@ -640,12 +640,11 @@ FocusScope {
         Repeater {
             model: search.suggestionsLoading && search.suggestions.length === 0
                 ? Math.max(1, Math.min(6, Math.floor((sugBox.height - sugTitle.height - 12 * search.u + 8 * search.u) / (62 * search.u)))) : 0
-            Rectangle {
+            SkeletonBar {
                 required property int index
                 y: sugTitle.height + 12 * search.u + index * 62 * search.u
                 width: sugBox.width; height: 54 * search.u
                 radius: 14 * search.u
-                color: Theme.skeleton
             }
         }
         Repeater {

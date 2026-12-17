@@ -1345,9 +1345,11 @@ final class GridModel {
     /// each tab's last list: switching back shows it at once (no placeholders), then it refreshes
     @ObservationIgnored var cache: [String: [Item]] = [:]
 
-    func load() async {
-        loading = true
-        let s = section
+    func load() async { await load(section) }
+
+    /// a tab's list (the shown one fills the grid; another only its cache)
+    func load(_ s: String) async {
+        if s == section { loading = true }
         let got = (try? await Core.shared.call("library.list", ["section": s], as: LibraryList.self))?.items ?? []
         cache[s] = got
         // another tab was picked meanwhile: that one's answer fills the grid
@@ -1356,6 +1358,14 @@ final class GridModel {
         index = min(index, max(0, items.count - 1))
         if items.isEmpty { head = true }
         loading = false
+    }
+
+    /// a tab that has been loaded (empty or not): switching to it shows it at once, never placeholders
+    func known(_ s: String) -> Bool { cache[s] != nil }
+
+    /// the other tabs too, once the shown one is in: switching to one shows it at once
+    func prefetch() async {
+        for s in GridModel.librarySections where s != section && cache[s] == nil { await load(s) }
     }
 
     /// the history counts a cleared title down like the rows do (ok or a click keeps it)

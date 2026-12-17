@@ -226,6 +226,19 @@ struct CardStrip: View {
         let fit = max(0, CGFloat(items.count) * step - spacing + tailW + margin + rightMargin - width)
         return snaps ? max(fit, CGFloat(max(0, items.count - 1)) * step) : fit
     }
+    /// a finger down on the row: it's this row's, and a row that rests on a card gets ready to
+    private func fingerDown() {
+        if Touch.claimed !== side { side.past = pastEnd; Touch.claimed = side }
+        if snaps, !moving {
+            moving = true
+            side.snap = step
+            side.landed = { y in
+                moving = false
+                Dev.mark("landed")
+                point(max(0, min(items.count - 1, Int((y / max(1, step)).rounded()))))
+            }
+        }
+    }
     private var lastFirst: Int { Int((endPx / step - 0.01).rounded(.up)) }
     /// how far the row slides for a first card: whole cards, but a row ending in the next season's
     /// tile stops with the tile flush at the right edge (in line with the story), not a card short of it
@@ -374,17 +387,7 @@ struct CardStrip: View {
         .onDisappear { if Input.row === side { Input.row = nil } }
         #if os(iOS)
         // a finger down here: a sideways drag moves this row (Touch)
-        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
-            if Touch.claimed !== side { side.past = pastEnd; Touch.claimed = side }
-            if snaps, !moving {
-                moving = true
-                side.snap = step
-                side.landed = { y in
-                    moving = false
-                    point(max(0, min(items.count - 1, Int((y / max(1, step)).rounded()))))
-                }
-            }
-        }.onEnded { _ in
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in fingerDown() }.onEnded { _ in
             guard snaps else { return }
             // the pan's own end throws it (Touch): a moment later it's gliding, or it needs the nudge
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
@@ -393,7 +396,11 @@ struct CardStrip: View {
             }
         })
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midY } action: { y in
-            if Touch.testing { Touch.testRows[ObjectIdentifier(side)] = pageLive ? (y, side) : nil }
+            if Touch.testing {
+                Touch.testRows[ObjectIdentifier(side)] = pageLive ? (y, side) : nil
+                // the dev verbs' drag/fling: what a finger down does first
+                side.touchDown = { fingerDown() }
+            }
         }
         // a page kept under another one: its rows aren't the dev verbs' (hdrag/hfling)
         .onChange(of: pageLive) { _, live in if Touch.testing, !live { Touch.testRows[ObjectIdentifier(side)] = nil } }
@@ -553,7 +560,7 @@ struct MediaRowView: View {
             HStack {
                 // a placeholder row (no title yet) has a placeholder title
                 if (title ?? model.row.title).isEmpty {
-                    Capsule().fill(Theme.skeleton).frame(width: 260 * u, height: 24 * u)
+                    Capsule().fill(Theme.skeleton).frame(width: 260 * u, height: 24 * u).skeletonWait()
                 } else {
                     Text(title ?? Lc(model.row.title))
                         .font(Theme.display(31 * u, .semibold))
@@ -612,7 +619,27 @@ struct SkeletonCard: View {
                 Capsule().fill(Theme.skeleton).frame(width: cardW * 0.4, height: 16 * u)
             }
         }
+        .skeletonWait()
     }
+}
+
+/// a placeholder only for a real wait: it comes in once the wait has gone on a moment, so an answer
+/// from memory or the cache (a tab switched back, a title opened again) never flashes it (qml SkeletonBar)
+private struct SkeletonWait: ViewModifier {
+    @State private var shown = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.16)) { shown = true }
+            }
+    }
+}
+
+extension View {
+    func skeletonWait() -> some View { modifier(SkeletonWait()) }
 }
 
 /// placeholder cards in a grid's cells (library, search) while it loads, laid out like PosterGrid

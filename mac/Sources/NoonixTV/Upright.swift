@@ -333,7 +333,7 @@ struct UprightSearch: View {
                     let cw = (app.size.width - 32 - 2 * 10) / 3
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(cw), spacing: 10), count: 3), alignment: .leading, spacing: 16) {
                         ForEach(0..<9, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: cw, height: cw * 1.5)
+                            RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: cw, height: cw * 1.5).skeletonWait()
                         }
                     }
                     .padding(.horizontal, 16)

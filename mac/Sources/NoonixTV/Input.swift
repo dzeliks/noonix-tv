@@ -325,6 +325,12 @@ final class PageScroll {
     func fling(_ v: CGFloat) {
         guard y != nil else { return }
         guard abs(v) > 40 else { settle(); return }
+        // a row that rests on a card: where this throw would come to rest (0.998 a ms covers v * 0.5 s),
+        // the card's edge nearest it, and straight there with the throw's speed (no slow coast first)
+        if snap > 0, let now = y {
+            spring(to: max(0, min(end, ((now - v * 0.5) / snap).rounded() * snap)), from: -v)
+            return
+        }
         var vel = -v
         Frames.shared.run(self) { [weak self] dt in
             guard let self, let now = self.y else { return false }
@@ -341,15 +347,32 @@ final class PageScroll {
     /// a row that rests on a card (phones' episodes): a card's width apart, and who hears where it landed
     @ObservationIgnored var snap: CGFloat = 0
     @ObservationIgnored var landed: ((CGFloat) -> Void)?
+    /// (dev verbs) what a finger down on the row does
+    @ObservationIgnored var touchDown: (() -> Void)?
     /// a glide or a throw is under way
     var gliding: Bool { Frames.shared.has(self) }
     /// the finger's done: on to the nearest card's edge, then landed
     func settle() {
         guard snap > 0, let now = y else { return }
-        goal = max(0, min(end, (now / snap).rounded() * snap))
-        glide(0.07) { [weak self] in
-            guard let self, let y = self.y else { return }
-            self.landed?(y)
+        spring(to: max(0, min(end, (now / snap).rounded() * snap)), from: 0)
+    }
+    /// critically damped onto a card from speed v (no bounce, ~0.35 s whatever the way), then landed
+    private func spring(to: CGFloat, from v: CGFloat) {
+        guard let x0 = y else { return }
+        goal = to
+        let w: CGFloat = 20, a = x0 - to, b = v + w * a
+        var t: CGFloat = 0
+        Frames.shared.run(self) { [weak self] dt in
+            guard let self else { return false }
+            t += dt
+            let e = exp(-w * t), off = (a + b * t) * e, vel = (b - w * (a + b * t)) * e
+            if abs(off) < 1.5 && abs(vel) < 30 {
+                self.y = to
+                DispatchQueue.main.async { [weak self] in if let self, let y = self.y { self.landed?(y) } }
+                return false
+            }
+            self.y = max(0, min(self.end, to + off))
+            return true
         }
     }
     /// stops a glide where it is (a finger down)
@@ -893,18 +916,17 @@ enum DevKeys {
             let p = line.dropFirst(what.count).split(separator: ":").compactMap { Double($0) }
             guard p.count == 2, let row = Touch.testRow(near: p[0]), let u = AppModel.current?.u else { return }
             Input.touched()
-            if what == "hdrag:" { row.wheel(p[1], precise: true, u: u) } else { row.fling(p[1]) }
+            row.touchDown?()
+            if what == "hdrag:" { row.wheel(p[1], precise: true, u: u) } else { Dev.mark("fling"); row.fling(p[1]) }
             return
         }
         // the side rail without a finger: rail:open (words out, held), rail:lens:<i> (a finger held on tab i), rail:close
         if line == "rail:open" { RailState.shared.hold(); return }
         if line.hasPrefix("rail:lens:"), let i = Int(line.dropFirst(10)) {
             let r = RailState.shared
-            r.hold()
-            // the finger on the tab's middle
-            r.lensY = RailState.tabMid(i)
-            r.lensV = 0
-            withAnimation(RailState.spring) { r.lens = i }
+            // the finger on the tab's middle; the drop lifts out of the selected tab's pill
+            let sel = AppModel.current.flatMap { Page.allCases.firstIndex(of: $0.page) } ?? 1
+            r.lift(i, y: RailState.tabMid(i), rest: RailState.tabMid(sel))
             return
         }
         // the held finger moved: rail:y:<y in the rail>:<speed>
@@ -913,7 +935,13 @@ enum DevKeys {
             if p.count == 2 { RailState.shared.moved(p[0], speed: p[1]) }
             return
         }
-        if line == "rail:close" { RailState.shared.lens = nil; RailState.shared.close(); return }
+        // rail:land:<i> the finger lifts on tab i (it goes there)
+        if line.hasPrefix("rail:land:"), let i = Int(line.dropFirst(10)), let p = Page.allCases[safe: i] {
+            RailState.shared.land(at: RailState.tabMid(i))
+            AppModel.current?.choose(p)
+            return
+        }
+        if line == "rail:close" { RailState.shared.land(at: RailState.tabMid(AppModel.current.flatMap { Page.allCases.firstIndex(of: $0.page) } ?? 1)); RailState.shared.close(); return }
         // a tap on the rail's tab for that page, the way a finger's goes: railtap:<page>
         if line.hasPrefix("railtap:"), let p = Page(rawValue: String(line.dropFirst(8))), let i = Page.allCases.firstIndex(of: p) {
             Input.touched(); Frames.shared.boost(1.2); RailState.shared.tapped(i); return

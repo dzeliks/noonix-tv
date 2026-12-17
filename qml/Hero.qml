@@ -178,8 +178,8 @@ Item {
             x: Theme.margin
             anchors { bottom: parent.bottom; bottomMargin: hero.infoBottom }
             spacing: 26 * hero.u
-            Rectangle { width: 460 * hero.u; height: 120 * hero.u; radius: 26 * hero.u; color: Theme.skeleton }
-            Rectangle { width: 380 * hero.u; height: 26 * hero.u; radius: height / 2; color: Theme.skeleton }
+            SkeletonBar { width: 460 * hero.u; height: 120 * hero.u; radius: 26 * hero.u }
+            SkeletonBar { width: 380 * hero.u; height: 26 * hero.u; radius: height / 2 }
         }
         Column {
             anchors { right: parent.right; rightMargin: Theme.sideMargin; bottom: parent.bottom; bottomMargin: hero.infoBottom }
@@ -187,7 +187,7 @@ Item {
             spacing: 18 * hero.u
             Repeater {
                 model: [1, 0.96, 0.98, 0.9, 0.6]
-                Rectangle { required property real modelData; width: parent.width * modelData; height: 22 * hero.u; radius: height / 2; color: Theme.skeleton }
+                SkeletonBar { required property real modelData; width: parent.width * modelData; height: 22 * hero.u; radius: height / 2 }
             }
         }
     }

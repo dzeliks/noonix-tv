@@ -204,6 +204,19 @@ struct Art: View {
 
     @State private var img: NSImage?
     @State private var slow = false
+    /// already in memory: shown as it is, no fade (a rebuilt card, a tab switched back)
+    @State private var instant = false
+
+    init(url: String?, radius: CGFloat, px: Int = 800, placeholder: String = "", u: CGFloat = 1) {
+        self.url = url
+        self.radius = radius
+        self.px = px
+        self.placeholder = placeholder
+        self.u = u
+        let hit = MainActor.assumeIsolated { url.flatMap(URL.init(string:)).flatMap { ImageStore.shared.cached($0, px: px) } }
+        _img = State(initialValue: hit)
+        _instant = State(initialValue: hit != nil)
+    }
 
     var body: some View {
         ZStack {
@@ -221,13 +234,14 @@ struct Art: View {
                 Color.clear
                     .overlay { Image(nsImage: img).resizable().interpolation(.high).scaledToFill() }
                     .clipShape(.rect(cornerRadius: radius))
-                    .transition(.opacity.animation(.easeOut(duration: 0.22)))
+                    .transition(instant ? .identity : .opacity.animation(.easeOut(duration: 0.22)))
             }
         }
         .task(id: url) {
             slow = false
             guard let s = url, let u = URL(string: s) else { img = nil; return }
-            if let hit = ImageStore.shared.cached(u, px: px) { img = hit; return }
+            if let hit = ImageStore.shared.cached(u, px: px) { if img !== hit { instant = true; img = hit }; return }
+            instant = false
             img = nil
             let wait = Task { try? await Task.sleep(for: .milliseconds(120)); if !Task.isCancelled { slow = true } }
             img = await ImageStore.shared.load(u, px: px)
@@ -248,6 +262,19 @@ struct LogoBox: View {
 
     @State private var img: NSImage?
     @State private var failed = false
+    @State private var instant = false
+
+    init(url: String?, title: String, loading: Bool = false, titleSize: CGFloat, leading: Bool = false, bottom: Bool = false) {
+        self.url = url
+        self.title = title
+        self.loading = loading
+        self.titleSize = titleSize
+        self.leading = leading
+        self.bottom = bottom
+        let hit = MainActor.assumeIsolated { url.flatMap(URL.init(string:)).flatMap { ImageStore.shared.cached($0, px: 1200) } }
+        _img = State(initialValue: hit)
+        _instant = State(initialValue: hit != nil)
+    }
 
     var body: some View {
         let align: Alignment = leading ? (bottom ? .bottomLeading : .leading) : (bottom ? .bottom : .center)
@@ -255,7 +282,7 @@ struct LogoBox: View {
             if let img {
                 Image(nsImage: img).resizable().interpolation(.high).scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align)
-                    .transition(.opacity.animation(.easeOut(duration: 0.26)))
+                    .transition(instant ? .identity : .opacity.animation(.easeOut(duration: 0.26)))
             } else if !loading && (url == nil || failed) {
                 Text(title)
                     .font(Theme.display(titleSize, .bold))
@@ -269,7 +296,8 @@ struct LogoBox: View {
         .task(id: url) {
             failed = false
             guard let s = url, let u = URL(string: s) else { img = nil; return }
-            if let hit = ImageStore.shared.cached(u, px: 1200) { img = hit; return }
+            if let hit = ImageStore.shared.cached(u, px: 1200) { if img !== hit { instant = true; img = hit }; return }
+            instant = false
             img = nil
             img = await ImageStore.shared.load(u, px: 1200)
             failed = img == nil

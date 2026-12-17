@@ -267,6 +267,19 @@ FocusScope {
         radius: Theme.railW * nav.u / 2
         opacity: Theme.railK * (nav.activeFocus ? 1 : 0.92)
         clip: true
+        // the selected tab's pill: one capsule that slides from tab to tab. while a finger holds the rail
+        // the drop is the pill (it grows out of it and shrinks back into it), so this one steps aside at once
+        Rectangle {
+            id: railPill
+            // the drop's own spring (hidden it sits right here): the two are always in the same place
+            x: 8 * nav.u
+            y: railDrop.cy - rail.y - height / 2
+            width: rail.width - 16 * nav.u; height: 84 * nav.u
+            radius: height / 2
+            visible: !railDrop.up
+            color: nav.lit ? "white" : Qt.rgba(1, 1, 1, 0.16)
+            Behavior on color { ColorAnimation { duration: 160 } }
+        }
         Column {
             id: railCol
             x: 0; y: 12 * nav.u
@@ -316,14 +329,6 @@ FocusScope {
                     readonly property bool on: nav.railLens >= 0 ? nav.railLens === index : nav.index === index
                     readonly property bool focusLit: on && nav.lit
                     width: railCol.width; height: 88 * nav.u
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: parent.width - 16 * nav.u; height: parent.height - 4 * nav.u
-                        radius: height / 2
-                        // held: the lens is the mark (railLensDrop), the pill steps aside
-                        color: railTab.focusLit ? "white" : Qt.rgba(1, 1, 1, railTab.on && nav.railLens < 0 ? 0.16 : 0)
-                        Behavior on color { ColorAnimation { duration: 160 } }
-                    }
                     Symbol {
                         x: (Theme.railW * nav.u - width) / 2
                         anchors.verticalCenter: parent.verticalCenter
@@ -397,14 +402,15 @@ FocusScope {
         }
     }
 
-    // the held lens: a drop of clear glass of our own (no system material, nothing blurred live): it
-    // follows the finger up and down, springs a little behind it and stretches with the speed, what's
-    // under it comes up larger and bends in at its rim (shaders/lens.frag over a copy of the rail, made
-    // only while it's held). only position and scale move per frame
+    // the held lens: a drop of clear glass of our own (no system material, nothing blurred live). one
+    // thing with the pill: a finger down, the pill lifts into the drop (larger, clear, what's under it
+    // larger and bent in at its rim: shaders/lens.frag over a copy of the rail); it follows the finger up
+    // and down, springs a little behind it and stretches with the speed; let go, it shrinks back into the
+    // pill on the tab it went to and hands over once it rests (the same pixels: nothing fades)
     ShaderEffectSource {
         id: railTex
         sourceItem: rail
-        live: railDrop.visible
+        live: railDrop.up
         recursive: false
         hideSource: false
         visible: false
@@ -414,42 +420,63 @@ FocusScope {
     Item {
         id: railDrop
         readonly property bool held: nav.railLens >= 0
-        visible: Theme.railK > 0 && opacity > 0
-        opacity: held ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: railDrop.held ? 110 : 220; easing.type: Easing.OutCubic } }
+        // 0 the pill, 1 the drop
+        property real lift: 0
+        readonly property real k: Math.max(0, Math.min(1, lift))
+        // out while held, then while it shrinks back, until it rests on the tab
+        property bool settling: false
+        readonly property bool up: held || settling
+        onHeldChanged: {
+            if (held) { liftDown.stop(); liftUp.restart() }
+            else { liftUp.stop(); settling = true; liftDown.restart() }
+        }
+        function rested() { if (!held && !liftDown.running && !cySpring.running) settling = false }
+        SpringAnimation { id: liftUp; target: railDrop; property: "lift"; to: 1; spring: 5.5; damping: 0.34; epsilon: 0.002 }
+        NumberAnimation { id: liftDown; target: railDrop; property: "lift"; to: 0; duration: 340; easing.type: Easing.OutCubic; onRunningChanged: railDrop.rested() }
+        visible: Theme.railK > 0 && up
         readonly property real over: 12 * nav.u
-        width: rail.width + 2 * over
-        height: 88 * nav.u + 20 * nav.u
-        x: rail.x - over
+        readonly property real pillW: rail.width - 16 * nav.u
+        readonly property real pillH: 84 * nav.u
+        width: pillW + (rail.width + 2 * over - pillW) * lift
+        height: pillH + (108 * nav.u - pillH) * lift
+        x: rail.x + (rail.width - width) / 2
         readonly property real lo: nav.railTabMid(0)
         readonly property real hi: nav.railTabMid(Math.max(0, nav.tabs.length - 1))
-        readonly property real goal: rail.y + railCol.y + Math.max(lo - 14 * nav.u, Math.min(hi + 14 * nav.u, nav.lensFinger)) - height / 2
-        y: goal
-        Behavior on y { enabled: railDrop.visible; SpringAnimation { spring: 7; damping: 0.42; epsilon: 0.25 } }
+        // held: the finger (a little past the ends); else the selected tab, where the pill is
+        readonly property real goal: rail.y + railCol.y + (held ? Math.max(lo - 14 * nav.u, Math.min(hi + 14 * nav.u, nav.lensFinger)) : nav.railTabMid(nav.index))
+        property real cy: goal
+        // (it moves along with the pill when hidden too: a finger down starts it where the pill is)
+        Behavior on cy { enabled: Theme.railK > 0; SpringAnimation { id: cySpring; spring: 7; damping: railDrop.held ? 0.42 : 0.6; epsilon: 0.25; onRunningChanged: railDrop.rested() } }
+        y: cy - height / 2
         // how far it trails the finger: a liquid stretch along the way it goes
-        readonly property real lag: Math.min(1, Math.abs(goal - y) / (110 * nav.u))
+        readonly property real lag: Math.min(1, Math.abs(goal - cy) / (110 * nav.u))
         transform: Scale {
             origin.x: railDrop.width / 2; origin.y: railDrop.height / 2
-            xScale: (railDrop.held ? 1 : 0.92) * (1 - 0.06 * railDrop.lag)
-            yScale: (railDrop.held ? 1 : 0.92) * (1 + 0.12 * railDrop.lag)
-            Behavior on xScale { NumberAnimation { duration: 140 } }
+            xScale: 1 - 0.06 * railDrop.lag
+            yScale: 1 + 0.12 * railDrop.lag
         }
+        // the glass gets thicker as it grows: its shadow comes with it
         RectangularShadow {
             anchors.fill: parent
             anchors.margins: 6 * nav.u
             radius: height / 2
             offset.y: 8 * nav.u
             blur: 26 * nav.u
-            color: Qt.rgba(0, 0, 0, 0.32)
+            color: Qt.rgba(0, 0, 0, 0.22)
+            opacity: railDrop.k
         }
         ShaderEffect {
             anchors.fill: parent
             property variant src: railTex
             property size size: Qt.size(width, height)
-            property point center: Qt.point(railDrop.x + width / 2 - rail.x, railDrop.y + height / 2 - rail.y)
+            property point center: Qt.point(railDrop.x + width / 2 - rail.x, railDrop.cy - rail.y)
             property size srcSize: Qt.size(rail.width, rail.height)
-            property real mag: 1.14
-            property real bend: 0.16
+            // larger and bent late in the lift: early on the copy over the rail is still coming in
+            property real mag: 1 + 0.14 * railDrop.lift * railDrop.k
+            property real bend: 0.3 * railDrop.k * railDrop.k
+            property real lift: railDrop.k
+            // the pill's own white (as the rail draws it), gone as it lifts
+            property real fill: 0.16 * rail.opacity * (1 - railDrop.k)
             property real px: 1 / Theme.dpr
             fragmentShader: "qrc:/shaders/lens.frag.qsb"
         }

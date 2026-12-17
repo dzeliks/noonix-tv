@@ -37,7 +37,18 @@ FocusScope {
             if (ok) {
                 if (JSON.stringify(d.items) !== JSON.stringify(library.items)) library.setItems(d.items)
                 library.offline = d.traktUnavailable
+                library.prefetch()
             }
+        })
+    }
+    // the other tabs too, once the shown one is in: switching to one shows it at once
+    function prefetch() {
+        ["files", "watchlist", "history"].forEach(function (s) {
+            if (s === library.section || library.cache[s] !== undefined) return
+            var p = library.profileId
+            Api.call("library.list", { section: s }, function (ok, d) {
+                if (ok && p === library.profileId && library.cache[s] === undefined) library.cache[s] = d.items
+            })
         })
     }
     // a new list resets the view: the focus stays where it was, or goes up to the tabs
@@ -166,7 +177,8 @@ FocusScope {
         anchors.fill: grid
         clip: true
         visible: opacity > 0
-        opacity: library.busy && library.items.length === 0 ? 1 : 0
+        // (a tab seen before, empty or not, never gets them)
+        opacity: library.busy && library.items.length === 0 && library.cache[library.section] === undefined ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 140 } }
         readonly property int cols: Math.max(1, Math.floor(width / grid.cellWidth))
         Repeater {
@@ -181,7 +193,7 @@ FocusScope {
         }
     }
     Column {
-        visible: library.items.length === 0 && !library.busy
+        visible: library.items.length === 0 && (!library.busy || library.cache[library.section] !== undefined)
         anchors { horizontalCenter: parent.horizontalCenter; top: grid.top; topMargin: 100 * library.u }
         spacing: 28 * library.u
         Text {

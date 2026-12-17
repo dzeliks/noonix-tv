@@ -222,9 +222,10 @@ private struct TopFade: View {
     let ground: Color
     let u: CGFloat
     var body: some View {
-        LinearGradient(stops: [.init(color: ground, location: 0), .init(color: ground.opacity(0.9), location: 0.55),
-                               .init(color: ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-            .frame(height: 170 * u)
+        LinearGradient(stops: [.init(color: ground.opacity(0.85), location: 0), .init(color: ground.opacity(0.6), location: 0.3),
+                               .init(color: ground.opacity(0.25), location: 0.62), .init(color: ground.opacity(0), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: 200 * u)
             .opacity(scrolled.on ? 1 : 0)
             .animation(.easeOut(duration: 0.2), value: scrolled.on)
             .allowsHitTesting(false)

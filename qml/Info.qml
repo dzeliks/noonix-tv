@@ -331,11 +331,12 @@ FocusScope {
     // scrolled: the page fades out under the back button
     Rectangle {
         width: parent.width
-        height: 170 * info.u
+        height: 200 * info.u
         opacity: Math.min(1, flick.contentY / (60 * info.u))
         gradient: Gradient {
-            GradientStop { position: 0; color: "#08080c" }
-            GradientStop { position: 0.55; color: "#e608080c" }
+            GradientStop { position: 0; color: "#d908080c" }
+            GradientStop { position: 0.3; color: "#9908080c" }
+            GradientStop { position: 0.62; color: "#4008080c" }
             GradientStop { position: 1; color: "#0008080c" }
         }
     }

@@ -306,11 +306,11 @@ struct SourcesView: View {
                 VStack(alignment: .leading, spacing: 10 * u) {
                     ForEach(0..<max(1, min(6, Int(g.size.height / (126 * u)))), id: \.self) { i in
                         HStack(spacing: 26 * u) {
-                            RoundedRectangle(cornerRadius: 10 * u).fill(Theme.skeleton).frame(width: 78 * u, height: 34 * u)
+                            RoundedRectangle(cornerRadius: 10 * u).fill(Theme.skeleton).frame(width: 78 * u, height: 34 * u).skeletonWait()
                                 .frame(width: 104 * u, alignment: .leading)
                             VStack(alignment: .leading, spacing: 12 * u) {
-                                Capsule().fill(Theme.skeleton).frame(width: (g.size.width - 260 * u) * 0.62, height: 22 * u)
-                                Capsule().fill(Theme.skeleton).frame(width: (g.size.width - 260 * u) * 0.34, height: 16 * u)
+                                Capsule().fill(Theme.skeleton).frame(width: (g.size.width - 260 * u) * 0.62, height: 22 * u).skeletonWait()
+                                Capsule().fill(Theme.skeleton).frame(width: (g.size.width - 260 * u) * 0.34, height: 16 * u).skeletonWait()
                             }
                         }
                         .padding(.leading, 54 * u)

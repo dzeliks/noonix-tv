@@ -440,19 +440,18 @@ FocusScope {
                 width: list.width
                 height: 116 * sheet.u
                 opacity: 1 - index * 0.14
-                Rectangle {
+                SkeletonBar {
                     id: skBadge
                     x: 54 * sheet.u
                     anchors.verticalCenter: parent.verticalCenter
                     width: 78 * sheet.u; height: 34 * sheet.u; radius: 10 * sheet.u
-                    color: Theme.skeleton
                 }
                 Column {
                     x: 54 * sheet.u + 104 * sheet.u + 16 * sheet.u
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 12 * sheet.u
-                    Rectangle { width: (list.width - 260 * sheet.u) * 0.62; height: 22 * sheet.u; radius: height / 2; color: Theme.skeleton }
-                    Rectangle { width: (list.width - 260 * sheet.u) * 0.34; height: 16 * sheet.u; radius: height / 2; color: Theme.skeleton }
+                    SkeletonBar { width: (list.width - 260 * sheet.u) * 0.62; height: 22 * sheet.u; radius: height / 2 }
+                    SkeletonBar { width: (list.width - 260 * sheet.u) * 0.34; height: 16 * sheet.u; radius: height / 2 }
                 }
             }
         }
