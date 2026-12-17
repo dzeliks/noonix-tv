@@ -115,6 +115,14 @@ FocusScope {
     }
     // the line's foot a little above the playback row
     onVisibleChanged: Player.setSubtitleLift(visible, height > 0 ? (height - 200 * u) / height * 100 : 80)
+    // playback ends with it open: what's set stays as it is (the core keeps a changed one at stop)
+    function leave() {
+        holdEnd()
+        setEarly(false)
+        visible = false
+        waitTimer.stop()
+        Player.watchSubLine(false)
+    }
     function finish(save) {
         holdEnd()
         setEarly(false)

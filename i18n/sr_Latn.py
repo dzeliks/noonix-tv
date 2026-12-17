@@ -5,6 +5,9 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- 1.6.2: play the trailer of a show nobody here started, leave full screen from the top edge
+    "Play Trailer": "Pusti trejler",
+    "Exit Full Screen": "Izađi iz celog ekrana",
     # ---- K: phone rail words, folders through the system picker (ios)
     "Settings": "Podešavanja",
     "Add a folder, or copy videos into Files › Noonix TV": "Dodaj folder, ili kopiraj snimke u Fajlovi › Noonix TV",

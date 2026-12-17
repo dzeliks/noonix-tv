@@ -236,8 +236,9 @@ FocusScope {
             if (l.kind === "wait") return
             if (l.kind === "pick") { tr.pickAll(l); return }
             if (l.kind === "sub") Player.setSubtitleTrack(l.id); else Player.setAudioTrack(l.id)
-            // kept for the show's next episodes (the core ignores movies)
-            Api.call("playback.trackPick", l.kind === "sub" ? { kind: "sub", off: l.id === 0 } : { kind: "audio", lang: l.lang }, function () {})
+            // kept for the show's next episodes (the core ignores movies); a subtitle with this file at once
+            var info = l.kind === "sub" && l.id !== 0 ? (Player.subtitleTracks || []).filter(function (t) { return t.id === l.id })[0] : null
+            Api.call("playback.trackPick", l.kind === "sub" ? { kind: "sub", off: l.id === 0, track: info || null } : { kind: "audio", lang: l.lang }, function () {})
             tr.close()
         }
         Keys.onUpPressed: function (e) { var i = currentIndex - 1; while (i >= 0 && tr.lines[i].header) i--; if (i >= 0) { currentIndex = i; remember() } }

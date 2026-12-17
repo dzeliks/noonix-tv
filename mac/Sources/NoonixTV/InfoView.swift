@@ -6,7 +6,8 @@ struct InfoView: View {
     @Environment(AppModel.self) private var app
     let model: DetailsModel
     @State private var overTrailer = false
-    @State private var scrolled = false
+    /// scrolled off its top: read only by the fade (TopFade), so a scroll doesn't lay the page out again
+    @State private var scrolled = Scrolled()
     private static let ground = Color(red: 0.03, green: 0.03, blue: 0.05)
 
     private var d: Details? { model.details }
@@ -54,7 +55,7 @@ struct InfoView: View {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 56 * u) {
                         Color.clear.frame(height: 100 * u)
-                            .onGeometryChange(for: Bool.self) { $0.frame(in: .named("info")).minY < -20 * u } action: { scrolled = $0 }
+                            .onGeometryChange(for: Bool.self) { $0.frame(in: .named("info")).minY < -20 * u } action: { if scrolled.on != $0 { scrolled.on = $0 } }
                         if wide {
                             HStack(alignment: .top, spacing: 64 * u) {
                                 trailer(u: u, w: tileW)
@@ -70,8 +71,10 @@ struct InfoView: View {
                         if !facts.isEmpty { details(u: u, w: colW).id("facts") }
                         Color.clear.frame(height: 40 * u)
                     }
+                    // the column itself is colW (the frame used to add the margin to it: past the edge on phones)
+                    .frame(width: colW, alignment: .leading)
                     .padding(.leading, margin)
-                    .frame(width: W - Theme.rightMargin(u) + margin, alignment: .leading)
+                    .frame(width: W, alignment: .leading)
                 }
                 .scrollIndicators(.hidden)
                 .coordinateSpace(name: "info")
@@ -86,12 +89,7 @@ struct InfoView: View {
                 }
             }
             // scrolled: the page fades out under the back button
-            LinearGradient(stops: [.init(color: Self.ground, location: 0), .init(color: Self.ground.opacity(0.9), location: 0.55),
-                                   .init(color: Self.ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 170 * u)
-                .opacity(scrolled ? 1 : 0)
-                .animation(.easeOut(duration: 0.2), value: scrolled)
-                .allowsHitTesting(false)
+            TopFade(scrolled: scrolled, ground: Self.ground, u: u)
             // where the title page has its own: the same size and spot, so back stays put
             RoundButton(icon: "chevron.left", u: u, size: 72,
                         lit: model.infoZone == .back && !PointerMode.shared.on) { model.closeInfo() }
@@ -213,5 +211,22 @@ struct InfoView: View {
                 }
             }
         }
+    }
+}
+
+@MainActor @Observable final class Scrolled { var on = false }
+
+/// the info page's top once it's scrolled: it fades out under the back button
+private struct TopFade: View {
+    let scrolled: Scrolled
+    let ground: Color
+    let u: CGFloat
+    var body: some View {
+        LinearGradient(stops: [.init(color: ground, location: 0), .init(color: ground.opacity(0.9), location: 0.55),
+                               .init(color: ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+            .frame(height: 170 * u)
+            .opacity(scrolled.on ? 1 : 0)
+            .animation(.easeOut(duration: 0.2), value: scrolled.on)
+            .allowsHitTesting(false)
     }
 }

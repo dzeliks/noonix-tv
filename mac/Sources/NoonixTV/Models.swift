@@ -146,6 +146,8 @@ struct Details: Decodable {
     var nextAir: NextAir?
     // the more info page (InfoView)
     var trailer: Trailer?
+    /// a show: someone here watched some of it (false: the trailer leads)
+    var started: Bool?
     var directors: [String]?
     var creators: [String]?
     var writers: [String]?

@@ -102,7 +102,7 @@ export function sourcesScreen(app: App, req: PlayReq): Screen {
         else if (a === "pagedown") at = Math.min(list.length - 1, at + visible)
         else if (a === "ok" && list[at]) {
             app.play({ item: req.item, imdb: req.imdb, season: req.season, episode: req.episode, episodeTitle: req.episodeTitle,
-                start: req.start, stream: list[at], list: list.filter(function (s, i) { return i !== at }) })
+                start: req.start, stream: list[at], list: list.filter(function (s, i) { return i !== at }), picked: true })
             return true
         } else if (a === "back") return false
         else return true

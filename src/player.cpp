@@ -530,7 +530,8 @@ void Player::shutdown()
     QEventLoop loop;
     QTimer::singleShot(3000, &loop, &QEventLoop::quit);
     call(QStringLiteral("playback.stop"),
-         QJsonObject{{QStringLiteral("position"), m_pos}, {QStringLiteral("duration"), m_dur}, {QStringLiteral("reason"), QStringLiteral("quit")}},
+         QJsonObject{{QStringLiteral("position"), m_pos}, {QStringLiteral("duration"), m_dur}, {QStringLiteral("reason"), QStringLiteral("quit")},
+                     {QStringLiteral("subDelayMs"), qRound64(m_subDelay * 1000)}},
          [&loop](bool, const QJsonObject &) { loop.quit(); });
     loop.exec();
     m_session = 0;
@@ -552,7 +553,8 @@ void Player::onEnd(const QString &reason, const QString &error)
     }
     const qint64 session = m_session;
     call(QStringLiteral("playback.stop"),
-         QJsonObject{{QStringLiteral("position"), m_pos}, {QStringLiteral("duration"), m_dur}, {QStringLiteral("reason"), reason}},
+         QJsonObject{{QStringLiteral("position"), m_pos}, {QStringLiteral("duration"), m_dur}, {QStringLiteral("reason"), reason},
+                     {QStringLiteral("subDelayMs"), qRound64(m_subDelay * 1000)}},
          [this, session](bool ok, const QJsonObject &r) {
              if (session != m_session)
                  return;

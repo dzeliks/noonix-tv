@@ -14,12 +14,15 @@ function money(n: number): string {
     return n >= 1e9 ? "$" + (n / 1e9).toFixed(1) + " B" : "$" + Math.round(n / 1e6) + " M"
 }
 
-export function infoScreen(d: tmdb.Details): Screen {
+/** trailerOnly: opened for its trailer (the title page's Play Trailer): it plays at once, back leaves */
+export function infoScreen(d: tmdb.Details, trailerOnly?: boolean): Screen {
     const isMovie = d.kind === "movie"
     const cast = d.cast || []
     let zone: Zone = d.trailer ? "trailer" : cast.length ? "cast" : "none"
     let at = 0
     let playing: HTMLElement | null = null
+    // the details under it in view with nothing to light there (no cast below the trailer, or neither)
+    let low = false
 
     const tile = h("div.itile", null, h("img", { src: d.backdrop || "", alt: "" }))
     if (d.trailer) tile.appendChild(h("div.iplay", null, h("div.icircle", null, icon("play", 46)), h("div.ilabel", { text: tr("Trailer") })))
@@ -64,7 +67,7 @@ export function infoScreen(d: tmdb.Details): Screen {
         // the cast row slides so the lit one stays in view; the page moves up to show it
         const x = Math.max(0, Math.min(at - 3, cast.length - 8)) * 202
         people.style.transform = people.style.webkitTransform = "translate3d(" + -x + "px,0,0)"
-        const y = zone === "cast" ? Math.max(0, body.scrollHeight - 1080 + 60) : 0
+        const y = zone === "cast" || low ? Math.max(0, body.scrollHeight - 1080 + 60) : 0
         body.style.transform = body.style.webkitTransform = "translate3d(0," + -y + "px,0)"
     }
     // fullscreen on the tv: youtube's (or vimeo's) own player, back closes it
@@ -82,19 +85,24 @@ export function infoScreen(d: tmdb.Details): Screen {
         el.removeChild(playing)
         playing = null
     }
-    setTimeout(function () { metaLine(meta, d, d); light() }, 0)
+    setTimeout(function () { metaLine(meta, d, d); light(); if (trailerOnly) playTrailer() }, 0)
 
     return {
         el,
         action(a: Action): boolean {
             if (playing) {
-                if (a === "back" || a === "stop") { stopTrailer(); return true }
+                if (a === "back" || a === "stop") { stopTrailer(); return !trailerOnly }
                 return true
             }
             if (a === "back") return false
             if (zone === "trailer") {
                 if (a === "ok" || a === "play" || a === "playpause") playTrailer()
                 else if (a === "down" && cast.length) zone = "cast"
+                else if (a === "down") low = true
+                else if (a === "up") low = false
+            } else if (zone === "none") {
+                if (a === "down") low = true
+                else if (a === "up") low = false
             } else if (zone === "cast") {
                 if (a === "left") at = Math.max(0, at - 1)
                 else if (a === "right") at = Math.min(cast.length - 1, at + 1)

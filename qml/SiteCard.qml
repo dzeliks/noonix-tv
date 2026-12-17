@@ -22,7 +22,8 @@ FocusScope {
     Keys.onEscapePressed: close()
 
     Rectangle { anchors.fill: parent; color: "black"; opacity: 0.4 }
-    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: sc.close() }
+    // nothing behind it hovers, clicks or scrolls (Main's wheel looks at Theme.shields)
+    Shield { onOutside: sc.close() }
 
     Item {
         id: card

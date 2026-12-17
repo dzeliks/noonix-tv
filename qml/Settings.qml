@@ -122,6 +122,8 @@ FocusScope {
         y: Theme.top(200)
         width: 420 * settings.u
         height: parent.height - y
+        // the last section keeps room under it (it sat on the window's edge)
+        bottomMargin: Math.max(48 * settings.u, Theme.safeBottom + 24 * settings.u)
         focus: true
         model: settings.sections
         spacing: 8 * settings.u

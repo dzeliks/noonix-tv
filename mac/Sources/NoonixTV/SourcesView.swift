@@ -301,7 +301,27 @@ struct SourcesView: View {
     @ViewBuilder private func list(u: CGFloat) -> some View {
         let shown = model.shown
         if shown.isEmpty && !model.done {
-            Spinner(size: 56 * u, color: Theme.fg2).frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+            // nothing in yet: the rows' places (qml Sources)
+            GeometryReader { g in
+                VStack(alignment: .leading, spacing: 10 * u) {
+                    ForEach(0..<max(1, min(6, Int(g.size.height / (126 * u)))), id: \.self) { i in
+                        HStack(spacing: 26 * u) {
+                            RoundedRectangle(cornerRadius: 10 * u).fill(Theme.skeleton).frame(width: 78 * u, height: 34 * u)
+                                .frame(width: 104 * u, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 12 * u) {
+                                Capsule().fill(Theme.skeleton).frame(width: (g.size.width - 260 * u) * 0.62, height: 22 * u)
+                                Capsule().fill(Theme.skeleton).frame(width: (g.size.width - 260 * u) * 0.34, height: 16 * u)
+                            }
+                        }
+                        .padding(.leading, 54 * u)
+                        .frame(height: 116 * u)
+                        .opacity(1 - Double(i) * 0.14)
+                    }
+                }
+                .padding(.top, 8 * u)
+            }
+            .transition(.opacity)
+            .allowsHitTesting(false)
         } else {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {

@@ -797,7 +797,7 @@ Window {
         if (pending) undoRemoval(pending.item)
         retried = false
         sourceAddon = ""
-        if (stream) { fallbacks = []; begin(stream); return }
+        if (stream) { fallbacks = []; begin(stream, true); return }
         finder.open(t, from, true)
         autoReq = "auto-" + Date.now()
         var req = autoReq
@@ -813,11 +813,12 @@ Window {
             win.begin(list[0])
         })
     }
-    function begin(stream) {
+    // picked: chosen by hand in the sources list (the core keeps it as the title's file right away)
+    function begin(stream, picked) {
         if (!finder.active) finder.open(playTarget)
         finder.starting(stream)
         watchStart(stream)
-        Player.play(Object.assign({}, playTarget, { stream: stream }))
+        Player.play(Object.assign({}, playTarget, { stream: stream, picked: !!picked }))
     }
     // a source that never starts: on to the next (a torrent first finds people; a file here waits)
     function watchStart(stream) {
@@ -859,7 +860,8 @@ Window {
     function stopPlayback() {
         startTimer.stop()
         closePickers()
-        if (timing.visible) timing.finish(false)
+        // a timing changed by hand stays (playback.stop keeps it for this pair)
+        if (timing.visible) timing.leave()
         switching.stop()
         switchingSource = false
         tipTimer.stop()
@@ -879,7 +881,8 @@ Window {
         function onPipChanged() {
             if (!Player.pip) return
             win.closePickers()
-            if (timing.visible) timing.finish(false)
+            // a timing changed by hand stays (playback.stop keeps it for this pair)
+        if (timing.visible) timing.leave()
             osd.hide()
         }
         function onStateChanged() {
@@ -1410,7 +1413,7 @@ Window {
     // the page the wheel scrolls in pixels: nothing over it, and it knows how
     function wheelPage() {
         if (win.videoUp || win.playing || finder.visible || sources.visible || profilePicker.visible || profileAdd.visible
-                || setupView.visible || exitPrompt.visible || splash.visible)
+                || setupView.visible || exitPrompt.visible || splash.visible || Theme.shields > 0)
             return null
         var l = currentPage()
         return l && l.item && l.item.wheelScroll ? l.item : null
@@ -1471,6 +1474,78 @@ Window {
             orientation: Qt.Horizontal
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: function (w) { if (w.angleDelta.y === 0) wheelUpDown.step(w) }
+        }
+    }
+
+    // full screen on a desktop, nothing playing: the mouse pushed against the top edge pulls a wide
+    // "exit full screen" bar down over the app (the only thing it does)
+    Item {
+        id: fullEdge
+        z: 19
+        anchors.fill: parent
+        visible: !Theme.android && Remote.fullScreen && !win.playing && !win.videoUp
+        property bool out: false
+        onVisibleChanged: if (!visible) out = false
+        Item {
+            width: parent.width; height: Math.max(2, 3 / Theme.dpr)
+            HoverHandler {
+                id: edgeHover
+                acceptedDevices: PointerDevice.Mouse
+                // a short dwell: aiming at the tabs and overshooting doesn't pull it
+                onHoveredChanged: {
+                    if (hovered && Input.pointerLive()) { edgeDwell.restart(); return }
+                    edgeDwell.stop()
+                    // pulled, then the mouse went elsewhere without the bar
+                    if (fullEdge.out && !barHover.hovered) edgeAway.restart()
+                }
+            }
+            Timer { id: edgeDwell; interval: 140; onTriggered: if (edgeHover.hovered) { fullEdge.out = true; edgeAway.stop() } }
+        }
+        Timer { id: edgeAway; interval: 450; onTriggered: fullEdge.out = false }
+        Glass {
+            id: fullBar
+            kind: "panel"
+            x: 24 * win.u
+            width: parent.width - 48 * win.u
+            height: 96 * win.u
+            radius: height / 2
+            y: fullEdge.out ? 20 * win.u : -height - 30 * win.u
+            Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            visible: y > -height - 29 * win.u
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: "white"
+                opacity: barHover.hovered ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.hoverMs } }
+            }
+            Row {
+                anchors.centerIn: parent
+                spacing: 18 * win.u
+                Symbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 38 * win.u; height: width
+                    name: "unfullscreen"
+                    weight: 2.4
+                    color: barHover.hovered ? Theme.focusFg : Theme.fg
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Exit Full Screen")
+                    color: barHover.hovered ? Theme.focusFg : Theme.fg
+                    font { family: Theme.display; pixelSize: 32 * win.u; weight: Font.DemiBold }
+                }
+            }
+            HoverHandler {
+                id: barHover
+                onHoveredChanged: if (hovered) edgeAway.stop(); else if (fullEdge.out) edgeAway.restart()
+            }
+            MouseArea {
+                anchors.fill: parent
+                enabled: fullEdge.out
+                cursorShape: Qt.PointingHandCursor
+                onClicked: { fullEdge.out = false; Remote.toggleFullScreen() }
+            }
         }
     }
 

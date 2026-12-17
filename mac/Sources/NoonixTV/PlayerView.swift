@@ -746,7 +746,9 @@ final class Osd {
         if l.kind == "pick" { pickAll(l); return }
         player.select(l.kind, l.id)
         // kept for the show's next episodes (the core ignores movies)
-        let kept: [String: Any] = l.kind == "sub" ? ["kind": "sub", "off": l.id == 0] : ["kind": "audio", "lang": l.lang]
+        // a subtitle stays with this file at once (the core keeps the pair)
+        var kept: [String: Any] = l.kind == "sub" ? ["kind": "sub", "off": l.id == 0] : ["kind": "audio", "lang": l.lang]
+        if l.kind == "sub", l.id != 0, let info = player.tracks.first(where: { $0.type == "sub" && $0.id == l.id }) { kept["track"] = info.json }
         Task { _ = try? await Core.shared.raw("playback.trackPick", kept) }
         picker = nil
         show()

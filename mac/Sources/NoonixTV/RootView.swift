@@ -510,8 +510,26 @@ final class RailState {
     var camera = CGRect.zero
     /// the tab under a holding finger (it follows the finger, the page changes on the lift)
     var lens: Int?
+    /// the finger's y in the rail and its speed while it holds it (the lens follows both)
+    var lensY: CGFloat = 0
+    var lensV: CGFloat = 0
+    @ObservationIgnored private var still: Task<Void, Never>?
+    /// the finger moved on the held rail: the drop goes there; a finger that stops lets the stretch go
+    func moved(_ y: CGFloat, speed: CGFloat) {
+        lensY = y
+        lensV = speed
+        still?.cancel()
+        still = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(90))
+            guard let self, !Task.isCancelled else { return }
+            self.lensV = 0
+        }
+    }
     /// where the rail is in the window: a finger landing outside folds it
     @ObservationIgnored var frame = CGRect.zero
+    /// the tabs' middles in the rail (dev verbs put a finger there)
+    @ObservationIgnored var mids: [Int: CGFloat] = [:]
+    static func tabMid(_ i: Int) -> CGFloat { shared.mids[i] ?? 0 }
     @ObservationIgnored private var closing: Task<Void, Never>?
     static let spring = Animation.spring(response: 0.34, dampingFraction: 0.82)
 
@@ -650,22 +668,6 @@ struct SideRail: View {
             .allowsHitTesting(false)
     }
 
-    /// the held lens (the system tab bar's): clear glass over the rail, past its edges, on the tab under
-    /// the finger; the icon and name under it show through, a little larger. always there (identity glass
-    /// at the pill's size when nothing holds it), so it grows out of the pill instead of popping in
-    private func lens(_ f: CGRect, held: Bool) -> some View {
-        let g: CGFloat = held ? 1 : 0
-        return Capsule()
-            .fill(.clear)
-            .frame(width: f.width + 26 * g, height: f.height + 18 * g)
-            .nxGlass(held ? .clear : .identity, in: .capsule)
-            .shadow(color: .black.opacity(0.28 * g), radius: 14, y: 5)
-            .position(x: f.midX, y: f.midY)
-            .animation(RailState.spring, value: f)
-            .animation(RailState.spring, value: held)
-            .allowsHitTesting(false)
-    }
-
     private func label(_ p: Page, on: Bool, wide: Bool) -> some View {
         HStack(spacing: 8) {
             Image(systemName: icon(p))
@@ -684,10 +686,9 @@ struct SideRail: View {
     /// the rail on the right, in the camera's strip there
     private var right: Bool { Theme.railStrip > 0 && rail.right }
 
-    var body: some View {
-        let wide = rail.open
-        let w = wide ? Theme.railWideW : Theme.railW
-        let sel = rail.lens ?? Page.allCases.firstIndex(of: app.page) ?? 1
+    /// the face and the tabs (measure: the rail's own, whose frames the finger is matched with; else the
+    /// lens's larger copy)
+    private func column(wide: Bool, w: CGFloat, sel: Int, measure: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if let p = app.currentProfile {
                 HStack(spacing: 10) {
@@ -702,24 +703,31 @@ struct SideRail: View {
                 // as tall as the rail is wide less the padding: the face sits in the rail's round top
                 .frame(width: w - 8, height: Theme.railW - 12, alignment: .leading)
                 .contentShape(.rect)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { faceFrame = $0 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { if measure { faceFrame = $0 } }
                 .padding(.bottom, 2)
             }
             ForEach(Array(Page.allCases.enumerated()), id: \.element) { i, p in
                 let on = i == sel
                 label(p, on: on, wide: wide)
-                // under the lens: a touch larger, as if through it
-                .scaleEffect(on && rail.lens != nil ? 1.12 : 1, anchor: .leading)
                 .animation(RailState.spring, value: on)
-                .animation(RailState.spring, value: rail.lens != nil)
                 .padding(.leading, 4)
                 .frame(width: w - 8, height: tabH, alignment: .leading)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { tabs[i] = $0 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { if measure, tabs[i] != $0 { tabs[i] = $0; rail.mids[i] = $0.midY } }
             }
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 4)
         .frame(width: w, alignment: .leading)
+    }
+
+
+    var body: some View {
+        let wide = rail.open
+        let w = wide ? Theme.railWideW : Theme.railW
+        let sel = rail.lens ?? Page.allCases.firstIndex(of: app.page) ?? 1
+        column(wide: wide, w: w, sel: sel, measure: true)
+            // under the lens the tabs give way to its larger copy (no double image)
+            .mask { if rail.lens != nil, tabs[0] != nil { LensHole(rail: rail, lo: tabs[0]?.midY ?? 0, hi: tabs[Page.allCases.count - 1]?.midY ?? 0, w: w, h: tabH) } else { Rectangle() } }
         .contentShape(.rect)
         // (no drags on apple tv, which never shows the rail)
         #if !os(tvOS)
@@ -734,14 +742,19 @@ struct SideRail: View {
                         guard !Task.isCancelled, pressed, rail.lens == nil, let i = tab(at: v.startLocation.y, near: false) else { return }
                         Haptics.pop()
                         rail.hold()
+                        rail.lensY = v.startLocation.y
+                        rail.lensV = 0
                         withAnimation(RailState.spring) { rail.lens = i }
                     }
                 }
+                if rail.lens != nil { rail.moved(v.location.y, speed: v.velocity.height) }
                 // a slide along it does the same at once
                 if rail.lens == nil, abs(v.translation.height) > 10, !faceFrame.contains(v.startLocation) {
                     held?.cancel()
                     rail.hold()
                     Haptics.select()
+                    rail.lensY = v.location.y
+                    rail.lensV = 0
                     withAnimation(RailState.spring) { rail.lens = tab(at: v.location.y, near: true) }
                 } else if let now = rail.lens, let i = tab(at: v.location.y, near: true), i != now {
                     Haptics.select()
@@ -752,7 +765,9 @@ struct SideRail: View {
                 held?.cancel()
                 pressed = false
                 if let i = rail.lens {
-                    withAnimation(RailState.spring) { rail.lens = nil }
+                    // the drop springs onto the tab as it goes
+                    rail.lensV = 0
+                    withAnimation(RailState.spring) { if let f = tabs[i] { rail.lensY = f.midY }; rail.lens = nil }
                     go(i)
                     rail.show(for: 1.4)
                 } else if faceFrame.contains(v.location) {
@@ -772,17 +787,12 @@ struct SideRail: View {
         }
         .nxGlass(.tinted(.black.opacity(0.25)), in: RoundedRectangle(cornerRadius: Theme.railW / 2, style: .continuous), interactive: true)
         // over the rail's glass, never melted into it (no shared container)
+        // over the rail's glass: our own drop of glass while a finger holds it (RailDrop)
         .overlay(alignment: .topLeading) {
-            if let f = tabs[sel] { lens(f, held: rail.lens != nil) }
-            // the held tab sharp on the lens (glass blurs what it sits over)
-            if let i = rail.lens, let f = tabs[i] {
-                label(Page.allCases[i], on: true, wide: wide)
-                    .scaleEffect(1.12, anchor: .leading)
-                    .padding(.leading, 4)
-                    .frame(width: f.width, height: f.height, alignment: .leading)
-                    .position(x: f.midX, y: f.midY)
-                    .id(i)
-                    .transition(.opacity)
+            if rail.lens != nil, let lo = tabs[0]?.midY, let hi = tabs[Page.allCases.count - 1]?.midY {
+                RailDrop(rail: rail, lo: lo, hi: hi, w: w, h: tabH,
+                         copy: column(wide: wide, w: w, sel: sel, measure: false))
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
                     .allowsHitTesting(false)
             }
         }
@@ -802,6 +812,78 @@ struct SideRail: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // the strip on the right: the rail mirrored there (icons on the outside, words opening inwards)
         .environment(\.layoutDirection, right ? .rightToLeft : .leftToRight)
+    }
+}
+
+/// where the held drop sits on the rail: the finger's y, kept between the first and the last tab
+@MainActor private func dropY(_ rail: RailState, lo: CGFloat, hi: CGFloat) -> CGFloat { min(max(rail.lensY, lo - 6), hi + 6) }
+
+/// the rail's own tabs with a hole where the drop is (its larger copy shows there instead). reads the
+/// finger on its own: a frame of the drag lays out nothing else
+private struct LensHole: View {
+    let rail: RailState
+    let lo: CGFloat, hi: CGFloat, w: CGFloat, h: CGFloat
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle()
+            Capsule()
+                .frame(width: w + 18, height: h + 12)
+                .position(x: w / 2, y: dropY(rail, lo: lo, hi: hi))
+                .blendMode(.destinationOut)
+        }
+        .compositingGroup()
+        .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.72), value: rail.lensY)
+    }
+}
+
+/// the held lens: a drop of clear glass of our own (no system material, nothing blurred live). it follows
+/// the finger with a little spring and stretches with its speed; the tabs under it come up larger (a
+/// copy of the column scaled around it), a bright rim lit from the top left, a glint along its top.
+/// only offsets, scales and a mask move per frame
+private struct RailDrop<Copy: View>: View {
+    let rail: RailState
+    let lo: CGFloat, hi: CGFloat, w: CGFloat, h: CGFloat
+    let copy: Copy
+    var body: some View {
+        let y = dropY(rail, lo: lo, hi: hi)
+        let size = CGSize(width: w + 18, height: h + 12)
+        let k = min(1, abs(rail.lensV) / 1600)
+        ZStack(alignment: .topLeading) {
+            // the glass body under the copy: the rail's dark, a touch lighter, and its shadow
+            Capsule()
+                .fill(Color.black.opacity(0.32))
+                .overlay(Capsule().fill(Color.white.opacity(0.07)))
+                .frame(width: size.width, height: size.height)
+                .shadow(color: .black.opacity(0.3), radius: 12, y: 5)
+                .position(x: w / 2, y: y)
+            // what's under it, larger
+            copy
+                .scaleEffect(1.14, anchor: UnitPoint(x: 0.5, y: y / max(1, rail.frame.height)))
+                .mask { Capsule().frame(width: size.width, height: size.height).position(x: w / 2, y: y) }
+            // the rim and the glint
+            Capsule()
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.18), .white.opacity(0.45)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.3)
+                .frame(width: size.width, height: size.height)
+                .position(x: w / 2, y: y)
+            Capsule()
+                .fill(LinearGradient(colors: [.white.opacity(0.2), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                .frame(width: size.width - 16, height: size.height * 0.46)
+                .position(x: w / 2, y: y - size.height * 0.2)
+        }
+        .frame(width: w, height: rail.frame.height, alignment: .topLeading)
+        // a liquid stretch along the way it moves
+        .modifier(DropStretch(k: k, y: y, h: rail.frame.height))
+        .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.72), value: rail.lensY)
+        .animation(.easeOut(duration: 0.16), value: k)
+    }
+}
+
+/// the drop's stretch: taller and a touch narrower with the finger's speed, around its own middle
+private struct DropStretch: ViewModifier {
+    let k: CGFloat, y: CGFloat, h: CGFloat
+    func body(content: Content) -> some View {
+        content.scaleEffect(x: 1 - 0.05 * k, y: 1 + 0.10 * k, anchor: UnitPoint(x: 0.5, y: y / max(1, h)))
     }
 }
 

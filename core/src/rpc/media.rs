@@ -149,5 +149,15 @@ async fn annotate_show(d: &mut Value, show: i64) {
     let next = up.as_ref().and_then(Value::as_array).and_then(|a| {
         a.iter().find(|e| e.get("show").and_then(Value::as_i64) == Some(show)).cloned()
     });
+    // never watched (nothing in up next, no progress here, nothing on trakt): the page offers the trailer first
+    let started = next.is_some() || {
+        let local = store::with(move |c| store::show_progress(c, profile, show)).await.unwrap_or_default();
+        !local.is_empty()
+            || match trakt::Account::for_reads(profile).await {
+                Ok(Some(acc)) => !acc.watched_episodes(show).await.unwrap_or_default().is_empty(),
+                _ => false,
+            }
+    };
+    d["started"] = json!(started);
     d["next"] = next.unwrap_or_else(|| json!({ "season": 1, "episode": 1 }));
 }

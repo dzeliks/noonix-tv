@@ -29,6 +29,8 @@ export interface PlayReq {
     /** the source picked, and the ones to fall back on after it */
     stream?: Stream
     list?: Stream[]
+    /** picked by hand in the sources list: kept as the title's file once it plays (core playback picked) */
+    picked?: boolean
 }
 
 export interface MenuEntry {

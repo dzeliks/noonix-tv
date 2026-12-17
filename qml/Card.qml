@@ -8,6 +8,8 @@ Item {
     property var media: ({})
     property string style: "poster"          // poster | landscape | episode
     property bool focused: false
+    // phones' episodes: the one whose story shows, a ring with no lift
+    property bool outlined: false
     // with the mouse in use only the card under it: moving off lets it down
     // a finger down on it: lit and sunk in (Pointer), not lifted
     readonly property bool lifted: focused && (Input.pointing !== true || Theme.hover(point)) && !(Theme.android && point.down)
@@ -111,7 +113,8 @@ Item {
         FocusRing {
             anchors.fill: parent
             radius: card.outerRadius
-            on: card.lifted && card.shrink < 1
+            on: (card.lifted || card.outlined) && card.shrink < 1
+            always: card.outlined
         }
         // the border and the line draining inside it, counter-clockwise from the top
         Rectangle {

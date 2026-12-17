@@ -179,6 +179,14 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         }, function () { /* the first episode stays */ })
     }
 
+    /** a show not started here yet: the trailer leads (the episodes below still play) */
+    function trailerFirst(): boolean {
+        if (isMovie || !details || !details.trailer) return false
+        if (progress.get("show", item.id)) return false
+        for (const k in progress.watched(item.id)) if (k) return false
+        return true
+    }
+
     function resumable(): boolean {
         if (isMovie) return progress.resumeAt("movie", item.id, undefined, undefined, 1e9) > 0
         return !!up && progress.resumeAt("show", item.id, up.season, up.episode, 1e9) > 0
@@ -198,10 +206,15 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     const actionDefs: Act[] = [
         { id: "play", icon: function () { return "play" }, show: function () { return true },
             label: function () {
+                if (trailerFirst()) return tr("Play Trailer")
                 const where = !isMovie && up ? "  S" + up.season + " E" + up.episode : ""
                 return (resumable() ? tr("Resume") : tr("Play")) + where
             },
-            run: function () { if (isMovie || up) app.play(req()) } },
+            run: function () {
+                // the info page's own trailer player, embedded; back comes straight here
+                if (trailerFirst() && details) { app.push(infoScreen(details, true), false); return }
+                if (isMovie || up) app.play(req())
+            } },
         { id: "restart", icon: function () { return "restart" }, show: resumable, label: function () { return tr("Start Over") },
             run: function () { app.play(req(0)) } },
         { id: "sources", icon: function () { return "list" }, show: function () { return isMovie || !!up }, label: function () { return tr("Sources") },
@@ -350,6 +363,15 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
             seasonEls[i].className = "season" + (list[i].number === seasonNo ? " sel" : "") + (part === "seasons" && i === seasonAt ? " lit" : "")
         }
         episodes.place(part === "episodes", true)
+        // the story box tells the lit episode's own (the show's when it has none), once the keys rest:
+        // running along the row doesn't redraw it (and its shade) per step
+        clearTimeout(storyLater)
+        storyLater = setTimeout(function () {
+            if (!alive) return
+            const ep = part === "episodes" ? episodes.current() : null
+            const story = (ep && ep.overview) || (details && details.overview) || item.overview || ""
+            if (details && plot.textContent !== story) { plot.textContent = story; plot.classList.remove("open"); plot.scrollTop = 0; storyShade.update() }
+        }, 160)
         more.place(part === "more", part !== "actions" || isMovie)
         const y = part === "more" ? Math.max(0, moreEl.offsetTop - 1080 * 0.3) : 0
         body.style.transform = body.style.webkitTransform = "translate3d(0," + (-y) + "px,0)"
@@ -357,6 +379,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         if (y !== bodyY) { bodyY = y; setTimeout(frost.refresh, 340) }
     }
     let bodyY = 0
+    let storyLater = 0
 
     // ---- keys
 

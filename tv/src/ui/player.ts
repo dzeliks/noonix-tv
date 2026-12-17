@@ -406,6 +406,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 startedAt = Date.now()
                 clearTimeout(startTimer)
                 if (list[at]) playedGroup = list[at].bingeGroup
+                // picked by hand: this title's file from now on, not only after a good match (a resume after leaving early)
+                if (req.picked && at === 0 && list[0] && video.duration() >= 300) memory.like(req.item.kind, req.item.id, list[0])
                 poster.style.display = "none"
                 say("")
                 trakt.scrobble("start", target(), share())

@@ -208,6 +208,7 @@ final class Frames: NSObject {
         link = l
     }
     func stop(_ key: AnyObject) { steps[ObjectIdentifier(key)] = nil }
+    func has(_ key: AnyObject) -> Bool { steps[ObjectIdentifier(key)] != nil }
     /// true: something was gliding
     @discardableResult func stopAll() -> Bool { defer { steps.removeAll() }; return !steps.isEmpty }
 
@@ -322,7 +323,8 @@ final class PageScroll {
     /// a finger let go at v points a second: it carries on at that speed and slows down like the
     /// system's lists (0.998 a millisecond), stopping at either end
     func fling(_ v: CGFloat) {
-        guard y != nil, abs(v) > 40 else { return }
+        guard y != nil else { return }
+        guard abs(v) > 40 else { settle(); return }
         var vel = -v
         Frames.shared.run(self) { [weak self] dt in
             guard let self, let now = self.y else { return false }
@@ -330,7 +332,24 @@ final class PageScroll {
             vel *= pow(0.998, dt * 1000)
             self.goal = to
             self.y = to
-            return abs(vel) > 12 && to > 0 && to < self.end
+            let on = abs(vel) > 12 && to > 0 && to < self.end
+            // (the frame loop drops this step after it returns: the settling glide goes in after)
+            if !on, self.snap > 0 { DispatchQueue.main.async { self.settle() } }
+            return on
+        }
+    }
+    /// a row that rests on a card (phones' episodes): a card's width apart, and who hears where it landed
+    @ObservationIgnored var snap: CGFloat = 0
+    @ObservationIgnored var landed: ((CGFloat) -> Void)?
+    /// a glide or a throw is under way
+    var gliding: Bool { Frames.shared.has(self) }
+    /// the finger's done: on to the nearest card's edge, then landed
+    func settle() {
+        guard snap > 0, let now = y else { return }
+        goal = max(0, min(end, (now / snap).rounded() * snap))
+        glide(0.07) { [weak self] in
+            guard let self, let y = self.y else { return }
+            self.landed?(y)
         }
     }
     /// stops a glide where it is (a finger down)
@@ -345,11 +364,11 @@ final class PageScroll {
     static func haltAll() { caught = Frames.shared.stopAll() }
     static var caught = false
     /// eases y to goal frame by frame (tau: seconds to cover ~63 % of the way)
-    private func glide(_ tau: CGFloat) {
+    private func glide(_ tau: CGFloat, done: (() -> Void)? = nil) {
         Frames.shared.run(self) { [weak self] dt in
             guard let self, let now = self.y else { return false }
             let left = self.goal - now
-            if abs(left) < 0.4 { self.y = self.goal; return false }
+            if abs(left) < 0.4 { self.y = self.goal; if let done { DispatchQueue.main.async(execute: done) }; return false }
             self.y = now + left * (1 - exp(-dt / tau))
             return true
         }
@@ -879,7 +898,21 @@ enum DevKeys {
         }
         // the side rail without a finger: rail:open (words out, held), rail:lens:<i> (a finger held on tab i), rail:close
         if line == "rail:open" { RailState.shared.hold(); return }
-        if line.hasPrefix("rail:lens:"), let i = Int(line.dropFirst(10)) { RailState.shared.hold(); withAnimation(RailState.spring) { RailState.shared.lens = i }; return }
+        if line.hasPrefix("rail:lens:"), let i = Int(line.dropFirst(10)) {
+            let r = RailState.shared
+            r.hold()
+            // the finger on the tab's middle
+            r.lensY = RailState.tabMid(i)
+            r.lensV = 0
+            withAnimation(RailState.spring) { r.lens = i }
+            return
+        }
+        // the held finger moved: rail:y:<y in the rail>:<speed>
+        if line.hasPrefix("rail:y:") {
+            let p = line.dropFirst(7).split(separator: ":").compactMap { Double($0) }
+            if p.count == 2 { RailState.shared.moved(p[0], speed: p[1]) }
+            return
+        }
         if line == "rail:close" { RailState.shared.lens = nil; RailState.shared.close(); return }
         // a tap on the rail's tab for that page, the way a finger's goes: railtap:<page>
         if line.hasPrefix("railtap:"), let p = Page(rawValue: String(line.dropFirst(8))), let i = Page.allCases.firstIndex(of: p) {
@@ -920,6 +953,9 @@ enum DevKeys {
         if line.hasPrefix("moretap:"), let i = Int(line.dropFirst(8)), let app = AppModel.current, let d = app.detailStack.last, let it = d.more.items[safe: i] {
             Input.touched(); Frames.shared.boost(1.2); d.zone = .more; d.more.index = i; app.open(it); return
         }
+        // the title page's info page: info (open), infozone:<trailer|cast|facts> (its animated scroll there)
+        if line == "info" { Input.touched(); AppModel.current?.detailStack.last?.openInfo(); return }
+        if line.hasPrefix("infozone:"), let z = DetailsModel.InfoZone(rawValue: String(line.dropFirst(9))) { AppModel.current?.detailStack.last?.infoZone = z; return }
         // a title page pulled back by x points (pull:<x>), let go (pullend:1 goes back, 0 springs home)
         if line.hasPrefix("pull:"), let x = Double(line.dropFirst(5)) { AppModel.current?.backDrag = x; return }
         if line.hasPrefix("pullend:") { AppModel.current?.endPull(commit: line.hasSuffix("1")); return }

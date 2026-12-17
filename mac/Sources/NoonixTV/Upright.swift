@@ -328,7 +328,17 @@ struct UprightSearch: View {
                 .frame(height: 46)
                 .nxGlass(.tinted(.black.opacity(0.2)), in: .capsule, interactive: true)
                 .padding(.horizontal, 16)
-                if s.busy && s.grid.items.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+                // still coming: the tiles' places
+                if s.busy && s.grid.items.isEmpty {
+                    let cw = (app.size.width - 32 - 2 * 10) / 3
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(cw), spacing: 10), count: 3), alignment: .leading, spacing: 16) {
+                        ForEach(0..<9, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: cw, height: cw * 1.5)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .allowsHitTesting(false)
+                }
                 UprightGrid(items: s.grid.items, width: app.size.width) { i in
                     if let it = s.grid.items[safe: i] { field = false; app.open(it) }
                 }

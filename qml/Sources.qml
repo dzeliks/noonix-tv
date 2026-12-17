@@ -424,16 +424,38 @@ FocusScope {
         }
     }
 
-    // nothing in yet: one spinner in the middle of the list
-    Spinner {
-        x: list.x + (list.width - width) / 2
-        y: list.y + (list.height - height) / 2 - 20 * sheet.u
-        width: 56 * sheet.u; height: width
-        color: Theme.fg2
+    // nothing in yet: the rows' places (the first ones fade in over them)
+    Column {
+        x: list.x
+        y: list.y + list.topMargin
+        width: list.width
+        spacing: list.spacing
         opacity: !sheet.done && sheet.shown.length === 0 ? 1 : 0
         visible: opacity > 0
-        running: visible && sheet.visible
         Behavior on opacity { NumberAnimation { duration: 200 } }
+        Repeater {
+            model: Math.max(1, Math.min(6, Math.floor(list.height / (126 * sheet.u))))
+            Item {
+                required property int index
+                width: list.width
+                height: 116 * sheet.u
+                opacity: 1 - index * 0.14
+                Rectangle {
+                    id: skBadge
+                    x: 54 * sheet.u
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 78 * sheet.u; height: 34 * sheet.u; radius: 10 * sheet.u
+                    color: Theme.skeleton
+                }
+                Column {
+                    x: 54 * sheet.u + 104 * sheet.u + 16 * sheet.u
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 12 * sheet.u
+                    Rectangle { width: (list.width - 260 * sheet.u) * 0.62; height: 22 * sheet.u; radius: height / 2; color: Theme.skeleton }
+                    Rectangle { width: (list.width - 260 * sheet.u) * 0.34; height: 16 * sheet.u; radius: height / 2; color: Theme.skeleton }
+                }
+            }
+        }
     }
 
     SourcesHelp {

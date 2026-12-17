@@ -100,6 +100,10 @@
             <translation>Nova epizoda %1</translation>
         </message>
         <message>
+            <source>Play Trailer</source>
+            <translation>Pusti trejler</translation>
+        </message>
+        <message>
             <source>Play</source>
             <translation>Pusti</translation>
         </message>
@@ -1047,6 +1051,10 @@
         <message>
             <source>Added %1</source>
             <translation>Dodato: %1</translation>
+        </message>
+        <message>
+            <source>Exit Full Screen</source>
+            <translation>Izađi iz celog ekrana</translation>
         </message>
         <message>
             <source>That file is too big</source>

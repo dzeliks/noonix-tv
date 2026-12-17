@@ -95,6 +95,10 @@ struct Session {
     stalled: f64,
     /// a lower quality was suggested for this title already
     slow_said: bool,
+    /// the source was picked by hand: kept as this title's file as soon as it plays
+    picked: bool,
+    /// the subtitle delay the core knows of (applied or kept); a different one at stop was set by hand
+    delay_ms: i64,
 }
 
 /// why playback isn't smooth, from what the player saw: "net" (it keeps waiting for data) or
@@ -245,6 +249,8 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         stalls: 0,
         stalled: 0.0,
         slow_said: false,
+        picked: args.get("picked").and_then(Value::as_bool).unwrap_or(false),
+        delay_ms: 0,
     });
     system::write_state(Some(json!({ "state": "loading", "title": item.title })));
     // what was picked by hand on this show's earlier episodes goes first
@@ -282,7 +288,7 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         })
         .unwrap_or_default();
 
-    let (id, item, profile, mut release, rel, local) = {
+    let (id, item, profile, mut release, rel, local, picked) = {
         let mut g = SESSION.lock().await;
         let s = g.as_mut().context("no playback session")?;
         s.duration = duration;
@@ -290,8 +296,14 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         s.release.fps = fps;
         s.release.duration = duration;
         s.output = output.clone();
-        (s.id, s.item.clone(), s.profile, s.release.clone(), s.rel.clone(), s.stream.local)
+        (s.id, s.item.clone(), s.profile, s.release.clone(), s.rel.clone(), s.stream.local, s.picked)
     };
+    // picked by hand: this title's file from now on, not only once watched to the end (a resume
+    // after leaving early comes back to it)
+    if picked && duration >= REAL_SECS {
+        let r = rel.clone();
+        store::with(move |c| matches::watched(c, &r, None)).await.ok();
+    }
     release.fps = fps;
     release.duration = duration;
 
@@ -512,11 +524,20 @@ async fn show_tracks(profile: i64, show: i64) -> Value {
 /// a track picked by hand: {kind: "audio", lang} or {kind: "sub", off}. episodes keep it for the
 /// show's next ones; a movie is its own thing
 pub async fn track_pick(args: &Value) -> Result<Value> {
-    let (profile, item) = {
+    let (profile, item, rel, picked) = {
         let g = SESSION.lock().await;
         let s = g.as_ref().context("nothing is playing")?;
-        (s.profile, s.item.clone())
+        let picked = match args.get("track").filter(|t| t.is_object()) {
+            Some(t) if args.get("kind").and_then(Value::as_str) == Some("sub") => track_sub(s, t),
+            _ => None,
+        };
+        (s.profile, s.item.clone(), s.rel.clone(), picked)
     };
+    // a subtitle picked by hand: the pair is kept right away (a quiet good, like watching it through),
+    // so leaving early and coming back brings the same file and subtitle
+    if let Some(sub) = picked {
+        store::with(move |c| matches::watched(c, &rel, Some(&sub))).await.ok();
+    }
     if item.kind != "episode" {
         return Ok(json!({}));
     }
@@ -558,6 +579,9 @@ pub async fn sub_changed(args: &Value) -> Result<Value> {
     };
     let Some(sub) = sub else { return Ok(json!({ "delayMs": 0 })) };
     let found = store::with(move |c| matches::offset_for(c, &rel, &sub)).await.unwrap_or(None);
+    if let Some(s) = SESSION.lock().await.as_mut() {
+        s.delay_ms = found.as_ref().map_or(0, |f| f.0);
+    }
     Ok(match found {
         // the ui translates the note (qml/CoreStrings.js) and fills in the args
         Some((ms, from)) => match from.as_deref().and_then(matches::episode_label) {
@@ -776,6 +800,14 @@ pub async fn stop(args: &Value) -> Result<Value> {
         s.duration = d;
     }
     let reason = args.get("reason").and_then(Value::as_str).unwrap_or("user");
+    // a timing changed by hand and never kept with OK (the app closed, the player left with it set):
+    // kept now, the next play of this pair starts with it
+    if let (Some(d), Some(sub)) = (args.get("subDelayMs").and_then(Value::as_i64), s.sub.clone()) {
+        if s.started && (d - s.delay_ms).abs() >= 50 {
+            let rel = s.rel.clone();
+            store::with(move |c| matches::set_offset(c, &rel, &sub, d)).await.ok();
+        }
+    }
     let frac = if s.duration > 0.0 { s.position / s.duration } else { 0.0 };
     // past the outro guess or at the end of file counts as watched
     let completed = s.duration > 0.0 && (frac >= COMPLETED || (reason == "eof" && frac > 0.5));
@@ -1209,8 +1241,9 @@ pub async fn pick_sub(args: &Value) -> Result<Value> {
 pub async fn match_offset(args: &Value) -> Result<Value> {
     let ms = args.get("ms").and_then(Value::as_i64).context("missing ms")?;
     let (rel, sub) = {
-        let g = SESSION.lock().await;
-        let s = g.as_ref().context("nothing is playing")?;
+        let mut g = SESSION.lock().await;
+        let s = g.as_mut().context("nothing is playing")?;
+        s.delay_ms = ms;
         (s.rel.clone(), s.sub.clone().context("no subtitles are on")?)
     };
     store::with(move |c| matches::set_offset(c, &rel, &sub, ms)).await?;

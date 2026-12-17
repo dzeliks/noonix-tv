@@ -138,7 +138,7 @@ final class DetailsModel: Identifiable {
     /// the episode the story talks about: the one in focus in the row, else the one continue plays
     var episodeShown: Item? {
         let eps = season?.episodes ?? []
-        if zone == .episodes, let e = eps[safe: episodeIndex] { return e }
+        if zone == .episodes || Platform.phone, let e = eps[safe: episodeIndex] { return e }
         guard item.kind == "episode" else { return nil }
         let t = playTarget
         return eps.first { $0.season == t.season && $0.episode == t.episode }
@@ -151,7 +151,7 @@ final class DetailsModel: Identifiable {
 
     /// the more info page over this one (InfoView): where a key is on it
     /// facts: nothing lit, the details under the cast in view (down from the cast)
-    enum InfoZone { case back, trailer, cast, facts }
+    enum InfoZone: String { case back, trailer, cast, facts }
     var infoOpen = false
     var infoZone = InfoZone.trailer
     var infoCast = 0
@@ -205,7 +205,11 @@ final class DetailsModel: Identifiable {
         }
     }
 
+    /// a show nobody here started yet: the trailer leads (the episodes below still play)
+    var trailerFirst: Bool { !isMovie && item.kind != "episode" && details?.started == false && canTrailer }
+
     var playLabel: String {
+        if trailerFirst { return L("Play Trailer") }
         guard details != nil else { return L("Play") }
         if isMovie { return startOver ? L("Resume") : L("Play") }
         let t = playTarget
@@ -214,12 +218,14 @@ final class DetailsModel: Identifiable {
 
     var seasons: [SeasonInfo] { details?.seasons ?? [] }
     var hasSeasons: Bool { !isMovie && !seasons.isEmpty }
+    /// the page's layout: a show's seasons and episodes hold their place (skeletons) while its details come
+    var seasonsRoom: Bool { !isMovie && (details == nil || !seasons.isEmpty) }
 
     func act(_ a: Action) {
         guard let app else { return }
         switch a {
         case .back: app.back()
-        case .play: app.play(playTarget)
+        case .play: if trailerFirst { playTrailer() } else { app.play(playTarget) }
         case .over:
             var t = playTarget
             t.start = 0
@@ -260,6 +266,8 @@ final class DetailsModel: Identifiable {
 
     func key(_ k: Key) {
         if infoOpen { infoKey(k); return }
+        // the title's own Play Trailer: only back, it ends it
+        if trailerOn { if k == .back { closeTrailer() }; return }
         switch zone {
         case .back:
             switch k {
@@ -324,6 +332,7 @@ extension Array {
 
 struct DetailsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.railRoom) private var railRoom
     let model: DetailsModel
     @State private var infoH: CGFloat
     @State private var identityH: CGFloat
@@ -365,7 +374,7 @@ struct DetailsView: View {
         let u = app.u, W = app.size.width, H = app.size.height
         let margin = Theme.plainMargin(u), rightM = Theme.rightMargin(u)
         let sp = self.sp
-        let shows = model.hasSeasons
+        let shows = model.seasonsRoom
         let episodesH = 400 * u * 9 / 16 + 150 * u
         // a movie: a story taller than the logo side takes its extra from up here (qml Details topRoom)
         let top = !shows ? max(headroom, H * 0.2 - max(0, infoH - identityH)) : max(headroom, H - edge - (infoH + underInfo))
@@ -439,6 +448,13 @@ struct DetailsView: View {
             if model.infoOpen {
                 InfoView(model: model).transition(.opacity)
             }
+            #if !os(tvOS)
+            // Play Trailer from the title itself (the info page has its own)
+            if model.trailerOn, !model.infoOpen, let s = d?.trailer?.url, let embed = TrailerEmbed.url(s) {
+                TrailerLayer(embed: embed, u: u, margin: margin) { model.closeTrailer() }
+                    .transition(.opacity)
+            }
+            #endif
         }
         .onChange(of: model.zone) { old, _ in heldY = Input.pointerHolds ? heldY ?? yFor(old) : nil }
         .onChange(of: PointerMode.shared.on) { _, on in if !on { heldY = nil } }
@@ -470,7 +486,7 @@ struct DetailsView: View {
         let H = app.size.height
         let idSpacing = (tight ? 14 : 20) * u
         // tight: as tall as what's left over the episode row (never under 90)
-        let logoH = !tight ? 226 * u : !model.hasSeasons ? 170 * u
+        let logoH = !tight ? 226 * u : !model.seasonsRoom ? 170 * u
             : max(90 * u, min(200 * u, H - edge - headroom - underInfo - idSpacing - metaH))
         let logoPad = (tight ? 8 : 16) * u
         // the back button top left would sit on the logo: it steps right of the button
@@ -479,7 +495,7 @@ struct DetailsView: View {
         // tight with episodes: as many plot lines as fit above them (two at least)
         let fixedH = (34 + 14 + 26 + 14 + 26 + 14) * u
         let room = H - edge - headroom - underInfo + lend - fixedH
-        let plotLines = !tight ? 7 : !model.hasSeasons ? min(7, 4 + max(0, Int(((H * 0.2 - headroom) / (29 * u)).rounded(.down))))
+        let plotLines = !tight ? 7 : !model.seasonsRoom ? min(7, 4 + max(0, Int(((H * 0.2 - headroom) / (29 * u)).rounded(.down))))
             : max(2, min(7, Int(((room - 28 * u) / (29 * u)).rounded(.down))))
         // the identity column ends 40 before the story's (a narrow screen: the duo's outer one)
         let rightM = Theme.rightMargin(u)
@@ -599,6 +615,12 @@ struct DetailsView: View {
         ScrollView(.horizontal) {
         GlassGroup(spacing: 16 * u) {
         HStack(spacing: 16 * u * (tight ? 0.85 : 1)) {
+            // still coming: the pills' places
+            if model.seasons.isEmpty {
+                ForEach(0..<3, id: \.self) { _ in
+                    Capsule().fill(Theme.skeleton).frame(width: 190 * u * (tight ? 0.85 : 1), height: (tight ? 44 : 56) * u)
+                }
+            }
             ForEach(Array(model.seasons.enumerated()), id: \.offset) { i, s in
                 let sel = s.number == model.seasonNo
                 let foc = Theme.lit(app.sources == nil && model.zone == .seasons && model.seasonIndex == i, overSeason == i)
@@ -642,8 +664,10 @@ struct DetailsView: View {
 
     private func episodes(u: CGFloat, W: CGFloat, height: CGFloat) -> some View {
         let eps = model.season?.episodes ?? []
+        // a phone: the leftmost episode is always the lit one (its story above), the row rests on it
+        let phone = Platform.phone
         return ZStack(alignment: .topLeading) { CardStrip(items: eps, style: "episode", index: model.episodeIndex, focused: app.sources == nil && model.zone == .episodes, u: u, width: W,
-                         restSlot: 1, spacing: 44 * u,
+                         restSlot: phone ? 0 : 1, spacing: 44 * u,
                          labels: { e in
                              let n = e.episode ?? 0
                              let sub = [e.runtime.map { Theme.runtime($0) }, Theme.airDate(e.airDate)].compactMap { $0 }.filter { !$0.isEmpty }
@@ -653,11 +677,23 @@ struct DetailsView: View {
                          pastEnd: { model.stepSeason($0) },
                          tail: model.nextSeason.map { _ in L("Next Season") },
                          tailTap: { model.stepSeason(1) },
+                         snaps: phone,
                          point: { i in if model.zone != .episodes { model.zone = .episodes }; if model.episodeIndex != i { model.episodeIndex = i } },
                          activate: { i in model.playEpisode(i) })
             // another season: the whole row crossfades in at its start, no card slides across from the old one
             .id(model.season?.number ?? -1)
             .transition(.opacity)
+            // the first season still coming: its cards' places
+            if eps.isEmpty && model.season == nil {
+                HStack(alignment: .top, spacing: 44 * u) {
+                    ForEach(0..<max(1, Int((W / (444 * u)).rounded(.up))), id: \.self) { _ in SkeletonCard(style: "wide", cardW: 400 * u, u: u) }
+                }
+                .padding(.leading, railRoom ? Theme.margin(u) : Theme.plainMargin(u))
+                .frame(width: W, alignment: .leading)
+                .clipped()
+                .transition(.opacity)
+                .allowsHitTesting(false)
+            }
         }
         .animation(.easeInOut(duration: 0.22), value: model.season?.number)
         .frame(height: height, alignment: .top)

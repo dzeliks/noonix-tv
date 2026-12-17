@@ -23,6 +23,9 @@ FocusScope {
         opacity = 0
         closed()
     }
+    // the wheel / a touchpad over it (Details hands it on while this is open)
+    PageWheel { id: iwheel; view: flick }
+    function wheelScroll(w) { iwheel.scroll(w) }
     function playTrailer() {
         // android plays it in the app; elsewhere the browser does
         if (d && d.trailer && d.trailer.url && !Desktop.playTrailer(d.trailer.url)) Qt.openUrlExternally(d.trailer.url)
@@ -84,7 +87,7 @@ FocusScope {
         contentHeight: body.y + body.height + Math.max(64 * info.u, Theme.safeBottom + 32 * info.u)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
-        Behavior on contentY { enabled: !flick.moving; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        Behavior on contentY { enabled: !flick.moving && !iwheel.running; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
         Column {
             id: body
@@ -361,7 +364,12 @@ FocusScope {
         e.accepted = true
         if (zone === "back") {
             if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select) close()
-            else if (k === Qt.Key_Down || k === Qt.Key_Right) { zone = trailerTile.enabled ? "trailer" : castList.count ? "cast" : "back" }
+            else if (k === Qt.Key_Down || k === Qt.Key_Right) {
+                zone = trailerTile.enabled ? "trailer" : castList.count ? "cast" : "back"
+                // nothing to light below: down still shows the details
+                if (zone === "back" && k === Qt.Key_Down) flick.contentY = Math.max(0, flick.contentHeight - flick.height)
+                else if (zone === "cast") show(castList)
+            }
         } else if (zone === "trailer") {
             if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select) playTrailer()
             else if (k === Qt.Key_Up || k === Qt.Key_Left) { zone = "back"; flick.contentY = 0 }

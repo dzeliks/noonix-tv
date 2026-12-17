@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 
 // glass tab pill (tvos 26) with the profile on the left and the clock on the right. phones (Theme.rail):
 // a slim glass rail at the left edge instead, icons only, the profile face on top (like the iphone's)
@@ -220,6 +221,9 @@ FocusScope {
         if (near) return Math.max(0, Math.min(tabs.length - 1, i))
         return y >= railTop && i >= 0 && i < tabs.length ? i : -1
     }
+    // a tab's middle in the column, and the finger's y there while it holds the rail
+    function railTabMid(i) { return railTop + i * 92 * u + 44 * u }
+    property real lensFinger: 0
     function railGo(i) {
         if (index === i) return
         index = i
@@ -316,10 +320,9 @@ FocusScope {
                         anchors.centerIn: parent
                         width: parent.width - 16 * nav.u; height: parent.height - 4 * nav.u
                         radius: height / 2
-                        color: railTab.focusLit ? "white" : Qt.rgba(1, 1, 1, railTab.on ? (nav.railLens >= 0 ? 0.24 : 0.16) : 0)
-                        scale: railTab.on && nav.railLens >= 0 ? 1.04 : 1
+                        // held: the lens is the mark (railLensDrop), the pill steps aside
+                        color: railTab.focusLit ? "white" : Qt.rgba(1, 1, 1, railTab.on && nav.railLens < 0 ? 0.16 : 0)
                         Behavior on color { ColorAnimation { duration: 160 } }
-                        Behavior on scale { NumberAnimation { duration: 160 } }
                     }
                     Symbol {
                         x: (Theme.railW * nav.u - width) / 2
@@ -354,6 +357,7 @@ FocusScope {
             onPressAndHold: function (m) {
                 var i = nav.railTabAt(m.y, false)
                 if (i < 0) return
+                nav.lensFinger = m.y
                 nav.railLens = i
                 nav.railOpen = true
                 Desktop.haptic("pop")
@@ -362,9 +366,11 @@ FocusScope {
                 if (nav.railLens < 0) {
                     if (Math.abs(m.y - sy) <= 10 * nav.u || sy < nav.railTop) return
                     nav.railOpen = true
+                    nav.lensFinger = m.y
                     nav.railLens = nav.railTabAt(m.y, true)
                     Desktop.haptic("select")
                 } else {
+                    nav.lensFinger = m.y
                     var i = nav.railTabAt(m.y, true)
                     if (i !== nav.railLens) { nav.railLens = i; Desktop.haptic("select") }
                 }
@@ -372,6 +378,8 @@ FocusScope {
             onReleased: function (m) {
                 if (nav.railLens >= 0) {
                     var i = nav.railLens
+                    // the drop springs onto the tab as it fades
+                    nav.lensFinger = nav.railTabMid(i)
                     nav.railLens = -1
                     nav.railGo(i)
                     nav.railShow(1400)
@@ -386,6 +394,64 @@ FocusScope {
                 else { Desktop.haptic("select"); nav.railGo(t); if (nav.tabs[t].id === "search") nav.railClose(); else nav.railShow() }
             }
             onCanceled: { nav.railLens = -1; nav.railShow(1400) }
+        }
+    }
+
+    // the held lens: a drop of clear glass of our own (no system material, nothing blurred live): it
+    // follows the finger up and down, springs a little behind it and stretches with the speed, what's
+    // under it comes up larger and bends in at its rim (shaders/lens.frag over a copy of the rail, made
+    // only while it's held). only position and scale move per frame
+    ShaderEffectSource {
+        id: railTex
+        sourceItem: rail
+        live: railDrop.visible
+        recursive: false
+        hideSource: false
+        visible: false
+        // one size for the rail's whole widening (no new texture per frame of it)
+        textureSize: Qt.size(Math.ceil(352 * nav.u * Theme.dpr), Math.ceil(rail.height * Theme.dpr))
+    }
+    Item {
+        id: railDrop
+        readonly property bool held: nav.railLens >= 0
+        visible: Theme.railK > 0 && opacity > 0
+        opacity: held ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: railDrop.held ? 110 : 220; easing.type: Easing.OutCubic } }
+        readonly property real over: 12 * nav.u
+        width: rail.width + 2 * over
+        height: 88 * nav.u + 20 * nav.u
+        x: rail.x - over
+        readonly property real lo: nav.railTabMid(0)
+        readonly property real hi: nav.railTabMid(Math.max(0, nav.tabs.length - 1))
+        readonly property real goal: rail.y + railCol.y + Math.max(lo - 14 * nav.u, Math.min(hi + 14 * nav.u, nav.lensFinger)) - height / 2
+        y: goal
+        Behavior on y { enabled: railDrop.visible; SpringAnimation { spring: 7; damping: 0.42; epsilon: 0.25 } }
+        // how far it trails the finger: a liquid stretch along the way it goes
+        readonly property real lag: Math.min(1, Math.abs(goal - y) / (110 * nav.u))
+        transform: Scale {
+            origin.x: railDrop.width / 2; origin.y: railDrop.height / 2
+            xScale: (railDrop.held ? 1 : 0.92) * (1 - 0.06 * railDrop.lag)
+            yScale: (railDrop.held ? 1 : 0.92) * (1 + 0.12 * railDrop.lag)
+            Behavior on xScale { NumberAnimation { duration: 140 } }
+        }
+        RectangularShadow {
+            anchors.fill: parent
+            anchors.margins: 6 * nav.u
+            radius: height / 2
+            offset.y: 8 * nav.u
+            blur: 26 * nav.u
+            color: Qt.rgba(0, 0, 0, 0.32)
+        }
+        ShaderEffect {
+            anchors.fill: parent
+            property variant src: railTex
+            property size size: Qt.size(width, height)
+            property point center: Qt.point(railDrop.x + width / 2 - rail.x, railDrop.y + height / 2 - rail.y)
+            property size srcSize: Qt.size(rail.width, rail.height)
+            property real mag: 1.14
+            property real bend: 0.16
+            property real px: 1 / Theme.dpr
+            fragmentShader: "qrc:/shaders/lens.frag.qsb"
         }
     }
 }

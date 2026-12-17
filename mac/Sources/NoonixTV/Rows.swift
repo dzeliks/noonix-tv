@@ -12,6 +12,8 @@ struct Card: View {
     var posterW: CGFloat?
     /// waiting out its undo time: the cover pulls in, a line round the border drains
     var removal: Removal?
+    /// phones' episodes: the one whose story shows, a ring with no lift (CardStrip snaps)
+    var outlined = false
     @State private var me = UUID()
     @Environment(\.pageLive) private var pageLive
     private var lifted: Bool { focused && (!PointerMode.shared.on || PointerMode.shared.onCard) }
@@ -57,7 +59,7 @@ struct Card: View {
             }
             // a thin white line with the lift, for the remote / pad / keyboard only (qml FocusRing)
             .overlay {
-                let ring = lifted && !removing && !PointerMode.shared.on && !Theme.touch
+                let ring = (lifted && !PointerMode.shared.on && !Theme.touch || outlined) && !removing
                 RoundedRectangle(cornerRadius: 18 * u).strokeBorder(.white, lineWidth: 2.5 * u)
                     .opacity(ring ? 1 : 0)
                     .animation(.easeOut(duration: 0.18), value: ring)
@@ -190,12 +192,16 @@ struct CardStrip: View {
     /// a row that loads on: more to come (a spinner after the last card), and the ask for it
     var more = false
     var loadMore: (() -> Void)? = nil
+    /// phones' episodes: a finger's scroll comes to rest on a card's edge and that leftmost card is the
+    /// lit one (point), outlined once it stands still; the last one can come to the left edge too
+    var snaps = false
     let point: (Int) -> Void
     let activate: (Int) -> Void
 
     private var cardW: CGFloat { style == "poster" ? posterW ?? 214 * u : 400 * u }
     private var cardH: CGFloat { style == "poster" ? cardW * 1.5 : 400 * u * 9 / 16 + 92 * u }
     private var step: CGFloat { cardW + spacing }
+    @Environment(\.pageLive) private var pageLive
     @Environment(\.railRoom) private var railRoom
     private var margin: CGFloat { railRoom ? Theme.margin(u) : Theme.plainMargin(u) }
     /// the right side: the rail's room is on the left only (the row ends in line with the page's text)
@@ -210,11 +216,16 @@ struct CardStrip: View {
     /// a page arrow's way: every card between the two pages stays built while it slides (only the new
     /// page's cards appearing in place read as cards sliding over each other)
     @State private var trail: Range<Int>?
+    /// a finger on it or the row still gliding (snaps): no ring until it rests
+    @State private var moving = false
     private var pointer: PointerMode { .shared }
 
     private var tailW: CGFloat { tail != nil ? 240 * u + spacing : more ? 120 * u + spacing : 0 }
 
-    private var endPx: CGFloat { max(0, CGFloat(items.count) * step - spacing + tailW + margin + rightMargin - width) }
+    private var endPx: CGFloat {
+        let fit = max(0, CGFloat(items.count) * step - spacing + tailW + margin + rightMargin - width)
+        return snaps ? max(fit, CGFloat(max(0, items.count - 1)) * step) : fit
+    }
     private var lastFirst: Int { Int((endPx / step - 0.01).rounded(.up)) }
     /// how far the row slides for a first card: whole cards, but a row ending in the next season's
     /// tile stops with the tile flush at the right edge (in line with the story), not a card short of it
@@ -280,7 +291,8 @@ struct CardStrip: View {
             ForEach(range.map { ($0, items[$0]) }, id: \.1.id) { i, it in
                 let l = labels?(it)
                 Card(media: it, style: style, focused: focused && i == index, u: u, label: l?.0, sublabel: l?.1,
-                     posterW: posterW, removal: undoable ? AppModel.current?.removal(it) : nil)
+                     posterW: posterW, removal: undoable ? AppModel.current?.removal(it) : nil,
+                     outlined: snaps && !moving && i == index)
                     .overlay(alignment: .topTrailing) {
                         if badge?(it) == true {
                             Circle().fill(Color.black.opacity(0.55))
@@ -364,10 +376,27 @@ struct CardStrip: View {
         // a finger down here: a sideways drag moves this row (Touch)
         .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
             if Touch.claimed !== side { side.past = pastEnd; Touch.claimed = side }
+            if snaps, !moving {
+                moving = true
+                side.snap = step
+                side.landed = { y in
+                    moving = false
+                    point(max(0, min(items.count - 1, Int((y / max(1, step)).rounded()))))
+                }
+            }
+        }.onEnded { _ in
+            guard snaps else { return }
+            // the pan's own end throws it (Touch): a moment later it's gliding, or it needs the nudge
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                guard !side.gliding else { return }
+                if side.y != nil { side.settle() } else { moving = false }
+            }
         })
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midY } action: { y in
-            if Touch.testing { Touch.testRows[ObjectIdentifier(side)] = (y, side) }
+            if Touch.testing { Touch.testRows[ObjectIdentifier(side)] = pageLive ? (y, side) : nil }
         }
+        // a page kept under another one: its rows aren't the dev verbs' (hdrag/hfling)
+        .onChange(of: pageLive) { _, live in if Touch.testing, !live { Touch.testRows[ObjectIdentifier(side)] = nil } }
         .onDisappear { if Touch.testing { Touch.testRows[ObjectIdentifier(side)] = nil } }
         #endif
         .animation(!side.free ? Theme.slide : nil, value: first)

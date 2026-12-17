@@ -226,7 +226,7 @@ final class MPVPlayer {
         #endif
     }
 
-    func play(_ target: PlayTarget, stream: [String: Any]) async {
+    func play(_ target: PlayTarget, stream: [String: Any], picked: Bool = false) async {
         release?.cancel()
         guard create() else { state = .failed(L("The player could not start.")); return }
         stopTicks()
@@ -244,7 +244,7 @@ final class MPVPlayer {
         position = 0
         exactPosition = 0
         duration = 0
-        var args: [String: Any] = ["kind": target.kind, "tmdb": target.tmdb, "stream": stream]
+        var args: [String: Any] = ["kind": target.kind, "tmdb": target.tmdb, "stream": stream, "picked": picked]
         if let s = target.season, let e = target.episode { args["season"] = s; args["episode"] = e }
         if let start = target.start { args["start"] = start }
         do {
@@ -388,7 +388,8 @@ final class MPVPlayer {
         command(["stop"])
         releaseLater()
         if session != 0 {
-            let args: [String: Any] = ["position": exactPosition, "duration": duration, "reason": reason]
+            let args: [String: Any] = ["position": exactPosition, "duration": duration, "reason": reason,
+                                       "subDelayMs": Int((subDelay * 1000).rounded())]
             session = 0
             // detached: on quit the main thread waits and a main-actor task would never run
             Task.detached { _ = try? await Core.shared.raw("playback.stop", args) }

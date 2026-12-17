@@ -14,7 +14,7 @@ enum Touch {
     /// a box that scrolls up and down by itself the finger went down on (a title's story)
     static var claimedV: PageScroll?
     /// test runs only (the keys fifo): each row's middle on screen, for hdrag/hfling
-    static let testing = ProcessInfo.processInfo.environment["NOONIX_KEYS"] != nil
+    static let testing = ProcessInfo.processInfo.environment["NOONIX_KEYS"] != nil || ProcessInfo.processInfo.environment["NOONIX_SCRIPT"] != nil
     static var testRows: [ObjectIdentifier: (y: CGFloat, row: PageScroll)] = [:]
     static func testRow(near y: CGFloat) -> PageScroll? { testRows.values.min { abs($0.y - y) < abs($1.y - y) }?.row }
 

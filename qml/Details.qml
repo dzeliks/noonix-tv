@@ -53,7 +53,7 @@ FocusScope {
     // the episode the story talks about: the one in focus in the row, else the one continue plays
     readonly property var episodeShown: {
         var eps = season ? season.episodes || [] : []
-        if (episodes.activeFocus && eps[episodes.currentIndex]) return eps[episodes.currentIndex]
+        if ((episodes.activeFocus || episodes.snaps) && eps[episodes.currentIndex]) return eps[episodes.currentIndex]
         if (!item || item.kind !== "episode") return null
         var t = playTarget()
         for (var i = 0; i < eps.length; ++i)
@@ -72,6 +72,7 @@ FocusScope {
     property bool wheeled: false
     PageWheel { id: wheel; view: scroller }
     function wheelScroll(w) {
+        if (infoOpen) { infoPage.wheelScroll(w); return }
         wheeled = true
         snap = true
         wheel.scroll(w)
@@ -99,6 +100,14 @@ FocusScope {
         }
     }
 
+    // a show nobody here started yet: the trailer leads (the episodes below still play)
+    readonly property bool trailerFirst: !isMovie && !!item && item.kind !== "episode" && !!details && details.started === false
+                                         && !!(details.trailer && details.trailer.url)
+    // the same as the info page's trailer tile
+    function playTrailer() {
+        var url = details && details.trailer ? details.trailer.url : ""
+        if (url && !Desktop.playTrailer(url)) Qt.openUrlExternally(url)
+    }
     function playTarget() {
         // !item: the page going away (its bindings run once more)
         if (isMovie || !item) return { kind: "movie", tmdb: tmdbId }
@@ -173,12 +182,14 @@ FocusScope {
                 })
             }
             if (page.comeBack && page.comeBack.zone === "episodes") episodes.currentIndex = Math.min(page.comeBack.episode, eps.length - 1)
+            // a phone: the lit one rests at the left edge
+            if (episodes.snaps) Qt.callLater(function () { episodes.restOn(episodes.currentIndex) })
             if (page.comeBack) page.landBack()
             if (swap) Qt.callLater(function () {
                 // where the keys would rest it, at once, then the fade
                 var step = page.cardW + episodes.spacing
                 var end = episodes.originX + episodes.contentWidth - episodes.width + episodes.rightMargin
-                episodes.contentX = Math.min(end, episodes.originX - episodes.leftMargin + Math.max(0, episodes.currentIndex - 1) * step)
+                episodes.contentX = Math.min(end, episodes.originX - episodes.leftMargin + Math.max(0, episodes.currentIndex - (episodes.snaps ? 0 : 1)) * step)
                 epIn.restart()
             })
         })
@@ -337,6 +348,16 @@ FocusScope {
                         loading: !page.details
                         title: page.details ? page.details.title : (page.item ? page.item.showTitle || page.item.title || "" : "")
                         titleSize: (page.tight ? 56 : 72) * page.u
+                        // the details still coming: the logo's place
+                        Rectangle {
+                            visible: !page.details
+                            x: (parent.width - width) / 2
+                            y: (parent.height - parent.bottomPad - height) / 2
+                            width: parent.width * 0.72
+                            height: Math.min(120 * page.u, (parent.height - parent.bottomPad) * 0.6)
+                            radius: 26 * page.u
+                            color: Theme.skeleton
+                        }
                     }
                     MetaLine {
                         id: metaLine
@@ -344,6 +365,12 @@ FocusScope {
                         details: page.details
                         // up to the story
                         maxWidth: story.x - identity.x - 24 * page.u
+                        Rectangle {
+                            visible: !page.details
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 380 * page.u; height: 24 * page.u; radius: height / 2
+                            color: Theme.skeleton
+                        }
                     }
                 }
 
@@ -502,6 +529,16 @@ FocusScope {
                             return c.length ? qsTr("Starring %1").arg(c.join(", ")) : ""
                         }
                     }
+                    // the details still coming: the story's lines
+                    Column {
+                        visible: !page.details
+                        width: parent.width
+                        spacing: 14 * page.u
+                        Repeater {
+                            model: [0.92, 1, 0.96, 0.6]
+                            Rectangle { required property real modelData; width: parent.width * modelData; height: 22 * page.u; radius: height / 2; color: Theme.skeleton }
+                        }
+                    }
                     Text {
                         id: netLine
                         width: parent.width
@@ -545,13 +582,14 @@ FocusScope {
                         focus: true
                         icon: "play"
                         text: {
+                            if (page.trailerFirst) return qsTr("Play Trailer")
                             if (!page.details) return qsTr("Play")
                             if (page.isMovie) return page.details.position > 60 ? qsTr("Resume") : qsTr("Play")
                             var t = page.playTarget()
                             return (t.season === 1 && t.episode === 1 ? qsTr("Play") : qsTr("Continue")) + "  S" + t.season + " E" + t.episode
                         }
                         KeyNavigation.right: overBtn.visible ? overBtn : srcBtn
-                        onClicked: page.play(page.playTarget(), null)
+                        onClicked: if (page.trailerFirst) page.playTrailer(); else page.play(page.playTarget(), null)
                     }
                     GlassButton {
                         id: overBtn
@@ -624,7 +662,8 @@ FocusScope {
             // seasons: text pills
             ListView {
                 id: seasonsRow
-                visible: !page.isMovie && page.details && (page.details.seasons || []).length > 0
+                // a show's details still coming: the row already holds its place (skeleton pills), nothing jumps
+                visible: !page.isMovie && !!page.item && (!page.details || (page.details.seasons || []).length > 0)
                 x: Theme.margin
                 width: page.width - Theme.margin
                 height: visible ? (page.tight ? 46 : 60) * page.u : 0
@@ -659,7 +698,21 @@ FocusScope {
                         font { family: Theme.display; pixelSize: 25 * page.bu; weight: Font.DemiBold }
                     }
                 }
-                Keys.onReturnPressed: page.loadSeason(seasons[currentIndex].number)
+                Row {
+                    visible: seasonsRow.count === 0
+                    spacing: seasonsRow.spacing
+                    Repeater {
+                        model: [190, 190, 190]
+                        Rectangle {
+                            required property real modelData
+                            width: modelData * page.bu
+                            height: (page.tight ? 44 : 56) * page.u
+                            radius: height / 2
+                            color: Theme.skeleton
+                        }
+                    }
+                }
+                Keys.onReturnPressed: if (seasons.length) page.loadSeason(seasons[currentIndex].number)
                 Keys.onUpPressed: { actions.forceActiveFocus(); scroller.contentY = 0 }
                 Keys.onDownPressed: episodes.forceActiveFocus()
             }
@@ -673,8 +726,36 @@ FocusScope {
                 height: visible ? page.cardW * 9 / 16 + 150 * page.u : 0
                 orientation: ListView.Horizontal
                 leftMargin: Theme.margin
-                rightMargin: Theme.sideMargin
+                // a phone: the last card can come to the left edge too (it's the lit one there)
+                rightMargin: snaps ? Math.max(Theme.sideMargin, width - Theme.margin - page.cardW) : Theme.sideMargin
                 spacing: 44 * page.u
+                // phones: the leftmost episode is always the lit one (its story above). a finger's scroll comes to
+                // rest on a card's edge, then it's lit (ring, story) once it stands still
+                readonly property bool snaps: Desktop.phone
+                property bool resting: true
+                readonly property real stepX: page.cardW + spacing
+                function xFor(i) { return originX - leftMargin + i * stepX }
+                function restOn(i) { snapAnim.stop(); contentX = Math.min(xFor(i), originX + contentWidth + rightMargin - width); resting = true }
+                function settle() {
+                    var i = Math.max(0, Math.min(count - 1, Math.round((contentX - originX + leftMargin) / stepX)))
+                    snapAnim.to = xFor(i)
+                    snapAnim.lit = i
+                    snapAnim.restart()
+                }
+                NumberAnimation {
+                    id: snapAnim
+                    property int lit: 0
+                    target: episodes; property: "contentX"; duration: 220; easing.type: Easing.OutCubic
+                    onFinished: {
+                        // the list scrolls to its current item at once: kept where it is
+                        var x = episodes.contentX
+                        episodes.currentIndex = lit
+                        episodes.contentX = x
+                        episodes.resting = true
+                    }
+                }
+                onMovementStarted: if (snaps) { snapAnim.stop(); resting = false }
+                onMovementEnded: if (snaps && !snapAnim.running) settle()
                 readonly property var eps: page.season ? page.season.episodes || [] : []
                 model: eps.length
                 cacheBuffer: (Theme.lowMemory ? 500 : 1200) * page.u
@@ -686,6 +767,18 @@ FocusScope {
                 highlightMoveDuration: 380
                 highlightMoveVelocity: -1
                 onActiveFocusChanged: if (activeFocus && !Input.pointing) scroller.contentY = 0
+                // the season still coming (first open): its cards' places, the same size
+                Row {
+                    // on the view itself (an empty list's content isn't moved by its margin)
+                    parent: episodes
+                    x: episodes.leftMargin
+                    visible: episodes.count === 0
+                    spacing: episodes.spacing
+                    Repeater {
+                        model: Math.ceil(episodes.width / (page.cardW + episodes.spacing))
+                        Skeleton { style: "wide"; cardW: page.cardW }
+                    }
+                }
                 delegate: Item {
                     required property int index
                     readonly property var modelData: episodes.eps[index] || ({})
@@ -700,6 +793,7 @@ FocusScope {
                             sublabel: [modelData.runtime ? Theme.runtime(modelData.runtime) : "", modelData.airDate ? Qt.formatDate(new Date(modelData.airDate), "d MMM yyyy") : ""].filter(function (x) { return x }).join("  ·  ")
                         })
                         focused: parent.ListView.isCurrentItem && episodes.activeFocus
+                        outlined: episodes.snaps && episodes.resting && parent.ListView.isCurrentItem
                     }
                     Rectangle {
                         visible: modelData.watched === true

@@ -970,7 +970,7 @@ final class AppModel {
         fallbacks = []
         let f = FinderModel(target: t)
         finder = f
-        if let stream { begin(stream); return }
+        if let stream { begin(stream, picked: true); return }
         Task {
             try? await Task.sleep(for: .milliseconds(350))
             if finder === f { f.shown = true }
@@ -991,12 +991,13 @@ final class AppModel {
         }
     }
 
-    private func begin(_ stream: [String: Any]) {
+    /// picked: chosen by hand in the sources list (the core keeps it as the title's file right away)
+    private func begin(_ stream: [String: Any], picked: Bool = false) {
         guard let t = playTarget else { return }
         finder?.starting(stream)
         playing = true
         watchStart(stream)
-        Task { await player.play(t, stream: stream) }
+        Task { await player.play(t, stream: stream, picked: picked) }
     }
 
     @ObservationIgnored var startWatch: Task<Void, Never>?
