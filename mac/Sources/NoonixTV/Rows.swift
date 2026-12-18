@@ -226,6 +226,7 @@ struct CardStrip: View {
         let fit = max(0, CGFloat(items.count) * step - spacing + tailW + margin + rightMargin - width)
         return snaps ? max(fit, CGFloat(max(0, items.count - 1)) * step) : fit
     }
+    #if os(iOS)
     /// a finger down on the row: it's this row's, and a row that rests on a card gets ready to
     private func fingerDown() {
         if Touch.claimed !== side { side.past = pastEnd; Touch.claimed = side }
@@ -239,6 +240,7 @@ struct CardStrip: View {
             }
         }
     }
+    #endif
     private var lastFirst: Int { Int((endPx / step - 0.01).rounded(.up)) }
     /// how far the row slides for a first card: whole cards, but a row ending in the next season's
     /// tile stops with the tile flush at the right edge (in line with the story), not a card short of it

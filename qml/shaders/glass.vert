@@ -26,6 +26,7 @@ layout(std140, binding = 0) uniform buf {
     float texelY;
     float backdropOn;
     float soft;
+    vec4 selfUv;        // where the item sits on screen (uv x, y, w, h): for a copy of it in a layer it fills; 0 = unused
 };
 #define size vec2(w, h)
 #define screenTexel vec2(texelX, texelY)
@@ -40,4 +41,12 @@ void main()
     float top = (qt_Matrix * vec4(0.0, 0.0, 0.0, 1.0)).y;
     float bottom = (qt_Matrix * vec4(0.0, size.y, 0.0, 1.0)).y;
     screenUv = vec2(gl_Position.x * 0.5 + 0.5, 0.5 + gl_Position.y * (top > bottom ? -0.5 : 0.5));
+    // drawn into a layer of its own (the rail lens's copy): the layer is all of it, not the screen, so the
+    // backdrop comes from where the item really is
+    if (selfUv.z > 0.0) {
+        vec4 a = qt_Matrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vec4 b = qt_Matrix * vec4(size, 0.0, 1.0);
+        if (abs(abs(b.x - a.x) - 2.0) < 0.01 && abs(abs(b.y - a.y) - 2.0) < 0.01)
+            screenUv = selfUv.xy + qt_MultiTexCoord0 * selfUv.zw;
+    }
 }

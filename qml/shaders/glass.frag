@@ -28,6 +28,7 @@ layout(std140, binding = 0) uniform buf {
     float texelY;
     float backdropOn;   // 0: no stream yet -> plain dark glass, 0.25: video shows through unfrosted, -1: wait
     float soft;         // 0..1: frost from the Gaussian-blurred copy instead of the mip taps
+    vec4 selfUv;        // where the item sits on screen (uv x, y, w, h): for a copy of it in a layer it fills; 0 = unused
 };
 #define size vec2(w, h)
 #define screenTexel vec2(texelX, texelY)

@@ -258,6 +258,11 @@ FocusScope {
         id: rail
         visible: Theme.railK > 0
         kind: "panel"
+        // the lens copies the rail into a texture of its own: the glass there still frosts what's behind it
+        selfUv: {
+            var p = mapToItem(null, 0, 0), q = x + y + width + height
+            return Qt.vector4d(p.x / Math.max(1, win.width), p.y / Math.max(1, win.height), width / Math.max(1, win.width), height / Math.max(1, win.height))
+        }
         // in from a little to the left as it fades in
         x: Theme.safeLeft + 24 * nav.u - (1 - Theme.railK) * 48 * nav.u
         y: ((nav.parent ? nav.parent.height : 1080 * nav.u) - height + railClock.implicitHeight + nav.railGap) / 2
