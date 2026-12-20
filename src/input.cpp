@@ -126,6 +126,14 @@ void pictureFromJava(JNIEnv *, jclass, jstring path)
     }, Qt::QueuedConnection);
 }
 
+void trailerFromJava(JNIEnv *, jclass)
+{
+    QMetaObject::invokeMethod(padTarget, [] {
+        if (padTarget)
+            emit padTarget->trailerEnded();
+    }, Qt::QueuedConnection);
+}
+
 void fileFromJava(JNIEnv *, jclass, jstring tag, jstring path)
 {
     const QString t = QJniObject(tag).toString();
@@ -211,7 +219,8 @@ Input::Input(Remote *remote, QObject *parent)
     const JNINativeMethod methods[] = {
         {"padButton", "(Ljava/lang/String;ZLjava/lang/String;)V", reinterpret_cast<void *>(padFromJava)},
         {"picturePicked", "(Ljava/lang/String;)V", reinterpret_cast<void *>(pictureFromJava)},
-        {"filePicked", "(Ljava/lang/String;Ljava/lang/String;)V", reinterpret_cast<void *>(fileFromJava)}};
+        {"filePicked", "(Ljava/lang/String;Ljava/lang/String;)V", reinterpret_cast<void *>(fileFromJava)},
+        {"trailerEnded", "()V", reinterpret_cast<void *>(trailerFromJava)}};
     QJniEnvironment().registerNativeMethods("io/github/dzeliks/noonixtv/NoonixActivity", methods, std::size(methods));
     // a phone or tablet starts on touch (no focus marks before the first tap); a tv on the remote
     const QJniObject pm = QJniObject(QNativeInterface::QAndroidApplication::context())

@@ -30,8 +30,6 @@ import { SUB_SIZES, sizeName } from "./settings"
 const DUD_SECS = 90
 
 const saveEvery = 10000
-/** the countdown before the next episode, from the end */
-const nextSecs = 10
 /** a source that hasn't started in this long is passed over */
 const startWait = 25000
 /** fit or fill: kept for the run of the app, like the other clients */
@@ -431,8 +429,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         time(): void {
             if (seekTo < 0) drawBar()
             checkSkip()
-            const left = video.duration() - video.time()
-            if (req.item.kind === "show" && started && !nextOff && left > 0 && left <= nextSecs + 0.5 && nextLeft < 0) upNext()
+            if (req.item.kind === "show" && started && !nextOff && nextLeft < 0 && video.time() >= nextAt()) upNext()
         },
         ended(): void {
             platform.keepAwake(false)
@@ -681,8 +678,20 @@ export function playerScreen(app: App, first: PlayReq): Screen {
 
     // ---- up next
 
+    /** Settings › Next episode after the credits start (or the last 50 s when they start later or aren't
+     *  known), never later than 5 s before the end (qml Osd.nextAt) */
+    function nextAt(): number {
+        const d = video.duration()
+        if (!(d > 0)) return Infinity
+        let t = d > 300 ? d - 50 : Infinity
+        for (let i = 0; i < segs.length; i++) if (segs[i].kind === "outro") t = Math.min(t, segs[i].start)
+        // short videos: the last seconds as before
+        if (!isFinite(t)) t = d - 10
+        return Math.min(t + settings.all().nextSecs, Math.max(t, d - 5))
+    }
+
     function upNext(): void {
-        nextLeft = nextSecs
+        nextLeft = 1
         findNext().then(function (n) {
             if (!alive || !n) { nextLeft = -1; nextOff = true; return }
             nextReq = n
@@ -1254,7 +1263,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         let hit: skip.Segment | null = null
         for (let i = 0; i < segs.length; i++) if (t >= segs[i].start && t < segs[i].end - 1) hit = segs[i]
         // the credits hand over to up next when there's a next episode
-        if (hit && hit.kind === "outro" && nextOff) hit = null
+        if (hit && hit.kind === "outro" && (nextOff || nextLeft >= 0)) hit = null
         const key = hit ? hit.kind + hit.start : ""
         const rel = hit ? Math.max(0, hit.end - 1 - t) : 0
         if (key !== skipKey) {

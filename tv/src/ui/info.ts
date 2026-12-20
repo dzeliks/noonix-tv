@@ -14,8 +14,9 @@ function money(n: number): string {
     return n >= 1e9 ? "$" + (n / 1e9).toFixed(1) + " B" : "$" + Math.round(n / 1e6) + " M"
 }
 
-/** trailerOnly: opened for its trailer (the title page's Play Trailer): it plays at once, back leaves */
-export function infoScreen(d: tmdb.Details, trailerOnly?: boolean): Screen {
+/** trailerOnly: opened for its trailer (the title page's Play Trailer): it plays at once, back leaves.
+ *  ended: a youtube trailer played to its end (Play Trailer goes on to the first episode) */
+export function infoScreen(d: tmdb.Details, trailerOnly?: boolean, ended?: () => void): Screen {
     const isMovie = d.kind === "movie"
     const cast = d.cast || []
     let zone: Zone = d.trailer ? "trailer" : cast.length ? "cast" : "none"
@@ -74,12 +75,31 @@ export function infoScreen(d: tmdb.Details, trailerOnly?: boolean): Screen {
     function playTrailer(): void {
         const t = d.trailer
         if (!t || playing) return
-        const src = t.site === "Vimeo" ? "https://player.vimeo.com/video/" + t.key + "?autoplay=1"
-            : "https://www.youtube.com/embed/" + t.key + "?autoplay=1&rel=0&playsinline=1"
-        playing = h("div.itrailer", null, h("iframe", { src: src, allow: "autoplay; fullscreen", allowfullscreen: true, frameborder: "0", tabindex: "-1" }))
+        const yt = t.site !== "Vimeo"
+        const src = !yt ? "https://player.vimeo.com/video/" + t.key + "?autoplay=1"
+            : "https://www.youtube.com/embed/" + t.key + "?autoplay=1&rel=0&playsinline=1&enablejsapi=1" + (/^https?:/.test(location.origin) ? "&origin=" + encodeURIComponent(location.origin) : "")
+        const frame = h("iframe", { src: src, allow: "autoplay; fullscreen", allowfullscreen: true, frameborder: "0", tabindex: "-1" }) as HTMLIFrameElement
+        playing = h("div.itrailer", null, frame)
         el.appendChild(playing)
+        // youtube's player only talks once it's told someone listens
+        if (yt && ended) {
+            frame.onload = function () {
+                if (frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*")
+            }
+            window.addEventListener("message", heard)
+        }
+    }
+    function heard(e: MessageEvent): void {
+        if (!playing || String(e.origin).indexOf("youtube") < 0) return
+        let m: any = null
+        try { m = typeof e.data === "string" ? JSON.parse(e.data) : e.data } catch (x) { return }
+        const st = !m ? null : m.event === "onStateChange" ? m.info : m.event === "infoDelivery" && m.info ? m.info.playerState : null
+        if (st !== 0) return
+        stopTrailer()
+        if (ended) ended()
     }
     function stopTrailer(): void {
+        window.removeEventListener("message", heard)
         if (!playing) return
         clear(playing)
         el.removeChild(playing)

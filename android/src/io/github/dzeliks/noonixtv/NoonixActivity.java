@@ -196,6 +196,8 @@ public class NoonixActivity extends QtActivity {
     // a file from the phone (an extension, subtitles): android hands out only a stream, so it's copied
     // into the app's cache. "" = none picked, "!big" = over max bytes, "!fail" = couldn't be read
     private static native void filePicked(String tag, String path);
+    // a trailer played to its end (Trailer: Play Trailer goes on to the first episode)
+    static native void trailerEnded();
     private static final int PICK_FILE = 8;
     private String pickTag = "";
     private long pickMax;

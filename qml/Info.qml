@@ -62,21 +62,27 @@ FocusScope {
     }
 
     // its own ground: the title's picture faint at the top, dark under the text
-    Rectangle { anchors.fill: parent; color: "#08080c" }
-    Art {
-        anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: parent.height * 0.7
-        radius: 0
-        opacity: 0.22
-        source: info.d ? (info.d.backdrop || "") : ""
-    }
-    Rectangle {
+    Item {
+        id: ground
         anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0.03, 0.03, 0.05, 0.55) }
-            GradientStop { position: 0.6; color: "#08080c" }
+        Rectangle { anchors.fill: parent; color: "#08080c" }
+        Art {
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            height: parent.height * 0.7
+            radius: 0
+            opacity: 0.22
+            source: info.d ? (info.d.backdrop || "") : ""
+        }
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(0.03, 0.03, 0.05, 0.55) }
+                GradientStop { position: 0.6; color: "#08080c" }
+            }
         }
     }
+    // the back button's glass: the window's copy carries the button itself and blurred it into itself
+    GlassSource { id: groundGlass; sourceItem: ground; live: info.visible }
     // nothing under it takes a press
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: function (w) { w.accepted = false } }
 
@@ -347,6 +353,7 @@ FocusScope {
         y: 40 * info.u
         size: 72
         icon: "chevronleft"
+        source: groundGlass
         lit: info.zone === "back" && info.activeFocus && !Theme.pointing
         onClicked: info.close()
     }

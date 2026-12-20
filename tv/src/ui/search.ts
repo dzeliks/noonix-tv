@@ -172,6 +172,8 @@ export function searchScreen(open: (it: tmdb.Item) => void): Screen {
             if (a === "left") step(r, -1)
             else if (a === "right") { if (!step(r, 1)) zone = "keys" }
             else if (a === "up" && rowAt === 1 && rows[0].items.length) rowAt = 0
+            // up out of the results: typing again (back does the same)
+            else if (a === "up") zone = "keys"
             else if (a === "down" && rowAt === 0 && rows[1].items.length) rowAt = 1
             else if (a === "ok") { const it = r.current(); if (it) open(it); return true }
             else if (a === "back") zone = "keys"

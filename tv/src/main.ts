@@ -25,6 +25,7 @@ import * as profiles from "./data/profiles"
 import { detailsScreen } from "./ui/details"
 import { exitPrompt } from "./ui/exitprompt"
 import { searchScreen } from "./ui/search"
+import { whatsNewScreen } from "./ui/whatsnew"
 
 declare const __VERSION__: string
 declare const __DEV__: boolean
@@ -177,6 +178,9 @@ function boot(): void {
     stage.appendChild(homeEl.el)
     glassBase()
     let ready = false
+    // a first run has nothing new to tell
+    const fresh = updates.notesFresh() && !setup.needed()
+    if (setup.needed()) updates.notesSeen()
     // more than one profile: who's watching, once a run (a switch reloads past it)
     let picked = false
     try { picked = sessionStorage.getItem("noonix:picked") === "1" } catch (e) { /* no session storage */ }
@@ -197,6 +201,8 @@ function boot(): void {
         ready = true
         // a while after start, once: a newer release on github
         setTimeout(function () { updates.announce(function (v) { app.toast(tr("%1 is out", "Noonix TV " + v)) }) }, 15000)
+        // updated since the last run: what's new, once (not over setup or the picker)
+        if (fresh) setTimeout(function () { if (screens.length === 1) push(whatsNewScreen(app), false) }, 3000)
         // the library's folders on network shares: new videos, every start
         if (library.on() && library.folders().length) setTimeout(function () { library.scan().catch(function () { /* a toast is too much here */ }) }, 4000)
     })

@@ -99,9 +99,15 @@ FocusScope {
         return null
     }
     readonly property bool nextReady: !!(Player.next && Player.next.stream)
-    // the next episode card: the outro, or the last 50 s when the outro starts later (or isn't known)
-    readonly property bool nearEnd: Player.duration > 300 && pos >= Player.duration - 50
-    readonly property bool nextUp: nextReady && (Player.state === "ended" || nearEnd || (!!segment && segment.kind === "outro"))
+    // the next episode card: Settings › Playback › Next episode after the outro starts (or the last 50 s when
+    // the outro starts later or isn't known), never later than 5 s before the end. it stays once it's up
+    readonly property real nextAt: {
+        var d = Player.duration, t = d > 300 ? d - 50 : Infinity
+        var segs = Player.segments || []
+        for (var i = 0; i < segs.length; ++i) if (segs[i].kind === "outro") t = Math.min(t, segs[i].start)
+        return isFinite(t) ? Math.min(t + win.nextSecs, Math.max(t, d - 5)) : Infinity
+    }
+    readonly property bool nextUp: nextReady && (Player.state === "ended" || pos >= nextAt)
     // the pill's own segment (or the next card): used once, it fades and stays away until another one
     readonly property string pillKey: nextUp ? "next" : segment ? segment.kind + segment.start : ""
     property string pillUsed: ""

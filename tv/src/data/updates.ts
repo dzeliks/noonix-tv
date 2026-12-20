@@ -32,3 +32,44 @@ export function announce(say: (version: string) => void): void {
         say(v)
     })
 }
+
+export interface NoteBlock { k: "p" | "h" | "li"; t: string; head?: string }
+
+/** release notes as plain blocks (core update::note_blocks): headings, items with their bold lead, lines */
+export function noteBlocks(body: string): NoteBlock[] {
+    function plain(t: string): string {
+        return t.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, "").trim()
+    }
+    const out: NoteBlock[] = []
+    body.split(/\r?\n/).forEach(function (line) {
+        const l = line.trim()
+        if (!l || l.indexOf("SHA256SUMS") >= 0 || l.indexOf("![") === 0) return
+        if (l.charAt(0) === "#") { out.push({ k: "h", t: plain(l.replace(/^#+/, "")) }); return }
+        const m = /^[-*] (.*)$/.exec(l)
+        if (!m) { out.push({ k: "p", t: plain(l) }); return }
+        const lead = /^\*\*(.+?)\*\*(.*)$/.exec(m[1].trim())
+        out.push(lead ? { k: "li", head: plain(lead[1]), t: plain(lead[2]) } : { k: "li", t: plain(m[1]) })
+    })
+    return out
+}
+
+/** this version's notes, kept once fetched */
+export function notes(): Promise<NoteBlock[]> {
+    return store.cached("notes:" + __VERSION__, 86400 * 365, function () {
+        return json({ url: "https://api.github.com/repos/dzeliks/noonix-tv/releases/tags/v" + __VERSION__, timeout: 15, retries: 0 }).then(function (v: any) {
+            return v && typeof v.body === "string" ? v.body : null
+        })
+    }).then(function (b) { return b ? noteBlocks(String(b)) : [] })
+}
+
+/** updated since the notes were last shown (a new install isn't). read at start, before latest() runs */
+export function notesFresh(): boolean {
+    const seen = store.get<string>("notesSeen", "")
+    if (seen) return seen !== __VERSION__ && newer(__VERSION__, seen)
+    // from before the notes: a run that looked for updates was there before this version
+    const before = store.cacheGet("update:tag", true) !== null || store.get<string>("updateTold", "") !== ""
+    if (!before) store.set("notesSeen", __VERSION__)
+    return before
+}
+
+export function notesSeen(): void { store.set("notesSeen", __VERSION__) }

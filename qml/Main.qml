@@ -76,6 +76,7 @@ Window {
     property bool autoLogin: false       // off: "who's watching?" after the launch splash
     property bool matchTipOff: true      // "don't show again" on the match tip (settings say otherwise)
     property int skipSecs: 10            // how long a skip button stays up unpressed (0: until its part ends)
+    property int nextSecs: 10            // the next episode card comes this long after the outro starts
     property bool matchTipShown: false   // ok: once per launch
     property bool tipPaused: false
     property bool switchingSource: false // "picture or sound problem": until the next source plays
@@ -122,6 +123,7 @@ Window {
             if (ok) win.autoLogin = !!d.auto_login
             if (ok) win.matchTipOff = !!d.match_tip_off
             if (ok && typeof d.skip_secs === "number") win.skipSecs = d.skip_secs
+            if (ok && typeof d.next_secs === "number") win.nextSecs = d.next_secs
             if (ok) Theme.lowMode = d.low_memory || "auto"
             // the core keeps playback to 1080p in low memory mode: it needs to know what automatic found
             if (ok && (d.low_ram === true) !== Desktop.lowRam) Api.call("settings.setApp", { key: "low_ram", value: Desktop.lowRam })
@@ -135,6 +137,7 @@ Window {
         Api.call("local.start", {})      // whatever this build brings along, in the background
         Api.call("library.scan", {})     // new files in the library folders
         updateCheck.start()
+        notesCheck.start()
         // a turn later: the player is wired to the core only after the qml has loaded
         if (Desktop.devPlay) Qt.callLater(function () { var dp = JSON.parse(Desktop.devPlay); win.startPlay(dp, dp.stream || null, null) })
     }
@@ -406,6 +409,12 @@ Window {
         // sheets a page opens (qr card, key entry): over the scene, never in it, or their
         // glass would blur their own white parts back in as a glow
         Item { id: sheetLayer; anchors.fill: parent; z: 50 }
+        WhatsNew {
+            id: whatsNew
+            parent: sheetLayer
+            anchors.fill: parent
+            onClosed: win.focusPage()
+        }
         Confirm {
             id: confirmClear
             parent: sheetLayer
@@ -441,6 +450,7 @@ Window {
             focusPage()
             return
         }
+        if (page === "search" && !nav.activeFocus && searchL.item && searchL.item.backToTyping()) return
         // a finger never sees the focus: back goes straight on
         if (!nav.activeFocus && !Theme.touch) { nav.forceActiveFocus(); return }
         if (page !== "home") { page = "home"; nav.forceActiveFocus(); return }
@@ -1672,6 +1682,22 @@ Window {
         id: reloginHint
         interval: 3000
         onTriggered: if (!win.videoUp && win.profile && win.profile.traktRelogin) toast.notify(qsTr("Sign in to Trakt once more: Settings › Accounts"))
+    }
+    // updated since the last run: what's new, once, when home is up (never over setup, the picker or a video)
+    function openWhatsNew() { whatsNew.open() }
+    Timer {
+        id: notesCheck
+        interval: 5000
+        property int tries: 0
+        onTriggered: {
+            if (win.videoUp || splash.visible || setupView.visible || profilePicker.visible || win.page !== "home" || win.detailStack.length) {
+                if (++tries < 60) restart()
+                return
+            }
+            Api.call("update.notes", {}, function (ok, d) {
+                if (ok && d.fresh && d.blocks && d.blocks.length && !win.videoUp) whatsNew.show(d)
+            })
+        }
     }
     // a new release: one quiet line after launch, never over a video
     Timer {

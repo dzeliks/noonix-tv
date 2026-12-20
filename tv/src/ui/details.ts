@@ -212,7 +212,11 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
             },
             run: function () {
                 // the info page's own trailer player, embedded; back comes straight here
-                if (trailerFirst() && details) { app.push(infoScreen(details, true), false); return }
+                if (trailerFirst() && details) {
+                    // played to its end: the first episode follows
+                    app.push(infoScreen(details, true, function () { app.pop(); if (up) app.play(req()) }), false)
+                    return
+                }
                 if (isMovie || up) app.play(req())
             } },
         { id: "restart", icon: function () { return "restart" }, show: resumable, label: function () { return tr("Start Over") },

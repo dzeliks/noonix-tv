@@ -17,6 +17,7 @@ import * as speed from "../data/speed"
 import * as profiles from "../data/profiles"
 import * as extensions from "../data/extensions"
 import { addByLink } from "./addsource"
+import { whatsNewScreen } from "./whatsnew"
 import * as store from "../data/store"
 import * as trakt from "../data/trakt"
 import * as subtitles from "../data/subs"
@@ -208,6 +209,12 @@ export function settingsScreen(app: App): Screen {
                     const steps = [5, 10, 15, 30, 0], at = steps.indexOf(settings.all().skipSecs)
                     settings.put("skipSecs", steps[(at + 1) % steps.length])
                 } },
+            { label: tr("Next episode"), value: function () { const n = settings.all().nextSecs; return n > 0 ? tr("%1 s", String(n)) : tr("Right away") },
+                hint: tr("When Next Episode shows up once the credits start"),
+                ok: function () {
+                    const steps = [0, 5, 10, 20, 30], at = steps.indexOf(settings.all().nextSecs)
+                    settings.put("nextSecs", steps[(at + 1) % steps.length])
+                } },
             { label: tr("Fast intro"), value: function () { return settings.all().fastIntro ? tr("On") : tr("Off") },
                 hint: tr("Opens without the launch animation"),
                 ok: function () { settings.put("fastIntro", !settings.all().fastIntro) } },
@@ -265,6 +272,8 @@ export function settingsScreen(app: App): Screen {
                     return latestSeen === undefined ? tr("Checking…") : latestSeen && updates.newer(latestSeen, __VERSION__) ? tr("%1 is out", latestSeen) : tr("Up to date")
                 }, hint: tr("Looks for a new version once a day") + ". " + tr("Install it from github.com/dzeliks/noonix-tv › Releases"),
                 ok: function () { /* nothing to run on a tv */ }, inert: true },
+            { label: tr("What's new"), value: function () { return "" }, hint: tr("The release notes for %1", __VERSION__),
+                ok: function () { app.push(whatsNewScreen(app), false) } },
             { label: tr("About"), value: function () { return "Noonix TV " + __VERSION__ + "  ·  " + platform.label + "  ·  Chromium " + platform.chrome },
                 ok: function () { /* nothing */ }, inert: true },
             { label: tr("License"), value: function () { return "GPL 3.0" },

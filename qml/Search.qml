@@ -169,9 +169,17 @@ FocusScope {
     }
     // up out of the results: the chips, the field, or the bar (the keyboard column is to the right)
     function upFromRows() {
-        if (osk) upFromTop()
+        // the glass keyboard: up goes back to typing (the bar is up from its top row)
+        if (osk) { zone = "keys"; keys.forceActiveFocus() }
         else if (chips.visible && !ime) { zone = "chips"; chips.forceActiveFocus() }
         else focusField()
+    }
+    // back in the results: typing again first (a remote alone had no short way there), then the bar
+    function backToTyping() {
+        if (Theme.touch || !search.activeFocus || zone === "keys" || zone === "field") return false
+        if (osk) { zone = "keys"; keys.forceActiveFocus() }
+        else focusField()
+        return true
     }
     // back from a title or the bar: where the focus was
     onActiveFocusChanged: {

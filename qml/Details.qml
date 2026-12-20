@@ -106,7 +106,20 @@ FocusScope {
     // the same as the info page's trailer tile
     function playTrailer() {
         var url = details && details.trailer ? details.trailer.url : ""
-        if (url && !Desktop.playTrailer(url)) Qt.openUrlExternally(url)
+        if (!url) return
+        // in the app: when it plays to its end, the first episode follows
+        if (Desktop.playTrailer(url)) thenFirst = page.trailerFirst ? details.id || true : null
+        else Qt.openUrlExternally(url)
+    }
+    property var thenFirst: null
+    Connections {
+        target: Input
+        function onTrailerEnded() {
+            if (page.thenFirst === null || !page.visible || !page.details) return
+            var go = page.thenFirst === (page.details.id || true)
+            page.thenFirst = null
+            if (go) page.play(page.playTarget(), null)
+        }
     }
     function playTarget() {
         // !item: the page going away (its bindings run once more)
@@ -396,8 +409,12 @@ FocusScope {
                         height: seasonsRow.visible ? 34 * page.u : implicitHeight
                         elide: Text.ElideRight
                         wrapMode: seasonsRow.visible ? Text.NoWrap : Text.WordWrap
-                        text: page.episodeShown ? qsTr("Season %1, Episode %2").arg(page.episodeShown.season).arg(page.episodeShown.episode)
-                                                  + (page.episodeShown.episodeTitle ? "  ·  " + page.episodeShown.episodeTitle : "")
+                        readonly property string epHead: page.episodeShown ? qsTr("Season %1, Episode %2").arg(page.episodeShown.season).arg(page.episodeShown.episode) : ""
+                        readonly property string epTitle: page.episodeShown ? page.episodeShown.episodeTitle || "" : ""
+                        // a long episode name goes whole into the story's first line instead of being cut
+                        readonly property bool titleFits: !epTitle || seasonsRow.visible === false || tagFit.advanceWidth <= width
+                        TextMetrics { id: tagFit; font: tagLine.font; text: tagLine.epHead + "  ·  " + tagLine.epTitle }
+                        text: page.episodeShown ? epHead + (epTitle && titleFits ? "  ·  " + epTitle : "")
                                                 : page.details ? page.details.tagline || "" : ""
                         color: Theme.fg
                         font { family: Theme.display; pixelSize: 26 * page.u; weight: Font.DemiBold }
@@ -439,7 +456,10 @@ FocusScope {
                                 onLineLaidOut: function (line) { storyShade.row(shadeRows, line) }
                                 y: plot.pad
                                 width: parent.width
-                                text: page.episodeShown && page.episodeShown.overview ? page.episodeShown.overview : page.details ? page.details.overview || "" : ""
+                                readonly property string plain: page.episodeShown && page.episodeShown.overview ? page.episodeShown.overview : page.details ? page.details.overview || "" : ""
+                                readonly property bool titled: !tagLine.titleFits
+                                textFormat: titled ? Text.StyledText : Text.PlainText
+                                text: !titled ? plain : "<b>" + Theme.escapeHtml(tagLine.epTitle) + "</b>" + (plain ? "<br>" + Theme.escapeHtml(plain) : "")
                                 color: Theme.fg
                                 opacity: 0.86
                                 font { family: Theme.text; pixelSize: 24 * page.u }
@@ -952,7 +972,7 @@ FocusScope {
         onClosed: infoBtn.forceActiveFocus()
     }
     readonly property bool infoOpen: infoPage.visible && infoPage.opacity > 0.5
-    function openInfo() { if (details) infoPage.open(details) }
+    function openInfo() { thenFirst = null; if (details) infoPage.open(details) }
     function closeInfo() { infoPage.close() }
     RoundButton {
         id: backButton

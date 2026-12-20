@@ -109,6 +109,10 @@ FocusScope {
         if (n <= 0) return qsTr("Until the part ends")
         return !full ? qsTr("%1 s").arg(n) : n === 10 ? qsTr("%1 seconds (default)").arg(n) : qsTr("%1 seconds").arg(n)
     }
+    function nextLabel(n, full) {
+        if (n <= 0) return qsTr("Right away")
+        return !full ? qsTr("%1 s").arg(n) : n === 10 ? qsTr("%1 seconds later (default)").arg(n) : qsTr("%1 seconds later").arg(n)
+    }
     function setApp(key, v) {
         var a = Object.assign({}, app); a[key] = v; app = a
         Api.call("settings.setApp", { key: key, value: v })
@@ -128,6 +132,13 @@ FocusScope {
         model: settings.sections
         spacing: 8 * settings.u
         keyNavigationEnabled: true
+        // keys keep the focused section well inside the screen and the list keeps up with them
+        // (the default 400 px/s glide fell behind and the last ones sat under the window's edge)
+        highlightRangeMode: Input.pointing ? ListView.NoHighlightRange : ListView.ApplyRange
+        preferredHighlightBegin: 80 * settings.u
+        preferredHighlightEnd: height - bottomMargin - 120 * settings.u
+        highlightMoveDuration: 180
+        highlightMoveVelocity: -1
         // the page follows once the focus rests: running down the menu doesn't rebuild it per step.
         // under the mouse it waits for the click
         onCurrentIndexChanged: if (!Input.pointing) sectionLater.restart()
@@ -281,6 +292,8 @@ FocusScope {
                 out.push({ label: qsTr("Match the TV's refresh rate"), detail: qsTr("Switches the TV to 24 / 25 / 50 / 60 Hz for each video (never the resolution or HDR)"), checkable: true, checked: app.refresh_match === true, act: "app:refresh_match" })
             out.push({ label: qsTr("Skip buttons"), detail: qsTr("How long Skip Intro and Skip Recap stay up if you don't press them"), checkable: false,
                        value: settings.skipLabel(win.skipSecs), act: "skipsecs" })
+            out.push({ label: qsTr("Next episode"), detail: qsTr("When Next Episode shows up once the credits start"), checkable: false,
+                       value: settings.nextLabel(win.nextSecs), act: "nextsecs" })
             out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
             if (!Theme.android)
                 out.push({ label: qsTr("Dim the controllers while playing"), detail: qsTr("Lightbar off, player light low"), checkable: true, checked: appOn("pad_leds"), act: "app:pad_leds" })
@@ -338,6 +351,7 @@ FocusScope {
             else if (u && u.available) { det = qsTr("%1 is out").arg(u.latest) + (u.why ? "  ·  " + qsTranslate("core", u.why) : ""); val = qsTr("Check") }
             else { det = u && u.latest ? qsTr("Up to date") : qsTr("Looks for a new version once a day"); val = qsTr("Check") }
             out.push({ label: qsTr("Updates"), detail: det, checkable: false, value: val, act: "update" })
+            out.push({ label: qsTr("What's new"), detail: qsTr("The release notes for %1").arg(version), checkable: false, value: "›", act: "whatsnew" })
             out.push({ label: qsTr("Run setup again"), detail: qsTr("Language, profiles, Trakt, sources, picture quality, subtitles"), checkable: false, value: "›", act: "setup" })
             // tmdb's terms: their logo and this exact notice
             out.push({ label: qsTr("License"), detail: qsTr("Free software under the GNU GPL 3.0 or later. Source: github.com/dzeliks/noonix-tv"), checkable: false })
@@ -396,6 +410,13 @@ FocusScope {
                            current: String(win.skipSecs),
                            options: [5, 10, 15, 30, 0].map(function (n) { return { id: String(n), label: settings.skipLabel(n, true) } }),
                            pick: function (id) { win.skipSecs = parseInt(id); settings.setApp("skip_secs", win.skipSecs) } })
+        } else if (a === "whatsnew") {
+            win.openWhatsNew()
+        } else if (a === "nextsecs") {
+            choices.open({ title: qsTr("Next episode"), detail: qsTr("How long after the credits start Next Episode shows up. It stays until you press it or the episode ends"),
+                           current: String(win.nextSecs),
+                           options: [0, 5, 10, 20, 30].map(function (n) { return { id: String(n), label: settings.nextLabel(n, true) } }),
+                           pick: function (id) { win.nextSecs = parseInt(id); settings.setApp("next_secs", win.nextSecs) } })
         } else if (a === "subsize") {
             choices.open({ title: qsTr("Subtitle size"), detail: qsTr("For every video; the player's subtitles menu changes it for one title"),
                            current: String(app.sub_size || 100),

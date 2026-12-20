@@ -84,6 +84,8 @@ signals:
     void captured(const QString &what, const QString &name);
     void picturePicked(const QString &path);
     void filePicked(const QString &tag, const QString &path);
+    // the in-app trailer played to its end (android)
+    void trailerEnded();
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override;

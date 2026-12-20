@@ -144,6 +144,7 @@ QtObject {
         top.sort(function (a, b) { return chosen.indexOf(a.code) - chosen.indexOf(b.code) })
         return top.concat(rest)
     }
+    function escapeHtml(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
     function counted(t, n) { return t.replace("(s)", n === 1 ? "" : "s") }
     // "today", "tomorrow", "Sat 25 Oct"
     function day(iso) {

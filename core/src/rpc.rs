@@ -100,6 +100,8 @@ async fn general(method: &str, args: Value) -> Result<Value> {
         }
         "update.check" => update::check(args.get("auto").and_then(Value::as_bool).unwrap_or(false)).await,
         "update.install" => update::install().await,
+        "update.notes" => update::notes().await,
+        "update.notesSeen" => update::notes_seen(),
         "update.relaunch" => update::relaunch(),
         _ => bail!("unknown method {method}"),
     }

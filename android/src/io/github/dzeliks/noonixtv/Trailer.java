@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -52,6 +53,24 @@ final class Trailer {
         return true;
     }
 
+    // youtube through its iframe api: the page hears when the trailer ends (Play Trailer goes on to the
+    // first episode then). vimeo stays a plain frame
+    static String page(String src) {
+        Uri u = Uri.parse(src);
+        String host = u.getHost() == null ? "" : u.getHost();
+        String head = "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe,#p{border:0;width:100%;height:100%}</style></head><body>";
+        if (!host.contains("youtube"))
+            return head + "<iframe src=\"" + src + "\" allow=\"autoplay; fullscreen; encrypted-media\" allowfullscreen"
+                    + " referrerpolicy=\"strict-origin-when-cross-origin\"></iframe></body></html>";
+        String id = u.getLastPathSegment();
+        return head + "<div id=\"p\"></div><script>"
+                + "function onYouTubeIframeAPIReady(){new YT.Player('p',{width:'100%',height:'100%',videoId:'" + id + "',"
+                + "playerVars:{autoplay:1,playsinline:1,rel:0},events:{onReady:function(e){e.target.playVideo()},"
+                + "onStateChange:function(e){if(e.data===0&&window.Noonix)Noonix.ended()}}})}"
+                + "</script><script src=\"https://www.youtube.com/iframe_api\"></script></body></html>";
+    }
+
     private static void open(Activity a, String src) {
         Dialog d = new Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         WebView w = new WebView(a);
@@ -61,11 +80,16 @@ final class Trailer {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         w.setWebChromeClient(new WebChromeClient());
-        String html = "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>"
-                + "</head><body><iframe src=\"" + src + "\" allow=\"autoplay; fullscreen; encrypted-media\" allowfullscreen"
-                + " referrerpolicy=\"strict-origin-when-cross-origin\"></iframe></body></html>";
-        w.loadDataWithBaseURL(BASE, html, "text/html", "utf-8", null);
+        w.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void ended() {
+                a.runOnUiThread(() -> {
+                    d.dismiss();
+                    NoonixActivity.trailerEnded();
+                });
+            }
+        }, "Noonix");
+        w.loadDataWithBaseURL(BASE, page(src), "text/html", "utf-8", null);
         d.setContentView(w, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         d.setOnDismissListener(x -> w.destroy());
         Window win = d.getWindow();

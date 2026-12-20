@@ -190,6 +190,99 @@ fn report(rel: &Value) -> Value {
     })
 }
 
+/// the release notes as plain blocks every client draws the same: {k: "p" | "h" | "li", t, head?}.
+/// "**Bold.** rest" items keep the bold lead apart; the checksum line is left out
+pub fn note_blocks(body: &str) -> Vec<Value> {
+    fn plain(t: &str) -> String {
+        // links keep their words, marks go
+        let mut out = String::new();
+        let mut rest = t;
+        while let Some(i) = rest.find('[') {
+            let Some(j) = rest[i..].find("](").map(|j| i + j) else { break };
+            let Some(k) = rest[j..].find(')').map(|k| j + k) else { break };
+            out.push_str(&rest[..i]);
+            out.push_str(&rest[i + 1..j]);
+            rest = &rest[k + 1..];
+        }
+        out.push_str(rest);
+        out.replace("**", "").replace('`', "").replace("__", "").trim().to_owned()
+    }
+    let mut blocks = Vec::new();
+    for line in body.lines() {
+        let l = line.trim();
+        if l.is_empty() || l.contains("SHA256SUMS") || l.starts_with("![") {
+            continue;
+        }
+        if let Some(h) = l.strip_prefix('#') {
+            blocks.push(json!({ "k": "h", "t": plain(h.trim_start_matches('#')) }));
+        } else if let Some(item) = l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")) {
+            let item = item.trim();
+            let lead = item.strip_prefix("**").and_then(|r| r.split_once("**"));
+            match lead {
+                Some((head, rest)) => blocks.push(json!({ "k": "li", "head": plain(head), "t": plain(rest) })),
+                None => blocks.push(json!({ "k": "li", "t": plain(item) })),
+            }
+        } else {
+            blocks.push(json!({ "k": "p", "t": plain(l) }));
+        }
+    }
+    blocks
+}
+
+fn notes_path() -> PathBuf {
+    PATHS.state.join("notes.json")
+}
+
+/// this version's release notes: {version, blocks, url, fresh}. fresh = updated since they were last seen
+/// (a new install isn't: nothing changed for it). the notes are kept once fetched, for offline
+pub async fn notes() -> Result<Value> {
+    let mut st: Value = std::fs::read(notes_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({}));
+    let seen = st["seen"].as_str().map(str::to_owned);
+    // an install from before the notes: one that has looked for updates was there before this version
+    let fresh = match &seen {
+        Some(v) => v != VERSION && newer(VERSION, v),
+        None => state_path().is_file(),
+    };
+    if seen.is_none() && !fresh {
+        st["seen"] = json!(VERSION);
+        let _ = std::fs::create_dir_all(&PATHS.state);
+        let _ = std::fs::write(notes_path(), st.to_string());
+    }
+    if st["version"].as_str() != Some(VERSION) || !st["body"].is_string() {
+        let token = tokio::task::spawn_blocking(token).await.ok().flatten();
+        let url = format!("https://api.github.com/repos/{REPO}/releases/tags/v{VERSION}");
+        let res = api(&url, "application/vnd.github+json", &token).timeout(Duration::from_secs(15)).send().await;
+        match res {
+            Ok(r) if r.status().is_success() => {
+                let rel: Value = r.json().await?;
+                st["version"] = json!(VERSION);
+                st["body"] = rel["body"].clone();
+                st["url"] = rel["html_url"].clone();
+            }
+            Ok(r) if r.status().as_u16() == 404 => bail!("This version has no release notes"),
+            Ok(r) => bail!("GitHub answered {}", r.status()),
+            Err(_) => bail!("Couldn't reach GitHub"),
+        }
+    }
+    let _ = std::fs::create_dir_all(&PATHS.state);
+    let _ = std::fs::write(notes_path(), st.to_string());
+    Ok(json!({
+        "version": VERSION,
+        "blocks": note_blocks(st["body"].as_str().unwrap_or("")),
+        "url": st["url"],
+        "fresh": fresh,
+    }))
+}
+
+/// the what's new sheet was shown for this version
+pub fn notes_seen() -> Result<Value> {
+    let mut st: Value = std::fs::read(notes_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({}));
+    st["seen"] = json!(VERSION);
+    let _ = std::fs::create_dir_all(&PATHS.state);
+    std::fs::write(notes_path(), st.to_string())?;
+    Ok(json!(true))
+}
+
 /// downloads the latest appimage over the running one (windows: the installer); pushes update.progress {pct}
 pub async fn install() -> Result<Value> {
     use std::sync::atomic::Ordering;
@@ -342,6 +435,16 @@ pub fn relaunch() -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn note_blocks_plain() {
+        let b = super::note_blocks("Fixes things.\n\n### Phones\n- **Lens.** It [works](https://x.y) `now`.\n- plain\n\nEvery download is listed in the release's signed SHA256SUMS, if you want to check one.\n");
+        assert_eq!(b.len(), 4);
+        assert_eq!(b[0]["k"], "p");
+        assert_eq!(b[1]["t"], "Phones");
+        assert_eq!(b[2]["head"], "Lens.");
+        assert_eq!(b[2]["t"], "It works now.");
+        assert_eq!(b[3]["t"], "plain");
+    }
     use super::*;
 
     #[test]
