@@ -103,6 +103,8 @@ FocusScope {
     // else the other setting's time before the end. never later than 5 s before the end
     readonly property real nextAt: {
         var d = Player.duration, t = Infinity
+        // no length yet (the next file starting): the last file's credits don't count
+        if (!(d > 0)) return Infinity
         var segs = Player.segments || []
         for (var i = 0; i < segs.length; ++i) if (segs[i].kind === "outro" && segs[i].source !== "guess") t = Math.min(t, segs[i].start)
         if (isFinite(t)) return Math.max(0, Math.min(t + win.nextSecs, d - 5))

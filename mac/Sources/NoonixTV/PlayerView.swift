@@ -606,6 +606,8 @@ final class Osd {
         guard player.next != nil else { return false }
         if player.state == .ended { return true }
         let d = player.duration
+        // no length yet (the next file starting): the last file's credits don't count
+        guard d > 0 else { return false }
         var t = Double.infinity
         for s in player.segments where s.kind == "outro" && !s.guess { t = min(t, s.start) }
         if t.isFinite { return player.exactPosition >= max(0, min(t + Double(app?.nextSecs ?? 10), d - 5)) }
