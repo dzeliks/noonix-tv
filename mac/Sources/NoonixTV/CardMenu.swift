@@ -198,11 +198,11 @@ struct CardMenuView: View {
                     let foc = Theme.lit(model.index == i, overAt == i)
                     Text(o.0)
                         .font(Theme.text(27 * u, .medium))
-                        .foregroundStyle(foc ? Theme.focusFg : Theme.fg)
+                        .foregroundStyle(Theme.fg)
                         .opacity(o.1 == .library && model.library == -1 ? 0.5 : 1)
                         .padding(.horizontal, 30 * u)
                         .frame(maxWidth: .infinity, minHeight: (o.1 == .dismiss ? 108 : 84) * u, alignment: .leading)
-                        .background { RoundedRectangle(cornerRadius: 24 * u).fill(foc ? Color.white : .clear) }
+                        .rowGlass(foc, radius: 24 * u)
                         .contentShape(.rect)
                         .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
                         .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }

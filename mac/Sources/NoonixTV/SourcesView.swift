@@ -457,8 +457,8 @@ struct SourceRow: View {
         let hdr = s.hdr.filter { $0 != "SDR" }
         HStack(spacing: 16 * u) {
             HStack(spacing: 8 * u) {
-                Badge(text: s.label, strong: true, onLight: lit, tint: lit ? Theme.accent : .white, u: u)
-                ForEach(hdr, id: \.self) { Badge(text: $0, strong: false, onLight: lit, tint: .white, u: u) }
+                Badge(text: s.label, strong: true, onLight: false, tint: .white, u: u)
+                ForEach(hdr, id: \.self) { Badge(text: $0, strong: false, onLight: false, tint: .white, u: u) }
             }
             .fixedSize()
             // three marks keep the column, fewer leave their room to the title
@@ -466,12 +466,12 @@ struct SourceRow: View {
             VStack(alignment: .leading, spacing: 6 * u) {
                 Text(s.filename ?? s.title)
                     .font(Theme.text(23 * u, .medium))
-                    .foregroundStyle(lit ? Theme.focusFg : Theme.fg)
+                    .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 // too long for the row: reads through once it's the selected one
                 Marquee(text: s.detailLine, font: Theme.text(20 * u), active: lit, u: u)
-                    .foregroundStyle(lit ? Color(red: 0.1, green: 0.1, blue: 0.12).opacity(0.7) : Theme.fg3)
+                    .foregroundStyle(lit ? Theme.fg2 : Theme.fg3)
             }
             Spacer(minLength: 16 * u)
             HStack(spacing: 8 * u) {
@@ -479,31 +479,30 @@ struct SourceRow: View {
                 if let w = s.warn {
                     Text(w == "level" ? L("May not play smoothly here") : w == "seeders" ? L("Few people sharing") : "")
                         .font(Theme.text(19 * u, .semibold))
-                        .foregroundStyle(lit ? Color(red: 0xB4 / 255, green: 0x53 / 255, blue: 0x09 / 255) : Color(red: 1, green: 0xB3 / 255, blue: 0x40 / 255))
+                        .foregroundStyle(Color(red: 1, green: 0xB3 / 255, blue: 0x40 / 255))
                 }
                 // a torrent: how many people share it, when the addon says
                 if let p = s.packed {
                     Text(p.kind == "nzb" ? L("Usenet") : p.kind.uppercased())
-                        .font(Theme.text(20 * u, .semibold)).foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
+                        .font(Theme.text(20 * u, .semibold)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
                 } else if s.url == nil {
                     Text(s.seeders.map { L("%1 sharing", "\($0)") } ?? L("Torrent"))
-                        .font(Theme.text(20 * u, .semibold)).foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
+                        .font(Theme.text(20 * u, .semibold)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
                 }
                 if let svc = s.service {
-                    Text(svc).font(Theme.text(20 * u, .bold)).foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
+                    Text(svc).font(Theme.text(20 * u, .bold)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
                 }
                 if let c = s.cached {
                     Image(systemName: c ? "bolt.fill" : "hourglass")
                         .font(.system(size: 22 * u, weight: .semibold))
-                        .foregroundStyle(c ? (lit ? Color(red: 0xC7 / 255, green: 0x9A / 255, blue: 0) : Theme.cached)
-                                         : (lit ? Theme.focusFg : Theme.fg3))
+                        .foregroundStyle(c ? Theme.cached : (lit ? Theme.fg2 : Theme.fg3))
                         .frame(width: 30 * u, height: 30 * u)
                 }
             }
         }
         .padding(.horizontal, 26 * u)
         .frame(height: 116 * u)
-        .background { RoundedRectangle(cornerRadius: 28 * u).fill(lit ? Color.white : .clear) }   // + 28 = the panel's 56
+        .rowGlass(lit, radius: 28 * u)   // + 28 = the panel's 56
         .scaleEffect(lit ? (Theme.touch ? 0.98 : 1.02) : 1)
         .animation(Theme.lift, value: lit)
         .contentShape(.rect)

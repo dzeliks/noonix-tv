@@ -166,14 +166,25 @@ final class DetailsModel: Identifiable {
     func closeInfo() { withAnimation(.easeOut(duration: 0.2)) { infoOpen = false } }
     /// the trailer playing in the app (Trailer.swift), over the info page
     var trailerOn = false
+    /// Play Trailer on a show nobody started: when it plays to its end, the first episode follows
+    @ObservationIgnored private var thenFirst = false
     func playTrailer() {
         guard let s = details?.trailer?.url else { return }
         #if !os(tvOS)
-        if TrailerEmbed.on, TrailerEmbed.url(s) != nil { withAnimation(.easeOut(duration: 0.2)) { trailerOn = true }; return }
+        if TrailerEmbed.on, TrailerEmbed.url(s) != nil {
+            thenFirst = trailerFirst && !infoOpen
+            withAnimation(.easeOut(duration: 0.2)) { trailerOn = true }
+            return
+        }
         #endif
         if let url = URL(string: s) { Platform.open(url) }
     }
-    func closeTrailer() { withAnimation(.easeOut(duration: 0.2)) { trailerOn = false } }
+    func closeTrailer() { thenFirst = false; withAnimation(.easeOut(duration: 0.2)) { trailerOn = false } }
+    func trailerEnded() {
+        let go = thenFirst
+        closeTrailer()
+        if go { app?.play(playTarget) }
+    }
     func infoKey(_ k: Key) {
         // the trailer: only back, it ends it (the web player has its own keys and clicks)
         if trailerOn { if k == .back { closeTrailer() }; return }
@@ -337,6 +348,10 @@ struct DetailsView: View {
     @State private var infoH: CGFloat
     @State private var identityH: CGFloat
     @State private var heldY: CGFloat?
+    /// the episode line's whole width against the story's: a long name moves into the story
+    @State private var epTitleW: CGFloat = 0
+    @State private var storyW: CGFloat = 0
+    private var epTitleFits: Bool { storyW == 0 || epTitleW <= storyW + 0.5 }
     @State private var plotSpare: CGFloat
     @State private var actionsW: CGFloat
     @State private var metaH: CGFloat
@@ -453,7 +468,7 @@ struct DetailsView: View {
             #if !os(tvOS)
             // Play Trailer from the title itself (the info page has its own)
             if model.trailerOn, !model.infoOpen, let s = d?.trailer?.url, let embed = TrailerEmbed.url(s) {
-                TrailerLayer(embed: embed, u: u, margin: margin) { model.closeTrailer() }
+                TrailerLayer(embed: embed, u: u, margin: margin, close: { model.closeTrailer() }, ended: { model.trailerEnded() })
                     .transition(.opacity)
             }
             #endif
@@ -520,14 +535,22 @@ struct DetailsView: View {
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 14 * u) {
                 if let ep, let s = ep.season, let e = ep.episode {
-                    Text(L("Season %1, Episode %2", s, e) + (ep.episodeTitle.map { "  ·  " + $0 } ?? ""))
+                    let full = L("Season %1, Episode %2", s, e) + (ep.episodeTitle.map { "  ·  " + $0 } ?? "")
+                    // a long episode name goes whole into the story's first line instead of being cut
+                    Text(epTitleFits ? full : L("Season %1, Episode %2", s, e))
                         .font(Theme.display(26 * u, .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(alignment: .leading) {
+                            Text(full).font(Theme.display(26 * u, .semibold)).fixedSize().hidden()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { epTitleW = $0 }
+                        }
                 } else if let t = d?.tagline, !t.isEmpty {
                     Text(t).font(Theme.display(26 * u, .semibold)).foregroundStyle(Theme.fg)
                 } else if !model.isMovie {
                     Text(" ").font(Theme.display(26 * u, .semibold))
                 }
-                PlotBox(text: (ep?.overview).flatMap { $0.isEmpty ? nil : $0 } ?? d?.item.overview ?? "", u: u, spare: $plotSpare, lines: plotLines)
+                PlotBox(text: (ep?.overview).flatMap { $0.isEmpty ? nil : $0 } ?? d?.item.overview ?? "", u: u,
+                        head: ep != nil && !epTitleFits ? ep?.episodeTitle ?? "" : "", spare: $plotSpare, lines: plotLines)
                 let cast = (d?.cast ?? []).prefix(4).compactMap(\.name)
                 if !cast.isEmpty {
                     Text(L("Starring %1", cast.joined(separator: ", "))).font(Theme.text(21 * u)).foregroundStyle(Theme.meta).lineLimit(1)
@@ -538,6 +561,7 @@ struct DetailsView: View {
                 }
             }
             .frame(width: W * 0.36, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { storyW = $0 }
             .textShade(TextShade(u: u))
             .padding(.bottom, -lend)
             .padding(.trailing, rightM)
@@ -707,6 +731,8 @@ struct DetailsView: View {
 struct PlotBox: View {
     let text: String
     let u: CGFloat
+    /// a long episode name, whole, as the first line (it didn't fit the line above)
+    var head = ""
     /// the room left under seven lines (the scrim keeps its size with it)
     @Binding var spare: CGFloat
     /// at most this many lines before it scrolls (fewer on a phone)
@@ -728,8 +754,9 @@ struct PlotBox: View {
                               startPoint: .top, endPoint: .bottom)
     }
 
-    private func line(_ t: String) -> some View {
-        Text(t).font(Theme.text(24 * u)).lineSpacing(24 * u * 0.19).fixedSize(horizontal: false, vertical: true)
+    private func line(_ t: String, head: String = "") -> some View {
+        (head.isEmpty ? Text(t) : Text(head).fontWeight(.semibold) + Text(t.isEmpty ? "" : "\n" + t))
+            .font(Theme.text(24 * u)).lineSpacing(24 * u * 0.19).fixedSize(horizontal: false, vertical: true)
     }
 
     /// one roll to v over d seconds; false: cancelled or a hand took over
@@ -759,7 +786,7 @@ struct PlotBox: View {
         let over = max(0, need - h)
         TimelineView(.animation(paused: roll == nil)) { tl in
             let (y, soft) = at(tl.date)
-            line(text)
+            line(text, head: head)
                 .foregroundStyle(Theme.fg.opacity(0.86))
                 // its shade is drawn outside the clip, below
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -778,7 +805,7 @@ struct PlotBox: View {
                 }
                 // the shade of the lines in view, not cut by the clip
                 .background(alignment: .top) {
-                    line(text)
+                    line(text, head: head)
                         .shadeOnly(TextShade(u: u, window: -(pad + y)...(h - pad - y), fade: over > 1 ? pad : 0))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, pad)

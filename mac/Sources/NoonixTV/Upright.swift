@@ -432,6 +432,13 @@ struct UprightDetails: View {
             .nxGlass(.tinted(.black.opacity(0.2)), in: .circle, interactive: true)
             .padding(.leading, 16)
             .padding(.top, max(Theme.safeTop, 20))
+            #if !os(tvOS)
+            // the trailer in the app, over the page (back or its button closes it)
+            if model.trailerOn, let s = d?.trailer?.url, let embed = TrailerEmbed.url(s) {
+                TrailerLayer(embed: embed, u: 0.5, margin: 16, close: { model.closeTrailer() }, ended: { model.trailerEnded() })
+                    .transition(.opacity)
+            }
+            #endif
         }
         .frame(width: W, height: app.size.height)
     }
@@ -446,6 +453,8 @@ struct UprightDetails: View {
                     .background(Capsule().fill(.white))
             }
             if model.startOver { round("arrow.counterclockwise") { model.act(.over) } }
+            // the trailer (play already is it for a show nobody started)
+            if model.canTrailer && !model.trailerFirst { round("film") { model.playTrailer() } }
             round("list.bullet") { model.act(.sources) }
             round(model.inLibrary ? "checkmark" : "plus") { Haptics.soft(0.5); model.act(.library) }
         }

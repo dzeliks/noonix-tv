@@ -185,11 +185,11 @@ struct ChoicesView: View {
                             Image(systemName: "checkmark").font(.system(size: 24 * u, weight: .bold))
                         }
                     }
-                    .foregroundStyle(foc ? Theme.focusFg : Theme.fg)
+                    .foregroundStyle(Theme.fg)
                     .padding(.horizontal, 30 * u)
                     .frame(height: 84 * u)
                     // 32 + 28 = the panel's 60: the corners round each other
-                    .background { RoundedRectangle(cornerRadius: 32 * u).fill(foc ? Color.white : .clear) }
+                    .rowGlass(foc, radius: 32 * u)
                     .contentShape(.rect)
                     .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
                     .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }

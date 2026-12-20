@@ -263,6 +263,10 @@ final class AppModel {
     var matchTipOff = true
     /// how long a skip button stays up unpressed (0: until its part ends)
     var skipSecs = 10
+    /// the next episode card comes this long after the outro starts (< 0: before it)
+    var nextSecs = 10
+    /// without a marked outro: this long before the end
+    var nextEndSecs = 50
     var matchTipShown = false
     @ObservationIgnored var tipPaused = false
     var rails: [Page: Rails] = [.home: Rails(.home), .movies: Rails(.movies), .shows: Rails(.shows)]
@@ -288,7 +292,7 @@ final class AppModel {
     /// something without a text field of its own is over the page (the phone's keyboard has no business there)
     var pageCovered: Bool {
         picker != nil || profileSheet != nil || menu != nil || confirm != nil || sources != nil || playing || finder != nil
-            || choices != nil || traktChoice != nil || trakt != nil || site != nil || help != nil || folderPicker != nil
+            || choices != nil || traktChoice != nil || trakt != nil || site != nil || whatsNew != nil || help != nil || folderPicker != nil
             || exitChoice != nil || setup != nil
     }
     /// pages slide like a navigation stack (not apple tv: a fade there)
@@ -351,6 +355,8 @@ final class AppModel {
     var speed: SpeedCheckModel?
     /// a website as a qr code (settings › about)
     var site: SiteCardModel?
+    /// what's new in this version (WhatsNew.swift)
+    var whatsNew: WhatsNewModel?
     let player = MPVPlayer()
     var playing = false {
         didSet {
@@ -440,6 +446,18 @@ final class AppModel {
                 yes: { Task { _ = try? await Core.shared.raw("tvServer.allow", ["ip": ip, "allow": true]) } },
                 no: { Task { _ = try? await Core.shared.raw("tvServer.allow", ["ip": ip, "allow": false]) } })
         }
+        // updated since the last run: what's new, once, when home is up (never over setup, the picker or a video)
+        Task { [weak self] in
+            for _ in 0..<60 {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self else { return }
+                if self.playing || self.page != .home || self.setup != nil || self.picker != nil || !self.detailStack.isEmpty || self.pageCovered { continue }
+                if let d = await WhatsNewModel.fetch(), d["fresh"] as? Bool == true, !((d["blocks"] as? [Any]) ?? []).isEmpty, !self.playing {
+                    withAnimation(.easeOut(duration: 0.22)) { self.whatsNew = WhatsNewModel(d) }
+                }
+                return
+            }
+        }
         // a new release: one quiet line after launch, never over a video (ios: the app store's job)
         if !Platform.ios { Task { [weak self] in
             try? await Task.sleep(for: .seconds(20))
@@ -490,6 +508,8 @@ final class AppModel {
             autoLogin = a["auto_login"] as? Bool == true
             matchTipOff = a["match_tip_off"] as? Bool == true
             if let n = a["skip_secs"] as? NSNumber { skipSecs = n.intValue }
+            if let n = a["next_secs"] as? NSNumber { nextSecs = n.intValue }
+            if let n = a["next_end_secs"] as? NSNumber { nextEndSecs = n.intValue }
             // the mac's window always has its title bar (user): the old setting is ignored
             showTitleBar(!Platform.ios)
             #if os(macOS)
@@ -1209,6 +1229,10 @@ final class AppModel {
             s.key(k, app: self)
             return true
         }
+        if let w = whatsNew {
+            w.key(k, app: self)
+            return true
+        }
         if let s = setup {
             picker = nil
             return s.key(k, app: self)
@@ -1546,12 +1570,19 @@ final class SearchModel {
         lastRow = r
         return true
     }
+    /// back in the results: typing again first (a remote alone had no short way there), then the bar
+    private func backToTyping() -> Bool {
+        if Theme.touch { return false }
+        if osk { zone = "keys" } else { focusField() }
+        return true
+    }
     /// a docked phone keyboard leaves less than two rows (the view says)
     @ObservationIgnored var squeezed = false
 
     /// up out of the results: the chips, the field, or the bar (the keyboard column is to the right)
     private func upFromRows() -> Bool {
-        if osk { return false }
+        // the glass keyboard: up goes back to typing (the bar is up from its top row)
+        if osk { zone = "keys"; return true }
         if chipsShown && !Theme.touch { zone = "chips" } else { focusField() }
         return true
     }
@@ -1671,7 +1702,7 @@ final class SearchModel {
             case .down: if lastRow == 0, !movies.items.isEmpty { lastRow = 1 }
             case .ok: if let it = row.current { app.open(it) }
             case .menu: if let it = row.current { app.menu = CardMenu(item: it, row: nil, at: app.focusedArt) }
-            case .back: return false
+            case .back: return backToTyping()
             default: break
             }
             return true
@@ -1682,7 +1713,7 @@ final class SearchModel {
             case .up: return upFromRows()
             case .ok: if grid.items.indices.contains(grid.index) { app.open(grid.items[grid.index]) }
             case .menu: if grid.items.indices.contains(grid.index) { app.menu = CardMenu(item: grid.items[grid.index], row: nil, at: app.focusedArt) }
-            case .back: return false
+            case .back: return backToTyping()
             default: break
             }
             return true

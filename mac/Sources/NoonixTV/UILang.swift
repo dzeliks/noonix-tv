@@ -152,6 +152,9 @@ final class UILang: @unchecked Sendable {
         "Playing on %1": "Pušta se na %1",
         "the TV": "televizoru",
         "For the picture too, turn on Screen Mirroring": "Za sliku uključi i Preslikavanje ekrana",
+        "Couldn't reach GitHub": "Ne mogu da dođem do GitHub-a",
+        "Only the sound goes to %1. For the picture, turn on Screen Mirroring to it in Control Center":
+            "Na %1 ide samo zvuk. Za sliku uključi Preslikavanje ekrana na njega u Kontrolnom centru",
     ]
 }
 

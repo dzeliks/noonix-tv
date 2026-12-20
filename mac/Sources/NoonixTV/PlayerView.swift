@@ -600,11 +600,16 @@ final class Osd {
     var segment: MPVPlayer.Segment? {
         player.segments.first { player.exactPosition >= $0.start && player.exactPosition < $0.end - 1 }
     }
-    /// the next episode card: the outro, or the last 50 s when the outro starts later (or isn't known)
+    /// the next episode card: Settings › Playback › Next episode from the marked outro's start (can be before it),
+    /// else the other setting's time before the end. never later than 5 s before the end
     var nextUp: Bool {
         guard player.next != nil else { return false }
-        return player.state == .ended || (player.duration > 300 && player.exactPosition >= player.duration - 50)
-            || segment?.kind == "outro"
+        if player.state == .ended { return true }
+        let d = player.duration
+        var t = Double.infinity
+        for s in player.segments where s.kind == "outro" && !s.guess { t = min(t, s.start) }
+        if t.isFinite { return player.exactPosition >= max(0, min(t + Double(app?.nextSecs ?? 10), d - 5)) }
+        return d > 300 && player.exactPosition >= d - Double(max(5, app?.nextEndSecs ?? 50))
     }
     /// kept, not worked out by its readers: they'd follow the position with the controls down
     private(set) var pillShown = false
@@ -1354,17 +1359,17 @@ struct MatchSheet: View {
                 let foc = Theme.touch ? downAt == i : Theme.lit(model.index == i, overAt == i)
                 HStack(spacing: 24 * u) {
                     Image(systemName: l.icon).font(.system(size: 30 * u, weight: .medium))
-                        .foregroundStyle(foc ? Theme.focusFg : l.id == "good" && model.liked ? Theme.accent : Theme.fg)
+                        .foregroundStyle(l.id == "good" && model.liked ? Theme.accent : Theme.fg)
                         .frame(width: 36 * u)
                     VStack(alignment: .leading, spacing: 4 * u) {
-                        Text(l.label).font(Theme.text(26 * u, .medium)).foregroundStyle(foc ? Theme.focusFg : Theme.fg)
-                        Text(detail(l)).font(Theme.text(20 * u)).foregroundStyle(foc ? Theme.focusFg.opacity(0.6) : Theme.fg3)
+                        Text(l.label).font(Theme.text(26 * u, .medium)).foregroundStyle(Theme.fg)
+                        Text(detail(l)).font(Theme.text(20 * u)).foregroundStyle(foc ? Theme.fg2 : Theme.fg3)
                     }
                     .lineLimit(1)
                 }
                 .padding(.horizontal, 30 * u)
                 .frame(maxWidth: .infinity, minHeight: (Theme.touch ? 90 : 108) * u, alignment: .leading)
-                .background { RoundedRectangle(cornerRadius: 24 * u).fill(foc ? Color.white : .clear) }
+                .rowGlass(foc, radius: 24 * u)
                 .contentShape(.rect)
                 .onContinuousHover { phase in if case .active = phase, Input.hoverLive, model.index != i { model.index = i } }
                 .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }

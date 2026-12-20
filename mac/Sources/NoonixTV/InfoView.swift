@@ -96,7 +96,7 @@ struct InfoView: View {
                 .offset(x: margin, y: WindowState.shared.belowLights(40 * u))
             #if !os(tvOS)
             if model.trailerOn, let s = d?.trailer?.url, let embed = TrailerEmbed.url(s) {
-                TrailerLayer(embed: embed, u: u, margin: margin) { model.closeTrailer() }
+                TrailerLayer(embed: embed, u: u, margin: margin, close: { model.closeTrailer() }, ended: { model.trailerEnded() })
                     .transition(.opacity)
             }
             #endif

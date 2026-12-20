@@ -38,7 +38,32 @@ final class Cast {
     }
 
     /// the tv's logo line only while nothing plays
-    func playing(_ on: Bool) { tv?.label?.isHidden = on }
+    func playing(_ on: Bool) {
+        tv?.label?.isHidden = on
+        isPlaying = on
+        if on { watchRoute() }
+    }
+    @ObservationIgnored private var isPlaying = false
+    @ObservationIgnored private var routeWatch: NSObjectProtocol?
+    @ObservationIgnored private var told = ""
+    /// airplay picked without screen mirroring: only the sound goes (the player isn't apple's), so say how
+    /// the picture gets there too. once per device and run
+    private func watchRoute() {
+        guard routeWatch == nil else { return }
+        routeWatch = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in
+                // mirroring brings its screen a moment after the route
+                try? await Task.sleep(for: .seconds(2))
+                let c = Cast.shared
+                guard c.isPlaying, !c.screen, let n = Self.airPlayName(), n != c.told else { return }
+                c.told = n
+                AppModel.current?.toast(L("Only the sound goes to %1. For the picture, turn on Screen Mirroring to it in Control Center", n), secs: 8)
+            }
+        }
+    }
+    private static func airPlayName() -> String? {
+        AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }?.portName
+    }
 
     private static func routeName() -> String? {
         AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay || $0.portType == .HDMI }?.portName

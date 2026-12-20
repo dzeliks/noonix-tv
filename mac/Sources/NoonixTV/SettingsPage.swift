@@ -26,6 +26,9 @@ final class SettingsModel {
         var symbol = ""
         /// on the symbol's corner: "plus" adds one, "on" is one in use (qml Toggle.mark)
         var mark = ""
+        /// a slider on the right (lo...hi in steps of by): left/right or a drag moves it (qml Toggle.slider)
+        var slider = false
+        var num = 0, lo = 0, hi = 0, by = 1
 
         /// the source and profile lines' symbols, by what they do (qml SourcesFlow's symbol)
         static func marked(_ ls: [Line]) -> [Line] {
@@ -68,6 +71,27 @@ final class SettingsModel {
     /// the first one is search: a visit opens on sources
     static let first = 1
     /// the skip buttons' time: the row says it short, the choices in full (the default marked)
+    static func nextLabel(_ n: Int) -> String {
+        n == 0 ? L("When the credits start") : n < 0 ? L("%1 s before", String(-n)) : L("%1 s after", String(n))
+    }
+    static func endLabel(_ n: Int) -> String { L("%1 s before the end", String(n)) }
+    /// a slider line moved: the value at once, saved once it rests (qml slide)
+    @ObservationIgnored private var slideSave: Task<Void, Never>?
+    func slide(_ l: Line, _ v: Int, app: AppModel) {
+        let v = max(l.lo, min(l.hi, v))
+        switch l.act {
+        case "nextsecs": app.nextSecs = v
+        case "nextend": app.nextEndSecs = v
+        default: return
+        }
+        slideSave?.cancel()
+        slideSave = Task { [weak self, weak app] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let app else { return }
+            _ = await self?.json("settings.setApp", ["key": "next_secs", "value": app.nextSecs])
+            _ = await self?.json("settings.setApp", ["key": "next_end_secs", "value": app.nextEndSecs])
+        }
+    }
     static func skipLabel(_ n: Int, full: Bool = false) -> String {
         if n <= 0 { return L("Until the part ends") }
         return !full ? L("%1 s", String(n)) : n == 10 ? L("%1 seconds (default)", String(n)) : L("%1 seconds", String(n))
@@ -356,6 +380,10 @@ final class SettingsModel {
             }
             out.append(Line(label: L("Skip buttons"), detail: L("How long Skip Intro and Skip Recap stay up if you don't press them"),
                             value: Self.skipLabel(app.skipSecs), act: "skipsecs"))
+            out.append(Line(label: L("Next episode"), detail: L("When Next Episode shows up, counted from the start of the credits"),
+                            value: Self.nextLabel(app.nextSecs), act: "nextsecs", slider: true, num: app.nextSecs, lo: -60, hi: 60, by: 5))
+            out.append(Line(label: L("Next episode without marked credits"), detail: L("When Next Episode shows up if nobody marked where the credits start"),
+                            value: Self.endLabel(app.nextEndSecs), act: "nextend", slider: true, num: app.nextEndSecs, lo: 10, hi: 180, by: 5))
             out.append(Line(label: L("Find extra subtitles"), detail: L("From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have"),
                             checkable: true, checked: on("extra_subs"), act: "app:extra_subs"))
         case "system":
@@ -408,6 +436,7 @@ final class SettingsModel {
             if !Platform.ios {
                 out.append(Line(label: L("Updates"), detail: det, value: u["available"] as? Bool == true ? L("Open") : L("Check"), act: "update"))
             }
+            out.append(Line(label: L("What's new"), detail: L("The release notes for %1", version), value: "›", act: "whatsnew"))
             out.append(Line(label: L("Run setup again"), detail: L("Language, profiles, Trakt, sources, picture quality, subtitles"), value: "›", act: "setup-again"))
             out.append(Line(label: L("License"), detail: L("Free software under the GNU GPL 3.0 or later. Source: github.com/dzeliks/noonix-tv")))
             out.append(Line(label: L("Terms"), detail: L("A player for your own videos and the sources you add; you answer for what you watch. github.com/dzeliks/noonix-tv › TERMS.md")))
@@ -525,6 +554,13 @@ final class SettingsModel {
                     guard let n = Int(v) else { return }
                     app?.skipSecs = n
                     Task { _ = await self?.json("settings.setApp", ["key": "skip_secs", "value": n]) }
+                }
+                return
+            } else if a == "whatsnew" {
+                let w = WhatsNewModel()
+                app.whatsNew = w
+                Task {
+                    if let d = await WhatsNewModel.fetch() { w.take(d) } else { w.busy = false; w.error = L("Couldn't reach GitHub") }
                 }
                 return
             } else if a == "subsize" {
@@ -660,8 +696,11 @@ final class SettingsModel {
         // above the first line: up to the tabs (qml upFromTop)
         case .up: if !step(-1, ls) { return false }
         case .down: step(1, ls)
-        case .left, .back: inPage = false
-        case .ok: if let l = ls[safe: index], !l.header { run(l, app: app) }
+        // on a slider left and right move it (back still leaves)
+        case .left: if let l = ls[safe: index], l.slider { slide(l, l.num - l.by, app: app) } else { inPage = false }
+        case .right: if let l = ls[safe: index], l.slider { slide(l, l.num + l.by, app: app) }
+        case .back: inPage = false
+        case .ok: if let l = ls[safe: index], !l.header, !l.slider { run(l, app: app) }
         default: break
         }
         return true
@@ -729,7 +768,8 @@ struct SettingsPage: View {
                 }
                 .scrollIndicators(.never)
                 .scrollBounceBehavior(.basedOnSize)
-                .onChange(of: m.section) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(m.section) } } }
+                // keys keep the section well inside the list (scrolled only into view, the last ones sat on its edge)
+                .onChange(of: m.section) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(m.section, anchor: .center) } } }
                 .hover { overMenu = $0 }
             }
             .frame(width: listW + 48 * u, height: H - Theme.top(200, u))
@@ -750,7 +790,8 @@ struct SettingsPage: View {
                                         }
                                         .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.inPage = true; m.index = i; m.run(l, app: app) }
                                 } else {
-                                    SettingsRow(line: l, focused: active && m.inPage && m.index == i, u: u, inert: l.act.isEmpty && !l.checkable)
+                                    SettingsRow(line: l, focused: active && m.inPage && m.index == i, u: u, inert: l.act.isEmpty && !l.checkable,
+                                                slid: { m.inPage = true; m.index = i; m.slide(l, $0, app: app) })
                                         .onContinuousHover { phase in
                                             if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.inPage { m.inPage = true }; if m.index != i { m.index = i } }
                                         }
@@ -831,22 +872,23 @@ struct BrandRow: View {
                 .frame(width: 140 * u, height: 140 * u)
                 #endif
             VStack(alignment: .leading, spacing: 6 * u) {
-                Text("Noonix TV").font(Theme.display(44 * u, .bold)).foregroundStyle(lit ? Theme.focusFg : Theme.fg)
+                Text("Noonix TV").font(Theme.display(44 * u, .bold)).foregroundStyle(Theme.fg)
                 if !version.isEmpty {
                     Text(L("Version %1", version)).font(Theme.text(22 * u))
-                        .foregroundStyle(lit ? Color(red: 0.1, green: 0.1, blue: 0.12).opacity(0.6) : Theme.fg3)
+                        .foregroundStyle(lit ? Theme.fg2 : Theme.fg3)
                 }
                 createdBy.font(Theme.text(26 * u))
-                    .foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
+                    .foregroundStyle(lit ? Theme.fg : Theme.fg2)
                     .padding(.top, 8 * u)
             }
             Spacer(minLength: 0)
-            Text("›").font(Theme.text(34 * u)).foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
+            Text("›").font(Theme.text(34 * u)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
         }
-        .padding(.leading, 34 * u)
+        .padding(.leading, 40 * u)
         .padding(.trailing, 40 * u)
         .frame(height: 220 * u)
-        .background { RoundedRectangle(cornerRadius: 34 * u).fill(lit ? Color.white : Color.white.opacity(0.06)) }
+        // the card's corners follow the icon's: its radius + the 40 around it (macos' icon sits inside its own margin)
+        .rowGlass(lit, radius: (Platform.ios ? 72 : 79) * u, rest: Color.white.opacity(0.06))
         .scaleEffect(lit ? (Theme.touch ? 0.98 : 1.02) : 1)
         .animation(Theme.lift, value: lit)
         .contentShape(.rect)
@@ -872,6 +914,8 @@ struct SettingsRow: View {
     var grow: CGFloat = 1.02
     /// nothing to do on it: lit for keys only, never under a finger or the mouse
     var inert = false
+    /// a slider line's new value (a drag)
+    var slid: ((Int) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 18 * u) {
@@ -882,15 +926,15 @@ struct SettingsRow: View {
             }
             if !line.symbol.isEmpty {
                 Image(systemName: line.symbol).font(.system(size: 27 * u, weight: .regular))
-                    .foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
+                    .foregroundStyle(lit ? Theme.fg : Theme.fg2)
                     .frame(width: 36 * u)
                     .overlay(alignment: .bottomTrailing) {
                         if !line.mark.isEmpty {
                             let plus = line.mark == "plus"
-                            Circle().fill(plus ? (lit ? Theme.focusFg : Theme.fg) : Color(red: 0.2, green: 0.78, blue: 0.35))
-                                .overlay { if plus { Image(systemName: "plus").font(.system(size: 11 * u, weight: .heavy)).foregroundStyle(lit ? .white : .black) } }
+                            Circle().fill(plus ? Theme.fg : Color(red: 0.2, green: 0.78, blue: 0.35))
+                                .overlay { if plus { Image(systemName: "plus").font(.system(size: 11 * u, weight: .heavy)).foregroundStyle(.black) } }
                                 .frame(width: (plus ? 19 : 15) * u, height: (plus ? 19 : 15) * u)
-                                .overlay(Circle().stroke(lit ? Color.white : Color.black, lineWidth: 2.5 * u))
+                                .overlay(Circle().stroke(Color.black, lineWidth: 2.5 * u))
                                 .offset(x: (plus ? 5 : 3) * u, y: (plus ? 5 : 3) * u)
                         }
                     }
@@ -898,14 +942,18 @@ struct SettingsRow: View {
             }
             VStack(alignment: .leading, spacing: 4 * u) {
                 if !line.label.isEmpty {
-                    Text(line.label).font(Theme.text(26 * u, .medium)).foregroundStyle(lit ? Theme.focusFg : Theme.fg)
+                    Text(line.label).font(Theme.text(26 * u, .medium)).foregroundStyle(Theme.fg)
                         .opacity(line.dim && !lit ? 0.45 : 1)
                         .lineLimit(Theme.touch ? 2 : 1)
                 }
                 if !line.detail.isEmpty {
                     Text(line.detail).font(Theme.text(20 * u))
-                        .foregroundStyle(lit ? Theme.focusFg.opacity(0.6) : Theme.fg3)
+                        .foregroundStyle(lit ? Theme.fg2 : Theme.fg3)
                         .lineLimit(lit || Theme.touch ? 8 : 2)
+                }
+                // phones and ipads: the slider gets the whole width, under the words
+                if line.slider && Platform.ios && !Platform.tv {
+                    SlideTrack(line: line, lit: lit, u: u, slid: slid, wide: true).padding(.top, 6 * u)
                 }
             }
             // the text sets the height (qml Toggle), the switch sits inside it
@@ -919,7 +967,7 @@ struct SettingsRow: View {
                 #if os(tvOS)
                 // apple tv has no switch of its own: the tv ui's
                 Capsule()
-                    .fill(line.checked ? Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255) : lit ? Color.black.opacity(0.18) : Color.white.opacity(0.2))
+                    .fill(line.checked ? Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255) : Color.white.opacity(lit ? 0.28 : 0.2))
                     .frame(width: 84 * u, height: 48 * u)
                     .overlay(alignment: line.checked ? .trailing : .leading) {
                         Circle().fill(.white).frame(width: 40 * u, height: 40 * u).padding(4 * u)
@@ -936,21 +984,62 @@ struct SettingsRow: View {
                     #endif
                     .allowsHitTesting(false)
                 #endif
+            } else if line.slider {
+                Text(line.value).font(Theme.text(24 * u)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
+                    .frame(minWidth: Platform.ios && !Platform.tv ? 100 * u : 150 * u, alignment: .trailing)
+                if !Platform.ios || Platform.tv { SlideTrack(line: line, lit: lit, u: u, slid: slid) }
             } else if !line.value.isEmpty {
-                Text(line.value).font(Theme.text(24 * u)).foregroundStyle(lit ? Theme.focusFg : Theme.fg2)
+                Text(line.value).font(Theme.text(24 * u)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
                     // copy turning into copied can't push the text next to it onto a new line
                     .frame(minWidth: 100 * u, alignment: .trailing)
             }
         }
         .padding(.horizontal, 30 * u)
         .frame(maxWidth: .infinity, minHeight: (line.detail.isEmpty ? 84 : 108) * u, alignment: .leading)
-        .background { RoundedRectangle(cornerRadius: 24 * u).fill(lit ? Color.white.opacity(line.dim ? 0.42 : 1) : .clear) }
+        .rowGlass(lit, radius: 24 * u, dim: line.dim)
         .scaleEffect(lit ? (Theme.touch ? 0.98 : grow) : 1)
         .animation(Theme.lift, value: lit)
         .contentShape(.rect)
         .hover { over = $0 }
         #if !os(macOS)
         .pressBox(box)
+        #endif
+    }
+}
+
+/// a settings slider: the system's where there's a pointer or a finger, drawn on apple tv (keys only)
+struct SlideTrack: View {
+    let line: SettingsModel.Line
+    let lit: Bool
+    let u: CGFloat
+    var slid: ((Int) -> Void)?
+    /// the row's whole width (under the words, for a finger)
+    var wide = false
+
+    var body: some View {
+        #if os(tvOS)
+        let f = line.hi > line.lo ? CGFloat(line.num - line.lo) / CGFloat(line.hi - line.lo) : 0
+        let knob = 32 * u, w = 300 * u
+        ZStack(alignment: .leading) {
+            Capsule().fill(Color.white.opacity(0.2)).frame(height: 8 * u)
+            Capsule().fill(Theme.accent).frame(width: knob / 2 + f * (w - knob), height: 8 * u)
+            if line.lo < 0, line.hi > 0 {
+                Capsule().fill(Color.white.opacity(0.4)).frame(width: 3 * u, height: 22 * u)
+                    .offset(x: knob / 2 + CGFloat(-line.lo) / CGFloat(line.hi - line.lo) * (w - knob) - 1.5 * u)
+            }
+            Circle().fill(.white).frame(width: knob, height: knob)
+                .offset(x: f * (w - knob))
+        }
+        .frame(width: w, height: 40 * u)
+        .animation(.easeOut(duration: 0.12), value: line.num)
+        #else
+        Slider(value: Binding(get: { Double(line.num) }, set: { v in
+            let n = Int((v / Double(line.by)).rounded()) * line.by
+            if n != line.num { slid?(n) }
+        }), in: Double(line.lo)...Double(line.hi))
+        .tint(Theme.accent)
+        .frame(width: wide ? nil : 300 * u)
+        .frame(maxWidth: wide ? .infinity : nil)
         #endif
     }
 }

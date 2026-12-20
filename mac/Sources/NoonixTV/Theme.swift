@@ -460,3 +460,16 @@ struct GlassGroup<Content: View>: View {
         }
     }
 }
+
+extension View {
+    /// a lit row's highlight (qml RowGlass): grey frosted glass instead of white; `rest` while it isn't lit
+    @ViewBuilder func rowGlass(_ lit: Bool, radius: CGFloat, rest: Color = .clear, dim: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        background {
+            ZStack {
+                shape.fill(rest).opacity(lit ? 0 : 1)
+                if lit { Color.clear.nxGlass(.tinted(.white.opacity(0.12)), in: shape).opacity(dim ? 0.6 : 1) }
+            }
+        }
+    }
+}

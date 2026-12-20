@@ -186,6 +186,9 @@ struct RootView: View {
             if let s = app.site {
                 SiteCardView(model: s).transition(.opacity.combined(with: .scale(scale: 0.96))).zIndex(6)
             }
+            if let w = app.whatsNew {
+                WhatsNewView(model: w).transition(.opacity.combined(with: .scale(scale: 0.96))).zIndex(6)
+            }
             if let s = app.setup {
                 SetupView(model: s).transition(.opacity).zIndex(5.5)
             }
@@ -244,6 +247,7 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.18), value: app.menu == nil)
         .animation(.easeOut(duration: 0.22), value: app.trakt == nil)
         .animation(.easeOut(duration: 0.22), value: app.site == nil)
+        .animation(.easeOut(duration: 0.22), value: app.whatsNew == nil)
         .animation(.easeOut(duration: 0.2), value: app.profileEdit == nil)
         .animation(.easeOut(duration: 0.23), value: app.entry.isOpen)
         .animation(.easeOut(duration: 0.18), value: app.help == nil)
@@ -569,7 +573,9 @@ final class RailState {
         lensV = 0
         landing += 1
         let n = landing
-        withAnimation(Self.liftDown, completionCriteria: .removed) {
+        // logically done hands over sooner: a spring that's only removed once fully still kept the drop up
+        // (and the pill hidden) for a second or two after the lift
+        withAnimation(Self.liftDown, completionCriteria: .logicallyComplete) {
             lift = 0
             lensY = mid
             lens = nil
@@ -613,10 +619,21 @@ final class RailState {
 
     func hold() { closing?.cancel(); if !open { withAnimation(Self.spring) { open = true } } }
 
+    /// a drop still landing hands over to the pill at once (a tap right after a drag: the pill moves now)
+    func settle() {
+        guard dropUp, lens == nil else { return }
+        landing += 1
+        live = false
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { lift = 0; dropUp = false }
+    }
+
     /// a tap on tab i (the rail's own, or the dev script's railtap:<page>): there, and the words for a
     /// moment (on the open one: the words in or out)
     func tapped(_ i: Int) {
         guard let app = AppModel.current, let p = Page.allCases[safe: i] else { return }
+        settle()
         if p == app.page {
             Haptics.soft(0.5)
             if open { close() } else { show() }

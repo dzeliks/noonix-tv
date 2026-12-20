@@ -84,6 +84,7 @@ final class MPVPlayer {
         var kind: String
         var start: Double
         var end: Double
+        var guess = false // core's last-minute guess, not a marked outro
     }
 
     struct NextUp {
@@ -647,7 +648,7 @@ final class MPVPlayer {
         (v as? [[String: Any]] ?? []).compactMap { d in
             guard let k = d["kind"] as? String, let a = (d["start"] as? NSNumber)?.doubleValue,
                   let b = (d["end"] as? NSNumber)?.doubleValue else { return nil }
-            return Segment(kind: k, start: a, end: b)
+            return Segment(kind: k, start: a, end: b, guess: d["source"] as? String == "guess")
         }
     }
 

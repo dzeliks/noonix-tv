@@ -5,8 +5,8 @@ import WebKit
 /// the trailer in the app (tv info.ts): youtube's or vimeo's own player in a web view, full screen over the
 /// info page. apple tv has no web view: the trailer stays a picture there
 enum TrailerEmbed {
-    /// off until it's seen playing on an iphone (1.6.1): youtube's player may refuse the web view's page
-    static let on = false
+    /// in the app on iphone, ipad and the mac (checked in the simulator; youtube's player through its iframe api)
+    static let on = true
     /// the player's address for a watch link (core tmdb::trailer: youtube.com/watch?v=… or vimeo.com/…)
     static func url(_ link: String) -> URL? {
         guard let u = URLComponents(string: link) else { return nil }
@@ -18,16 +18,41 @@ enum TrailerEmbed {
     }
     // youtube's player refuses a page with no address of its own (error 153): the page says it's the app's
     static let base = URL(string: "https://github.com/dzeliks/noonix-tv")
+    /// youtube through its iframe api: the page says when the trailer ends (Play Trailer goes on to the first
+    /// episode then). vimeo stays a plain frame
     static func html(_ embed: URL) -> String {
-        """
+        let head = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>
-        </head><body><iframe src="\(embed.absoluteString)" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-        allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>
+        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe,#p{border:0;width:100%;height:100%}</style>
+        </head><body>
+        """
+        guard embed.host?.contains("youtube") == true else {
+            return head + """
+            <iframe src="\(embed.absoluteString)" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+            allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>
+            """
+        }
+        let id = embed.lastPathComponent.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        // tests stay silent
+        let mute = ProcessInfo.processInfo.environment["NOONIX_MUTE"] == "1" ? "e.target.mute();" : ""
+        return head + """
+        <div id="p"></div><script>
+        function onYouTubeIframeAPIReady(){new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',
+        playerVars:{autoplay:1,playsinline:1,rel:0},events:{onReady:function(e){\(mute)e.target.playVideo()},
+        onStateChange:function(e){if(e.data===0&&window.webkit)webkit.messageHandlers.noonix.postMessage('ended')}}})}
+        </script><script src="https://www.youtube.com/iframe_api"></script></body></html>
         """
     }
-    static func webView() -> WKWebView {
+    /// hears the page's "ended"
+    @MainActor final class Ended: NSObject, WKScriptMessageHandler {
+        var then: () -> Void = {}
+        func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+            if m.body as? String == "ended" { then() }
+        }
+    }
+    static func webView(_ ended: Ended? = nil) -> WKWebView {
         let c = WKWebViewConfiguration()
+        if let ended { c.userContentController.add(ended, name: "noonix") }
         c.mediaTypesRequiringUserActionForPlayback = []
         #if os(iOS)
         c.allowsInlineMediaPlayback = true
@@ -45,24 +70,36 @@ enum TrailerEmbed {
 #if os(macOS)
 struct TrailerWeb: NSViewRepresentable {
     let embed: URL
+    var ended: () -> Void = {}
+    func makeCoordinator() -> TrailerEmbed.Ended { TrailerEmbed.Ended() }
     func makeNSView(context: Context) -> WKWebView {
-        let w = TrailerEmbed.webView()
+        context.coordinator.then = ended
+        let w = TrailerEmbed.webView(context.coordinator)
         w.loadHTMLString(TrailerEmbed.html(embed), baseURL: TrailerEmbed.base)
         return w
     }
-    func updateNSView(_ w: WKWebView, context: Context) {}
-    static func dismantleNSView(_ w: WKWebView, coordinator: ()) { w.loadHTMLString("", baseURL: nil) }
+    func updateNSView(_ w: WKWebView, context: Context) { context.coordinator.then = ended }
+    static func dismantleNSView(_ w: WKWebView, coordinator: TrailerEmbed.Ended) {
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "noonix")
+        w.loadHTMLString("", baseURL: nil)
+    }
 }
 #else
 struct TrailerWeb: UIViewRepresentable {
     let embed: URL
+    var ended: () -> Void = {}
+    func makeCoordinator() -> TrailerEmbed.Ended { TrailerEmbed.Ended() }
     func makeUIView(context: Context) -> WKWebView {
-        let w = TrailerEmbed.webView()
+        context.coordinator.then = ended
+        let w = TrailerEmbed.webView(context.coordinator)
         w.loadHTMLString(TrailerEmbed.html(embed), baseURL: TrailerEmbed.base)
         return w
     }
-    func updateUIView(_ w: WKWebView, context: Context) {}
-    static func dismantleUIView(_ w: WKWebView, coordinator: ()) { w.loadHTMLString("", baseURL: nil) }
+    func updateUIView(_ w: WKWebView, context: Context) { context.coordinator.then = ended }
+    static func dismantleUIView(_ w: WKWebView, coordinator: TrailerEmbed.Ended) {
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "noonix")
+        w.loadHTMLString("", baseURL: nil)
+    }
 }
 #endif
 
@@ -72,10 +109,12 @@ struct TrailerLayer: View {
     let u: CGFloat
     let margin: CGFloat
     let close: () -> Void
+    /// played to its end
+    var ended: () -> Void = {}
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.black
-            TrailerWeb(embed: embed)
+            TrailerWeb(embed: embed, ended: ended)
                 .padding(.top, 140 * u)
                 .padding(.bottom, 40 * u)
             RoundButton(icon: "chevron.left", u: u, size: 72, lit: false) { close() }
