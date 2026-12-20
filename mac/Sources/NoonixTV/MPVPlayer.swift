@@ -227,10 +227,104 @@ final class MPVPlayer {
         #endif
     }
 
+    /// a youtube trailer, no bookkeeping: its end goes back (or on to the first episode)
+    var trailer = false
+
+    #if os(macOS)
+    /// yt-dlp: the user's own (homebrew), never shipped with the app
+    static let ytdlp: String? = find("yt-dlp")
+    private nonisolated static func find(_ name: String) -> String? {
+        let env = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        return (env + ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin"])
+            .map { $0 + "/" + name }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    /// the trailer's picture and sound addresses with the headers yt-dlp used (they only work with
+    /// them); nil = nothing playable
+    private nonisolated static func trailerURLs(_ exe: String, url: String, height: Int) async -> (urls: [String], headers: [String])? {
+        var args = ["--no-warnings", "--no-playlist", "-f", "bv*[height<=\(height)]+ba/b[height<=\(height)]/b", "-J"]
+        // youtube needs a js runtime: yt-dlp only looks for deno itself
+        if find("deno") == nil, let node = find("node") { args += ["--js-runtimes", "node:" + node] }
+        args += ["--", url]
+        return await withCheckedContinuation { c in
+            DispatchQueue.global().async {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: exe)
+                p.arguments = args
+                // an app from finder has a bare PATH: homebrew's python and deno
+                var env = ProcessInfo.processInfo.environment
+                env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+                p.environment = env
+                let out = Pipe()
+                p.standardOutput = out
+                p.standardError = FileHandle.nullDevice
+                do { try p.run() } catch { c.resume(returning: nil); return }
+                // a stuck one (no network): given up after half a minute
+                let stuck = DispatchWorkItem { p.terminate() }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: stuck)
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                p.waitUntilExit()
+                stuck.cancel()
+                guard p.terminationStatus == 0, let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    c.resume(returning: nil); return
+                }
+                // picture and sound apart, or one file
+                var picked = o["requested_formats"] as? [[String: Any]] ?? []
+                if picked.isEmpty, o["url"] != nil { picked = [o] }
+                let urls = picked.compactMap { $0["url"] as? String }.filter { $0.hasPrefix("http") }
+                let h = picked.first?["http_headers"] as? [String: String] ?? [:]
+                let headers = h.map { "\($0.key): \($0.value)".replacingOccurrences(of: ",", with: "\\,") }
+                c.resume(returning: (1...2).contains(urls.count) ? (urls, headers) : nil)
+            }
+        }
+    }
+
+    /// false: yt-dlp found nothing (the caller plays it its other way). a stop meanwhile ends it quietly
+    func playTrailer(url: String, title: String, height: Int) async -> Bool {
+        guard let exe = Self.ytdlp else { return false }
+        release?.cancel()
+        guard create() else { return false }
+        stopTicks()
+        if session != 0 { stop() }
+        trailer = true
+        state = .opening
+        self.title = title
+        subtitle = nil
+        logo = nil
+        art = nil
+        tracks = []
+        segments = []
+        next = nil
+        addedSubs = []
+        subSig = ""
+        subDelay = 0
+        position = 0
+        exactPosition = 0
+        duration = 0
+        guard let found = await Self.trailerURLs(exe, url: url, height: height) else { return state != .opening }
+        let urls = found.urls
+        guard state == .opening, trailer else { return true }
+        // mpv's edl: the picture and the sound as one file (what its own ytdl hook does)
+        let esc = { (u: String) in "%\(u.utf8.count)%" + u }
+        let file = urls.count == 1 ? urls[0]
+            : "edl://!no_clip;!no_chapters;" + esc(urls[0]) + ";!new_stream;!no_clip;!no_chapters;" + esc(urls[1])
+        // never the last source's headers (a debrid's) to youtube
+        set("http-header-fields", found.headers.joined(separator: ","))
+        set("aid", "auto")
+        set("vid", "auto")
+        set("sid", "no")
+        set("force-media-title", title)
+        set("pause", "yes")
+        command(["loadfile", file, "replace"])
+        return true
+    }
+    #endif
+
     func play(_ target: PlayTarget, stream: [String: Any], picked: Bool = false) async {
         release?.cancel()
         guard create() else { state = .failed(L("The player could not start.")); return }
         stopTicks()
+        trailer = false
         state = .opening
         title = target.title
         subtitle = target.season.map { "S\($0) · E\(target.episode ?? 0)" + (target.episodeTitle.map { "  " + $0 } ?? "") }
@@ -529,6 +623,13 @@ final class MPVPlayer {
         // asked, not observed: the duration change can come after this event (the core's error clip check needs it)
         var length = 0.0
         if mpv_get_property(mpv, "duration", MPV_FORMAT_DOUBLE, &length) >= 0, length > 0 { duration = length }
+        // a trailer: nothing for the core, it just plays
+        if trailer {
+            set("pause", "no")
+            state = .playing
+            readTracks()
+            return
+        }
         // the screen under the window, matched only when it's ours (full screen)
         #if os(macOS)
         let window = NSApp.keyWindow ?? NSApp.windows.first

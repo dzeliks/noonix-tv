@@ -155,7 +155,9 @@ final class Osd {
         if on != fill { Haptics.soft() }
         setFill(on)
     }
-    var buttons: [Button] {
+    /// a trailer: nothing to rate
+    var buttons: [Button] { player.trailer ? allButtons.filter { $0 != .match } : allButtons }
+    private var allButtons: [Button] {
         let cast: [Button] = castButton ? [.cast] : []
         // phones: play and the jumps lead the row on the left, the rest follow
         if Platform.phone { return [.rew, .play, .fwd, .subs, .audio, .match] + cast + (mouse ? [.vol] : []) }
@@ -1721,9 +1723,12 @@ struct PlayerView: View {
             osd?.pillCheck()
             if player.state == .opening { osd?.forgetAll() }
             if player.state != .opening { osd?.stopSwitch(); app.startWatch?.cancel() }
-            if player.state == .playing { osd?.show(5); app.scheduleTip(); player.setSubtitleLift(true); if osd?.allGroups == nil { osd?.prefetchAll() } }
+            if player.state == .playing { osd?.show(5); if !player.trailer { app.scheduleTip() }; player.setSubtitleLift(true); if osd?.allGroups == nil { osd?.prefetchAll() } }
             if case .failed(let why) = player.state { app.playFailed(why); return }
             guard player.state == .ended else { return }
+            #if os(macOS)
+            if player.trailer { app.trailerDone(); return }
+            #endif
             if player.next != nil { osd?.show(); osd?.zone = .skip } else { app.stopPlayback() }
         }
         .onChange(of: (osd?.shown ?? true) || player.state == .ended, initial: true) { _, up in player.setSubtitleLift(up) }
@@ -1918,7 +1923,7 @@ struct OsdView: View {
         let left = HStack(spacing: gap) {
             rowButton(.subs, text: compact ? "" : r.short ? subCode : subLabel, icon: "tv.subtitles", focused: focusOf(.subs))
             rowButton(.audio, text: compact ? "" : r.short ? audioCode : audioLabel, icon: "speaker.wave.2", focused: focusOf(.audio))
-            if phone || !r.matchRight { rowButton(.match, text: "", icon: "questionmark.circle", focused: focusOf(.match)) }
+            if (phone || !r.matchRight) && !osd.player.trailer { rowButton(.match, text: "", icon: "questionmark.circle", focused: focusOf(.match)) }
             if phone, osd.castButton { rowButton(.cast, text: "", icon: "airplayvideo", focused: focusOf(.cast)) }
         }
         let transportFirst = phone || r.transportLeft
@@ -1959,7 +1964,7 @@ struct OsdView: View {
                             VolumeControl(osd: osd, u: u)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { volW = $0 }
                         }
-                        if !phone, r.matchRight { rowButton(.match, text: "", icon: "questionmark.circle", focused: focusOf(.match)) }
+                        if !phone, r.matchRight, !osd.player.trailer { rowButton(.match, text: "", icon: "questionmark.circle", focused: focusOf(.match)) }
                         if r.more {
                             rowButton(.more, text: "", icon: "ellipsis", focused: focusOf(.more))
                         } else {

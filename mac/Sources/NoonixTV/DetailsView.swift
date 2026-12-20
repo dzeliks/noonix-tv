@@ -170,6 +170,17 @@ final class DetailsModel: Identifiable {
     @ObservationIgnored private var thenFirst = false
     func playTrailer() {
         guard let s = details?.trailer?.url else { return }
+        #if os(macOS)
+        // yt-dlp installed: in the player like an episode (else, or when it finds nothing: the web player)
+        let first = trailerFirst && !infoOpen, target = playTarget
+        let t = PlayTarget(kind: isMovie ? "movie" : "show", tmdb: tmdbId, title: target.title)
+        if let app, app.playTrailer(s, title: details?.trailer?.name ?? target.title, target: t,
+                                    then: first ? { [weak app] in app?.play(target) } : nil,
+                                    otherwise: { [weak self] in self?.embedTrailer(s) }) { return }
+        #endif
+        embedTrailer(s)
+    }
+    private func embedTrailer(_ s: String) {
         #if !os(tvOS)
         if TrailerEmbed.on, TrailerEmbed.url(s) != nil {
             thenFirst = trailerFirst && !infoOpen

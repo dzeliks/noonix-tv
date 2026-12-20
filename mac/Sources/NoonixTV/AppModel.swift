@@ -1054,7 +1054,52 @@ final class AppModel {
 
     /// the player said no: one of the next ranked sources once, then the popup
     /// the next ranked one, else the popup
+    #if os(macOS)
+    /// a trailer in the player when yt-dlp is installed; false = the caller plays it its other way.
+    /// then: after it played to its end (a show nobody started: its first episode). otherwise: yt-dlp
+    /// found nothing (the in-app web player then)
+    @ObservationIgnored private var trailerThen: (() -> Void)?
+    @ObservationIgnored private var trailerElse: (() -> Void)?
+    func playTrailer(_ url: String, title: String, target: PlayTarget, then: (() -> Void)?, otherwise: @escaping () -> Void) -> Bool {
+        guard MPVPlayer.ytdlp != nil else { return false }
+        startWatch?.cancel()
+        playTarget = target
+        fallbacks = []
+        trailerThen = then
+        trailerElse = otherwise
+        let f = FinderModel(target: target)
+        f.status = L("Starting the trailer")
+        f.shown = true
+        finder = f
+        playing = true
+        let screen = NSScreen.main.map { $0.frame.height * $0.backingScaleFactor } ?? 1080
+        Task {
+            if await player.playTrailer(url: url, title: title, height: screen >= 1440 ? 2160 : 1080) { return }
+            trailerFailed()
+        }
+        return true
+    }
+    func trailerFailed() {
+        let otherwise = trailerElse
+        trailerThen = nil
+        trailerElse = nil
+        stopPlayback()
+        otherwise?()
+    }
+    /// played to its end
+    func trailerDone() {
+        let then = trailerThen
+        trailerThen = nil
+        trailerElse = nil
+        stopPlayback()
+        then?()
+    }
+    #endif
+
     func playFailed(_ why: String, say: String = L("That source didn't play, trying another")) {
+        #if os(macOS)
+        if player.trailer { trailerFailed(); return }
+        #endif
         startWatch?.cancel()
         if !fallbacks.isEmpty {
             retried = true
