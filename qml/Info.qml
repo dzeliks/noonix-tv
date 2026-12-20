@@ -27,8 +27,8 @@ FocusScope {
     PageWheel { id: iwheel; view: flick }
     function wheelScroll(w) { iwheel.scroll(w) }
     function playTrailer() {
-        // android plays it in the app; elsewhere the browser does
-        if (d && d.trailer && d.trailer.url && !Desktop.playTrailer(d.trailer.url)) Qt.openUrlExternally(d.trailer.url)
+        // in the app when it can (Main.playTrailer), else the browser
+        if (d && d.trailer && d.trailer.url && !win.playTrailer(d)) Qt.openUrlExternally(d.trailer.url)
     }
 
     // where a key is: back | trailer | cast

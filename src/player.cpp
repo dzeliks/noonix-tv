@@ -20,6 +20,7 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QStandardPaths>
 #include <QVariant>
 #include <mpv/client.h>
 #if defined(__GLIBC__) || defined(Q_OS_ANDROID)
@@ -373,6 +374,7 @@ void Player::loadFile(const QString &url, double start)
 void Player::play(const QVariantMap &request)
 {
     // the core closes the previous session itself when it opens the new one
+    dropYtdl();
     m_tickTimer.stop();
     m_session = 0;
     m_request = request;
@@ -410,6 +412,7 @@ void Player::play(const QVariantMap &request)
 
 void Player::playUrl(const QString &url)
 {
+    dropYtdl();
     m_session = 0;
     m_request.clear();
     m_ending = false;
@@ -417,6 +420,116 @@ void Player::playUrl(const QString &url)
     emit itemChanged();
     setState(QStringLiteral("loading"));
     loadFile(url, 0);
+}
+
+bool Player::canTrailer()
+{
+#ifdef Q_OS_ANDROID
+    return false;
+#else
+    if (!m_ytdlLooked) {
+        m_ytdlLooked = true;
+        m_ytdlPath = QStandardPaths::findExecutable(QStringLiteral("yt-dlp"));
+        // next to the app (a windows user can drop it there)
+        if (m_ytdlPath.isEmpty())
+            m_ytdlPath = QStandardPaths::findExecutable(QStringLiteral("yt-dlp"), {QCoreApplication::applicationDirPath()});
+    }
+    return !m_ytdlPath.isEmpty();
+#endif
+}
+
+void Player::dropYtdl()
+{
+    if (!m_ytdl)
+        return;
+    m_ytdl->disconnect(this);
+    m_ytdl->kill();
+    m_ytdl->deleteLater();
+    m_ytdl = nullptr;
+}
+
+void Player::playTrailer(const QString &url, const QString &title, int maxHeight)
+{
+    if (!canTrailer())
+        return;
+    dropYtdl();
+    m_tickTimer.stop();
+    m_session = 0;
+    m_request.clear();
+    m_next.clear();
+    m_segments.clear();
+    emit nextChanged();
+    emit segmentsChanged();
+    m_ending = false;
+    m_item = {{QStringLiteral("title"), title}, {QStringLiteral("trailer"), true}, {QStringLiteral("url"), url}};
+    emit itemChanged();
+    setState(QStringLiteral("opening"));
+    const int h = maxHeight >= 1440 ? 2160 : 1080;
+    // the picture and the sound apart (youtube's own way above 360p), one file as a fallback
+    const QString fmt = QStringLiteral("bv*[height<=%1]+ba/b[height<=%1]/b").arg(h);
+    QStringList args{QStringLiteral("--no-warnings"), QStringLiteral("--no-playlist"), QStringLiteral("-f"), fmt, QStringLiteral("-J")};
+    // youtube needs a js runtime: yt-dlp only looks for deno itself
+    if (QStandardPaths::findExecutable(QStringLiteral("deno")).isEmpty() && !QStandardPaths::findExecutable(QStringLiteral("node")).isEmpty())
+        args << QStringLiteral("--js-runtimes") << QStringLiteral("node");
+    args << QStringLiteral("--") << url;
+    auto *p = new QProcess(this);
+    m_ytdl = p;
+    p->setProcessChannelMode(QProcess::SeparateChannels);
+    auto fail = [this, p, url] {
+        if (m_ytdl != p)
+            return;
+        qWarning("trailer: yt-dlp failed: %s", p->readAllStandardError().trimmed().right(400).constData());
+        dropYtdl();
+        setState(QStringLiteral("idle"));
+        emit trailerFailed(url);
+    };
+    connect(p, &QProcess::errorOccurred, this, [fail](QProcess::ProcessError e) {
+        if (e != QProcess::Crashed)
+            fail();
+    });
+    connect(p, &QProcess::finished, this, [this, p, fail](int code, QProcess::ExitStatus st) {
+        if (m_ytdl != p)
+            return;
+        // the picked formats: picture and sound apart, or one file. each with the headers yt-dlp used
+        // (the addresses only work with them)
+        const QJsonObject o = QJsonDocument::fromJson(p->readAllStandardOutput()).object();
+        QJsonArray picked = o.value(QLatin1String("requested_formats")).toArray();
+        if (picked.isEmpty() && o.contains(QLatin1String("url")))
+            picked = {o};
+        QStringList urls, headers;
+        for (const QJsonValue &f : picked) {
+            const QString u = f.toObject().value(QLatin1String("url")).toString();
+            if (u.startsWith(QLatin1String("http")))
+                urls << u;
+        }
+        if (!picked.isEmpty()) {
+            const QJsonObject h = picked.first().toObject().value(QLatin1String("http_headers")).toObject();
+            for (auto it = h.begin(); it != h.end(); ++it)
+                headers << (it.key() + QStringLiteral(": ") + it.value().toString()).replace(QLatin1Char(','), QStringLiteral("\\,"));
+        }
+        if (st != QProcess::NormalExit || code != 0 || urls.isEmpty() || urls.size() > 2) {
+            fail();
+            return;
+        }
+        p->deleteLater();
+        m_ytdl = nullptr;
+        QString file = urls.first();
+        if (urls.size() == 2) {
+            // mpv's edl: the picture and the sound as one file (what its own ytdl hook does)
+            auto esc = [](const QString &u) { return QLatin1Char('%') + QString::number(u.toUtf8().size()) + QLatin1Char('%') + u; };
+            file = QStringLiteral("edl://!no_clip;!no_chapters;") + esc(urls[0]) + QStringLiteral(";!new_stream;!no_clip;!no_chapters;") + esc(urls[1]);
+        }
+        // never the last source's headers (a debrid's) to youtube
+        setOpt("http-header-fields", headers.join(QLatin1Char(',')));
+        setOpt("aid", QStringLiteral("auto"));
+        setOpt("sid", QStringLiteral("no"));
+        setOpt("force-media-title", m_item.value(QStringLiteral("title")).toString());
+        setState(QStringLiteral("loading"));
+        loadFile(file, 0);
+    });
+    // a stuck one (no network): the browser after half a minute
+    QTimer::singleShot(30000, p, [p] { p->kill(); });
+    p->start(m_ytdlPath, args);
 }
 
 void Player::playNext()
@@ -1001,6 +1114,7 @@ void Player::addSubtitle(const QString &url, const QString &title, const QString
 
 void Player::stop()
 {
+    dropYtdl();
     if (m_state == QLatin1String("idle"))
         return;
     if (m_state == QLatin1String("ended") || m_state == QLatin1String("error")) {

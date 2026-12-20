@@ -52,7 +52,9 @@
   every setting open to fine-tuning and searchable.
 - **A real player**: mpv with HDR, refresh rate matching, intro and credits skipping and a
   next-episode prompt. Double-click for full screen; with more than one screen, Settings › System ›
-  Screen picks the one it opens on.
+  Screen picks the one it opens on. With [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed
+  (not included: your package manager or Homebrew), Linux, Windows and macOS play trailers in this
+  player like an episode; without it they open in the browser (in the app on macOS).
 - **Fixes in one step**: report a source as out of sync, wrong subtitles or a picture problem and
   Noonix TV finds a better one at the same spot, remembered for the next episodes.
 - **Subtitles that just work**: your languages always on top, from the video itself and from

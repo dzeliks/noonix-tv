@@ -108,15 +108,15 @@ FocusScope {
         var url = details && details.trailer ? details.trailer.url : ""
         if (!url) return
         // in the app: when it plays to its end, the first episode follows
-        if (Desktop.playTrailer(url)) thenFirst = page.trailerFirst ? details.id || true : null
+        if (win.playTrailer(details)) thenFirst = page.trailerFirst ? details.id || true : null
         else Qt.openUrlExternally(url)
     }
     property var thenFirst: null
     Connections {
-        target: Input
-        function onTrailerEnded() {
-            if (page.thenFirst === null || !page.visible || !page.details) return
-            var go = page.thenFirst === (page.details.id || true)
+        target: win
+        function onTrailerEnded(done) {
+            if (page.thenFirst === null) return
+            var go = done && page.visible && !!page.details && page.thenFirst === (page.details.id || true)
             page.thenFirst = null
             if (go) page.play(page.playTarget(), null)
         }

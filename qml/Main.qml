@@ -800,6 +800,43 @@ Window {
     }
 
     // ---- playback
+    // a trailer in the app: android's web view, else this player when yt-dlp is installed (never
+    // shipped with the app). false = the browser. d: the title's details
+    // done: played to its end (else stopped, or it didn't play)
+    signal trailerEnded(bool done)
+    function playTrailer(d) {
+        var url = d && d.trailer ? d.trailer.url : ""
+        if (!url) return false
+        // an earlier one left with back (android's web view doesn't say) goes on to nothing
+        win.trailerEnded(false)
+        if (Desktop.playTrailer(url)) return true
+        if (!Player.canTrailer()) return false
+        finder.trailer({ kind: d.kind === "movie" ? "movie" : "show", tmdb: d.id })
+        Player.playTrailer(url, d.trailer.name || d.title || "", win.height * Screen.devicePixelRatio)
+        return true
+    }
+    function trailerProblem(url) {
+        win.trailerEnded(false)
+        win.stopPlayback()
+        finder.close()
+        toast.show(qsTr("The trailer didn't play here, opening it in the browser"))
+        Qt.openUrlExternally(url)
+    }
+    Connections {
+        target: Player
+        // played to its end: back to the page (a show nobody started goes on to its first episode)
+        function onEnded(completed) {
+            if (!Player.item || !Player.item.trailer) return
+            // stopped by hand: stopPlayback already ran
+            if (completed) win.stopPlayback()
+            win.trailerEnded(completed)
+        }
+        function onTrailerFailed(url) { win.trailerProblem(url) }
+    }
+    Connections {
+        target: Input
+        function onTrailerEnded() { win.trailerEnded(true) }
+    }
     // up next: the next episode on the source that was playing, or the ranked best
     function playNext(it) {
         if (it.kind === "movie") startPlay({ kind: "movie", tmdb: it.id }, null, it)
@@ -918,9 +955,10 @@ Window {
                 cover.opacity = 0
                 finder.close()
                 osd.forceActiveFocus()
-                if (!win.matchTipOff && !win.matchTipShown) tipTimer.restart()
+                if (!win.matchTipOff && !win.matchTipShown && !(Player.item && Player.item.trailer)) tipTimer.restart()
             } else if (s === "error") {
-                win.sourceFailed(Player.errorText, qsTr("That source didn't play, trying another"))
+                if (Player.item && Player.item.trailer) win.trailerProblem(Player.item.url)
+                else win.sourceFailed(Player.errorText, qsTr("That source didn't play, trying another"))
             }
             if (s !== "opening" && s !== "loading") startTimer.stop()
         }

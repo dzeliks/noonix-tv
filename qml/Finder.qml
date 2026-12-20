@@ -34,6 +34,11 @@ FocusScope {
             if (ok && f.target && f.target.tmdb === want) f.details = d
         })
     }
+    // a trailer: the title's art while yt-dlp looks it up
+    function trailer(t) {
+        open(t, null, false)
+        status = qsTr("Starting the trailer")
+    }
     // what was picked, while it opens
     function starting(s) {
         grace.stop(); opacity = 1

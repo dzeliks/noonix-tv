@@ -41,6 +41,8 @@ FocusScope {
     // else the languages go short (EN); else the labels go; else play and the jumps lead on the left (a phone always)
     readonly property int rowStep: phone ? 0 : rowFits(2, false) ? 0 : rowFits(2, true) ? 1 : rowFits(1, true) ? 2 : rowFits(0, true) ? 3 : 4
     readonly property bool matchRight: rowStep >= 1 && !phone
+    // a trailer: nothing to rate
+    readonly property bool trailer: !!(item && item.trailer)
     readonly property bool transportLeft: phone || rowStep === 4
     // labels: 2 the whole name, 1 the short code, 0 none
     function labelsW(labels) {
@@ -54,8 +56,8 @@ FocusScope {
         return Theme.margin + l + g <= (width - tw) / 2 && (width + tw) / 2 + g <= width - Theme.sideMargin - r
     }
     readonly property var buttons: (transportLeft ? ["rew", "play", "fwd", "subs", "audio"] : ["subs", "audio"])
-        .concat(matchRight ? [] : ["match"], phone && castButton ? ["cast"] : [], transportLeft ? [] : ["rew", "play", "fwd"])
-        .concat(mouse ? ["vol"] : [], matchRight ? ["match"] : [], fillButton ? ["fill"] : [], !phone && castButton ? ["cast"] : [],
+        .concat(matchRight || trailer ? [] : ["match"], phone && castButton ? ["cast"] : [], transportLeft ? [] : ["rew", "play", "fwd"])
+        .concat(mouse ? ["vol"] : [], matchRight && !trailer ? ["match"] : [], fillButton ? ["fill"] : [], !phone && castButton ? ["cast"] : [],
                 fullButton ? ["full"] : [])
     // fullscreen entered here from a window: back leaves that first, the player after
     property bool fullFromWindow: false
@@ -824,7 +826,7 @@ FocusScope {
             spacing: 18 * osd.u
             RowButton { id: subsBtn; key: "subs"; icon: "subtitles"; text: chrome.labels === 2 ? osd.subLabel : chrome.labels === 1 ? osd.subCode : "" }
             RowButton { id: audioBtn; key: "audio"; icon: "audio"; text: chrome.labels === 2 ? osd.audioLabel : chrome.labels === 1 ? osd.audioCode : "" }
-            RowButton { id: matchBtn; key: "match"; icon: "feedback"; visible: !osd.matchRight }
+            RowButton { id: matchBtn; key: "match"; icon: "feedback"; visible: !osd.matchRight && !osd.trailer }
             RowButton { key: "cast"; icon: "cast"; visible: osd.phone && osd.castButton }
         }
         // transport in one glass capsule
@@ -884,7 +886,7 @@ FocusScope {
             y: parent.height - 86 * osd.u - height / 2
             spacing: 18 * osd.u
             Volume { visible: osd.mouse; anchors.verticalCenter: parent.verticalCenter }
-            RowButton { id: rightMatch; key: "match"; icon: "feedback"; visible: osd.matchRight }
+            RowButton { id: rightMatch; key: "match"; icon: "feedback"; visible: osd.matchRight && !osd.trailer }
             RowButton { key: "fill"; icon: Theme.videoFill ? "fit" : "fill"; visible: osd.fillButton }
             RowButton { key: "cast"; icon: "cast"; visible: !osd.phone && osd.castButton }
             RowButton { key: "full"; icon: Remote.fullScreen ? "unfullscreen" : "fullscreen"; visible: osd.fullButton }

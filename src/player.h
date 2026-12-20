@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QSet>
 #include <QPointer>
+#include <QProcess>
 #include <QQuickWindow>
 #include <QTimer>
 #include <QVariantMap>
@@ -118,6 +119,10 @@ public:
     Q_INVOKABLE void play(const QVariantMap &request);
     // a local file or url without bookkeeping (tests, trailers)
     Q_INVOKABLE void playUrl(const QString &url);
+    // a youtube trailer in this player: yt-dlp (the system's own, never shipped) finds the streams.
+    // false = no yt-dlp here (the browser then)
+    Q_INVOKABLE bool canTrailer();
+    Q_INVOKABLE void playTrailer(const QString &url, const QString &title, int maxHeight);
     Q_INVOKABLE void playNext();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void setPaused(bool p);
@@ -159,6 +164,8 @@ signals:
     void pipChanged();
     void notice(const QString &text);
     void ended(bool completed);
+    // yt-dlp found nothing playable (the browser then)
+    void trailerFailed(const QString &url);
 
 private:
     void drain();
@@ -204,6 +211,10 @@ private:
     QTimer m_firstFrame;
 #endif
     QVariantMap m_item, m_source, m_next, m_vp;
+    QPointer<QProcess> m_ytdl;
+    QString m_ytdlPath;
+    bool m_ytdlLooked = false;
+    void dropYtdl();
     // what opened this playback: after the end, seeking or play opens it again there
     QVariantMap m_request;
     bool reopenAt(double pos);

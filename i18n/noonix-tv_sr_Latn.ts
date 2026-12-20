@@ -324,6 +324,10 @@
             <source>Starting</source>
             <translation>Pokrećem</translation>
         </message>
+        <message>
+            <source>Starting the trailer</source>
+            <translation>Pokrećem trejler</translation>
+        </message>
     </context>
     <context>
         <name>FolderPicker</name>
@@ -748,6 +752,10 @@
     </context>
     <context>
         <name>Main</name>
+        <message>
+            <source>The trailer didn't play here, opening it in the browser</source>
+            <translation>Trejler ne može ovde, otvaram ga u pregledaču</translation>
+        </message>
         <message>
             <source>Go to Show</source>
             <translation>Idi na seriju</translation>
