@@ -26,7 +26,8 @@ final class SiteCardModel {
         self.title = title
         ytdlp = false
         cmds = []
-        buttons = [.open, .close]
+        // apple tv has no browser: the phone only
+        buttons = Platform.tv ? [.close] : [.open, .close]
     }
 
     #if os(macOS)

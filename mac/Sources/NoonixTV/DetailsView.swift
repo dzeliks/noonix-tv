@@ -156,7 +156,7 @@ final class DetailsModel: Identifiable {
     var infoZone = InfoZone.trailer
     var infoCast = 0
     /// apple tv has no browser: the trailer stays a picture there
-    var canTrailer: Bool { !Platform.tv && details?.trailer != nil }
+    var canTrailer: Bool { details?.trailer != nil }
     func openInfo() {
         guard details != nil else { return }
         infoZone = canTrailer ? .trailer : (details?.cast ?? []).isEmpty ? .back : .cast
@@ -181,14 +181,17 @@ final class DetailsModel: Identifiable {
         embedTrailer(s)
     }
     private func embedTrailer(_ s: String) {
-        #if !os(tvOS)
+        #if os(tvOS)
+        // no web view on apple tv: a qr code, the phone plays it
+        app?.site = SiteCardModel(url: s, title: details?.item.title ?? item.title ?? L("Trailer"))
+        #else
         if TrailerEmbed.on, TrailerEmbed.url(s) != nil {
             thenFirst = trailerFirst && !infoOpen
             withAnimation(.easeOut(duration: 0.2)) { trailerOn = true }
             return
         }
-        #endif
         if let url = URL(string: s) { Platform.open(url) }
+        #endif
     }
     /// back ends it, the rest goes to its player
     func trailerKey(_ k: Key) {
@@ -235,7 +238,8 @@ final class DetailsModel: Identifiable {
     }
 
     /// a show nobody here started yet: the trailer leads (the episodes below still play)
-    var trailerFirst: Bool { !isMovie && item.kind != "episode" && details?.started == false && canTrailer }
+    // not on apple tv: its trailer is a qr code, play stays play there
+    var trailerFirst: Bool { !Platform.tv && !isMovie && item.kind != "episode" && details?.started == false && canTrailer }
 
     var playLabel: String {
         if trailerFirst { return L("Play Trailer") }
