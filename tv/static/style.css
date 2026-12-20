@@ -814,7 +814,7 @@ body.web .turl { text-decoration: underline; }
 }
 .webback:hover { background: rgba(255, 255, 255, 0.28); }
 /* the browser's back button sits left of a list's title: the title moves over for it */
-body.web .list .ltitle { left: 120px; }
+body.web .list .ltitle { left: 120px; top: 63px; }
 /* a finger down: buttons light and swell a little, then spring back (the press look of the phone apps) */
 body.finger .button, body.finger .gbutton, body.finger .ochip, body.finger .oround, body.finger .oback,
 body.finger .tbtn, body.finger .tchoice, body.finger .webback {
