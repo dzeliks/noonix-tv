@@ -2038,6 +2038,18 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>%1 sekundi</translation>
         </message>
         <message>
+            <source>Right away</source>
+            <translation>Odmah</translation>
+        </message>
+        <message>
+            <source>%1 seconds later (default)</source>
+            <translation>%1 sekundi kasnije (podrazumevano)</translation>
+        </message>
+        <message>
+            <source>%1 seconds later</source>
+            <translation>%1 sekundi kasnije</translation>
+        </message>
+        <message>
             <source>Search settings</source>
             <translation>Pretraži podešavanja</translation>
         </message>
@@ -2092,6 +2104,14 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>How long Skip Intro and Skip Recap stay up if you don't press them</source>
             <translation>Koliko dugo Preskoči špicu i Preskoči rezime ostaju ako ih ne pritisneš</translation>
+        </message>
+        <message>
+            <source>Next episode</source>
+            <translation>Sledeća epizoda</translation>
+        </message>
+        <message>
+            <source>When Next Episode shows up once the credits start</source>
+            <translation>Kada se Sledeća epizoda pojavi kad krene odjavna špica</translation>
         </message>
         <message>
             <source>From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have</source>
@@ -2206,6 +2226,14 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Ažuriranja</translation>
         </message>
         <message>
+            <source>What's new</source>
+            <translation>Šta je novo</translation>
+        </message>
+        <message>
+            <source>The release notes for %1</source>
+            <translation>Šta donosi %1</translation>
+        </message>
+        <message>
             <source>Run setup again</source>
             <translation>Ponovo pokreni podešavanje</translation>
         </message>
@@ -2272,6 +2300,10 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>How long Skip Intro and Skip Recap stay up if you don't press them. With the controls up, they're there until the part ends</source>
             <translation>Koliko dugo Preskoči špicu i Preskoči rezime ostaju ako ih ne pritisneš. Dok su kontrole prikazane, tu su do kraja tog dela</translation>
+        </message>
+        <message>
+            <source>How long after the credits start Next Episode shows up. It stays until you press it or the episode ends</source>
+            <translation>Koliko posle početka odjavne špice se pojavi Sledeća epizoda. Ostaje dok je ne pritisneš ili dok se epizoda ne završi</translation>
         </message>
         <message>
             <source>Main screen (%1)</source>
@@ -3827,6 +3859,21 @@ Ono što ne valja sređuje se automatski.</translation>
         </message>
     </context>
     <context>
+        <name>WhatsNew</name>
+        <message>
+            <source>What's new in %1</source>
+            <translation>Šta je novo u %1</translation>
+        </message>
+        <message>
+            <source>What's new</source>
+            <translation>Šta je novo</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Zatvori</translation>
+        </message>
+    </context>
+    <context>
         <name>core</name>
         <message>
             <source>Up Next</source>
@@ -3859,6 +3906,14 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Trending Shows</source>
             <translation>Serije u trendu</translation>
+        </message>
+        <message>
+            <source>This version has no release notes</source>
+            <translation>Ova verzija nema beleške o izdanju</translation>
+        </message>
+        <message>
+            <source>Couldn't reach GitHub</source>
+            <translation>Ne mogu da dođem do GitHub-a</translation>
         </message>
         <message>
             <source>Trending Movies</source>

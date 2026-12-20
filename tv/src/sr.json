@@ -212,5 +212,8 @@
         "još %n",
         "još %n"
     ],
-    "Try other subtitles": "Probaj druge titlove"
+    "Try other subtitles": "Probaj druge titlove",
+    "Loading…": "Učitava se…",
+    "This version has no release notes": "Ova verzija nema beleške o izdanju",
+    "Couldn't reach GitHub": "Ne mogu da dođem do GitHub-a"
 }

@@ -3,7 +3,10 @@
 // the ui shows them with qsTranslate("core", text). never loaded, only scanned
 
 var strings = [
-    // home rows (core/src/home.rs)
+    // release notes (core/src/update.rs)
+    QT_TRANSLATE_NOOP("core", "This version has no release notes"),
+    QT_TRANSLATE_NOOP("core", "Couldn't reach GitHub"),
+        // home rows (core/src/home.rs)
     QT_TRANSLATE_NOOP("core", "Up Next"),
     QT_TRANSLATE_NOOP("core", "Continue Watching"),
     QT_TRANSLATE_NOOP("core", "Recently Played"),
