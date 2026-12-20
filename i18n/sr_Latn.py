@@ -5,6 +5,20 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- 1.7.0: timing by ear, one line to listen for, then match? yes saves, no adjusts
+    "Listen for this line": "Slušaj ovu rečenicu",
+    "Press OK the moment it starts": "Pritisni OK čim počne",
+    "Tap Heard It the moment it starts": "Dodirni Čujem čim počne",
+    "Click Heard It the moment it starts": "Klikni Čujem čim počne",
+    "Do they match now?": "Da li se sad poklapaju?",
+    "Yes, Save": "Da, sačuvaj",
+    "No, Adjust": "Ne, podesi",
+    "OK  heard it     ◀  missed it, 10 s back     Back  cancel": "OK  čujem     ◀  ponovo, 10 s nazad     Nazad  otkaži",
+    "◀ ▶  choose     OK  pick     Back  cancel": "◀ ▶  biraj     OK  izaberi     Nazad  otkaži",
+    "◀ ▶  0.1 s (hold: faster)     OK  save     Back  cancel": "◀ ▶  0,1 s (drži: brže)     OK  sačuvaj     Nazad  otkaži",
+    "Timing saved": "Pomeranje sačuvano",
+    "Timing saved, for the next episodes too": "Pomeranje sačuvano, i za sledeće epizode",
+    "Couldn't save the timing": "Pomeranje nije sačuvano",
     # ---- 1.7.0: trailers with a remote and no player for them: phone or browser
     "Phone or browser": "Telefon ili pregledač",
     # ---- 1.6.2: play the trailer of a show nobody here started, leave full screen from the top edge

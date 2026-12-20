@@ -1005,12 +1005,20 @@
             <translation>Dodavanje fajla s titlom</translation>
         </message>
         <message>
-            <source>Couldn't read that file</source>
-            <translation>Ne mogu da pročitam taj fajl</translation>
+            <source>Couldn't save the timing</source>
+            <translation>Pomeranje nije sačuvano</translation>
         </message>
         <message>
-            <source>Timing kept for these subtitles</source>
-            <translation>Pomeranje sačuvano za ove titlove</translation>
+            <source>Timing saved, for the next episodes too</source>
+            <translation>Pomeranje sačuvano, i za sledeće epizode</translation>
+        </message>
+        <message>
+            <source>Timing saved</source>
+            <translation>Pomeranje sačuvano</translation>
+        </message>
+        <message>
+            <source>Couldn't read that file</source>
+            <translation>Ne mogu da pročitam taj fajl</translation>
         </message>
         <message>
             <source>Trailer</source>
@@ -1019,14 +1027,6 @@
         <message>
             <source>That source took too long, trying another</source>
             <translation>Taj izvor se predugo učitava, probam drugi</translation>
-        </message>
-        <message>
-            <source>Couldn't keep the timing</source>
-            <translation>Pomeranje nije sačuvano</translation>
-        </message>
-        <message>
-            <source>Timing kept, for the next episodes too</source>
-            <translation>Pomeranje sačuvano, i za sledeće epizode</translation>
         </message>
         <message>
             <source>That source sent an error clip · trying another</source>
@@ -3498,40 +3498,8 @@ Ono što ne valja sređuje se automatski.</translation>
     <context>
         <name>Timing</name>
         <message>
-            <source>Sync by Ear</source>
-            <translation>Pomeri po sluhu</translation>
-        </message>
-        <message>
-            <source>Which line was it?</source>
-            <translation>Koja replika je to bila?</translation>
-        </message>
-        <message>
-            <source>Waiting for the line…</source>
-            <translation>Čeka se replika…</translation>
-        </message>
-        <message>
             <source>Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.</source>
             <translation>Sve gore kako ide: drugi titlovi. Ceo film isto kasne ili žure: po sluhu ili ručno.</translation>
-        </message>
-        <message>
-            <source>Press OK the moment you hear a line start</source>
-            <translation>Pritisni OK čim čuješ da replika počinje</translation>
-        </message>
-        <message>
-            <source>Tap Heard It the moment you hear a line start</source>
-            <translation>Dodirni Čujem čim čuješ da replika počinje</translation>
-        </message>
-        <message>
-            <source>Click Heard It the moment you hear a line start</source>
-            <translation>Klikni Čujem čim čuješ da replika počinje</translation>
-        </message>
-        <message>
-            <source>The one on screen, or one that isn't up yet?</source>
-            <translation>Ona na ekranu ili neka koja još nije stigla?</translation>
-        </message>
-        <message>
-            <source>It's matched the moment it shows</source>
-            <translation>Poklopiće se čim se pojavi</translation>
         </message>
         <message>
             <source>Subtitles come %1 s later</source>
@@ -3550,16 +3518,8 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>◀ ▶  biraj     OK  pritisni     ▲  vreme</translation>
         </message>
         <message>
-            <source>◀ ▶  0.1 s (hold: faster)     ▼  playback     OK  keep     Back  undo</source>
-            <translation>◀ ▶  0,1 s (drži: brže)     ▼  reprodukcija     OK  sačuvaj     Nazad  poništi</translation>
-        </message>
-        <message>
             <source>Other Subtitles  %1/%2</source>
             <translation>Drugi titlovi  %1/%2</translation>
-        </message>
-        <message>
-            <source>◀ ▶  choose     OK  pick     Back  back</source>
-            <translation>◀ ▶  biraj     OK  izaberi     Nazad  nazad</translation>
         </message>
         <message>
             <source>Finding other subtitles…</source>
@@ -3590,16 +3550,56 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Titlovi kasne ili žure</translation>
         </message>
         <message>
+            <source>Listen for this line</source>
+            <translation>Slušaj ovu rečenicu</translation>
+        </message>
+        <message>
+            <source>Do they match now?</source>
+            <translation>Da li se sad poklapaju?</translation>
+        </message>
+        <message>
+            <source>Press OK the moment it starts</source>
+            <translation>Pritisni OK čim počne</translation>
+        </message>
+        <message>
+            <source>Tap Heard It the moment it starts</source>
+            <translation>Dodirni Čujem čim počne</translation>
+        </message>
+        <message>
+            <source>Click Heard It the moment it starts</source>
+            <translation>Klikni Čujem čim počne</translation>
+        </message>
+        <message>
             <source>◀ ▶  choose     OK  pick     ▼  playback     Back  close</source>
             <translation>◀ ▶  biraj     OK  izaberi     ▼  reprodukcija     Nazad  zatvori</translation>
         </message>
         <message>
-            <source>OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  back</source>
-            <translation>OK  čujem     ◀ ▶  0,1 s     ▼  reprodukcija     Nazad  nazad</translation>
+            <source>OK  heard it     ◀  missed it, 10 s back     Back  cancel</source>
+            <translation>OK  čujem     ◀  ponovo, 10 s nazad     Nazad  otkaži</translation>
         </message>
         <message>
-            <source>Back  back</source>
-            <translation>Nazad  nazad</translation>
+            <source>◀ ▶  choose     OK  pick     Back  cancel</source>
+            <translation>◀ ▶  biraj     OK  izaberi     Nazad  otkaži</translation>
+        </message>
+        <message>
+            <source>◀ ▶  0.1 s (hold: faster)     OK  save     Back  cancel</source>
+            <translation>◀ ▶  0,1 s (drži: brže)     OK  sačuvaj     Nazad  otkaži</translation>
+        </message>
+        <message>
+            <source>Yes, Save</source>
+            <translation>Da, sačuvaj</translation>
+        </message>
+        <message>
+            <source>No, Adjust</source>
+            <translation>Ne, podesi</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Sačuvaj</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Otkaži</translation>
         </message>
         <message>
             <source>Other Subtitles</source>
@@ -3610,36 +3610,16 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Ručno</translation>
         </message>
         <message>
-            <source>On Screen</source>
-            <translation>Na ekranu</translation>
-        </message>
-        <message>
-            <source>Not Up Yet</source>
-            <translation>Još nije</translation>
-        </message>
-        <message>
             <source>Heard It</source>
             <translation>Čujem</translation>
-        </message>
-        <message>
-            <source>Back</source>
-            <translation>Nazad</translation>
         </message>
         <message>
             <source>By Ear</source>
             <translation>Po sluhu</translation>
         </message>
         <message>
-            <source>Undo</source>
-            <translation>Poništi</translation>
-        </message>
-        <message>
             <source>Close</source>
             <translation>Zatvori</translation>
-        </message>
-        <message>
-            <source>Keep</source>
-            <translation>Zadrži</translation>
         </message>
     </context>
     <context>

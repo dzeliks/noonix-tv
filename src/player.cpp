@@ -840,6 +840,47 @@ double Player::exactPosition() const
     return t;
 }
 
+QVariantMap Player::peekSubLine(double ahead)
+{
+    QVariantMap out;
+    if (!m_mpv)
+        return out;
+    double d0 = 0, pos = 0;
+    mpv_get_property(m_mpv, "sub-delay", MPV_FORMAT_DOUBLE, &d0);
+    mpv_get_property(m_mpv, "time-pos", MPV_FORMAT_DOUBLE, &pos);
+    const double from = pos - d0 + ahead;
+    double last = d0;
+    // sub-step: the timing that shows the next line now, one line further each time
+    for (int i = 0; i < 40; ++i) {
+        const char *cmd[] = {"sub-step", "1", nullptr};
+        if (mpv_command(m_mpv, cmd) < 0)
+            break;
+        double d = d0, start = -1;
+        mpv_get_property(m_mpv, "sub-delay", MPV_FORMAT_DOUBLE, &d);
+        // no line after it
+        if (qFuzzyCompare(1 + d, 1 + last))
+            break;
+        last = d;
+        if (mpv_get_property(m_mpv, "sub-start", MPV_FORMAT_DOUBLE, &start) < 0)
+            start = pos - d;
+        char *t = mpv_get_property_string(m_mpv, "sub-text");
+        const QString text = t ? QString::fromUtf8(t).trimmed() : QString();
+        mpv_free(t);
+        if (start >= from && !text.isEmpty()) {
+            out = {{QStringLiteral("text"), text}, {QStringLiteral("start"), start}};
+            break;
+        }
+    }
+    mpv_set_property(m_mpv, "sub-delay", MPV_FORMAT_DOUBLE, &d0);
+    return out;
+}
+
+void Player::setSubVisible(bool on)
+{
+    if (m_mpv)
+        mpv_set_property_string(m_mpv, "sub-visibility", on ? "yes" : "no");
+}
+
 void Player::drain()
 {
     while (mpv_event *ev = mpv_wait_event(m_mpv, 0)) {

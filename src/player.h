@@ -104,6 +104,11 @@ public:
     Q_INVOKABLE void watchSubLine(bool on);
     // where the picture is right now (position is only sent a few times a second)
     Q_INVOKABLE double exactPosition() const;
+    // timing by ear: the first line at least `ahead` s from now as it shows now, {text, start} (start in
+    // the file's own time), empty when there's none. steps mpv's timing to it and puts it back
+    Q_INVOKABLE QVariantMap peekSubLine(double ahead);
+    // the subtitles on screen off and on again (by ear shows the line to listen for in its own box)
+    Q_INVOKABLE void setSubVisible(bool on);
     Q_INVOKABLE void setRefreshMatch(bool on);
     Q_INVOKABLE void setVolume(double v);
     bool lowMemory() const { return m_lowMemory; }

@@ -1009,7 +1009,7 @@ Window {
     // the glass can't frost this picture: a sheet over it would show the line through it
     SubText {
         anchors.fill: parent
-        covered: tracks.visible || subPick.visible || sources.visible || matchSheet.visible || matchTip.visible || switching.visible || problem.visible
+        covered: timing.listening || tracks.visible || subPick.visible || sources.visible || matchSheet.visible || matchTip.visible || switching.visible || problem.visible
     }
 
     Osd {
@@ -1091,8 +1091,8 @@ Window {
             // an episode: the same subtitles' timing carries on to the next ones (core set_offset)
             var episode = !!(Player.item && Player.item.subtitle)
             if (saved) Api.call("match.offset", { ms: Math.round(Player.subDelay * 1000) }, function (ok) {
-                toast.show(!ok ? qsTr("Couldn't keep the timing") : episode ? qsTr("Timing kept, for the next episodes too")
-                                                                      : qsTr("Timing kept for these subtitles"))
+                toast.show(!ok ? qsTr("Couldn't save the timing") : episode ? qsTr("Timing saved, for the next episodes too")
+                                                                      : qsTr("Timing saved"))
             })
         }
     }
