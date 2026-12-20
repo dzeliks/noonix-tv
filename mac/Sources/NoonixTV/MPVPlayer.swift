@@ -74,7 +74,6 @@ final class MPVPlayer {
     /// the timing sheet: the subtitle line on screen and when it came up (only while watchSubLine is on)
     var subText = ""
     @ObservationIgnored private(set) var subStart: Double = -1
-    @ObservationIgnored var onSubLine: (() -> Void)?
     @ObservationIgnored private var watchingLine = false
     /// mpv's own volume (the mouse's slider in the player, qml Player.volume / muted)
     var volume: Double = 100
@@ -378,6 +377,40 @@ final class MPVPlayer {
         set("sub-delay", String(s))
     }
 
+    /// timing by ear: the first line at least `ahead` s from now as it shows now (start in the file's own
+    /// time), nil when there's none. steps mpv's timing to it and puts it back (qml Player.peekSubLine)
+    func peekSubLine(ahead: Double) -> (text: String, start: Double)? {
+        guard let mpv else { return nil }
+        var d0 = 0.0, pos = 0.0
+        mpv_get_property(mpv, "sub-delay", MPV_FORMAT_DOUBLE, &d0)
+        mpv_get_property(mpv, "time-pos", MPV_FORMAT_DOUBLE, &pos)
+        let from = pos - d0 + ahead
+        var last = d0
+        var out: (text: String, start: Double)?
+        // sub-step: the timing that shows the next line now, one line further each time
+        for _ in 0..<40 {
+            let r = "sub-step".withCString { a in "1".withCString { b in
+                var argv: [UnsafePointer<CChar>?] = [a, b, nil]
+                return argv.withUnsafeMutableBufferPointer { mpv_command(mpv, $0.baseAddress) }
+            } }
+            guard r >= 0 else { break }
+            var d = d0, start = -1.0
+            mpv_get_property(mpv, "sub-delay", MPV_FORMAT_DOUBLE, &d)
+            // no line after it
+            if abs(d - last) < 0.0001 { break }
+            last = d
+            if mpv_get_property(mpv, "sub-start", MPV_FORMAT_DOUBLE, &start) < 0 { start = pos - d }
+            var text = ""
+            if let c = mpv_get_property_string(mpv, "sub-text") { text = String(cString: c).trimmingCharacters(in: .whitespacesAndNewlines); mpv_free(c) }
+            if start >= from && !text.isEmpty { out = (text, start); break }
+        }
+        mpv_set_property(mpv, "sub-delay", MPV_FORMAT_DOUBLE, &d0)
+        return out
+    }
+
+    /// the subtitles on screen off and on again (by ear shows the line to listen for in its own box)
+    func setSubVisible(_ on: Bool) { set("sub-visibility", on ? "yes" : "no") }
+
     /// the timing sheet watches the line on screen while it's up
     func watchSubLine(_ on: Bool) {
         guard let mpv, on != watchingLine else { return }
@@ -397,7 +430,6 @@ final class MPVPlayer {
         if text.isEmpty || mpv_get_property(mpv, "sub-start", MPV_FORMAT_DOUBLE, &start) < 0 { start = -1 }
         subStart = start
         subText = text
-        onSubLine?()
     }
 
     // the button flips at once, mpv's own report follows

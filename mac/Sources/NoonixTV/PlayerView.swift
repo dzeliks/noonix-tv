@@ -188,24 +188,21 @@ final class Osd {
         switchBusy = false
         if switching != nil { withAnimation(.easeOut(duration: 0.2)) { switching = nil } }
     }
-    var timing: Double?        // the delay before the timing sheet opened
-    /// the timing sheet is listening: the lines run `advance` early
-    @ObservationIgnored var timingEarly = false
-    enum TimingStep { case pick, ear, which, wait, set }
+    var timing: Double?        // the delay when the timing sheet opened
+    enum TimingStep { case pick, ear, check, hand }
     var timingStep = TimingStep.pick
-    /// pick: 0 other subtitles, 1 by ear, 2 by hand; busy: other subtitles asked for, no answer yet
+    /// pick: 0 other subtitles, 1 by ear, 2 by hand. check: 0 yes, 1 no. busy: other subtitles asked for
     var timingPick = 0
     var timingBusy = false
     var timingWhy = ""
-    var timingChoice = 0
     /// the remote in the playback row under the timing (qml Timing.row "play"), and where in it
     var timingPlay = false
     var timingAt = 1
-    var heardLine = ""
-    @ObservationIgnored var heard: Double = 0
-    @ObservationIgnored var heardLineAt: Double = -1
-    @ObservationIgnored var lineAt: Double = -1
-    @ObservationIgnored var waitTask: Task<Void, Never>?
+    /// by ear: the line to listen for (start in the file's own time)
+    var earLine = ""
+    @ObservationIgnored var earStart: Double = 0
+    /// the timing a step started from (back puts it back)
+    @ObservationIgnored var stepFrom: Double = 0
 
     let player: MPVPlayer
     weak var app: AppModel?
@@ -843,28 +840,9 @@ final class Osd {
         if k == .stop { app?.stopPlayback(); return true }
         if k == .pageUp || k == .pageDown { player.seek(by: k == .pageUp ? 30 : -30); show(); return true }
         if k == .next { if player.next != nil { app?.playNext() }; return true }
-        if let before = timing {
+        if timing != nil {
             if k == .playPause { player.togglePause(); return true }
-            switch timingStep {
-            case .pick where !timingPlay:
-                switch k {
-                case .left: timingPick = max(0, timingPick - 1)
-                case .right: timingPick = min(2, timingPick + 1)
-                case .ok: timingChoose(timingPick)
-                case .down: timingPlay = true; timingAt = min(timingAt, timingOthers.count > 1 ? 3 : 2)
-                case .back: closeTiming(save: false)
-                default: break
-                }
-            case .which:
-                switch k {
-                case .left, .right: timingChoice = k == .left ? 0 : 1
-                case .ok: pickLine(timingChoice)
-                case .back: timingBack()
-                default: break
-                }
-            case .wait:
-                if k == .back { timingBack() }
-            case .ear where timingPlay, .set where timingPlay, .pick:
+            if timingPlay {
                 let last = timingOthers.count > 1 ? 3 : 2
                 switch k {
                 case .left: timingAt = max(0, timingAt - 1)
@@ -873,14 +851,39 @@ final class Osd {
                 case .up, .back: timingPlay = false
                 default: break
                 }
-            case .ear, .set:
+                return true
+            }
+            if k == .down { timingPlay = true; timingAt = min(timingAt, timingOthers.count > 1 ? 3 : 2); return true }
+            switch timingStep {
+            case .pick:
+                switch k {
+                case .left: timingPick = max(0, timingPick - 1)
+                case .right: timingPick = min(2, timingPick + 1)
+                case .ok: timingChoose(timingPick)
+                case .back: closeTiming(save: false)
+                default: break
+                }
+            case .ear:
+                switch k {
+                case .ok: heardIt()
+                // missed it: the same line again
+                case .left: player.seek(by: -10)
+                case .back: timingCancel()
+                default: break
+                }
+            case .check:
+                switch k {
+                case .left, .right: timingPick = k == .left ? 0 : 1
+                case .ok: if timingPick == 0 { closeTiming(save: true) } else { timingTo(.hand) }
+                case .back: timingCancel()
+                default: break
+                }
+            case .hand:
                 switch k {
                 case .left: nudgeKey(-1)
                 case .right: nudgeKey(1)
-                case .down: timingPlay = true; timingAt = min(timingAt, timingOthers.count > 1 ? 3 : 2)
-                case .ok: if timingStep == .ear { heardIt() } else { closeTiming(save: true) }
-                // the mouse's right click leaves with what's on screen; a key's back is undo (its hint)
-                case .back: if timingStep == .ear { timingSetEarly(false); timingStep = .pick } else { closeTiming(save: Input.pointing) }
+                case .ok: closeTiming(save: true)
+                case .back: timingCancel()
                 default: break
                 }
             }
@@ -1038,11 +1041,43 @@ extension Osd {
                 }
             }
         case 1: timingToEar()
-        default: timingWhy = ""; timingSetEarly(false); timingStep = .set
+        default: timingTo(.hand)
         }
     }
 
-    func timingToEar() { timingWhy = ""; timingStep = .ear; timingSetEarly(true) }
+    func timingTo(_ s: TimingStep) {
+        timingWhy = ""
+        timingPlay = false
+        stepFrom = player.subDelay
+        if s != .ear { player.setSubVisible(true) }
+        timingStep = s
+    }
+    /// the line a few seconds on, so there's time to read it before it's spoken
+    func timingToEar() {
+        guard let t = player.peekSubLine(ahead: 4) else { timingTo(.hand); return }
+        earLine = t.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        earStart = t.start
+        timingTo(.ear)
+        player.setSubVisible(false)
+    }
+    /// the new timing, then the video a little before that line so it shows how it fits now
+    func heardIt() {
+        let d = max(-60, min(60, player.exactPosition - Self.reaction - earStart))
+        player.setSubDelay((d * 10).rounded() / 10)
+        player.setSubVisible(true)
+        timingStep = .check
+        timingPick = 0
+        player.seek(to: max(0, earStart + d - 2))
+        if player.paused { player.togglePause() }
+    }
+    /// back: the step's timing undone, home again
+    func timingCancel() {
+        endHold()
+        player.setSubVisible(true)
+        player.setSubDelay(stepFrom)
+        timingPick = timingStep == .hand ? 2 : 1
+        timingStep = .pick
+    }
 
     /// another source at the same spot; none left = the sources sheet
     /// keepIfNone: nothing else left keeps this one playing (dolby vision 5 still plays, the colours are off)
@@ -1085,19 +1120,11 @@ extension Osd {
         await player.play(target, stream: stream)
     }
 
-    // ---- subtitle timing (qml Timing): by ear first (ok the moment a line starts being spoken; a line
-    // already up: that one or one still to come), by hand with left / right 0.1 s. it plays on, with
-    // the playback under it (down): 10 s back, play, 10 s on, another file. ok keeps, back undoes
-    /// the time it takes to press after hearing it (a hand is a little slower than an ear)
+    // ---- subtitle timing (qml Timing): other subtitles, by ear (the next line to listen for, ok when it's
+    // spoken, then the video goes back to it with the new timing: match? yes saves, no adjusts), by hand
+    // (left / right 0.1 s). it plays on, with the playback under it (down)
+    /// the time it takes to press after hearing it
     static let reaction = 0.3
-    /// while listening the lines come this much early, so the one heard is already up (one choice, not
-    /// a wait). the answer doesn't depend on it: a line is matched by its own time in the file
-    static let advance = 1.0
-    func timingSetEarly(_ on: Bool) {
-        guard on != timingEarly else { return }
-        timingEarly = on
-        player.setSubDelay(max(-60, min(60, player.subDelay + (on ? -Self.advance : Self.advance))))
-    }
 
     func openTiming(why: String = "") {
         hideNow()
@@ -1106,11 +1133,8 @@ extension Osd {
         timingStep = .pick
         timingPick = 0
         timingBusy = false
-        timingChoice = 0
         timingPlay = false
         timingAt = 1
-        timingEarly = false
-        player.onSubLine = { [weak self] in self?.lineCame() }
         player.watchSubLine(true)
         player.setSubtitleLift(true)
         // the bar under it follows the position (hideNow stopped that)
@@ -1138,10 +1162,11 @@ extension Osd {
         if let info = player.tracks.first(where: { $0.type == "sub" && $0.id == next.id }) {
             Task { _ = try? await Core.shared.raw("playback.trackPick", ["kind": "sub", "off": false, "track": info.json]) }
         }
-        timingEarly = false
         player.setSubDelay(0)
-        timingSetEarly(true)
-        timingStep = .ear
+        timing = 0
+        player.setSubVisible(true)
+        timingStep = .pick
+        timingWhy = L("Switched, see if these fit")
     }
 
     func timingPress(_ i: Int) {
@@ -1195,7 +1220,7 @@ extension Osd {
                 guard t > 0, self.arrowHold.finger || self.arrowHold.fast else { continue }
                 if !self.arrowHold.ran {
                     self.arrowHold.ran = true
-                    if self.arrowHold.from.isNaN { self.timingSetEarly(false); self.timingStep = .set; self.arrowHold.from = self.player.subDelay + self.arrowHold.dir * 0.1 }
+                    if self.arrowHold.from.isNaN { self.arrowHold.from = self.player.subDelay + self.arrowHold.dir * 0.1 }
                 }
                 self.player.setSubDelay(max(-60, min(60, ((self.arrowHold.from + self.arrowHold.dir * Self.holdShift(t)) * 10).rounded() / 10)))
             }
@@ -1209,62 +1234,16 @@ extension Osd {
     }
 
     func nudge(_ d: Double) {
-        timingSetEarly(false)
-        timingStep = .set
         player.setSubDelay(max(-60, min(60, ((player.subDelay + d) * 10).rounded() / 10)))
     }
-
-    private func lineCame() {
-        guard !player.subText.isEmpty else { return }
-        // in the file's own time: mpv's sub-start has no delay in it (2.0 with a 1.5 s delay showing it at 3.5)
-        lineAt = player.subStart >= 0 ? player.subStart : player.exactPosition - player.subDelay
-        if timingStep == .wait { waitTask?.cancel(); matchLine(at: lineAt) }
-    }
-
-    /// the line that starts at `at` in the file should show when it was heard: delay = heard - at, whatever
-    /// the delay is now (the listening lead included)
-    private func matchLine(at: Double) {
-        timingStep = .set
-        if at >= 0 {
-            timingEarly = false
-            player.setSubDelay(max(-60, min(60, ((heard - at) * 100).rounded() / 100)))
-        } else { timingSetEarly(false) }
-    }
-
-    func heardIt() {
-        heard = player.exactPosition - Self.reaction
-        heardLine = player.subText
-        heardLineAt = lineAt
-        timingChoice = 0
-        if heardLine.isEmpty { waitForLine() } else { timingStep = .which }
-    }
-
-    func pickLine(_ c: Int) {
-        if c == 0 { matchLine(at: heardLineAt) } else { waitForLine() }
-    }
-
-    private func waitForLine() {
-        timingStep = .wait
-        waitTask?.cancel()
-        waitTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(25))
-            guard !Task.isCancelled, let self, self.timingStep == .wait else { return }
-            self.timingStep = .ear
-        }
-    }
-
-    func timingBack() { waitTask?.cancel(); timingStep = .ear }
 
     /// kept only when it moved (qml Timing.finish)
     func closeTiming(save: Bool) {
         endHold()
         let before = timing
-        // undo / back / close: the timing it had (the early lines go with it); kept: as it is now
-        if save { timingSetEarly(false) } else { timingEarly = false; if let before { player.setSubDelay(before) } }
         timing = nil
-        waitTask?.cancel()
+        player.setSubVisible(true)
         player.watchSubLine(false)
-        player.onSubLine = nil
         player.setSubtitleLift(shown)
         player.positionShown = shown
         guard save, player.subDelay != before else { return }
@@ -1272,7 +1251,7 @@ extension Osd {
             let ok = (try? await Core.shared.raw("match.offset", ["ms": Int((player.subDelay * 1000).rounded())])) != nil
             // an episode: the same subtitles' timing carries on to the next ones (core set_offset)
             let episode = app?.playTarget?.season != nil
-            app?.toast(!ok ? L("Couldn't keep the timing") : episode ? L("Timing kept, for the next episodes too") : L("Timing kept for these subtitles"))
+            app?.toast(!ok ? L("Couldn't save the timing") : episode ? L("Timing saved, for the next episodes too") : L("Timing saved"))
         }
     }
 }
@@ -1400,93 +1379,74 @@ struct TimingSheet: View {
         let step = osd.timingStep
         let pointing = Theme.mouse || Theme.touch
         let secs = String(format: "%.1f", abs(d))
+        let timingText = d > 0 ? L("Subtitles come %1 s later").replacingOccurrences(of: "%1", with: secs)
+            : d < 0 ? L("Subtitles come %1 s earlier").replacingOccurrences(of: "%1", with: secs) : L("Subtitles as they came")
         let title: String = switch step {
         case .pick: L("Subtitles out of sync")
-        case .ear: L("Sync by Ear")
-        case .which: L("Which line was it?")
-        case .wait: L("Waiting for the line…")
-        case .set: (d > 0 ? "+" : d < 0 ? "−" : "") + secs + " s"
+        case .ear: L("Listen for this line")
+        case .check: L("Do they match now?")
+        case .hand: (d > 0 ? "+" : d < 0 ? "−" : "") + secs + " s"
         }
         let detail: String = switch step {
-        case .pick: L("Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.")
-        case .ear: Theme.touch ? L("Tap Heard It the moment you hear a line start") : Theme.mouse ? L("Click Heard It the moment you hear a line start")
-            : L("Press OK the moment you hear a line start")
-        case .which: L("The one on screen, or one that isn't up yet?")
-        case .wait: L("It's matched the moment it shows")
-        case .set: d > 0 ? L("Subtitles come %1 s later").replacingOccurrences(of: "%1", with: secs)
-            : d < 0 ? L("Subtitles come %1 s earlier").replacingOccurrences(of: "%1", with: secs) : L("Subtitles as they came")
+        case .pick: d == 0 ? L("Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.") : timingText
+        case .ear: Theme.touch ? L("Tap Heard It the moment it starts") : Theme.mouse ? L("Click Heard It the moment it starts") : L("Press OK the moment it starts")
+        case .check, .hand: timingText
         }
-        let hint: String = if osd.timingPlay && (step == .pick || step == .ear || step == .set) { L("◀ ▶  choose     OK  press     ▲  timing") } else { switch step {
+        let stepHint: String = switch step {
         case .pick: L("◀ ▶  choose     OK  pick     ▼  playback     Back  close")
-        case .ear: L("OK  heard it     ◀ ▶  0.1 s     ▼  playback     Back  back")
-        case .which: L("◀ ▶  choose     OK  pick     Back  back")
-        case .wait: L("Back  back")
-        case .set: L("◀ ▶  0.1 s     ▼  playback     OK  keep     Back  undo")
-        } }
-        let raw = step == .which ? osd.heardLine : player.subText
+        case .ear: L("OK  heard it     ◀  missed it, 10 s back     Back  cancel")
+        case .check: L("◀ ▶  choose     OK  pick     Back  cancel")
+        case .hand: L("◀ ▶  0.1 s (hold: faster)     OK  save     Back  cancel")
+        }
+        let hint = osd.timingPlay ? L("◀ ▶  choose     OK  press     ▲  timing") : stepHint
+        let raw = step == .ear ? osd.earLine : player.subText
         let line = raw.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
-        VStack(spacing: 2 * u) {
-            if !osd.timingWhy.isEmpty && (step == .pick || step == .ear) {
-                Text(osd.timingWhy).font(Theme.text(21 * u, .semibold)).foregroundStyle(Theme.accent)
+        let lit = { (i: Int) in !pointing && !osd.timingPlay && osd.timingPick == i }
+        let one = !pointing && !osd.timingPlay
+        VStack(spacing: 0) {
+            if !osd.timingWhy.isEmpty && step == .pick {
+                Text(osd.timingWhy).font(Theme.text(23 * u, .semibold)).foregroundStyle(Theme.accent)
+                    .multilineTextAlignment(.center).padding(.bottom, 6 * u)
             }
-            Text(title).font(Theme.rounded((step == .set ? 50 : 40) * u, .bold)).monospacedDigit().foregroundStyle(Theme.fg).lineLimit(1)
-            Text(detail).font(Theme.text(23 * u, .medium)).foregroundStyle(Theme.fg2).multilineTextAlignment(.center)
+            HStack(spacing: 28 * u) {
+                if step == .hand { RoundButton(icon: "chevron.left", u: u, held: { osd.holdArrow(-1, down: $0) }) { osd.tapArrow(-1) } }
+                Text(title).font(Theme.rounded((step == .hand ? 54 : 42) * u, .bold)).monospacedDigit().foregroundStyle(Theme.fg).lineLimit(1)
+                if step == .hand { RoundButton(icon: "chevron.right", u: u, held: { osd.holdArrow(1, down: $0) }) { osd.tapArrow(1) } }
+            }
+            Text(detail).font(Theme.text(25 * u, .medium)).foregroundStyle(Theme.fg2).multilineTextAlignment(.center)
                 .padding(.top, 6 * u)
             Text(line.isEmpty ? "…" : "“" + line + "”")
-                .font(Theme.text(27 * u, .medium)).italic(!line.isEmpty)
+                .font(Theme.text((step == .ear ? 32 : 27) * u, step == .ear ? .semibold : .medium)).italic(!line.isEmpty)
                 .foregroundStyle(line.isEmpty ? Theme.fg3 : Theme.fg)
                 .multilineTextAlignment(.center).lineLimit(2)
-                .frame(height: 2 * 34 * u)
-                .padding(.top, 14 * u)
-            if pointing {
-                HStack(spacing: 20 * u) {
-                    switch step {
-                    case .pick:
-                        GlassButton(text: L("Other Subtitles"), icon: "arrow.triangle.2.circlepath", primary: true, focused: false, u: u * 0.85, flat: true).onTap { osd.timingChoose(0) }
-                        GlassButton(text: L("By Ear"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingChoose(1) }
-                        GlassButton(text: L("By Hand"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingChoose(2) }
-                        GlassButton(text: L("Close"), focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: false) }
-                    case .ear:
-                        RoundButton(icon: "chevron.left", u: u, held: { osd.holdArrow(-1, down: $0) }) { osd.tapArrow(-1) }
-                        GlassButton(text: L("Back"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingSetEarly(false); osd.timingStep = .pick }
-                        GlassButton(text: L("Heard It"), primary: true, focused: false, u: u * 0.85, flat: true).onTap { osd.heardIt() }
-                        RoundButton(icon: "chevron.right", u: u, held: { osd.holdArrow(1, down: $0) }) { osd.tapArrow(1) }
-                    case .which:
-                        GlassButton(text: L("On Screen"), focused: false, u: u * 0.85, flat: true).onTap { osd.pickLine(0) }
-                        GlassButton(text: L("Not Up Yet"), focused: false, u: u * 0.85, flat: true).onTap { osd.pickLine(1) }
-                    case .wait:
-                        GlassButton(text: L("Back"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingBack() }
-                    case .set:
-                        RoundButton(icon: "chevron.left", u: u, held: { osd.holdArrow(-1, down: $0) }) { osd.tapArrow(-1) }
-                        GlassButton(text: L("By Ear"), focused: false, u: u * 0.85, flat: true).onTap { osd.timingToEar() }
-                        GlassButton(text: L("Undo"), focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: false) }
-                        GlassButton(text: L("Keep"), primary: true, focused: false, u: u * 0.85, flat: true).onTap { osd.closeTiming(save: true) }
-                        RoundButton(icon: "chevron.right", u: u, held: { osd.holdArrow(1, down: $0) }) { osd.tapArrow(1) }
-                    }
+                .frame(height: 2 * 38 * u)
+            HStack(spacing: 18 * u) {
+                switch step {
+                case .pick:
+                    GlassButton(text: L("Other Subtitles"), icon: "arrow.triangle.2.circlepath", focused: lit(0), u: u * 0.8, flat: true).onTap { osd.timingChoose(0) }
+                    GlassButton(text: L("By Ear"), focused: lit(1), u: u * 0.8, flat: true).onTap { osd.timingChoose(1) }
+                    GlassButton(text: L("By Hand"), focused: lit(2), u: u * 0.8, flat: true).onTap { osd.timingChoose(2) }
+                    if pointing { GlassButton(text: L("Close"), focused: false, u: u * 0.8, flat: true).onTap { osd.closeTiming(save: false) } }
+                case .ear:
+                    GlassButton(text: L("Heard It"), primary: pointing, focused: one, u: u * 0.8, flat: true).onTap { osd.heardIt() }
+                    if pointing { GlassButton(text: L("Cancel"), focused: false, u: u * 0.8, flat: true).onTap { osd.timingCancel() } }
+                case .check:
+                    GlassButton(text: L("Yes, Save"), primary: pointing, focused: lit(0), u: u * 0.8, flat: true).onTap { osd.closeTiming(save: true) }
+                    GlassButton(text: L("No, Adjust"), focused: lit(1), u: u * 0.8, flat: true).onTap { osd.timingTo(.hand) }
+                    if pointing { GlassButton(text: L("Cancel"), focused: false, u: u * 0.8, flat: true).onTap { osd.timingCancel() } }
+                case .hand:
+                    GlassButton(text: L("Save"), primary: pointing, focused: one, u: u * 0.8, flat: true).onTap { osd.closeTiming(save: true) }
+                    if pointing { GlassButton(text: L("Cancel"), focused: false, u: u * 0.8, flat: true).onTap { osd.timingCancel() } }
                 }
-                .padding(.top, 18 * u)
-            } else {
-                if step == .pick {
-                    HStack(spacing: 20 * u) {
-                        GlassButton(text: L("Other Subtitles"), icon: "arrow.triangle.2.circlepath", focused: !osd.timingPlay && osd.timingPick == 0, u: u * 0.8, flat: true)
-                        GlassButton(text: L("By Ear"), focused: !osd.timingPlay && osd.timingPick == 1, u: u * 0.8, flat: true)
-                        GlassButton(text: L("By Hand"), focused: !osd.timingPlay && osd.timingPick == 2, u: u * 0.8, flat: true)
-                    }
-                    .padding(.top, 12 * u)
-                }
-                if step == .which {
-                    HStack(spacing: 20 * u) {
-                        GlassButton(text: L("On Screen"), focused: osd.timingChoice == 0, u: u * 0.8, flat: true)
-                        GlassButton(text: L("Not Up Yet"), focused: osd.timingChoice == 1, u: u * 0.8, flat: true)
-                    }
-                    .padding(.top, 12 * u)
-                }
-                Text(hint).font(Theme.text(19 * u, .medium)).foregroundStyle(Theme.fg3).padding(.top, 14 * u)
+            }
+            .padding(.top, 22 * u)
+            if !pointing {
+                Text(hint).font(Theme.text(19 * u, .medium)).foregroundStyle(Theme.fg3).padding(.top, 18 * u)
             }
         }
-        .padding(.horizontal, 40 * u)
-        .padding(.vertical, 24 * u)
-        .frame(width: 760 * u)
+        .padding(.horizontal, 60 * u)
+        .padding(.vertical, 36 * u)
+        .frame(width: 900 * u)
         .panelGlass(44 * u, u: u, lift: -0.25)
     }
 }
@@ -1603,17 +1563,15 @@ struct PlayerView: View {
                     .allowsHitTesting(osd.timing == nil)
                 // the timing capsule stays up with the controls down
                 if osd.timing != nil {
-                    // a tap beside the box does nothing (it closes by Close, Undo or Keep only); it doesn't reach the player
+                    // a tap beside the box does nothing, nor reaches the player
                     Color.clear.contentShape(.rect).onTapGesture {}
                     TimingSheet(osd: osd, u: lowU)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .padding(.top, 64 * lowU + (split?.bottom ?? 0))
-                    if osd.timingStep != .which {
-                        TimingBar(osd: osd, u: lowU)
-                            .frame(maxWidth: min(osdSize.width - 96 * lowU, 1240 * lowU))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                            .padding(.bottom, 56 * lowU)
-                    }
+                    TimingBar(osd: osd, u: lowU)
+                        .frame(maxWidth: min(osdSize.width - 96 * lowU, 1240 * lowU))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 56 * lowU)
                 }
             }
             if let t = osd?.switching {
