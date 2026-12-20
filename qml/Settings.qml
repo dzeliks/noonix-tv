@@ -110,8 +110,13 @@ FocusScope {
         return !full ? qsTr("%1 s").arg(n) : n === 10 ? qsTr("%1 seconds (default)").arg(n) : qsTr("%1 seconds").arg(n)
     }
     function nextLabel(n, full) {
-        if (n <= 0) return qsTr("Right away")
-        return !full ? qsTr("%1 s").arg(n) : n === 10 ? qsTr("%1 seconds later (default)").arg(n) : qsTr("%1 seconds later").arg(n)
+        if (n === 0) return full ? qsTr("When the credits start") : qsTr("Right away")
+        if (!full) return n < 0 ? qsTr("%1 s early").arg(-n) : qsTr("%1 s").arg(n)
+        if (n < 0) return qsTr("%1 seconds before the credits").arg(-n)
+        return n === 10 ? qsTr("%1 seconds later (default)").arg(n) : qsTr("%1 seconds later").arg(n)
+    }
+    function endLabel(n, full) {
+        return !full ? qsTr("%1 s").arg(n) : n === 50 ? qsTr("%1 seconds before the end (default)").arg(n) : qsTr("%1 seconds before the end").arg(n)
     }
     function setApp(key, v) {
         var a = Object.assign({}, app); a[key] = v; app = a
@@ -294,6 +299,8 @@ FocusScope {
                        value: settings.skipLabel(win.skipSecs), act: "skipsecs" })
             out.push({ label: qsTr("Next episode"), detail: qsTr("When Next Episode shows up once the credits start"), checkable: false,
                        value: settings.nextLabel(win.nextSecs), act: "nextsecs" })
+            out.push({ label: qsTr("Next episode without marked credits"), detail: qsTr("When Next Episode shows up if nobody marked where the credits start"), checkable: false,
+                       value: settings.endLabel(win.nextEndSecs), act: "nextend" })
             out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
             if (!Theme.android)
                 out.push({ label: qsTr("Dim the controllers while playing"), detail: qsTr("Lightbar off, player light low"), checkable: true, checked: appOn("pad_leds"), act: "app:pad_leds" })
@@ -413,10 +420,15 @@ FocusScope {
         } else if (a === "whatsnew") {
             win.openWhatsNew()
         } else if (a === "nextsecs") {
-            choices.open({ title: qsTr("Next episode"), detail: qsTr("How long after the credits start Next Episode shows up. It stays until you press it or the episode ends"),
+            choices.open({ title: qsTr("Next episode"), detail: qsTr("When Next Episode shows up, counted from the start of the credits (it can come before them). It stays until you press it or the episode ends"),
                            current: String(win.nextSecs),
-                           options: [0, 5, 10, 20, 30].map(function (n) { return { id: String(n), label: settings.nextLabel(n, true) } }),
+                           options: [-30, -20, -10, -5, 0, 5, 10, 20, 30].map(function (n) { return { id: String(n), label: settings.nextLabel(n, true) } }),
                            pick: function (id) { win.nextSecs = parseInt(id); settings.setApp("next_secs", win.nextSecs) } })
+        } else if (a === "nextend") {
+            choices.open({ title: qsTr("Next episode without marked credits"), detail: qsTr("For episodes where nobody marked the credits: how long before the end Next Episode shows up"),
+                           current: String(win.nextEndSecs),
+                           options: [20, 30, 40, 50, 60, 90, 120].map(function (n) { return { id: String(n), label: settings.endLabel(n, true) } }),
+                           pick: function (id) { win.nextEndSecs = parseInt(id); settings.setApp("next_end_secs", win.nextEndSecs) } })
         } else if (a === "subsize") {
             choices.open({ title: qsTr("Subtitle size"), detail: qsTr("For every video; the player's subtitles menu changes it for one title"),
                            current: String(app.sub_size || 100),

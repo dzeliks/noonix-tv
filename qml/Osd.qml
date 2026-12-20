@@ -99,13 +99,14 @@ FocusScope {
         return null
     }
     readonly property bool nextReady: !!(Player.next && Player.next.stream)
-    // the next episode card: Settings › Playback › Next episode after the outro starts (or the last 50 s when
-    // the outro starts later or isn't known), never later than 5 s before the end. it stays once it's up
+    // the next episode card: Settings › Playback › Next episode from the marked outro's start (can be before it),
+    // else the other setting's time before the end. never later than 5 s before the end
     readonly property real nextAt: {
-        var d = Player.duration, t = d > 300 ? d - 50 : Infinity
+        var d = Player.duration, t = Infinity
         var segs = Player.segments || []
-        for (var i = 0; i < segs.length; ++i) if (segs[i].kind === "outro") t = Math.min(t, segs[i].start)
-        return isFinite(t) ? Math.min(t + win.nextSecs, Math.max(t, d - 5)) : Infinity
+        for (var i = 0; i < segs.length; ++i) if (segs[i].kind === "outro" && segs[i].source !== "guess") t = Math.min(t, segs[i].start)
+        if (isFinite(t)) return Math.max(0, Math.min(t + win.nextSecs, d - 5))
+        return d > 300 ? d - Math.max(5, win.nextEndSecs) : Infinity
     }
     readonly property bool nextUp: nextReady && (Player.state === "ended" || pos >= nextAt)
     // the pill's own segment (or the next card): used once, it fades and stays away until another one

@@ -678,16 +678,16 @@ export function playerScreen(app: App, first: PlayReq): Screen {
 
     // ---- up next
 
-    /** Settings › Next episode after the credits start (or the last 50 s when they start later or aren't
-     *  known), never later than 5 s before the end (qml Osd.nextAt) */
+    /** Settings › Next episode from the marked credits' start (can be before it), else the other setting's
+     *  time before the end; never later than 5 s before the end (qml Osd.nextAt) */
     function nextAt(): number {
         const d = video.duration()
         if (!(d > 0)) return Infinity
-        let t = d > 300 ? d - 50 : Infinity
+        let t = Infinity
         for (let i = 0; i < segs.length; i++) if (segs[i].kind === "outro") t = Math.min(t, segs[i].start)
+        if (isFinite(t)) return Math.max(0, Math.min(t + settings.all().nextSecs, d - 5))
         // short videos: the last seconds as before
-        if (!isFinite(t)) t = d - 10
-        return Math.min(t + settings.all().nextSecs, Math.max(t, d - 5))
+        return d > 300 ? d - Math.max(5, settings.all().nextEndSecs) : d - 10
     }
 
     function upNext(): void {

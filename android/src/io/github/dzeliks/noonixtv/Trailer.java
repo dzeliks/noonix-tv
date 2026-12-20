@@ -24,7 +24,7 @@ final class Trailer {
         Uri u = Uri.parse(link);
         String host = u.getHost() == null ? "" : u.getHost();
         if (host.contains("vimeo")) {
-            String id = u.getLastPathSegment();
+            String id = String.valueOf(u.getLastPathSegment()).replaceAll("[^A-Za-z0-9_-]", "");
             return id == null ? null : "https://player.vimeo.com/video/" + id + "?autoplay=1";
         }
         String id = u.getQueryParameter("v");
@@ -63,7 +63,7 @@ final class Trailer {
         if (!host.contains("youtube"))
             return head + "<iframe src=\"" + src + "\" allow=\"autoplay; fullscreen; encrypted-media\" allowfullscreen"
                     + " referrerpolicy=\"strict-origin-when-cross-origin\"></iframe></body></html>";
-        String id = u.getLastPathSegment();
+        String id = String.valueOf(u.getLastPathSegment()).replaceAll("[^A-Za-z0-9_-]", "");
         return head + "<div id=\"p\"></div><script>"
                 + "function onYouTubeIframeAPIReady(){new YT.Player('p',{width:'100%',height:'100%',videoId:'" + id + "',"
                 + "playerVars:{autoplay:1,playsinline:1,rel:0},events:{onReady:function(e){e.target.playVideo()},"

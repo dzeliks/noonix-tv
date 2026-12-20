@@ -76,7 +76,8 @@ Window {
     property bool autoLogin: false       // off: "who's watching?" after the launch splash
     property bool matchTipOff: true      // "don't show again" on the match tip (settings say otherwise)
     property int skipSecs: 10            // how long a skip button stays up unpressed (0: until its part ends)
-    property int nextSecs: 10            // the next episode card comes this long after the outro starts
+    property int nextSecs: 10            // the next episode card comes this long after the outro starts (< 0: before)
+    property int nextEndSecs: 50         // without a marked outro: this long before the end
     property bool matchTipShown: false   // ok: once per launch
     property bool tipPaused: false
     property bool switchingSource: false // "picture or sound problem": until the next source plays
@@ -124,6 +125,7 @@ Window {
             if (ok) win.matchTipOff = !!d.match_tip_off
             if (ok && typeof d.skip_secs === "number") win.skipSecs = d.skip_secs
             if (ok && typeof d.next_secs === "number") win.nextSecs = d.next_secs
+            if (ok && typeof d.next_end_secs === "number") win.nextEndSecs = d.next_end_secs
             if (ok) Theme.lowMode = d.low_memory || "auto"
             // the core keeps playback to 1080p in low memory mode: it needs to know what automatic found
             if (ok && (d.low_ram === true) !== Desktop.lowRam) Api.call("settings.setApp", { key: "low_ram", value: Desktop.lowRam })

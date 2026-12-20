@@ -18,8 +18,10 @@ export interface Settings {
     fastIntro: boolean
     /** how long a skip button stays up unpressed, seconds (0: until its part ends) */
     skipSecs: number
-    /** the next episode card comes this long after the credits start (or the last 50 s), seconds */
+    /** the next episode card comes this long after the credits start (< 0: before), seconds */
     nextSecs: number
+    /** without marked credits: this long before the end, seconds */
+    nextEndSecs: number
     /** subtitle size in percent (80 / 100 / 125 / 150), for every video; the player's menu sets one per title */
     subSize: number
     /** torrent sources allowed (asked, as on the other builds): null = never asked, they stay hidden */
@@ -30,7 +32,7 @@ export interface Settings {
 }
 
 const defaults: Settings = {
-    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, skipSecs: 10, nextSecs: 10, subSize: 100, torrents: null, server: "",
+    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, skipSecs: 10, nextSecs: 10, nextEndSecs: 50, subSize: 100, torrents: null, server: "",
 }
 
 /** what the user typed, as a base url: "192.168.1.5" -> "http://192.168.1.5:11470" (stremio's port) */

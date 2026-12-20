@@ -209,11 +209,17 @@ export function settingsScreen(app: App): Screen {
                     const steps = [5, 10, 15, 30, 0], at = steps.indexOf(settings.all().skipSecs)
                     settings.put("skipSecs", steps[(at + 1) % steps.length])
                 } },
-            { label: tr("Next episode"), value: function () { const n = settings.all().nextSecs; return n > 0 ? tr("%1 s", String(n)) : tr("Right away") },
+            { label: tr("Next episode"), value: function () { const n = settings.all().nextSecs; return n > 0 ? tr("%1 s", String(n)) : n < 0 ? tr("%1 s early", String(-n)) : tr("Right away") },
                 hint: tr("When Next Episode shows up once the credits start"),
                 ok: function () {
-                    const steps = [0, 5, 10, 20, 30], at = steps.indexOf(settings.all().nextSecs)
+                    const steps = [-30, -20, -10, -5, 0, 5, 10, 20, 30], at = steps.indexOf(settings.all().nextSecs)
                     settings.put("nextSecs", steps[(at + 1) % steps.length])
+                } },
+            { label: tr("Next episode without marked credits"), value: function () { return tr("%1 s", String(settings.all().nextEndSecs)) },
+                hint: tr("When Next Episode shows up if nobody marked where the credits start"),
+                ok: function () {
+                    const steps = [20, 30, 40, 50, 60, 90, 120], at = steps.indexOf(settings.all().nextEndSecs)
+                    settings.put("nextEndSecs", steps[(at + 1) % steps.length])
                 } },
             { label: tr("Fast intro"), value: function () { return settings.all().fastIntro ? tr("On") : tr("Off") },
                 hint: tr("Opens without the launch animation"),
