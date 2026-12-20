@@ -31,8 +31,46 @@ Item {
     property real to: 1
     property real num: 0
     property real stepBy: 1
+    // phones and tablets: the track gets the row's width, under the words
+    readonly property bool wideSlider: slider && Theme.android && !Desktop.tv
     signal toggled()
     signal slid(real v)
+    // a slider's track: fill, a tick at zero, the knob; it takes the mouse or a finger itself (no ok, no list flick)
+    component Track: Item {
+        id: tr
+        property Item row
+        readonly property real u: row ? row.u : 1
+        height: 40 * u
+        readonly property real f: row && row.to > row.from ? (row.num - row.from) / (row.to - row.from) : 0
+        readonly property real knobX: kn.width / 2 + f * (width - kn.width)
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width; height: 8 * tr.u; radius: height / 2
+            color: Qt.rgba(1, 1, 1, 0.2)
+        }
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: tr.knobX; height: 8 * tr.u; radius: height / 2
+            color: Theme.accent
+        }
+        // where zero is, when the range goes both ways
+        Rectangle {
+            visible: !!tr.row && tr.row.from < 0 && tr.row.to > 0
+            x: visible ? kn.width / 2 + (-tr.row.from / (tr.row.to - tr.row.from)) * (tr.width - kn.width) - width / 2 : 0
+            anchors.verticalCenter: parent.verticalCenter
+            width: 3 * tr.u; height: 22 * tr.u; radius: width / 2
+            color: Qt.rgba(1, 1, 1, 0.4)
+        }
+        Rectangle {
+            id: kn
+            x: tr.knobX - width / 2
+            anchors.verticalCenter: parent.verticalCenter
+            width: 32 * tr.u; height: width; radius: width / 2
+            color: "white"
+            Behavior on x { enabled: !tr.held; SmoothedAnimation { velocity: 900 * tr.u; maximumEasingTime: 120 } }
+        }
+        property bool held: false
+    }
     function slideTo(f) {
         var v = from + Math.max(0, Math.min(1, f)) * (to - from)
         v = Math.round(v / stepBy) * stepBy
@@ -121,12 +159,18 @@ Item {
             color: t.lit ? Theme.fg2 : Theme.fg3
             font { family: Theme.text; pixelSize: 20 * t.u }
         }
+        Track {
+            id: wideTrack
+            row: t
+            visible: t.slider && t.wideSlider
+            width: parent.width
+        }
     }
     Item {
         id: side
         anchors { right: parent.right; rightMargin: 30 * t.u; verticalCenter: parent.verticalCenter }
         // a short value keeps some room: copy turning into copied can't push the detail onto a new line
-        width: t.slider ? track.width + 24 * t.u + Math.max(val.implicitWidth, 150 * t.u)
+        width: t.slider && !t.wideSlider ? track.width + 24 * t.u + Math.max(val.implicitWidth, 150 * t.u)
                         : Math.max(sw.visible ? sw.width : 0, val.visible ? Math.max(val.implicitWidth, 100 * t.u) : 0, rank.visible ? rank.width : 0)
         height: parent.height
         opacity: t.dim && !t.lit ? 0.45 : 1
@@ -134,44 +178,17 @@ Item {
             id: val
             visible: !t.checkable && t.value !== ""
             Appear { target: val; key: val.text }
-            anchors { right: t.slider ? track.left : parent.right; rightMargin: t.slider ? 24 * t.u : 0; verticalCenter: parent.verticalCenter }
+            anchors { right: track.visible ? track.left : parent.right; rightMargin: track.visible ? 24 * t.u : 0; verticalCenter: parent.verticalCenter }
             text: t.value
             color: t.lit ? Theme.fg : Theme.fg2
             font { family: Theme.text; pixelSize: 24 * t.u }
         }
-        Item {
+        Track {
             id: track
-            visible: t.slider
+            row: t
+            visible: t.slider && !t.wideSlider
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            width: visible ? 300 * t.u : 0; height: 40 * t.u
-            readonly property real f: t.to > t.from ? (t.num - t.from) / (t.to - t.from) : 0
-            readonly property real knobX: knob.width / 2 + f * (width - knob.width)
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width; height: 8 * t.u; radius: height / 2
-                color: Qt.rgba(1, 1, 1, 0.2)
-            }
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: track.knobX; height: 8 * t.u; radius: height / 2
-                color: Theme.accent
-            }
-            // where zero is, when the range goes both ways
-            Rectangle {
-                visible: t.from < 0 && t.to > 0
-                x: knob.width / 2 + (-t.from / (t.to - t.from)) * (track.width - knob.width) - width / 2
-                anchors.verticalCenter: parent.verticalCenter
-                width: 3 * t.u; height: 22 * t.u; radius: width / 2
-                color: Qt.rgba(1, 1, 1, 0.4)
-            }
-            Rectangle {
-                id: knob
-                x: track.knobX - width / 2
-                anchors.verticalCenter: parent.verticalCenter
-                width: 32 * t.u; height: width; radius: width / 2
-                color: "white"
-                Behavior on x { enabled: !drag.pressed; SmoothedAnimation { velocity: 900 * t.u; maximumEasingTime: 120 } }
-            }
+            width: visible ? 300 * t.u : 0
         }
         Rectangle {
             id: rank
@@ -199,16 +216,20 @@ Item {
     }
 
     Pointer { id: tPt; tick: t.inert ? "" : t.checkable ? "select" : "soft" }
-    // the track takes the mouse or a finger itself (over the row's pointer: no ok, no list flick)
+    // the track takes the mouse or a finger itself, over the row's pointer: no ok, no list flick
     MouseArea {
         id: drag
+        readonly property Item tk: wideTrack.visible ? wideTrack : track
         visible: t.slider
-        x: side.x + track.x - 16 * t.u; y: 0
-        width: track.width + 32 * t.u; height: t.height
+        x: (tk === wideTrack ? texts.x : side.x) + tk.x - 16 * t.u
+        y: tk === wideTrack ? texts.y + tk.y - 24 * t.u : 0
+        width: tk.width + 32 * t.u
+        height: tk === wideTrack ? tk.height + 48 * t.u : t.height
         preventStealing: true
         cursorShape: Qt.PointingHandCursor
-        function at(mx) { t.slideTo((mx - 16 * t.u - knob.width / 2) / (track.width - knob.width)) }
+        function at(mx) { t.slideTo((mx - 16 * t.u - 16 * t.u) / (tk.width - 32 * t.u)) }
         onPressed: function (e) { at(e.x) }
         onPositionChanged: function (e) { if (pressed) at(e.x) }
+        onPressedChanged: tk.held = pressed
     }
 }
