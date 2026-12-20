@@ -513,7 +513,7 @@ T = {
     "Remember this source": "Zapamti ovaj izvor",
     "Subtitles out of sync": "Titlovi kasne ili žure",
     "Other subtitles, by ear or by hand": "Drugi titlovi, po sluhu ili ručno",
-    "Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.": "Sve gore kako ide: drugi titlovi. Ceo film isto kasne ili žure: po sluhu ili ručno.",
+    "Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.": "Postaje gore tokom videa: drugi titlovi. Ceo film isto kasne ili žure: po sluhu ili ručno.",
     "Switched, see if these fit": "Zamenjeni, vidi da li ovi odgovaraju",
     "No other subtitles fit, so set the timing by ear or by hand": "Drugi titlovi ne odgovaraju, pa ih pomeri po sluhu ili ručno",
     "◀ ▶  choose     OK  pick     ▼  playback     Back  close": "◀ ▶  biraj     OK  izaberi     ▼  reprodukcija     Nazad  zatvori",

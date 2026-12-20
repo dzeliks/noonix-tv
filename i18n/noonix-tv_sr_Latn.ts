@@ -3499,7 +3499,7 @@ Ono što ne valja sređuje se automatski.</translation>
         <name>Timing</name>
         <message>
             <source>Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.</source>
-            <translation>Sve gore kako ide: drugi titlovi. Ceo film isto kasne ili žure: po sluhu ili ručno.</translation>
+            <translation>Postaje gore tokom videa: drugi titlovi. Ceo film isto kasne ili žure: po sluhu ili ručno.</translation>
         </message>
         <message>
             <source>Subtitles come %1 s later</source>

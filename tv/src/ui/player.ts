@@ -1092,8 +1092,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             titleEl.className = "ttitle" + (step === "hand" ? " big" : "")
             detailEl.textContent = step === "pick" ? (delay ? timed : tr("Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand."))
                 : step === "ear" ? tr("Press OK the moment it starts") : timed
-            // by ear: the line to listen for, the subtitles on screen away meanwhile
-            subs.style.visibility = step === "ear" ? "hidden" : ""
+            // the line shows in the box, so the subtitles on screen stay away while it is open
+            subs.style.visibility = "hidden"
             const line = step === "ear" && ext && earCue >= 0 ? ext[earCue].text : subs.textContent || ""
             const flat = line.replace(/\s*\n\s*/g, " ")
             lineEl.textContent = flat ? "“" + flat + "”" : "…"

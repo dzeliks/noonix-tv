@@ -1009,7 +1009,7 @@ Window {
     // the glass can't frost this picture: a sheet over it would show the line through it
     SubText {
         anchors.fill: parent
-        covered: timing.listening || tracks.visible || subPick.visible || sources.visible || matchSheet.visible || matchTip.visible || switching.visible || problem.visible
+        covered: timing.visible || tracks.visible || subPick.visible || sources.visible || matchSheet.visible || matchTip.visible || switching.visible || problem.visible
     }
 
     Osd {

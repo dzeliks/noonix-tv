@@ -18,7 +18,6 @@ FocusScope {
     property real opened: 0              // the timing when it opened
     property string row: "time"          // the remote's row: time | play
     property int playAt: 1               // in the play row: 0 back, 1 play, 2 on, 3 other subtitles
-    readonly property bool listening: visible && step === "ear"
     // the subtitle files to try instead: the same language as the one on, else any
     readonly property var others: {
         var all = Player.subtitleTracks, on = null
@@ -46,6 +45,8 @@ FocusScope {
         opened = Player.subDelay
         visible = true
         Player.watchSubLine(true)
+        // the line shows in the box, so not under it too
+        Player.setSubVisible(false)
         // by ear needs the sound
         if (Player.paused) Player.setPaused(false)
         forceActiveFocus()
@@ -73,23 +74,20 @@ FocusScope {
         if (!t || !t.text) { toHand(); return }
         target = t
         to("ear")
-        Player.setSubVisible(false)
     }
     // the new timing, then the video a little before that line so it shows how it fits now
     function heardIt() {
         var d = Math.max(-60, Math.min(60, Player.exactPosition() - reaction - target.start))
         Player.setSubDelay(d)
-        Player.setSubVisible(true)
         step = "check"
         pickAt = 0
         Player.seekTo(Math.max(0, target.start + d - 2))
         if (Player.paused) Player.setPaused(false)
     }
-    function toHand() { Player.setSubVisible(true); to("hand") }
+    function toHand() { to("hand") }
     // back: the step's timing undone, home again
     function cancel() {
         holdEnd()
-        Player.setSubVisible(true)
         Player.setSubDelay(stepFrom)
         var was = step
         step = "pick"
@@ -145,7 +143,6 @@ FocusScope {
         Api.call("playback.trackPick", { kind: "sub", off: false, track: t }, function () {})
         Player.setSubDelay(0)
         opened = 0
-        Player.setSubVisible(true)
         step = "pick"
         note = qsTr("Switched, see if these fit")
     }

@@ -1049,7 +1049,6 @@ extension Osd {
         timingWhy = ""
         timingPlay = false
         stepFrom = player.subDelay
-        if s != .ear { player.setSubVisible(true) }
         timingStep = s
     }
     /// the line a few seconds on, so there's time to read it before it's spoken
@@ -1058,13 +1057,11 @@ extension Osd {
         earLine = t.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
         earStart = t.start
         timingTo(.ear)
-        player.setSubVisible(false)
     }
     /// the new timing, then the video a little before that line so it shows how it fits now
     func heardIt() {
         let d = max(-60, min(60, player.exactPosition - Self.reaction - earStart))
         player.setSubDelay((d * 10).rounded() / 10)
-        player.setSubVisible(true)
         timingStep = .check
         timingPick = 0
         player.seek(to: max(0, earStart + d - 2))
@@ -1073,7 +1070,6 @@ extension Osd {
     /// back: the step's timing undone, home again
     func timingCancel() {
         endHold()
-        player.setSubVisible(true)
         player.setSubDelay(stepFrom)
         timingPick = timingStep == .hand ? 2 : 1
         timingStep = .pick
@@ -1136,6 +1132,8 @@ extension Osd {
         timingPlay = false
         timingAt = 1
         player.watchSubLine(true)
+        // the line shows in the box, so not under it too
+        player.setSubVisible(false)
         player.setSubtitleLift(true)
         // the bar under it follows the position (hideNow stopped that)
         player.positionShown = true
@@ -1164,7 +1162,6 @@ extension Osd {
         }
         player.setSubDelay(0)
         timing = 0
-        player.setSubVisible(true)
         timingStep = .pick
         timingWhy = L("Switched, see if these fit")
     }
