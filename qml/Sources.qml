@@ -314,11 +314,10 @@ FocusScope {
             width: list.width
             height: 116 * sheet.u
             Pointer { id: rowPt; okKey: false; onTapped: if (rowItem.s.addon !== undefined) sheet.pick(rowItem.s) }
-            Rectangle {
+            Item {
                 anchors { fill: parent; leftMargin: 28 * sheet.u; rightMargin: 28 * sheet.u }
-                radius: 28 * sheet.u   // + 28 = the panel's 56
-                color: rowItem.foc ? "white" : "transparent"
                 scale: rowItem.foc ? 1.02 : 1
+                RowGlass { anchors.fill: parent; radius: 28 * sheet.u; lit: rowItem.foc }   // + 28 = the panel's 56
                 Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
                 Row {
                     id: badges
@@ -326,10 +325,10 @@ FocusScope {
                     spacing: 8 * sheet.u
                     // three marks keep the column, fewer leave their room to the title
                     width: Math.max(implicitWidth, (rowItem.hdr.length >= 2 ? 210 : 104) * sheet.u)
-                    Badge { text: sheet.resLabel(rowItem.s.resolution); strong: true; onLight: rowItem.foc; tint: rowItem.foc ? Theme.accent : "white" }
+                    Badge { text: sheet.resLabel(rowItem.s.resolution); strong: true; tint: "white" }
                     Repeater {
                         model: rowItem.hdr
-                        Badge { required property var modelData; text: modelData; onLight: rowItem.foc }
+                        Badge { required property var modelData; text: modelData }
                     }
                 }
                 Column {
@@ -339,14 +338,14 @@ FocusScope {
                         width: parent.width
                         text: rowItem.s.filename || rowItem.s.title
                         elide: Text.ElideMiddle
-                        color: rowItem.foc ? Theme.focusFg : Theme.fg
+                        color: Theme.fg
                         font { family: Theme.text; pixelSize: 23 * sheet.u; weight: Font.Medium }
                     }
                     // too long for the row: reads through once it's the selected one
                     Marquee {
                         width: parent.width
                         active: rowItem.foc
-                        color: rowItem.foc ? Qt.rgba(0.1, 0.1, 0.12, 0.7) : Theme.fg3
+                        color: rowItem.foc ? Theme.fg2 : Theme.fg3
                         font { family: Theme.text; pixelSize: 20 * sheet.u }
                         text: [rowItem.s.codec, (rowItem.s.audio || []).slice(0, 2).join(" "), rowItem.s.channels, sheet.gb(rowItem.s.size),
                                rowItem.s.group, rowItem.s.local ? (rowItem.s.addon === "Network share" ? qsTranslate("core", "Network share") : Theme.android ? qsTr("This device") : qsTranslate("core", "This PC")) : rowItem.s.addon].filter(function (x) { return x }).join("  ·  ")
@@ -361,7 +360,7 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !!rowItem.s.warn
                         text: sheet.warnText(rowItem.s.warn)
-                        color: rowItem.foc ? "#B45309" : "#FFB340"
+                        color: "#FFB340"
                         font { family: Theme.text; pixelSize: 19 * sheet.u; weight: Font.DemiBold }
                     }
                     // a torrent: how many people share it, when the addon says
@@ -370,13 +369,13 @@ FocusScope {
                         visible: !rowItem.s.url && !rowItem.s.local
                         text: !visible ? "" : rowItem.s.packed ? (rowItem.s.packed.kind === "nzb" ? qsTr("Usenet") : rowItem.s.packed.kind.toUpperCase())
                             : rowItem.s.seeders !== null && rowItem.s.seeders !== undefined ? qsTr("%1 sharing").arg(rowItem.s.seeders) : qsTr("Torrent")
-                        color: rowItem.foc ? Theme.focusFg : Theme.fg2
+                        color: rowItem.foc ? Theme.fg : Theme.fg2
                         font { family: Theme.text; pixelSize: 20 * sheet.u; weight: Font.DemiBold }
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: rowItem.s.service || ""
-                        color: rowItem.foc ? Theme.focusFg : Theme.fg2
+                        color: rowItem.foc ? Theme.fg : Theme.fg2
                         font { family: Theme.text; pixelSize: 20 * sheet.u; weight: Font.Bold }
                     }
                     Symbol {
@@ -384,7 +383,7 @@ FocusScope {
                         width: 30 * sheet.u; height: width
                         visible: rowItem.s.cached !== null && rowItem.s.cached !== undefined
                         name: rowItem.s.cached ? "bolt" : "hourglass"
-                        color: rowItem.s.cached ? (rowItem.foc ? "#C79A00" : Theme.cached) : (rowItem.foc ? Theme.focusFg : Theme.fg3)
+                        color: rowItem.s.cached ? Theme.cached : rowItem.foc ? Theme.fg2 : Theme.fg3
                     }
                 }
             }

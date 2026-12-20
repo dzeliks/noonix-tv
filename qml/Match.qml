@@ -114,10 +114,10 @@ FocusScope {
             readonly property bool foc: ListView.isCurrentItem && Theme.lit(list.activeFocus, lp)
             width: list.width
             height: sheet.rowH
-            Rectangle {
+            RowGlass {
                 anchors.fill: parent
                 radius: 24 * sheet.u
-                color: line.foc ? "white" : "transparent"
+                lit: line.foc
             }
             Symbol {
                 id: ic
@@ -125,7 +125,7 @@ FocusScope {
                 width: 36 * sheet.u; height: width
                 name: line.l.icon || ""
                 weight: 1.8
-                color: line.foc ? Theme.focusFg : line.l.id === "good" && sheet.liked ? Theme.accent : Theme.fg
+                color: line.l.id === "good" && sheet.liked ? Theme.accent : Theme.fg
             }
             Column {
                 anchors { left: ic.right; leftMargin: 24 * sheet.u; right: parent.right; rightMargin: 30 * sheet.u; verticalCenter: parent.verticalCenter }
@@ -134,14 +134,14 @@ FocusScope {
                     width: parent.width
                     elide: Text.ElideRight
                     text: line.l.label || ""
-                    color: line.foc ? Theme.focusFg : Theme.fg
+                    color: Theme.fg
                     font { family: Theme.text; pixelSize: 26 * sheet.u; weight: Font.Medium }
                 }
                 Text {
                     width: parent.width
                     elide: Text.ElideRight
                     text: line.l.detail || ""
-                    color: line.foc ? Qt.rgba(0.1, 0.1, 0.12, 0.6) : Theme.fg3
+                    color: line.foc ? Theme.fg2 : Theme.fg3
                     font { family: Theme.text; pixelSize: 20 * sheet.u }
                 }
             }

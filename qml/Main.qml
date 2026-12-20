@@ -226,6 +226,9 @@ Window {
     // while setup is up, the glass over it refracts its zoomed copy of the app; the app's own glass
     // (the bar) still refracts the app, or it would show a piece of the zoomed copy
     GlassSource { id: setupGlass; sourceItem: setupView.backdropItem; live: setupView.visible }
+    // the settings rows' lit glass frosts the wallpaper under them, not the rows (low memory: no glass, no copy)
+    property alias wallSource: wallSrc
+    GlassSource { id: wallSrc; sourceItem: wallItem; live: win.page === "settings" && win.wallShown && !Theme.lowMemory }
     function inBrowse(it) {
         for (var p = it; p; p = p.parent) if (p === browse) return true
         return false
@@ -247,6 +250,7 @@ Window {
             Rectangle { anchors.fill: parent; color: Theme.bg }
             // search and settings sit on the frosted tv wallpaper, like the terminal
             WallGlass {
+                id: wallItem
                 anchors.fill: parent
                 readonly property bool wanted: win.wallShown
                 running: wanted

@@ -171,6 +171,7 @@ FocusScope {
             checkable: false
             value: "›"
             focused: ListView.isCurrentItem && menu.activeFocus
+            source: win.wallSource
             // the open section keeps a faint capsule; the mouse off the list (or the keys in the page): the
             // others go grey, so the open one reads at a glance
             selected: settings.section === index
@@ -694,10 +695,12 @@ FocusScope {
                     readonly property bool foc: page.currentIndex === index && Theme.lit(page.activeFocus, brPt)
                     readonly property real u: settings.u
                     height: 220 * u
-                    Rectangle {
+                    RowGlass {
                         anchors.fill: parent
                         radius: 34 * br.u
-                        color: br.foc ? "white" : Qt.rgba(1, 1, 1, 0.06)
+                        lit: br.foc
+                        rest: Qt.rgba(1, 1, 1, 0.06)
+                        source: win.wallSource
                         scale: br.foc ? 1.02 : 1
                         Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
                     }
@@ -714,13 +717,13 @@ FocusScope {
                         spacing: 6 * br.u
                         Text {
                             text: model.label
-                            color: br.foc ? Theme.focusFg : Theme.fg
+                            color: Theme.fg
                             font { family: Theme.display; pixelSize: 44 * br.u; weight: Font.Bold }
                         }
                         Text {
                             visible: model.value !== ""
                             text: qsTr("Version %1").arg(model.value)
-                            color: br.foc ? Qt.rgba(0.1, 0.1, 0.12, 0.6) : Theme.fg3
+                            color: br.foc ? Theme.fg2 : Theme.fg3
                             font { family: Theme.text; pixelSize: 22 * br.u }
                         }
                         Item { width: 1; height: 8 * br.u }
@@ -728,14 +731,14 @@ FocusScope {
                         Text {
                             textFormat: Text.StyledText
                             text: qsTr("Created by %1").arg("<b>aleksa.sh</b>")
-                            color: br.foc ? Theme.focusFg : Theme.fg2
+                            color: br.foc ? Theme.fg : Theme.fg2
                             font { family: Theme.text; pixelSize: 26 * br.u }
                         }
                     }
                     Text {
                         anchors { right: parent.right; rightMargin: 40 * br.u; verticalCenter: parent.verticalCenter }
                         text: "›"
-                        color: br.foc ? Theme.focusFg : Theme.fg2
+                        color: br.foc ? Theme.fg : Theme.fg2
                         font { family: Theme.text; pixelSize: 34 * br.u }
                     }
                     Pointer { id: brPt }
@@ -756,6 +759,7 @@ FocusScope {
                     dim: model.dim
                     inert: !model.act && !model.checkable
                     focused: page.currentIndex === index && page.activeFocus
+                    source: win.wallSource
                     slider: model.slider
                     from: model.from
                     to: model.to

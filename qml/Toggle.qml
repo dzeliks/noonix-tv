@@ -15,6 +15,7 @@ Item {
     property bool focused: false
     property bool dim: false             // nothing to do here right now: greyed out
     property bool selected: false        // the one picked (a section): a faint capsule while it isn't lit
+    property GlassSource source: null    // a row inside the scene: what its lit glass frosts (never the row itself)
     // a finger lights a row only while it's down: no remote highlight left behind on a phone
     // nothing to do on it: lit for keys only, never under a finger or the mouse
     property bool inert: false
@@ -44,13 +45,19 @@ Item {
     Component.onCompleted: Qt.callLater(function () { if (t) t.settled = true })
     Behavior on height { enabled: t.settled; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
-    Rectangle {
+    // lit: grey frosted glass over what's behind (low memory: a plain grey wash, no blur)
+    Item {
         anchors.fill: parent
-        radius: t.radius
-        color: t.lit ? (t.dim ? Qt.rgba(1, 1, 1, 0.42) : "white") : Qt.rgba(1, 1, 1, t.selected ? 0.14 : 0)
-        Behavior on color { ColorAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
         scale: t.lit && !(Theme.android && tPt.down) ? t.grow : 1
         Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
+        RowGlass {
+            anchors.fill: parent
+            lit: t.lit
+            dim: t.dim
+            radius: t.radius
+            rest: Qt.rgba(1, 1, 1, t.selected ? 0.14 : 0)
+            source: t.source
+        }
     }
     Image {
         id: ic
@@ -70,21 +77,21 @@ Item {
         anchors { left: parent.left; leftMargin: 28 * t.u; verticalCenter: parent.verticalCenter }
         width: visible ? 36 * t.u : 0; height: 36 * t.u
         weight: 1.9
-        color: t.lit ? Theme.focusFg : Theme.fg2
+        color: t.lit ? Theme.fg : Theme.fg2
         opacity: t.dim && !t.lit ? 0.45 : 1
         // a plus in a disc for a line that adds, a green dot for one that's in use
         Rectangle {
             visible: t.mark !== ""
             x: parent.width - width * 0.7; y: parent.height - height * 0.75
             width: (t.mark === "plus" ? 19 : 15) * t.u; height: width; radius: width / 2
-            color: t.mark === "on" ? "#34c759" : t.lit ? Theme.focusFg : Theme.fg
-            border { width: 2.5 * t.u; color: t.lit ? "white" : Theme.bg }
+            color: t.mark === "on" ? "#34c759" : Theme.fg
+            border { width: 2.5 * t.u; color: Theme.bg }
             Symbol {
                 visible: t.mark === "plus"
                 anchors.centerIn: parent
                 width: parent.width * 0.78; height: width
                 name: "plus"; weight: 3.6
-                color: t.lit ? "white" : Theme.bg
+                color: Theme.bg
             }
         }
     }
@@ -100,7 +107,7 @@ Item {
             wrapMode: t.wrapLabel || Theme.touch ? Text.WordWrap : Text.NoWrap
             maximumLineCount: t.wrapLabel ? 99 : Theme.touch ? 2 : 1
             elide: t.wrapLabel ? Text.ElideNone : Text.ElideRight
-            color: t.lit ? Theme.focusFg : Theme.fg
+            color: Theme.fg
             font { family: Theme.text; pixelSize: 26 * t.u; weight: Font.Medium }
         }
         Text {
@@ -111,7 +118,7 @@ Item {
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             maximumLineCount: t.lit || Theme.touch ? 8 : 2
             elide: Text.ElideRight
-            color: t.lit ? Qt.rgba(0.1, 0.1, 0.12, 0.6) : Theme.fg3
+            color: t.lit ? Theme.fg2 : Theme.fg3
             font { family: Theme.text; pixelSize: 20 * t.u }
         }
     }
@@ -129,7 +136,7 @@ Item {
             Appear { target: val; key: val.text }
             anchors { right: t.slider ? track.left : parent.right; rightMargin: t.slider ? 24 * t.u : 0; verticalCenter: parent.verticalCenter }
             text: t.value
-            color: t.lit ? Theme.focusFg : Theme.fg2
+            color: t.lit ? Theme.fg : Theme.fg2
             font { family: Theme.text; pixelSize: 24 * t.u }
         }
         Item {
@@ -142,7 +149,7 @@ Item {
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width; height: 8 * t.u; radius: height / 2
-                color: t.lit ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.2)
+                color: Qt.rgba(1, 1, 1, 0.2)
             }
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
@@ -155,14 +162,14 @@ Item {
                 x: knob.width / 2 + (-t.from / (t.to - t.from)) * (track.width - knob.width) - width / 2
                 anchors.verticalCenter: parent.verticalCenter
                 width: 3 * t.u; height: 22 * t.u; radius: width / 2
-                color: t.lit ? Qt.rgba(0, 0, 0, 0.3) : Qt.rgba(1, 1, 1, 0.4)
+                color: Qt.rgba(1, 1, 1, 0.4)
             }
             Rectangle {
                 id: knob
                 x: track.knobX - width / 2
                 anchors.verticalCenter: parent.verticalCenter
                 width: 32 * t.u; height: width; radius: width / 2
-                color: t.lit ? Theme.focusFg : "white"
+                color: "white"
                 Behavior on x { enabled: !drag.pressed; SmoothedAnimation { velocity: 900 * t.u; maximumEasingTime: 120 } }
             }
         }
@@ -179,7 +186,7 @@ Item {
             visible: t.checkable
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             width: 84 * t.u; height: 48 * t.u; radius: height / 2
-            color: t.checked ? "#30D158" : (t.lit ? Qt.rgba(0, 0, 0, 0.18) : Qt.rgba(1, 1, 1, 0.2))
+            color: t.checked ? "#30D158" : Qt.rgba(1, 1, 1, t.lit ? 0.28 : 0.2)
             Behavior on color { ColorAnimation { duration: 160 } }
             Rectangle {
                 width: parent.height - 8 * t.u; height: width; radius: width / 2
