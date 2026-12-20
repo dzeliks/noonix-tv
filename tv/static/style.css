@@ -770,6 +770,10 @@ canvas.tshade { position: absolute; z-index: -1; pointer-events: none; transitio
     display: inline-block; margin: 0 10px; padding: 0 30px; height: 60px; line-height: 60px; border-radius: 30px;
     font-size: 24px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, 0.16);
 }
+/* icon centred on the text, not on the baseline */
+.timing .tchoice .ico { display: inline-block; vertical-align: middle; margin: -4px 10px 0 -4px; line-height: 0; }
+.timing .tchoice .ico svg { display: block; }
+.timing .tchoice span { vertical-align: middle; }
 .timing .tchoice.lit { background: #fff; color: #1c1c1e; }
 .timing .thint { margin-top: 14px; font-size: 19px; font-weight: 500; color: rgba(255, 255, 255, 0.4); white-space: pre; }
 .timing .tbar {
@@ -782,7 +786,9 @@ canvas.tshade { position: absolute; z-index: -1; pointer-events: none; transitio
     height: 72px; line-height: 72px; padding: 0 28px; margin-right: 14px; border-radius: 36px; font-size: 22px; font-weight: 600;
     color: #fff; background: rgba(255, 255, 255, 0.16); white-space: nowrap;
 }
-.timing .tbar .tbtn.round { width: 72px; padding: 0; text-align: center; }
+.timing .tbar .tbtn.round { position: relative; width: 72px; padding: 0; }
+.timing .tbar .tbtn.round .ico { position: absolute; left: 19px; top: 19px; margin: 0; }
+.timing .tbar .tbtn .ico svg { display: block; }
 .timing .tbar .tbtn .ico { vertical-align: middle; }
 .timing .tbar .tbtn span { margin-left: 8px; }
 .timing .tbar .tbtn.lit { background: #fff; color: #1c1c1e; }
