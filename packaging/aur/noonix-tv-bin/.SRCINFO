@@ -1,6 +1,6 @@
 pkgbase = noonix-tv-bin
 	pkgdesc = Movies and shows on the TV, made for a remote or a controller (release build)
-	pkgver = 1.6.2
+	pkgver = 1.7.0
 	pkgrel = 1
 	url = https://github.com/dzeliks/noonix-tv
 	arch = x86_64
@@ -13,12 +13,12 @@ pkgbase = noonix-tv-bin
 	optdepends = yt-dlp: trailers in the player like an episode
 	provides = noonix-tv
 	conflicts = noonix-tv
-	noextract = Noonix-TV-1.6.2-x86_64.AppImage
+	noextract = Noonix-TV-1.7.0-x86_64.AppImage
 	options = !strip
 	options = !debug
-	source_x86_64 = https://github.com/dzeliks/noonix-tv/releases/download/v1.6.2/Noonix-TV-1.6.2-x86_64.AppImage
-	sha256sums_x86_64 = b084e80f881ef0eb0a1c8cb0bc63cf51b01cf4179a32cf11d7d8e3369635d50a
-	source_aarch64 = https://github.com/dzeliks/noonix-tv/releases/download/v1.6.2/Noonix-TV-1.6.2-aarch64.AppImage
-	sha256sums_aarch64 = e664319326ce318b3f34d7bfc7f90aa516b7f0a1c7af8538d2c78ce0f7c2fd3c
+	source_x86_64 = https://github.com/dzeliks/noonix-tv/releases/download/v1.7.0/Noonix-TV-1.7.0-x86_64.AppImage
+	sha256sums_x86_64 = 92d45d6efe51eda8770454179b9458bcef14824fb777c3e5496c4683887a75ab
+	source_aarch64 = https://github.com/dzeliks/noonix-tv/releases/download/v1.7.0/Noonix-TV-1.7.0-aarch64.AppImage
+	sha256sums_aarch64 = f58e4e675d1f4445e82b7e650d054d3338425edc8488b99de94b52b1fe5d932c
 
 pkgname = noonix-tv-bin
