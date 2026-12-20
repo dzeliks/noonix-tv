@@ -109,14 +109,22 @@ FocusScope {
         if (n <= 0) return qsTr("Until the part ends")
         return !full ? qsTr("%1 s").arg(n) : n === 10 ? qsTr("%1 seconds (default)").arg(n) : qsTr("%1 seconds").arg(n)
     }
-    function nextLabel(n, full) {
-        if (n === 0) return full ? qsTr("When the credits start") : qsTr("Right away")
-        if (!full) return n < 0 ? qsTr("%1 s early").arg(-n) : qsTr("%1 s").arg(n)
-        if (n < 0) return qsTr("%1 seconds before the credits").arg(-n)
-        return n === 10 ? qsTr("%1 seconds later (default)").arg(n) : qsTr("%1 seconds later").arg(n)
+    function nextLabel(n) {
+        return n === 0 ? qsTr("When the credits start") : n < 0 ? qsTr("%1 s before").arg(-n) : qsTr("%1 s after").arg(n)
     }
-    function endLabel(n, full) {
-        return !full ? qsTr("%1 s").arg(n) : n === 50 ? qsTr("%1 seconds before the end (default)").arg(n) : qsTr("%1 seconds before the end").arg(n)
+    function endLabel(n) { return qsTr("%1 s before the end").arg(n) }
+    // a slider line moved: the value at once, saved once it rests
+    function slide(l, v) {
+        v = Math.max(l.from, Math.min(l.to, v))
+        if (l.act === "nextsecs") win.nextSecs = v
+        else if (l.act === "nextend") win.nextEndSecs = v
+        else return
+        slideSave.restart()
+    }
+    Timer {
+        id: slideSave
+        interval: 400
+        onTriggered: { settings.setApp("next_secs", win.nextSecs); settings.setApp("next_end_secs", win.nextEndSecs) }
     }
     function setApp(key, v) {
         var a = Object.assign({}, app); a[key] = v; app = a
@@ -297,10 +305,10 @@ FocusScope {
                 out.push({ label: qsTr("Match the TV's refresh rate"), detail: qsTr("Switches the TV to 24 / 25 / 50 / 60 Hz for each video (never the resolution or HDR)"), checkable: true, checked: app.refresh_match === true, act: "app:refresh_match" })
             out.push({ label: qsTr("Skip buttons"), detail: qsTr("How long Skip Intro and Skip Recap stay up if you don't press them"), checkable: false,
                        value: settings.skipLabel(win.skipSecs), act: "skipsecs" })
-            out.push({ label: qsTr("Next episode"), detail: qsTr("When Next Episode shows up once the credits start"), checkable: false,
-                       value: settings.nextLabel(win.nextSecs), act: "nextsecs" })
+            out.push({ label: qsTr("Next episode"), detail: qsTr("When Next Episode shows up, counted from the start of the credits"), checkable: false,
+                       value: settings.nextLabel(win.nextSecs), act: "nextsecs", slider: true, from: -60, to: 60, num: win.nextSecs, stepBy: 5 })
             out.push({ label: qsTr("Next episode without marked credits"), detail: qsTr("When Next Episode shows up if nobody marked where the credits start"), checkable: false,
-                       value: settings.endLabel(win.nextEndSecs), act: "nextend" })
+                       value: settings.endLabel(win.nextEndSecs), act: "nextend", slider: true, from: 10, to: 180, num: win.nextEndSecs, stepBy: 5 })
             out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
             if (!Theme.android)
                 out.push({ label: qsTr("Dim the controllers while playing"), detail: qsTr("Lightbar off, player light low"), checkable: true, checked: appOn("pad_leds"), act: "app:pad_leds" })
@@ -419,16 +427,6 @@ FocusScope {
                            pick: function (id) { win.skipSecs = parseInt(id); settings.setApp("skip_secs", win.skipSecs) } })
         } else if (a === "whatsnew") {
             win.openWhatsNew()
-        } else if (a === "nextsecs") {
-            choices.open({ title: qsTr("Next episode"), detail: qsTr("When Next Episode shows up, counted from the start of the credits (it can come before them). It stays until you press it or the episode ends"),
-                           current: String(win.nextSecs),
-                           options: [-30, -20, -10, -5, 0, 5, 10, 20, 30].map(function (n) { return { id: String(n), label: settings.nextLabel(n, true) } }),
-                           pick: function (id) { win.nextSecs = parseInt(id); settings.setApp("next_secs", win.nextSecs) } })
-        } else if (a === "nextend") {
-            choices.open({ title: qsTr("Next episode without marked credits"), detail: qsTr("For episodes where nobody marked the credits: how long before the end Next Episode shows up"),
-                           current: String(win.nextEndSecs),
-                           options: [20, 30, 40, 50, 60, 90, 120].map(function (n) { return { id: String(n), label: settings.endLabel(n, true) } }),
-                           pick: function (id) { win.nextEndSecs = parseInt(id); settings.setApp("next_end_secs", win.nextEndSecs) } })
         } else if (a === "subsize") {
             choices.open({ title: qsTr("Subtitle size"), detail: qsTr("For every video; the player's subtitles menu changes it for one title"),
                            current: String(app.sub_size || 100),
@@ -603,7 +601,8 @@ FocusScope {
     }
     function norm(l) {
         return { label: l.label || "", detail: l.detail || "", value: l.value || "", checkable: !!l.checkable, checked: !!l.checked,
-                 badge: l.badge || "", act: l.act || "", header: !!l.header, icon: l.icon || "", symbol: l.symbol || "", mark: l.mark || "", dim: !!l.dim, kind: l.kind || "" }
+                 badge: l.badge || "", act: l.act || "", header: !!l.header, icon: l.icon || "", symbol: l.symbol || "", mark: l.mark || "", dim: !!l.dim, kind: l.kind || "",
+                 slider: !!l.slider, from: l.from || 0, to: l.to || 0, num: l.num || 0, stepBy: l.stepBy || 1 }
     }
     function syncRows() {
         var L = lines
@@ -649,8 +648,10 @@ FocusScope {
             forceLayout()
             contentY = originY - topMargin
         }
-        Keys.onLeftPressed: menu.forceActiveFocus()
-        Keys.onReturnPressed: if (settings.lines[currentIndex] && !settings.lines[currentIndex].header) settings.run(settings.lines[currentIndex])
+        // on a slider left and right move it (back still leaves)
+        Keys.onLeftPressed: { var l = settings.lines[currentIndex]; if (l && l.slider) settings.slide(l, l.num - l.stepBy); else menu.forceActiveFocus() }
+        Keys.onRightPressed: { var l = settings.lines[currentIndex]; if (l && l.slider) settings.slide(l, l.num + l.stepBy) }
+        Keys.onReturnPressed: if (settings.lines[currentIndex] && !settings.lines[currentIndex].header && !settings.lines[currentIndex].slider) settings.run(settings.lines[currentIndex])
         // headers are only titles: the focus steps over them
         function step(d) {
             var i = currentIndex + d
@@ -755,6 +756,12 @@ FocusScope {
                     dim: model.dim
                     inert: !model.act && !model.checkable
                     focused: page.currentIndex === index && page.activeFocus
+                    slider: model.slider
+                    from: model.from
+                    to: model.to
+                    num: model.num
+                    stepBy: model.stepBy
+                    onSlid: function (v) { page.currentIndex = index; settings.slide(settings.lines[index], v) }
                 }
             }
         }

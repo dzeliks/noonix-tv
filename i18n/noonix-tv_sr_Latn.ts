@@ -2038,36 +2038,24 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>%1 sekundi</translation>
         </message>
         <message>
-            <source>Right away</source>
-            <translation>Odmah</translation>
-        </message>
-        <message>
-            <source>%1 seconds later (default)</source>
-            <translation>%1 sekundi kasnije (podrazumevano)</translation>
-        </message>
-        <message>
-            <source>%1 seconds later</source>
-            <translation>%1 sekundi kasnije</translation>
-        </message>
-        <message>
             <source>When the credits start</source>
             <translation>Kad krene odjavna špica</translation>
         </message>
         <message>
-            <source>%1 s early</source>
-            <translation>%1 s ranije</translation>
+            <source>%1 s before</source>
+            <translation>%1 s pre</translation>
         </message>
         <message>
-            <source>%1 seconds before the credits</source>
-            <translation>%1 sekundi pre odjavne špice</translation>
+            <source>%1 s after</source>
+            <translation>%1 s posle</translation>
         </message>
         <message>
-            <source>%1 seconds before the end (default)</source>
-            <translation>%1 sekundi pre kraja (podrazumevano)</translation>
+            <source>%1 s before the end</source>
+            <translation>%1 s pre kraja</translation>
         </message>
         <message>
-            <source>%1 seconds before the end</source>
-            <translation>%1 sekundi pre kraja</translation>
+            <source>When Next Episode shows up, counted from the start of the credits</source>
+            <translation>Kada se pojavi Sledeća epizoda, računajući od početka odjavne špice</translation>
         </message>
         <message>
             <source>Next episode without marked credits</source>
@@ -2076,10 +2064,6 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>When Next Episode shows up if nobody marked where the credits start</source>
             <translation>Kada se Sledeća epizoda pojavi ako niko nije označio gde kreće odjavna špica</translation>
-        </message>
-        <message>
-            <source>For episodes where nobody marked the credits: how long before the end Next Episode shows up</source>
-            <translation>Za epizode kojima niko nije označio odjavnu špicu: koliko pre kraja se pojavi Sledeća epizoda</translation>
         </message>
         <message>
             <source>Search settings</source>
@@ -2140,10 +2124,6 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Next episode</source>
             <translation>Sledeća epizoda</translation>
-        </message>
-        <message>
-            <source>When Next Episode shows up once the credits start</source>
-            <translation>Kada se Sledeća epizoda pojavi kad krene odjavna špica</translation>
         </message>
         <message>
             <source>From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have</source>
@@ -2332,10 +2312,6 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>How long Skip Intro and Skip Recap stay up if you don't press them. With the controls up, they're there until the part ends</source>
             <translation>Koliko dugo Preskoči špicu i Preskoči rezime ostaju ako ih ne pritisneš. Dok su kontrole prikazane, tu su do kraja tog dela</translation>
-        </message>
-        <message>
-            <source>When Next Episode shows up, counted from the start of the credits (it can come before them). It stays until you press it or the episode ends</source>
-            <translation>Kada se pojavi Sledeća epizoda, računajući od početka odjavne špice (može i pre nje). Ostaje dok je ne pritisneš ili dok se epizoda ne završi</translation>
         </message>
         <message>
             <source>Main screen (%1)</source>

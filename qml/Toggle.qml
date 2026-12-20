@@ -24,7 +24,19 @@ Item {
     property real grow: 1.02             // focus lift; 1 inside tight popovers
     // the scale: a line on its own (who's watching) draws larger
     property real u: Theme.u
+    // a slider on the right (from..to in steps): left/right or a drag moves it, slid() says where to
+    property bool slider: false
+    property real from: 0
+    property real to: 1
+    property real num: 0
+    property real stepBy: 1
     signal toggled()
+    signal slid(real v)
+    function slideTo(f) {
+        var v = from + Math.max(0, Math.min(1, f)) * (to - from)
+        v = Math.round(v / stepBy) * stepBy
+        if (v !== num) slid(v)
+    }
     height: Math.max((detail ? 108 : 84) * u, texts.implicitHeight + 40 * u)
     // a long detail opens up while the row has the focus. never on the way in: a new row only
     // gets its width after it exists, and would grow into place
@@ -107,17 +119,52 @@ Item {
         id: side
         anchors { right: parent.right; rightMargin: 30 * t.u; verticalCenter: parent.verticalCenter }
         // a short value keeps some room: copy turning into copied can't push the detail onto a new line
-        width: Math.max(sw.visible ? sw.width : 0, val.visible ? Math.max(val.implicitWidth, 100 * t.u) : 0, rank.visible ? rank.width : 0)
+        width: t.slider ? track.width + 24 * t.u + Math.max(val.implicitWidth, 150 * t.u)
+                        : Math.max(sw.visible ? sw.width : 0, val.visible ? Math.max(val.implicitWidth, 100 * t.u) : 0, rank.visible ? rank.width : 0)
         height: parent.height
         opacity: t.dim && !t.lit ? 0.45 : 1
         Text {
             id: val
             visible: !t.checkable && t.value !== ""
             Appear { target: val; key: val.text }
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            anchors { right: t.slider ? track.left : parent.right; rightMargin: t.slider ? 24 * t.u : 0; verticalCenter: parent.verticalCenter }
             text: t.value
             color: t.lit ? Theme.focusFg : Theme.fg2
             font { family: Theme.text; pixelSize: 24 * t.u }
+        }
+        Item {
+            id: track
+            visible: t.slider
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            width: visible ? 300 * t.u : 0; height: 40 * t.u
+            readonly property real f: t.to > t.from ? (t.num - t.from) / (t.to - t.from) : 0
+            readonly property real knobX: knob.width / 2 + f * (width - knob.width)
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width; height: 8 * t.u; radius: height / 2
+                color: t.lit ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.2)
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: track.knobX; height: 8 * t.u; radius: height / 2
+                color: Theme.accent
+            }
+            // where zero is, when the range goes both ways
+            Rectangle {
+                visible: t.from < 0 && t.to > 0
+                x: knob.width / 2 + (-t.from / (t.to - t.from)) * (track.width - knob.width) - width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: 3 * t.u; height: 22 * t.u; radius: width / 2
+                color: t.lit ? Qt.rgba(0, 0, 0, 0.3) : Qt.rgba(1, 1, 1, 0.4)
+            }
+            Rectangle {
+                id: knob
+                x: track.knobX - width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: 32 * t.u; height: width; radius: width / 2
+                color: t.lit ? Theme.focusFg : "white"
+                Behavior on x { enabled: !drag.pressed; SmoothedAnimation { velocity: 900 * t.u; maximumEasingTime: 120 } }
+            }
         }
         Rectangle {
             id: rank
@@ -145,4 +192,16 @@ Item {
     }
 
     Pointer { id: tPt; tick: t.inert ? "" : t.checkable ? "select" : "soft" }
+    // the track takes the mouse or a finger itself (over the row's pointer: no ok, no list flick)
+    MouseArea {
+        id: drag
+        visible: t.slider
+        x: side.x + track.x - 16 * t.u; y: 0
+        width: track.width + 32 * t.u; height: t.height
+        preventStealing: true
+        cursorShape: Qt.PointingHandCursor
+        function at(mx) { t.slideTo((mx - 16 * t.u - knob.width / 2) / (track.width - knob.width)) }
+        onPressed: function (e) { at(e.x) }
+        onPositionChanged: function (e) { if (pressed) at(e.x) }
+    }
 }

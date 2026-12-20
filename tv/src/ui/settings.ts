@@ -34,7 +34,17 @@ declare const __VERSION__: string
 
 /** inert: a line that only says something (a click or a hover doesn't light it) */
 /** mark: on the icon's corner, "plus" for a row that adds one, "on" for one in use (qml Toggle.mark) */
-export interface Row { label: string; value(): string; ok(): void; hint?: string; inert?: boolean; sym?: string; mark?: string; dim?: boolean }
+export interface Row { label: string; value(): string; ok(): void; hint?: string; inert?: boolean; sym?: string; mark?: string; dim?: boolean; slide?: Slide }
+/** a slider on the right: left/right move it by `by` between lo and hi */
+export interface Slide { num(): number; lo: number; hi: number; by: number; set(v: number): void }
+
+/** the slider's track, its fill and knob (qml Toggle.slider) */
+function slideEl(s: Slide): HTMLElement {
+    const f = s.hi > s.lo ? (s.num() - s.lo) / (s.hi - s.lo) : 0
+    const zero = s.lo < 0 && s.hi > 0 ? h("span.lzero", { style: "left:" + (16 + -s.lo / (s.hi - s.lo) * 268) + "px" }) : null
+    return h("span.lslide", null, h("span.lfill", { style: "width:" + (16 + f * 268) + "px" }), zero,
+        h("span.lknob", { style: "left:" + f * 268 + "px" }))
+}
 
 /** a row's icon, with its corner mark */
 export function symEl(cls: string, sym: string, mark?: string): HTMLElement {
@@ -61,7 +71,7 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
         at = Math.max(0, Math.min(at, current.length - 1))
         clear(track)
         current.forEach(function (r, i) {
-            track.appendChild(h("div.lrow" + (i === at && !(r.inert && pointed) ? ".lit" : "") + (r.inert ? ".inert" : ""), null, r.sym ? symEl("span.lsym", r.sym, r.mark) : null, h("span.llabel" + (r.dim ? ".dim" : ""), { text: r.label }), h("span.lvalue", { text: r.value() })))
+            track.appendChild(h("div.lrow" + (i === at && !(r.inert && pointed) ? ".lit" : "") + (r.inert ? ".inert" : "") + (r.slide ? ".slides" : ""), null, r.sym ? symEl("span.lsym", r.sym, r.mark) : null, h("span.llabel" + (r.dim ? ".dim" : ""), { text: r.label }), h("span.lvalue", { text: r.value() }), r.slide ? slideEl(r.slide) : null))
         })
         hint.textContent = (current[at] && current[at].hint) || ""
         const first = Math.max(0, Math.min(at - 3, current.length - 8))
@@ -84,6 +94,10 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
             if (a === "up" && at > 0) at--
             else if (a === "down" && at < current.length - 1) at++
             else if (a === "ok" && current[at]) { current[at].ok(); redraw(); return true }
+            else if ((a === "left" || a === "right") && current[at] && current[at].slide) {
+                const s = current[at].slide as Slide
+                s.set(Math.max(s.lo, Math.min(s.hi, s.num() + (a === "left" ? -s.by : s.by))))
+            }
             else if (a === "back") return false
             else return true
             redraw()
@@ -209,18 +223,15 @@ export function settingsScreen(app: App): Screen {
                     const steps = [5, 10, 15, 30, 0], at = steps.indexOf(settings.all().skipSecs)
                     settings.put("skipSecs", steps[(at + 1) % steps.length])
                 } },
-            { label: tr("Next episode"), value: function () { const n = settings.all().nextSecs; return n > 0 ? tr("%1 s", String(n)) : n < 0 ? tr("%1 s early", String(-n)) : tr("Right away") },
-                hint: tr("When Next Episode shows up once the credits start"),
-                ok: function () {
-                    const steps = [-30, -20, -10, -5, 0, 5, 10, 20, 30], at = steps.indexOf(settings.all().nextSecs)
-                    settings.put("nextSecs", steps[(at + 1) % steps.length])
-                } },
-            { label: tr("Next episode without marked credits"), value: function () { return tr("%1 s", String(settings.all().nextEndSecs)) },
+            { label: tr("Next episode"), value: function () { const n = settings.all().nextSecs; return n === 0 ? tr("When the credits start") : n < 0 ? tr("%1 s before", String(-n)) : tr("%1 s after", String(n)) },
+                hint: tr("When Next Episode shows up, counted from the start of the credits"),
+                slide: { num: function () { return settings.all().nextSecs }, lo: -60, hi: 60, by: 5, set: function (v: number) { settings.put("nextSecs", v) } },
+                // a pointer's click: a step on, round to the start
+                ok: function () { const n = settings.all().nextSecs; settings.put("nextSecs", n >= 60 ? -60 : n + 5) } },
+            { label: tr("Next episode without marked credits"), value: function () { return tr("%1 s before the end", String(settings.all().nextEndSecs)) },
                 hint: tr("When Next Episode shows up if nobody marked where the credits start"),
-                ok: function () {
-                    const steps = [20, 30, 40, 50, 60, 90, 120], at = steps.indexOf(settings.all().nextEndSecs)
-                    settings.put("nextEndSecs", steps[(at + 1) % steps.length])
-                } },
+                slide: { num: function () { return settings.all().nextEndSecs }, lo: 10, hi: 180, by: 5, set: function (v: number) { settings.put("nextEndSecs", v) } },
+                ok: function () { const n = settings.all().nextEndSecs; settings.put("nextEndSecs", n >= 180 ? 10 : n + 5) } },
             { label: tr("Fast intro"), value: function () { return settings.all().fastIntro ? tr("On") : tr("Off") },
                 hint: tr("Opens without the launch animation"),
                 ok: function () { settings.put("fastIntro", !settings.all().fastIntro) } },
