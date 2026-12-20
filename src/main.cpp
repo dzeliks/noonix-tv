@@ -1,3 +1,6 @@
+#ifdef NOONIX_WEBENGINE
+#include <QtWebEngineQuick/qtwebenginequickglobal.h>
+#endif
 #include "player.h"
 #include "input.h"
 #include "remote.h"
@@ -150,6 +153,10 @@ int main(int argc, char *argv[])
     stderrToLogcat();
 #endif
     QGuiApplication::setDesktopFileName(QStringLiteral("noonix-tv"));   // Wayland app_id
+#ifdef NOONIX_WEBENGINE
+    // the in-app trailer's web view: before the app (its gl contexts share with the scene's)
+    QtWebEngineQuick::initialize();
+#endif
     QGuiApplication app(argc, argv);
 #ifdef Q_OS_ANDROID
     // artwork comes over qt's https: openssl from the apk (tools/android/libmpv.sh)
@@ -220,6 +227,14 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("Video"), &video);
     engine.rootContext()->setContextProperty(QStringLiteral("Remote"), &remote);
     engine.rootContext()->setContextProperty(QStringLiteral("Desktop"), &desktop);
+    // the in-app web trailer (TrailerWeb.qml): there with qt webengine (NOONIX_WEBTRAILER=0 = off); mute = tests
+#ifdef NOONIX_WEBENGINE
+    const bool webTrailer = true;
+#else
+    const bool webTrailer = false;
+#endif
+    engine.rootContext()->setContextProperty(QStringLiteral("WebTrailer"), QVariantMap{
+        {QStringLiteral("on"), webTrailer && qEnvironmentVariable("NOONIX_WEBTRAILER") != QLatin1String("0")}, {QStringLiteral("mute"), qEnvironmentVariable("NOONIX_MUTE") == QLatin1String("1")}});
     engine.rootContext()->setContextProperty(QStringLiteral("Input"), &input);
 
     // NOONIX_QML_DIR = live qml from the source tree

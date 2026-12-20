@@ -54,7 +54,8 @@
   next-episode prompt. Double-click for full screen; with more than one screen, Settings › System ›
   Screen picks the one it opens on. With [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed
   (not included: your package manager or Homebrew), Linux, Windows and macOS play trailers in this
-  player like an episode; without it they open in the browser (in the app on macOS).
+  player like an episode; without it they open in the browser, or with a remote or a controller
+  a QR code brings them to your phone (in the app on macOS).
 - **Fixes in one step**: report a source as out of sync, wrong subtitles or a picture problem and
   Noonix TV finds a better one at the same spot, remembered for the next episodes.
 - **Subtitles that just work**: your languages always on top, from the video itself and from

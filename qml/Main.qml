@@ -421,6 +421,13 @@ Window {
             anchors.fill: parent
             onClosed: win.focusPage()
         }
+        SiteCard {
+            id: trailerQr
+            parent: sheetLayer
+            anchors.fill: parent
+            // nothing followed it here: the first episode doesn't go on by itself
+            onClosed: { win.trailerEnded(false); win.focusPage() }
+        }
         Confirm {
             id: confirmClear
             parent: sheetLayer
@@ -810,15 +817,38 @@ Window {
         // an earlier one left with back (android's web view doesn't say) goes on to nothing
         win.trailerEnded(false)
         if (Desktop.playTrailer(url)) return true
-        if (!Player.canTrailer()) return false
-        finder.trailer({ kind: d.kind === "movie" ? "movie" : "show", tmdb: d.id })
-        Player.playTrailer(url, d.trailer.name || d.title || "", win.height * Screen.devicePixelRatio)
+        if (Player.canTrailer()) {
+            finder.trailer({ kind: d.kind === "movie" ? "movie" : "show", tmdb: d.id })
+            Player.playTrailer(url, d.trailer.name || d.title || "", win.height * Screen.devicePixelRatio)
+            return true
+        }
+        return win.embedTrailer(url) || win.trailerCard(d.title || d.trailer.name || "", url)
+    }
+    // a pc with a remote or pad (no mouse) and no yt-dlp: youtube's player in the app, since a browser
+    // can't be closed from the couch. a mouse gets the browser (the user's own youtube there)
+    function embedTrailer(url) {
+        if (Theme.android || !WebTrailer.on || Input.mouseMode) return false
+        webTrailer.url = url
+        webTrailer.active = true
+        if (webTrailer.status === Loader.Ready) return true
+        webTrailer.active = false
+        return false
+    }
+    // a remote with no player for it here (windows, the appimage): the qr card, the phone plays it,
+    // or the browser by choice. a mouse gets the browser right away (false)
+    function trailerCard(title, url) {
+        if (Theme.android || Input.mouseMode) return false
+        trailerQr.open(url, title || qsTr("Trailer"))
         return true
     }
+    // yt-dlp found nothing: the in-app player for a remote (the first episode still follows), else the browser
     function trailerProblem(url) {
-        win.trailerEnded(false)
+        var title = Player.item ? Player.item.title || "" : ""
         win.stopPlayback()
         finder.close()
+        if (win.embedTrailer(url)) return
+        win.trailerEnded(false)
+        if (win.trailerCard(title, url)) return
         toast.show(qsTr("The trailer didn't play here, opening it in the browser"))
         Qt.openUrlExternally(url)
     }
@@ -826,7 +856,8 @@ Window {
         target: Player
         // played to its end: back to the page (a show nobody started goes on to its first episode)
         function onEnded(completed) {
-            if (!Player.item || !Player.item.trailer) return
+            // the in-app web player took over (trailerProblem): its own end counts
+            if (!Player.item || !Player.item.trailer || webTrailer.active) return
             // stopped by hand: stopPlayback already ran
             if (completed) win.stopPlayback()
             win.trailerEnded(completed)
@@ -1006,6 +1037,24 @@ Window {
         id: finder
         anchors.fill: parent
         onCancel: win.cancelFind()
+    }
+    // youtube's player in the app (embedTrailer): only while it's open, each one starts chromium
+    Loader {
+        id: webTrailer
+        anchors.fill: parent
+        active: false
+        property string url: ""
+        source: "TrailerWeb.qml"
+        onLoaded: { item.url = url; item.forceActiveFocus() }
+        Connections {
+            target: webTrailer.item
+            function onDone(ended) {
+                webTrailer.active = false
+                browse.forceActiveFocus()
+                win.focusPage()
+                win.trailerEnded(ended)
+            }
+        }
     }
     Tracks {
         id: tracks

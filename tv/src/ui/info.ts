@@ -81,25 +81,38 @@ export function infoScreen(d: tmdb.Details, trailerOnly?: boolean, ended?: () =>
         const frame = h("iframe", { src: src, allow: "autoplay; fullscreen", allowfullscreen: true, frameborder: "0", tabindex: "-1" }) as HTMLIFrameElement
         playing = h("div.itrailer", null, frame)
         el.appendChild(playing)
-        // youtube's player only talks once it's told someone listens
-        if (yt && ended) {
+        // youtube's player only talks once it's told someone listens (its end, its state and time for the remote)
+        if (yt) {
+            ytFrame = frame
+            ytState = -1
+            ytTime = 0
             frame.onload = function () {
                 if (frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*")
             }
             window.addEventListener("message", heard)
         }
     }
+    let ytFrame: HTMLIFrameElement | null = null
+    let ytState = -1
+    let ytTime = 0
+    function yt(func: string, args?: any[]): void {
+        if (ytFrame && ytFrame.contentWindow)
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: "command", func: func, args: args || [] }), "*")
+    }
     function heard(e: MessageEvent): void {
         if (!playing || String(e.origin).indexOf("youtube") < 0) return
         let m: any = null
         try { m = typeof e.data === "string" ? JSON.parse(e.data) : e.data } catch (x) { return }
+        if (m && m.event === "infoDelivery" && m.info && typeof m.info.currentTime === "number") ytTime = m.info.currentTime
         const st = !m ? null : m.event === "onStateChange" ? m.info : m.event === "infoDelivery" && m.info ? m.info.playerState : null
-        if (st !== 0) return
+        if (typeof st === "number") ytState = st
+        if (st !== 0 || !ended) return
         stopTrailer()
-        if (ended) ended()
+        ended()
     }
     function stopTrailer(): void {
         window.removeEventListener("message", heard)
+        ytFrame = null
         if (!playing) return
         clear(playing)
         el.removeChild(playing)
@@ -112,6 +125,12 @@ export function infoScreen(d: tmdb.Details, trailerOnly?: boolean, ended?: () =>
         action(a: Action): boolean {
             if (playing) {
                 if (a === "back" || a === "stop") { stopTrailer(); return !trailerOnly }
+                // the remote: ok pauses, left / right jump 10 s (youtube only)
+                if (a === "ok" || a === "playpause") yt(ytState === 1 ? "pauseVideo" : "playVideo")
+                else if (a === "play") yt("playVideo")
+                else if (a === "pause") yt("pauseVideo")
+                else if (a === "left" || a === "rewind") { ytTime = Math.max(0, ytTime - 10); yt("seekTo", [ytTime, true]) }
+                else if (a === "right" || a === "forward") { ytTime += 10; yt("seekTo", [ytTime, true]) }
                 return true
             }
             if (a === "back") return false

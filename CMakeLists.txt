@@ -21,6 +21,12 @@ else()
     # don't always have libOpenGL.so.0
     set(OpenGL_GL_PREFERENCE LEGACY)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui GuiPrivate Network Qml Quick DBus ShaderTools LinguistTools)
+    # the trailer's youtube player in the app for a remote or pad without yt-dlp (a browser can't be
+    # closed from the couch): only with the system's qt webengine, never bundled (the appimage has none)
+    option(NOONIX_WEBENGINE "in-app web trailers with qt webengine when it's there" ON)
+    if(NOONIX_WEBENGINE)
+        find_package(Qt6 6.8 QUIET COMPONENTS WebEngineQuick)
+    endif()
 endif()
 
 # rust core, qml module Noonix.Core. a cross build names the qmake that answers for the target qt
@@ -131,6 +137,10 @@ file(GLOB_RECURSE QML_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPEN
 if(NOT WIN32 AND NOT ANDROID)
     list(FILTER QML_FILES EXCLUDE REGEX "^qml/\\+scene/")
 endif()
+# the in-app web trailer only where qt webengine is (deploy tools follow its import)
+if(NOT TARGET Qt6::WebEngineQuick)
+    list(FILTER QML_FILES EXCLUDE REGEX "^qml/TrailerWeb\\.qml$")
+endif()
 qt_add_resources(noonix-tv "qml" PREFIX "/" FILES ${QML_FILES})
 qt_add_resources(noonix-tv "icon" PREFIX "/" BASE dist FILES dist/noonix-tv.svg dist/noonix-tv-dark.svg)
 # inter (ofl) for pcs without sf pro
@@ -152,6 +162,11 @@ target_link_libraries(noonix-tv PRIVATE
     noonix_core_qml Qt6::Gui Qt6::Network Qt6::Quick ${PLATFORM_LIBS})
 if(NOT ANDROID)
     target_link_libraries(noonix-tv PRIVATE Qt6::DBus SDL3::SDL3)
+endif()
+if(TARGET Qt6::WebEngineQuick)
+    target_link_libraries(noonix-tv PRIVATE Qt6::WebEngineQuick)
+    target_compile_definitions(noonix-tv PRIVATE NOONIX_WEBENGINE)
+    message(STATUS "noonix-tv: in-app web trailers (qt webengine)")
 endif()
 
 # dev builds play muted unless NOONIX_MUTE=0 (house rule: tests are muted)

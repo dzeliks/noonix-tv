@@ -5,6 +5,8 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- 1.7.0: trailers with a remote and no player for them: phone or browser
+    "Phone or browser": "Telefon ili pregledač",
     # ---- 1.6.2: play the trailer of a show nobody here started, leave full screen from the top edge
     "Play Trailer": "Pusti trejler",
     "Exit Full Screen": "Izađi iz celog ekrana",

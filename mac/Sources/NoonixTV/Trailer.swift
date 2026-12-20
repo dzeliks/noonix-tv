@@ -36,10 +36,12 @@ enum TrailerEmbed {
         // tests stay silent
         let mute = ProcessInfo.processInfo.environment["NOONIX_MUTE"] == "1" ? "e.target.mute();" : ""
         return head + """
-        <div id="p"></div><script>
-        function onYouTubeIframeAPIReady(){new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',
+        <div id="p"></div><script>var nx=null;
+        function onYouTubeIframeAPIReady(){nx=new YT.Player('p',{width:'100%',height:'100%',videoId:'\(id)',
         playerVars:{autoplay:1,playsinline:1,rel:0},events:{onReady:function(e){\(mute)e.target.playVideo()},
         onStateChange:function(e){if(e.data===0&&window.webkit)webkit.messageHandlers.noonix.postMessage('ended')}}})}
+        function nxToggle(){if(!nx)return;if(nx.getPlayerState()===1)nx.pauseVideo();else nx.playVideo()}
+        function nxSeek(d){if(nx)nx.seekTo(Math.max(0,nx.getCurrentTime()+d),true)}
         </script><script src="https://www.youtube.com/iframe_api"></script></body></html>
         """
     }
@@ -50,7 +52,20 @@ enum TrailerEmbed {
             if m.body as? String == "ended" { then() }
         }
     }
-    static func webView(_ ended: Ended? = nil) -> WKWebView {
+    /// the one playing (a pad's or a remote's keys go to it)
+    @MainActor static weak var live: WKWebView?
+    /// ok pauses, left / right jump 10 s (back is the page's: it closes the trailer)
+    @MainActor static func key(_ k: Key) {
+        let js: String
+        switch k {
+        case .ok, .playPause: js = "nxToggle()"
+        case .left, .rw: js = "nxSeek(-10)"
+        case .right, .ff: js = "nxSeek(10)"
+        default: return
+        }
+        live?.evaluateJavaScript(js, completionHandler: nil)
+    }
+    @MainActor static func webView(_ ended: Ended? = nil) -> WKWebView {
         let c = WKWebViewConfiguration()
         if let ended { c.userContentController.add(ended, name: "noonix") }
         c.mediaTypesRequiringUserActionForPlayback = []
@@ -58,6 +73,7 @@ enum TrailerEmbed {
         c.allowsInlineMediaPlayback = true
         #endif
         let w = WKWebView(frame: .zero, configuration: c)
+        live = w
         #if os(iOS)
         w.isOpaque = false
         w.backgroundColor = .black

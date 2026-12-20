@@ -21,11 +21,13 @@ prepare() {
 }
 
 build() {
-    # no app keys are built in: setup asks for a tmdb key
+    # no app keys are built in: setup asks for a tmdb key. no qt webengine (a big chromium for one
+    # trailer page): a remote gets the qr card, yt-dlp plays them in the player
     export RUSTUP_TOOLCHAIN=stable
     cmake -S $pkgname -B build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_INSTALL_PREFIX=/usr
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DNOONIX_WEBENGINE=OFF
     cmake --build build
 }
 

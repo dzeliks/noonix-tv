@@ -5,6 +5,7 @@ import android.app.Dialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
@@ -64,10 +65,12 @@ final class Trailer {
             return head + "<iframe src=\"" + src + "\" allow=\"autoplay; fullscreen; encrypted-media\" allowfullscreen"
                     + " referrerpolicy=\"strict-origin-when-cross-origin\"></iframe></body></html>";
         String id = String.valueOf(u.getLastPathSegment()).replaceAll("[^A-Za-z0-9_-]", "");
-        return head + "<div id=\"p\"></div><script>"
-                + "function onYouTubeIframeAPIReady(){new YT.Player('p',{width:'100%',height:'100%',videoId:'" + id + "',"
+        return head + "<div id=\"p\"></div><script>var nx=null;"
+                + "function onYouTubeIframeAPIReady(){nx=new YT.Player('p',{width:'100%',height:'100%',videoId:'" + id + "',"
                 + "playerVars:{autoplay:1,playsinline:1,rel:0},events:{onReady:function(e){e.target.playVideo()},"
                 + "onStateChange:function(e){if(e.data===0&&window.Noonix)Noonix.ended()}}})}"
+                + "function nxToggle(){if(!nx)return;if(nx.getPlayerState()===1)nx.pauseVideo();else nx.playVideo()}"
+                + "function nxSeek(d){if(nx)nx.seekTo(Math.max(0,nx.getCurrentTime()+d),true)}"
                 + "</script><script src=\"https://www.youtube.com/iframe_api\"></script></body></html>";
     }
 
@@ -92,6 +95,28 @@ final class Trailer {
         w.loadDataWithBaseURL(BASE, page(src), "text/html", "utf-8", null);
         d.setContentView(w, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         d.setOnDismissListener(x -> w.destroy());
+        // a tv box's remote or a pad: ok pauses, left / right jump 10 s (back closes, the dialog's own)
+        d.setOnKeyListener((x, code, e) -> {
+            String js = null;
+            switch (code) {
+                case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_SPACE: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                case KeyEvent.KEYCODE_MEDIA_PLAY: case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                    js = "nxToggle()"; break;
+                case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND:
+                    js = "nxSeek(-10)"; break;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                    js = "nxSeek(10)"; break;
+                case KeyEvent.KEYCODE_MEDIA_STOP: case KeyEvent.KEYCODE_BUTTON_B:
+                    if (e.getAction() == KeyEvent.ACTION_UP) d.dismiss();
+                    return true;
+                default:
+                    return false;
+            }
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0)
+                w.evaluateJavascript(js, null);
+            return true;
+        });
         Window win = d.getWindow();
         if (win != null)
             win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

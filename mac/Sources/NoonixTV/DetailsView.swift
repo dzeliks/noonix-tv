@@ -190,6 +190,13 @@ final class DetailsModel: Identifiable {
         #endif
         if let url = URL(string: s) { Platform.open(url) }
     }
+    /// back ends it, the rest goes to its player
+    func trailerKey(_ k: Key) {
+        if k == .back || k == .stop { closeTrailer(); return }
+        #if !os(tvOS)
+        TrailerEmbed.key(k)
+        #endif
+    }
     func closeTrailer() { thenFirst = false; withAnimation(.easeOut(duration: 0.2)) { trailerOn = false } }
     func trailerEnded() {
         let go = thenFirst
@@ -197,8 +204,8 @@ final class DetailsModel: Identifiable {
         if go { app?.play(playTarget) }
     }
     func infoKey(_ k: Key) {
-        // the trailer: only back, it ends it (the web player has its own keys and clicks)
-        if trailerOn { if k == .back { closeTrailer() }; return }
+        // the trailer: back ends it, ok / left / right go to its player
+        if trailerOn { trailerKey(k); return }
         let n = details?.cast?.count ?? 0
         switch infoZone {
         case .back:
@@ -288,8 +295,8 @@ final class DetailsModel: Identifiable {
 
     func key(_ k: Key) {
         if infoOpen { infoKey(k); return }
-        // the title's own Play Trailer: only back, it ends it
-        if trailerOn { if k == .back { closeTrailer() }; return }
+        // the title's own Play Trailer: back ends it, ok / left / right go to its player
+        if trailerOn { trailerKey(k); return }
         switch zone {
         case .back:
             switch k {
