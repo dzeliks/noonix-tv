@@ -1610,6 +1610,30 @@ Ono što ne valja sređuje se automatski.</translation>
     <context>
         <name>Settings</name>
         <message>
+            <source>Trailers</source>
+            <translation>Trejleri</translation>
+        </message>
+        <message>
+            <source>Play here like an episode, with yt-dlp</source>
+            <translation>Puštaju se ovde kao epizoda, preko yt-dlp</translation>
+        </message>
+        <message>
+            <source>In the player</source>
+            <translation>U plejeru</translation>
+        </message>
+        <message>
+            <source>To play them here like an episode, install the free yt-dlp</source>
+            <translation>Da bi se puštali ovde kao epizoda, instaliraj besplatni yt-dlp</translation>
+        </message>
+        <message>
+            <source>In the browser</source>
+            <translation>U pregledaču</translation>
+        </message>
+        <message>
+            <source>In the app</source>
+            <translation>U aplikaciji</translation>
+        </message>
+        <message>
             <source>Sources</source>
             <translation>Izvori</translation>
         </message>
@@ -4718,6 +4742,57 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Port 11470 is in use: Stremio Service may already be running here</source>
             <translation>Port 11470 je zauzet: Stremio Service možda već radi ovde</translation>
+        </message>
+    </context>
+    <context>
+        <name>YtdlpCard</name>
+        <message>
+            <source>Get yt-dlp</source>
+            <translation>Nabavi yt-dlp</translation>
+        </message>
+        <message>
+            <source>A free tool that lets Noonix TV play trailers here, in its own player like an episode, instead of in your browser.</source>
+            <translation>Besplatan alat uz koji Noonix TV pušta trejlere ovde, u svom plejeru kao epizodu, umesto u pregledaču.</translation>
+        </message>
+        <message>
+            <source>Its page shows how to install it on this computer.</source>
+            <translation>Na njegovoj stranici piše kako da ga instaliraš na ovaj računar.</translation>
+        </message>
+        <message>
+            <source>Right-click the Start button, open Terminal, type this and press Enter:</source>
+            <translation>Desni klik na dugme Start, otvori Terminal, ukucaj ovo i pritisni Enter:</translation>
+        </message>
+        <message>
+            <source>Open a terminal and run these, one after the other:</source>
+            <translation>Otvori terminal i pokreni ovo, jedno za drugim:</translation>
+        </message>
+        <message>
+            <source>Open a terminal, type this and press Enter:</source>
+            <translation>Otvori terminal, ukucaj ovo i pritisni Enter:</translation>
+        </message>
+        <message>
+            <source>Open Terminal, type this and press Enter:</source>
+            <translation>Otvori Terminal, ukucaj ovo i pritisni Enter:</translation>
+        </message>
+        <message>
+            <source>Then play a trailer again: no restart needed.</source>
+            <translation>Zatim ponovo pusti trejler, bez ponovnog pokretanja.</translation>
+        </message>
+        <message>
+            <source>Copied</source>
+            <translation>Kopirano</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>Kopiraj</translation>
+        </message>
+        <message>
+            <source>yt-dlp's Page</source>
+            <translation>Stranica yt-dlp-a</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Zatvori</translation>
         </message>
     </context>
 </TS>

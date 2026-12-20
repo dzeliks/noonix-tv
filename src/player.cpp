@@ -20,6 +20,9 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QVariant>
 #include <mpv/client.h>
@@ -427,14 +430,44 @@ bool Player::canTrailer()
 #ifdef Q_OS_ANDROID
     return false;
 #else
-    if (!m_ytdlLooked) {
-        m_ytdlLooked = true;
+    // looked up again while it isn't there: installed meanwhile works without a restart
+    if (m_ytdlPath.isEmpty() || !QFileInfo::exists(m_ytdlPath)) {
         m_ytdlPath = QStandardPaths::findExecutable(QStringLiteral("yt-dlp"));
-        // next to the app (a windows user can drop it there)
+        // where pipx / winget put it (this app's PATH is older than the install), or next to the app
         if (m_ytdlPath.isEmpty())
-            m_ytdlPath = QStandardPaths::findExecutable(QStringLiteral("yt-dlp"), {QCoreApplication::applicationDirPath()});
+            m_ytdlPath = QStandardPaths::findExecutable(QStringLiteral("yt-dlp"), {
+                QDir::homePath() + QStringLiteral("/.local/bin"),
+                qEnvironmentVariable("LOCALAPPDATA") + QStringLiteral("/Microsoft/WinGet/Links"),
+                QCoreApplication::applicationDirPath()});
     }
     return !m_ytdlPath.isEmpty();
+#endif
+}
+
+QStringList Player::ytdlpHow() const
+{
+#if defined(Q_OS_WIN)
+    return {QStringLiteral("winget install yt-dlp.yt-dlp")};
+#elif defined(Q_OS_ANDROID)
+    return {};
+#else
+    // the distro's own package where it's kept fresh; debian and ubuntu ship an old one youtube broke
+    QFile f(QStringLiteral("/etc/os-release"));
+    QString id;
+    if (f.open(QIODevice::ReadOnly))
+        for (const QByteArray &l : f.readAll().split('\n'))
+            if (l.startsWith("ID=") || l.startsWith("ID_LIKE="))
+                id += QLatin1Char(' ') + QString::fromUtf8(l.mid(l.indexOf('=') + 1)).remove(QLatin1Char('"')).toLower();
+    const auto has = [&id](const char *w) { return id.split(QLatin1Char(' ')).contains(QLatin1String(w)); };
+    if (has("arch"))
+        return {QStringLiteral("sudo pacman -S yt-dlp")};
+    if (has("fedora") || has("rhel"))
+        return {QStringLiteral("sudo dnf install yt-dlp")};
+    if (has("suse") || has("opensuse"))
+        return {QStringLiteral("sudo zypper install yt-dlp")};
+    if (has("debian") || has("ubuntu"))
+        return {QStringLiteral("sudo apt install pipx"), QStringLiteral("pipx install yt-dlp")};
+    return {};
 #endif
 }
 

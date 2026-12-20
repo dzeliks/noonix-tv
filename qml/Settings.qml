@@ -182,6 +182,8 @@ FocusScope {
     HoverHandler { id: menuHover; parent: menu }
 
     // the section's lines, one list model per section: {label, detail, value, checkable, checked, badge, act}
+    // the trailers row looks for yt-dlp again (after its card closes: maybe installed meanwhile)
+    property int ytdlpTick: 0
     readonly property var lines: sectionId === "search" ? searchLines() : linesFor(sectionId)
     // search: every section's lines whose words hold all the typed ones (any case, no accents needed)
     function fold(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "dj") }
@@ -310,6 +312,14 @@ FocusScope {
                        value: settings.nextLabel(win.nextSecs), act: "nextsecs", slider: true, from: -60, to: 60, num: win.nextSecs, stepBy: 5 })
             out.push({ label: qsTr("Next episode without marked credits"), detail: qsTr("When Next Episode shows up if nobody marked where the credits start"), checkable: false,
                        value: settings.endLabel(win.nextEndSecs), act: "nextend", slider: true, from: 10, to: 180, num: win.nextEndSecs, stepBy: 5 })
+            // trailers: in this player with the user's own yt-dlp (never shipped), else the browser.
+            // only a quiet row: how to get it is one press away, nothing pops up anywhere
+            if (!Theme.android) {
+                var ytdl = settings.ytdlpTick >= 0 && Player.canTrailer()
+                out.push(ytdl ? { label: qsTr("Trailers"), detail: qsTr("Play here like an episode, with yt-dlp"), checkable: false, value: qsTr("In the player") }
+                              : { label: qsTr("Trailers"), detail: qsTr("To play them here like an episode, install the free yt-dlp"), checkable: false,
+                                  value: qsTr("In the browser"), act: "ytdlp" })
+            }
             out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
             if (!Theme.android)
                 out.push({ label: qsTr("Dim the controllers while playing"), detail: qsTr("Lightbar off, player light low"), checkable: true, checked: appOn("pad_leds"), act: "app:pad_leds" })
@@ -474,6 +484,8 @@ FocusScope {
         } else if (a === "bind-reset") {
             setApp("controls", {})
             Input.setBindings({})
+        } else if (a === "ytdlp") {
+            ytdlpCard.open()
         } else if (a === "site") {
             // the phone in hand already: no code to scan, the browser straight away
             if (Desktop.phone || Theme.touch) Qt.openUrlExternally("https://aleksa.sh")
@@ -801,6 +813,13 @@ FocusScope {
         parent: win.sheetLayer
         anchors.fill: parent
         onClosed: page.forceActiveFocus()
+    }
+    YtdlpCard {
+        id: ytdlpCard
+        parent: win.sheetLayer
+        anchors.fill: parent
+        // back on the trailers row, now saying where they play
+        onClosed: { settings.ytdlpTick++; page.forceActiveFocus() }
     }
 
     TraktCode {

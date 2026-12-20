@@ -8,6 +8,7 @@ arch=(x86_64 aarch64)
 url='https://github.com/dzeliks/noonix-tv'
 license=(GPL-3.0-or-later)
 depends=(glibc libglvnd fontconfig hicolor-icon-theme)
+optdepends=('yt-dlp: trailers in the player like an episode')
 provides=($_name)
 conflicts=($_name)
 options=(!strip !debug)

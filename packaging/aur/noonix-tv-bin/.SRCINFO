@@ -10,6 +10,7 @@ pkgbase = noonix-tv-bin
 	depends = libglvnd
 	depends = fontconfig
 	depends = hicolor-icon-theme
+	optdepends = yt-dlp: trailers in the player like an episode
 	provides = noonix-tv
 	conflicts = noonix-tv
 	noextract = Noonix-TV-1.6.2-x86_64.AppImage

@@ -8,7 +8,8 @@ url='https://github.com/dzeliks/noonix-tv'
 license=(GPL-3.0-or-later)
 depends=(qt6-base qt6-declarative mpv sdl3 wayland libglvnd hicolor-icon-theme)
 makedepends=(git cmake ninja cargo qt6-shadertools qt6-tools wayland-protocols)
-optdepends=('kwin: blurred desktop behind the app on plasma')
+optdepends=('kwin: blurred desktop behind the app on plasma'
+            'yt-dlp: trailers in the player like an episode')
 options=(!lto)
 source=("git+$url.git#tag=v$pkgver")
 sha256sums=('SKIP')

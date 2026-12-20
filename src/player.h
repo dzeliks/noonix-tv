@@ -123,6 +123,8 @@ public:
     // false = no yt-dlp here (the browser then)
     Q_INVOKABLE bool canTrailer();
     Q_INVOKABLE void playTrailer(const QString &url, const QString &title, int maxHeight);
+    // the commands that install yt-dlp here (this system's package manager); empty = its own page says how
+    Q_INVOKABLE QStringList ytdlpHow() const;
     Q_INVOKABLE void playNext();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void setPaused(bool p);
@@ -213,7 +215,6 @@ private:
     QVariantMap m_item, m_source, m_next, m_vp;
     QPointer<QProcess> m_ytdl;
     QString m_ytdlPath;
-    bool m_ytdlLooked = false;
     void dropYtdl();
     // what opened this playback: after the end, seeking or play opens it again there
     QVariantMap m_request;
