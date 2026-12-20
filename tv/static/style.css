@@ -504,7 +504,7 @@ html, body {
     background: rgba(255, 255, 255, 0.07);
     transition: background-color 0.12s ease, color 0.12s ease, -webkit-transform 0.15s ease, transform 0.15s ease;
 }
-.srcrow.lit { background: #fff; color: #1c1c1e; -webkit-transform: scale(1.015); transform: scale(1.015); }
+.srcrow.lit { background: rgba(255, 255, 255, 0.2); color: #fff; -webkit-transform: scale(1.015); transform: scale(1.015); }
 .srcrow .badges { position: absolute; left: 28px; top: 0; width: 190px; height: 112px; line-height: 112px; white-space: nowrap; overflow: hidden; }
 .badge {
     display: inline-block; vertical-align: middle; height: 34px; padding: 0 10px; margin-right: 8px; border-radius: 8px;
@@ -513,16 +513,11 @@ html, body {
 .badge.res { background: rgba(255, 255, 255, 0.9); color: #1c1c1e; }
 .badge.hdr { background: rgba(239, 111, 155, 0.85); color: #fff; }
 .badge.fast { background: transparent; padding: 0 2px; }
-.srcrow.lit .badge { background: rgba(28, 28, 30, 0.12); }
-.srcrow.lit .badge.res { background: #1c1c1e; color: #fff; }
-.srcrow.lit .badge.hdr { background: #ef6f9b; color: #fff; }
 .srcrow .stext { position: absolute; left: 230px; right: 28px; top: 20px; }
 .srcrow .sname { font-size: 26px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srcrow .sline { margin-top: 6px; font-size: 21px; opacity: 0.66; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srcrow .warn { color: #ffb347; }
-.srcrow.lit .warn { color: #b25f00; }
 .srcrow .good { color: #6fdc9a; }
-.srcrow.lit .good { color: #1d7a44; }
 
 /* ---- the options menu and notes (qml OptionsMenu, Toast) */
 .menu { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0, 0, 0, 0.6); }
@@ -539,7 +534,7 @@ html, body {
 .menu .mtext.run { text-overflow: clip; }
 .menu .mtext.run span { display: inline-block; }
 .menu .mrow .ico svg { display: block; }
-.menu .mrow.lit { background: #fff; color: #1c1c1e; }
+.menu .mrow.lit { background: rgba(255, 255, 255, 0.2); color: #fff; }
 .toast {
     position: absolute; left: 50%; bottom: 64px; max-width: 1400px; padding: 0 34px; height: 72px; border-radius: 36px;
     -webkit-transform: translate(-50%, 30px); transform: translate(-50%, 30px);
@@ -595,12 +590,15 @@ html, body {
          box-shadow: 0 0 0 3px #000; display: flex; align-items: center; justify-content: center; }
 .lmark svg { width: 15px; height: 15px; stroke-width: 3.6; }
 .lmark.on { width: 15px; height: 15px; right: -3px; bottom: -3px; background: #34c759; }
-.lrow.lit .lmark, .sline.lit .lmark { background: #1c1c1e; color: #fff; box-shadow: 0 0 0 3px #fff; }
-.lrow.lit .lmark.on, .sline.lit .lmark.on { background: #34c759; }
 .llabel.dim { opacity: 0.45; }
 .list .lrow.lit .lsym { opacity: 1; }
+.list .lrow.lit .lvalue { opacity: 0.9; }
 .list .lrow .lvalue { position: absolute; right: 32px; max-width: 700px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; opacity: 0.66; }
-.list .lrow.lit { background: #fff; color: #1c1c1e; }
+.list .lrow.lit { background: rgba(255, 255, 255, 0.26); color: #fff; }
+/* lit rows are grey glass (the apps' look): real blur where the tv has it, never in low memory mode */
+.blur .list .lrow.lit, .blur .srcrow.lit, .blur .menu .mrow.lit, .blur .setup .sline.lit {
+    -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+}
 /* a slider row: the value moves left of the track */
 .list .lrow.slides .lvalue { right: 356px; }
 .list .lrow .lslide { position: absolute; right: 32px; top: 28px; width: 300px; height: 32px; }
@@ -609,9 +607,6 @@ html, body {
 .lslide .lfill { background: #a56bff; }
 .lslide .lzero { position: absolute; top: 5px; width: 3px; height: 22px; margin-left: -1px; border-radius: 2px; background: rgba(255, 255, 255, 0.4); }
 .lslide .lknob { position: absolute; top: 0; width: 32px; height: 32px; border-radius: 16px; background: #fff; }
-.lrow.lit .lslide:before { background: rgba(0, 0, 0, 0.14); }
-.lrow.lit .lslide .lzero { background: rgba(0, 0, 0, 0.3); }
-.lrow.lit .lslide .lknob { background: #1c1c1e; }
 .list .tmdblogo { position: absolute; left: 1440px; top: 960px; height: 36px; }
 .list .lhint { position: absolute; left: 1440px; top: 216px; width: 400px; font-size: 25px; line-height: 1.45; color: rgba(255, 255, 255, 0.6); }
 
@@ -698,16 +693,16 @@ html, body {
     display: -webkit-box; display: -webkit-flex; display: flex; -webkit-box-align: center; -webkit-align-items: center; align-items: center;
     text-align: left; background: rgba(255, 255, 255, 0.06); transition: background-color 0.16s ease, color 0.16s ease;
 }
-.setup .sline.lit { background: #fff; color: #1c1c1e; }
+.setup .sline.lit { background: rgba(255, 255, 255, 0.2); color: #fff; }
 .setup .scheck { width: 34px; height: 34px; margin-right: 22px; }
 .setup .ssym { width: 34px; height: 34px; margin-right: 22px; opacity: 0.7; position: relative; }
 .setup .sline.lit .ssym { opacity: 1; }
 .setup .stext { -webkit-box-flex: 1; -webkit-flex: 1; flex: 1; min-width: 0; }
 .setup .slabel { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .setup .sdetail { margin-top: 2px; font-size: 21px; color: rgba(255, 255, 255, 0.58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.setup .sline.lit .sdetail { color: rgba(28, 28, 30, 0.62); }
+.setup .sline.lit .sdetail { color: rgba(255, 255, 255, 0.72); }
 .setup .svalue { margin-left: 24px; font-size: 27px; font-weight: 600; color: rgba(255, 255, 255, 0.62); white-space: nowrap; }
-.setup .sline.lit .svalue { color: rgba(28, 28, 30, 0.7); }
+.setup .sline.lit .svalue { color: rgba(255, 255, 255, 0.85); }
 .setup .sbuttons { position: absolute; left: 0; right: 0; bottom: 56px; white-space: nowrap; }
 .setup .sbuttons .button { width: auto; min-width: 250px; padding: 0 44px; }
 
