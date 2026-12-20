@@ -695,9 +695,10 @@ FocusScope {
                     readonly property bool foc: page.currentIndex === index && Theme.lit(page.activeFocus, brPt)
                     readonly property real u: settings.u
                     height: 220 * u
+                    // the card's corners follow the icon's (22.4 % of it) + the 40 around it
                     RowGlass {
                         anchors.fill: parent
-                        radius: 34 * br.u
+                        radius: 72 * br.u
                         lit: br.foc
                         rest: Qt.rgba(1, 1, 1, 0.06)
                         source: win.wallSource
@@ -706,7 +707,7 @@ FocusScope {
                     }
                     Image {
                         id: appIcon
-                        x: 34 * br.u
+                        x: 40 * br.u
                         anchors.verticalCenter: parent.verticalCenter
                         width: 140 * br.u; height: width
                         source: "qrc:/noonix-tv.svg"
