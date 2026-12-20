@@ -384,6 +384,16 @@ final class SettingsModel {
                             value: Self.nextLabel(app.nextSecs), act: "nextsecs", slider: true, num: app.nextSecs, lo: -60, hi: 60, by: 5))
             out.append(Line(label: L("Next episode without marked credits"), detail: L("When Next Episode shows up if nobody marked where the credits start"),
                             value: Self.endLabel(app.nextEndSecs), act: "nextend", slider: true, num: app.nextEndSecs, lo: 10, hi: 180, by: 5))
+            #if os(macOS)
+            // trailers: in this player with the user's own yt-dlp (never shipped), else youtube's in the app.
+            // only a quiet row: how to get it is one press away, nothing pops up anywhere
+            if MPVPlayer.ytdlp != nil {
+                out.append(Line(label: L("Trailers"), detail: L("Play here like an episode, with yt-dlp"), value: L("In the player")))
+            } else {
+                out.append(Line(label: L("Trailers"), detail: L("To play them here like an episode, install the free yt-dlp"),
+                                value: L("In the app"), act: "ytdlp"))
+            }
+            #endif
             out.append(Line(label: L("Find extra subtitles"), detail: L("From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have"),
                             checkable: true, checked: on("extra_subs"), act: "app:extra_subs"))
         case "system":
@@ -481,6 +491,13 @@ final class SettingsModel {
             return
         }
         Task {
+            if a == "ytdlp" {
+                // yt-dlp's own install page (the app never installs it)
+                #if os(macOS)
+                app.site = SiteCardModel.ytdlp()
+                #endif
+                return
+            }
             if a == "site" {
                 // the phone in hand already: no code to scan, the browser straight away
                 if Platform.ios && !Platform.tv, let u = URL(string: "https://aleksa.sh") { Platform.open(u) }

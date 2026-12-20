@@ -232,7 +232,8 @@ final class MPVPlayer {
 
     #if os(macOS)
     /// yt-dlp: the user's own (homebrew), never shipped with the app
-    static let ytdlp: String? = find("yt-dlp")
+    /// looked up each time: installed meanwhile works without a restart
+    static var ytdlp: String? { find("yt-dlp") }
     private nonisolated static func find(_ name: String) -> String? {
         let env = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
         return (env + ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin"])
