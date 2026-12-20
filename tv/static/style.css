@@ -324,7 +324,7 @@ html, body {
 .details .spacer { height: 216px; }
 
 /* ---- search (qml Search, the tv terminal) */
-.searchpage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0b0b0d; }
+.searchpage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #050508; background: -webkit-linear-gradient(top, #1b1630, #050508); background: linear-gradient(to bottom, #1b1630, #050508); }
 .searchpage .area { position: absolute; left: 0; top: 140px; width: 1193px; height: 900px; overflow: hidden; }
 .searchpage .srow { position: absolute; left: 0; width: 1193px; height: 400px; }
 .searchpage .srow .track { top: 66px; }
@@ -560,7 +560,7 @@ html, body {
 .offlinepill .ico { display: inline-block; vertical-align: middle; margin: -4px 16px 0 0; }
 
 /* ---- typing a line (qml TextEntry) */
-.input { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #0b0b0d; }
+.input { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #050508; background: -webkit-linear-gradient(top, #1b1630, #050508); background: linear-gradient(to bottom, #1b1630, #050508); }
 /* as wide as the search page's column: the same field and keyboard, in the middle */
 .input .ibox {
     position: absolute; left: 50%; top: 50%; width: 575px; margin-left: -287px;
@@ -580,7 +580,7 @@ html, body {
 .input .kb { text-align: left; }
 
 /* ---- settings lists (qml Settings) */
-.list { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #0b0b0d; }
+.list { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #050508; background: -webkit-linear-gradient(top, #1b1630, #050508); background: linear-gradient(to bottom, #1b1630, #050508); }
 .list .ltitle { position: absolute; left: 96px; top: 70px; font-size: 52px; font-weight: 700; }
 .list .lbox { position: absolute; left: 76px; top: 200px; width: 1300px; height: 832px; overflow: hidden; }
 .list .ltrack { position: absolute; left: 0; top: 0; right: 0; transition: -webkit-transform 0.2s ease-out, transform 0.2s ease-out; }
@@ -616,7 +616,7 @@ html, body {
 .list .lhint { position: absolute; left: 1440px; top: 216px; width: 400px; font-size: 25px; line-height: 1.45; color: rgba(255, 255, 255, 0.6); }
 
 /* ---- trakt sign-in */
-.trakt { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #0b0b0d; }
+.trakt { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #050508; background: -webkit-linear-gradient(top, #1b1630, #050508); background: linear-gradient(to bottom, #1b1630, #050508); }
 .trakt .tbox { position: absolute; left: 0; right: 0; top: 200px; text-align: center; }
 .trakt .ttitle { font-size: 56px; font-weight: 700; margin-bottom: 60px; }
 .trakt .tsteps { font-size: 30px; color: rgba(255, 255, 255, 0.7); }
@@ -635,7 +635,7 @@ html, body {
 .menu .mrow .ico.blank { width: 30px; height: 30px; }
 
 /* ---- who's watching (qml ProfilePicker) */
-.picker { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #0b0b0d; text-align: center; }
+.picker { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #050508; background: -webkit-linear-gradient(top, #1b1630, #050508); background: linear-gradient(to bottom, #1b1630, #050508); text-align: center; }
 .picker .ptitle2 { margin-top: 250px; font-size: 64px; font-weight: 700; }
 .picker .pcards { margin-top: 90px; white-space: nowrap; }
 .pcard { display: inline-block; vertical-align: top; width: 220px; margin: 0 30px; transition: -webkit-transform 0.18s ease, transform 0.18s ease; }
@@ -818,6 +818,8 @@ body.web .turl { text-decoration: underline; }
     -webkit-justify-content: center; justify-content: center; color: #fff;
 }
 .webback:hover { background: rgba(255, 255, 255, 0.28); }
+/* the browser's back button sits left of a list's title: the title moves over for it */
+body.web .list .ltitle { left: 120px; }
 /* a finger down: buttons light and swell a little, then spring back (the press look of the phone apps) */
 body.finger .button, body.finger .gbutton, body.finger .ochip, body.finger .oround, body.finger .oback,
 body.finger .tbtn, body.finger .tchoice, body.finger .webback {
