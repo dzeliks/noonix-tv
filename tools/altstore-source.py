@@ -69,7 +69,7 @@ def notes(body):
 
 
 def screenshots(raw_base):
-    # docs/screenshots/<device>/*.png in the checkout, in name order (altstore wants each one's size)
+    # docs/screenshots/<device>/*.png in the checkout, upright ones first, then in name order (altstore wants each one's size)
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "screenshots")
     out = {}
     for device in ("iphone", "ipad"):
@@ -85,6 +85,8 @@ def screenshots(raw_base):
             # a png's size sits in its first chunk (IHDR), right after the signature
             w, h = struct.unpack(">II", head[16:24])
             shots.append({"imageURL": f"{raw_base}/docs/screenshots/{device}/{name}", "width": w, "height": h})
+        # held upright first
+        shots.sort(key=lambda x: x["width"] > x["height"])
         if shots:
             out[device] = shots
     return out
@@ -118,8 +120,10 @@ def main():
         if r["draft"] or r["prerelease"]:
             continue
         v = r["tag_name"].lstrip("v")
-        ipa = next((x for x in r["assets"] if x["name"] == f"Noonix-TV-{v}-ios.ipa"), None)
+        # (1.8.0's has another name)
+        ipa = next((x for x in r["assets"] if x["name"] in (f"Noonix-TV-{v}-ios.ipa", f"Noonix-TV-{v}-ios-upright.ipa")), None)
         if not ipa:
+            print(f"::warning::{r['tag_name']} has no iphone/ipad ipa: left out", file=sys.stderr)
             continue
         entry = {
             "version": v,

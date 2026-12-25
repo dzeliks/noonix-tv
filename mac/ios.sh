@@ -146,7 +146,7 @@ if [[ $kind == ipa || $kind == tv-ipa ]]; then
     pay=$(mktemp -d)
     mkdir "$pay/Payload"
     cp -R "$app" "$pay/Payload/"
-    ipa="$here/dist-ios/Noonix-TV-$version-ios$([[ $upright == 1 ]] && echo -upright || true).ipa"
+    ipa="$here/dist-ios/Noonix-TV-$version-ios.ipa"
     [[ $tv == 1 ]] && ipa="$here/dist-ios/Noonix-TV-$version-tvos.ipa"
     rm -f "$ipa"
     (cd "$pay" && zip -qry "$ipa" Payload)
