@@ -38,7 +38,9 @@ FocusScope {
     readonly property real colW: width - Theme.margin - Theme.sideMargin
 
     function money(n) {
-        return n >= 1e9 ? "$" + (n / 1e9).toFixed(1) + " B" : "$" + Math.round(n / 1e6) + " M"
+        if (n >= 1e9) return "$" + (n / 1e9).toFixed(1) + " B"
+        // (a short film's: thousands)
+        return n >= 1e6 ? "$" + Math.round(n / 1e6) + " M" : n >= 1e3 ? "$" + Math.round(n / 1e3) + " K" : "$" + n
     }
     readonly property var facts: factsOf(d)
     // who made it and the rest, label and value (an upright title page ends with them)

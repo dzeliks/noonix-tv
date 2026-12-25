@@ -13,7 +13,9 @@ struct InfoView: View {
     private var d: Details? { model.details }
 
     private static func money(_ n: Double) -> String {
-        n >= 1e9 ? String(format: "$%.1f B", n / 1e9) : "$\(Int((n / 1e6).rounded())) M"
+        if n >= 1e9 { return String(format: "$%.1f B", n / 1e9) }
+        // (a short film's: thousands)
+        return n >= 1e6 ? "$\(Int((n / 1e6).rounded())) M" : n >= 1e3 ? "$\(Int((n / 1e3).rounded())) K" : "$\(Int(n))"
     }
 
     private var facts: [(String, String)] { Self.facts(model) }

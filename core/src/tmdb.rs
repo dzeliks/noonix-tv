@@ -225,16 +225,46 @@ pub async fn discover(kind: &str, providers: &[i64], genre: Option<i64>, page: u
 pub async fn find(kind: &str, name: &str, year: Option<i64>) -> Result<Option<i64>> {
     let path = if kind == "movie" { "/search/movie" } else { "/search/tv" };
     let year_key = if kind == "movie" { "year" } else { "first_air_date_year" };
-    let first = |v: &Value| v.get("results").and_then(Value::as_array).and_then(|a| a.first()).and_then(|r| r.get("id")).and_then(Value::as_i64);
+    let list = |v: Value| v.get("results").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut q = vec![("query", name.to_owned()), ("include_adult", "false".into())];
+    let mut found = Vec::new();
     if let Some(y) = year {
         q.push((year_key, y.to_string()));
-        if let Some(id) = first(&get(path, &q, 30 * 86400).await?) {
+        found = list(get(path, &q, 30 * 86400).await?);
+        if let Some((id, 0 | 1)) = closest(&found, name, year) {
             return Ok(Some(id));
         }
         q.pop();
     }
-    Ok(first(&get(path, &q, 30 * 86400).await?))
+    found.extend(list(get(path, &q, 30 * 86400).await?));
+    Ok(closest(&found, name, year).map(|(id, _)| id))
+}
+
+/// the result a file's name and year mean, and how well it fits: 0 that name in that year, 1 that
+/// year, 2 that name, 3 only the search's first. tmdb's own year counts every later release too
+/// ("spring" 2019: spring breakers, 2012)
+fn closest(found: &[Value], name: &str, want: Option<i64>) -> Option<(i64, u8)> {
+    found
+        .iter()
+        .filter_map(|r| {
+            let id = r.get("id").and_then(Value::as_i64)?;
+            let named = ["title", "original_title", "name", "original_name"]
+                .iter()
+                .any(|k| r.get(*k).and_then(Value::as_str).is_some_and(|t| crate::ident::same_title(t, name)));
+            let date = r.get("release_date").or_else(|| r.get("first_air_date")).and_then(Value::as_str);
+            // a year off is the same film (a festival, then cinemas)
+            let dated = want.is_some_and(|w| year(date).as_i64().is_some_and(|y| (y - w).abs() <= 1));
+            Some((
+                id,
+                match (named, dated) {
+                    (true, true) => 0,
+                    (_, true) => 1,
+                    (true, _) => 2,
+                    _ => 3,
+                },
+            ))
+        })
+        .min_by_key(|(_, fit)| *fit)
 }
 
 /// every title of that very name but this one: (id, year, votes)
@@ -613,6 +643,25 @@ pub async fn art(kind: &str, id: i64) -> Result<Map<String, Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_is_matched_by_name_and_year() {
+        let r = [
+            json!({"id": 1, "title": "Spring Breakers", "release_date": "2012-09-05"}),
+            json!({"id": 2, "title": "Spring Forward", "release_date": "2019-01-01"}),
+            json!({"id": 3, "title": "Spring", "release_date": "2014-09-05"}),
+            json!({"id": 4, "title": "Spring", "release_date": "2019-04-04"}),
+        ];
+        assert_eq!(closest(&r, "Spring", Some(2019)), Some((4, 0)));
+        assert_eq!(closest(&r, "Spring", Some(2020)), Some((4, 0)));
+        assert_eq!(closest(&r, "Spring", None), Some((3, 2)));
+        // a translated name: the year decides
+        assert_eq!(closest(&r, "Prolece", Some(2019)), Some((2, 1)));
+        assert_eq!(closest(&r, "Prolece", None), Some((1, 3)));
+        assert_eq!(closest(&[], "Spring", None), None);
+        let s = [json!({"id": 5, "name": "Dark Matter", "first_air_date": "2015-06-12"}), json!({"id": 6, "name": "Dark Matter", "first_air_date": "2024-05-07"})];
+        assert_eq!(closest(&s, "Dark Matter", Some(2024)), Some((6, 0)));
+    }
 
     #[test]
     fn more_info_picks_the_official_trailer_and_the_people() {
