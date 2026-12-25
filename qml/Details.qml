@@ -496,7 +496,7 @@ FocusScope {
                             }
                         }
                         // read, roll down, wait, come back: one animator at a time, the timer in between idles
-                        readonly property bool rolling: on && over > 1 && page.visible && !hand
+                        readonly property bool rolling: on && over > 1 && page.visible && !page.up && !hand
                         // the wheel or a finger moves the story itself (not the page); it stays where it was put
                         property bool hand: false
                         function take() { if (!hand) { hand = true; rollAnim.stop(); rollWait.stop() } }

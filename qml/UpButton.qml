@@ -50,7 +50,7 @@ Item {
         Text {
             visible: b.text !== ""
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, b.width - (b.icon ? b.iconSize + row.spacing : 0) - 24 * Theme.pt)
+            width: Math.min(implicitWidth, b.width - (b.icon ? b.iconSize + row.spacing : 0) - 16 * Theme.pt)
             elide: Text.ElideRight
             text: b.text
             color: b.ink

@@ -424,6 +424,7 @@ FocusScope {
         id: pane
         anchors.fill: parent
         transform: Translate { id: shift }
+    MoreBelow { z: 1; view: scroller; ground: "#07060c" }
     // a step taller than the screen (a phone): it scrolls, by finger or after the focus
     Flickable {
         id: scroller

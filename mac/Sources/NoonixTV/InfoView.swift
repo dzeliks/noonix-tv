@@ -75,9 +75,11 @@ struct InfoView: View {
                     .frame(width: colW, alignment: .leading)
                     .padding(.leading, margin)
                     .frame(width: W, alignment: .leading)
+                    .endMark()
                 }
                 .scrollIndicators(.hidden)
                 .coordinateSpace(name: "info")
+                .moreBelow(Self.ground, u: u)
                 .onChange(of: model.infoZone) { _, z in
                     withAnimation(.easeOut(duration: 0.26)) {
                         switch z {

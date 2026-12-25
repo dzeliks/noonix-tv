@@ -10,12 +10,14 @@ declare const __VERSION__: string
 export function whatsNewScreen(app: App): Screen {
     let y = 0
     const track = h("div.ntrack", null, h("div.nline", { text: tr("Loading…") }))
-    const box = h("div.nbox", null, track)
+    const more = h("div.nmore")
+    const box = h("div.nbox", null, track, more)
     const el = h("div.list.notes", null, h("div.ltitle", { text: tr("What's new in %1", __VERSION__) }), box)
     function place(): void {
         const max = Math.max(0, track.offsetHeight - box.offsetHeight)
         y = Math.max(0, Math.min(max, y))
         track.style.transform = track.style.webkitTransform = "translate3d(0," + -y + "px,0)"
+        more.className = y < max - 12 ? "nmore on" : "nmore"
     }
     updates.notes().then(function (blocks) {
         clear(track)

@@ -116,7 +116,7 @@ Item {
                 }
                 Row {
                     width: parent.width
-                    spacing: 10 * up.pt
+                    spacing: 8 * up.pt
                     UpButton {
                         id: play
                         TurnMark { key: "play"; fades: true }

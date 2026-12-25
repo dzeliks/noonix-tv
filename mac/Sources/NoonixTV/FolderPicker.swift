@@ -195,7 +195,7 @@ struct FolderPickerView: View {
                     VStack(alignment: .leading, spacing: 4 * u) {
                         Text(model.caption).font(Theme.text(26 * u, .medium)).foregroundStyle(Theme.fg3)
                         Text(model.adding ? L("Add a network share") : !model.path.isEmpty ? model.view["name"] as? String ?? "" : model.files.isEmpty ? L("Where are your videos?") : L("Where is it?"))
-                            .font(Theme.display(60 * u, .bold)).foregroundStyle(Theme.fg).lineLimit(1)
+                            .font(Theme.display(60 * u, .bold)).foregroundStyle(Theme.fg).lineLimit(1).minimumScaleFactor(0.6)
                     }
                 }
                 // where this is: the whole way down to it

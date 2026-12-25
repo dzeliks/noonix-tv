@@ -296,7 +296,8 @@ FocusScope {
         model: home.up && !home.twin ? [] : home.shown
         spacing: 8 * home.u
         // every row built ahead while idle (about ten): one built on the way down costs ~25 ms
-        cacheBuffer: (Theme.lowMemory ? 1.5 : 6) * parent.height
+        // held upright only what a turn moves (the rest follows once it has turned)
+        cacheBuffer: (Theme.lateUp ? 0 : Theme.lowMemory ? 1.5 : 6) * parent.height
         // the view is the bottom half of the page: drawn up to the top of the window, or a row
         // would vanish as it leaves the view
         displayMarginBeginning: y

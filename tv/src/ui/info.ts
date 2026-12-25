@@ -58,7 +58,8 @@ export function infoScreen(d: tmdb.Details, trailerOnly?: boolean, ended?: () =>
     const body = h("div.ibody", null, h("div.ihead", null, tile, story),
         cast.length ? h("div.isection", null, h("div.ish", { text: tr("Cast") }), h("div.irow", null, people)) : null,
         facts.length ? h("div.isection", null, h("div.ish", { text: tr("Details") }), grid) : null)
-    const el = h("div.infopage", null, h("img.ibg", { src: d.backdrop || "", alt: "" }), h("div.ishade"), body)
+    const more = h("div.imore")
+    const el = h("div.infopage", null, h("img.ibg", { src: d.backdrop || "", alt: "" }), h("div.ishade"), body, more)
 
     function light(): void {
         tile.className = "itile" + (d.trailer ? " can" : "") + (zone === "trailer" ? " lit" : "")
@@ -70,6 +71,7 @@ export function infoScreen(d: tmdb.Details, trailerOnly?: boolean, ended?: () =>
         people.style.transform = people.style.webkitTransform = "translate3d(" + -x + "px,0,0)"
         const y = zone === "cast" || low ? Math.max(0, body.scrollHeight - 1080 + 60) : 0
         body.style.transform = body.style.webkitTransform = "translate3d(0," + -y + "px,0)"
+        more.className = 160 + body.scrollHeight - y > 1080 + 12 ? "imore on" : "imore"
     }
     // fullscreen on the tv: youtube's (or vimeo's) own player, back closes it
     function playTrailer(): void {

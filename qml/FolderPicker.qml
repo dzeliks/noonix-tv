@@ -150,6 +150,7 @@ FocusScope {
                     elide: Text.ElideRight
                     color: Theme.fg
                     font { family: Theme.display; pixelSize: Theme.fs(60 * picker.u); weight: Font.Bold }
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: Math.round(Theme.fs(36 * picker.u))
                 }
             }
         }

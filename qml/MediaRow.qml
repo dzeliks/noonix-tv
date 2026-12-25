@@ -199,10 +199,13 @@ FocusScope {
         model: cards
         // the next page on its way: a spinner where the next card comes
         footer: Item {
+            id: foot
             width: row.more ? 120 * row.u + list.spacing : 0
             height: row.look === "poster" ? row.cardH : row.cardW * 9 / 16
             Spinner {
                 visible: row.more
+                // past the edge it would keep the screen drawing for nothing
+                running: visible && foot.x < list.contentX + list.width
                 x: list.spacing + (120 * row.u - width) / 2
                 anchors.verticalCenter: parent.verticalCenter
                 width: 44 * row.u; height: width

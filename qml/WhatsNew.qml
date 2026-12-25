@@ -117,6 +117,7 @@ FocusScope {
                 }
             }
         }
+        MoreBelow { view: flick }
         GlassButton {
             id: closeBtn
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 50 * wn.u }

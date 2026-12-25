@@ -334,6 +334,7 @@ FocusScope {
         }
     }
 
+    MoreBelow { view: flick; ground: "#08080c" }
     // scrolled: the page fades out under the back button
     Rectangle {
         width: parent.width
