@@ -53,6 +53,8 @@ pub struct Rel {
     pub show: Option<i64>,
     pub file: String,
     pub group: Option<String>,
+    /// another title or episode by its name: watching it says nothing good about it
+    pub other: bool,
 }
 
 pub fn file_key(s: &Stream) -> String {
@@ -60,7 +62,7 @@ pub fn file_key(s: &Stream) -> String {
 }
 
 pub fn rel_of(title: &str, show: Option<i64>, s: &Stream) -> Rel {
-    Rel { title: title.to_owned(), show, file: file_key(s), group: s.group.clone().map(|g| g.to_lowercase()) }
+    Rel { title: title.to_owned(), show, file: file_key(s), group: crate::ident::family(s), other: s.off_title }
 }
 
 /// the group a subtitle was made for, as its release name writes it ("GRP")
@@ -144,6 +146,9 @@ pub fn judge(c: &Connection, rel: &Rel, sub: Option<&Sub>, verdict: i64, reason:
 
 /// watched to the end: a quiet "good" that never overrides what someone said
 pub fn watched(c: &Connection, rel: &Rel, sub: Option<&Sub>) -> Result<()> {
+    if rel.other {
+        return Ok(());
+    }
     let quiet = |s: Option<&Sub>| -> Result<()> {
         if get(c, rel, s.map_or("", |x| x.key.as_str()))?.is_none_or(|m| m.verdict == 0) {
             judge(c, rel, s, WATCHED, None)?;
@@ -180,10 +185,7 @@ pub fn set_offset(c: &Connection, rel: &Rel, sub: &Sub, ms: i64) -> Result<()> {
     )?;
     // the release it was tuned on is a keeper as well (a quiet good, like watching it to the end): the
     // next episodes pick the same group, so the timing still fits even when this one isn't finished
-    if get(c, rel, "")?.is_none_or(|m| m.verdict == 0) {
-        judge(c, rel, None, WATCHED, None)?;
-    }
-    Ok(())
+    watched(c, rel, None)
 }
 
 fn none_if_empty(s: &str) -> Option<&str> {
@@ -217,7 +219,8 @@ pub fn learned(c: &Connection, title: &str, show: Option<i64>) -> Result<Learned
     let mut last = std::collections::HashMap::new();
     for row in st.query_map(params![show, title], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
         let (g, v) = row?;
-        if v != 0 {
+        // "dl" of a web-dl was taken for a group once
+        if v != 0 && (g.starts_with('~') || crate::stremio::real_group(&g)) {
             last.insert(g, v);
         }
     }
@@ -374,7 +377,7 @@ mod tests {
     use super::*;
 
     fn rel(title: &str, file: &str, group: &str) -> Rel {
-        Rel { title: title.into(), show: Some(85552), file: file.into(), group: Some(group.into()) }
+        Rel { title: title.into(), show: Some(85552), file: file.into(), group: Some(group.into()), other: false }
     }
 
     fn ext(id: &str, name: &str, lang: &str) -> Sub {

@@ -10,6 +10,7 @@
 // lifts releases with serbian / croatian / bosnian, and external subtitles made for the release
 // lift it a bit. the viewers' word beats all that: a file they liked first, then the show's liked
 // groups; a reported file goes last. torrents only show once the user allowed them
+use crate::ident::{self, Fit, Ident};
 use crate::store::SourceMemory;
 use crate::stremio::Stream;
 use serde::{Deserialize, Serialize};
@@ -220,64 +221,33 @@ pub fn excluded(s: &Stream, prefs: &Prefs, runtime_min: Option<f64>) -> Option<&
     None
 }
 
-/// what the release should be: the title's names (tmdb title, original, alternatives) and year,
-/// and what the viewers said about its releases
+/// what the release should be (ident.rs), what the viewers said about its releases, and what they
+/// picked by hand: for this title, and on this show's other episodes
 #[derive(Debug, Default, Clone)]
 pub struct Wanted {
-    pub titles: Vec<String>,
-    pub year: Option<i64>,
+    pub ident: Ident,
     pub learned: crate::matches::Learned,
+    pub picked: Option<String>,
+    pub show_pick: Option<ShowPick>,
 }
 
-fn words(t: &str) -> Vec<String> {
-    t.to_lowercase()
-        .replace('&', " and ")
-        .replace(['\'', '’'], "")
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_owned)
-        .collect()
+/// the release a viewer chose on another episode of the show: the next ones take the same make
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShowPick {
+    /// ident::family: the group, or the make of a release without one
+    pub family: String,
+    pub resolution: u32,
+    pub source: Option<String>,
 }
 
-static EPISODE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\b(s\d{1,2}\s?e\d{1,4}|s\d{1,2}\b|\d{1,2}x\d{2,3}|season\s?\d|complete)").unwrap());
-static YEAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b(19[2-9]\d|20[0-4]\d)\b").unwrap());
-static QUALITY: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\b(2160p|1080p|720p|480p|4k|uhd|web-?dl|webrip|bluray|remux|hdtv)\b").unwrap());
-static SITE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^\s*(\[[^\]]*\]|www\.\S+\s*-?)\s*").unwrap());
-
-/// the release's own name and year, read from the front of the file name: "Friends S01E01 ..." ->
-/// (["friends"], None), "Dune.Part.Two.2024.2160p" -> (["dune", "part", "two"], Some(2024))
-fn release_title(s: &Stream) -> Option<(Vec<String>, Option<i64>)> {
-    let raw = s.filename.as_deref().unwrap_or_else(|| s.title.lines().next().unwrap_or(""));
-    let name = raw.rsplit('/').next().unwrap_or(raw).replace(['.', '_'], " ");
-    let name = SITE.replace(&name, "");
-    let cut = [EPISODE.find(&name), QUALITY.find(&name)].into_iter().flatten().map(|m| m.start()).min()?;
-    let mut head = name[..cut].to_owned();
-    // a year right before the cut belongs to the release, not the title ("Dune Part Two 2024")
-    let mut year = None;
-    if let Some(m) = YEAR.find_iter(&head).last() {
-        if m.start() > 0 && head[m.end()..].trim().trim_matches(|c: char| !c.is_alphanumeric()).is_empty() {
-            year = m.as_str().parse().ok();
-            head.truncate(m.start());
-        }
+impl ShowPick {
+    pub fn of(s: &Stream) -> Option<Self> {
+        Some(ShowPick { family: ident::family(s)?, resolution: s.resolution, source: s.source.clone() })
     }
-    let mut w = words(&head);
-    // country tags after a show's name: "Euphoria US", "The Office UK"
-    while w.len() > 1 && matches!(w.last().map(String::as_str), Some("us" | "uk" | "au" | "nz" | "ca")) {
-        w.pop();
+    fn is(&self, s: &Stream) -> bool {
+        ident::family(s).is_some_and(|f| f == self.family) && self.resolution == s.resolution && self.source == s.source
     }
-    (!w.is_empty()).then_some((w, year))
-}
-
-/// true when the file is clearly another title (other name, or a year more than one off)
-fn off_title(s: &Stream, want: &Wanted) -> bool {
-    let Some((w, year)) = release_title(s) else { return false };
-    let named = want.titles.iter().any(|t| {
-        let t = words(t);
-        let strip = |v: &[String]| v.iter().filter(|x| !matches!(x.as_str(), "the" | "a" | "an")).cloned().collect::<Vec<_>>();
-        !t.is_empty() && strip(&t) == strip(&w)
-    });
-    let year_off = matches!((year, want.year), (Some(a), Some(b)) if (a - b).abs() > 1);
-    !named || year_off
 }
 
 /// places an hdr release gives up in its addon's order on an sdr screen
@@ -301,6 +271,17 @@ fn subs_hit(s: &Stream, subs: &[Vec<String>]) -> bool {
     subs_cover(s, subs) > 0
 }
 
+const UNCACHED: i64 = 256;
+const LEVEL: i64 = 128;
+const UNSURE: i64 = 64;
+/// cached or not isn't said while other releases are marked cached
+const UNMARKED: i64 = 32;
+const SEEDERS: i64 = 16;
+const DV_ONLY: i64 = 8;
+const LANGUAGE: i64 = 4;
+/// what keeps a remembered or liked release from going first
+const FAULTS: i64 = UNCACHED | LEVEL | UNSURE | UNMARKED | SEEDERS | DV_ONLY | LANGUAGE;
+
 /// lower is better; a demotion never outweighs a bigger one. subs = the wanted subtitle sets,
 /// empty when no release tells its subtitles (then nothing sinks for them). above the quality
 /// level still beats not cached: it plays, maybe with a stutter
@@ -312,24 +293,24 @@ pub fn tier(s: &Stream, prefs: &Prefs, langs: &[Vec<String>], subs: &[Vec<String
     let mut t = 0;
     // more than this pc or this connection may manage: at the bottom, still there
     if over_level(s, prefs, runtime_min) {
-        t += 64;
+        t += LEVEL;
     }
     if s.cached == Some(false) {
-        t += 32;
+        t += UNCACHED;
     }
     // a torrent needs people sharing it: few for its resolution stutters
     if few_seeders(s) {
-        t += 16;
+        t += SEEDERS;
     }
     if is_dv_only(s) && !prefs.dv_only_ok && !prefs.display.dv {
-        t += 8;
+        t += DV_ONLY;
     }
     // unknown languages are fine, "multi" is fine
     let lang_miss = !s.languages.is_empty()
         && !langs.is_empty()
         && !s.languages.iter().any(|l| l == "multi" || langs.iter().any(|set| set.contains(l)));
     if lang_miss {
-        t += 4;
+        t += LANGUAGE;
     }
     if !subs.is_empty() && !subs_hit(s, subs) {
         t += 2;
@@ -337,8 +318,15 @@ pub fn tier(s: &Stream, prefs: &Prefs, langs: &[Vec<String>], subs: &[Vec<String
     if s.resolution < 2160 {
         t += 1;
     }
-    let binge = memory.and_then(|m| m.binge_group.as_ref()).is_some_and(|b| s.binge_group.as_ref() == Some(b));
-    if binge && t & (64 | 32 | 16 | 8 | 4) == 0 {
+    // a binge group can be as wide as "1080p web-dl": the release group has to be the same too
+    let binge = memory.is_some_and(|m| {
+        let same_group = match m.provider.as_deref().filter(|g| crate::stremio::real_group(g)) {
+            Some(g) => s.group.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(g)),
+            None => true,
+        };
+        m.binge_group.is_some() && s.binge_group == m.binge_group && same_group
+    });
+    if binge && t & FAULTS == 0 {
         t = -1;
     }
     t
@@ -414,14 +402,17 @@ pub fn rank(
         let t = release_text(s);
         preferred.iter().position(|re| re.is_match(&t)).unwrap_or(preferred.len())
     };
-    // releases of another title (same words in a longer name, a remake's year) go last. only
-    // when something does match: foreign release names must never sink everything
-    let off: HashSet<String> = if want.titles.is_empty() {
-        HashSet::new()
-    } else {
-        let off: HashSet<String> = list.iter().filter(|s| off_title(s, want)).map(dedupe_key).collect();
-        if off.len() == list.len() { HashSet::new() } else { off }
+    // another title, year or episode goes last whatever else speaks for it. an unknown name does too,
+    // but only while something does match: foreign release names must never sink everything
+    let fits: std::collections::HashMap<String, Fit> = list.iter().map(|s| (dedupe_key(s), if s.local { Fit::Fine } else { want.ident.fit_stream(s) })).collect();
+    let fit = |s: &Stream| fits.get(&dedupe_key(s)).copied().unwrap_or_default();
+    let named = fits.values().any(|f| matches!(f, Fit::Fine | Fit::Unsure));
+    let off = |s: &Stream| match fit(s) {
+        Fit::Other => true,
+        Fit::Unknown => named,
+        _ => false,
     };
+    let any_cached = list.iter().any(|s| s.cached == Some(true));
     // balkan mode: releases that carry serbian / croatian / bosnian go first within their tier
     let balkan = prefs.subtitles.iter().chain(prefs.languages.iter()).any(|l| l == "balkan" || BALKAN.contains(&l.as_str()));
     let no_balkan = |s: &Stream| balkan && !s.languages.iter().any(|l| BALKAN.contains(&l.as_str()));
@@ -432,14 +423,25 @@ pub fn rank(
     let ext = |s: &Stream| std::cmp::Reverse((s.ext_subs.0, s.ext_subs.1.min(3)));
     let cover = |s: &Stream| std::cmp::Reverse(subs_cover(s, &subs));
     let l = &want.learned;
+    // the file a viewer chose for this title: first, whatever its name says
+    let picked = |s: &Stream| want.picked.as_deref().is_some_and(|p| p == crate::matches::file_key(s) && !l.bad_files.contains(p));
     let judged = |s: &Stream| {
-        let t = tier(s, prefs, &langs, &subs, memory, runtime_min);
-        let file = crate::matches::file_key(s);
+        let mut t = tier(s, prefs, &langs, &subs, memory, runtime_min);
         if s.local {
-            t
+            return t;
+        }
+        if fit(s) == Fit::Unsure {
+            t = t.max(0) + UNSURE;
+        }
+        if any_cached && s.cached.is_none() {
+            t = t.max(0) + UNMARKED;
+        }
+        let file = crate::matches::file_key(s);
+        if want.show_pick.as_ref().is_some_and(|p| p.is(s)) && s.cached != Some(false) && fit(s) == Fit::Fine {
+            -4
         } else if l.good_files.contains(&file) && s.cached != Some(false) {
             -3
-        } else if s.group.as_ref().is_some_and(|g| l.good_groups.contains(&g.to_lowercase())) && t & (64 | 32 | 16 | 8 | 4) == 0 {
+        } else if ident::family(s).is_some_and(|g| l.good_groups.contains(&g)) && (t < 0 || t & FAULTS == 0) {
             -2
         } else {
             t
@@ -459,13 +461,15 @@ pub fn rank(
         (true, _) => 3,
         _ => 0,
     };
-    list.sort_by_cached_key(|s| (off.contains(&dedupe_key(s)), bad(s), judged(s), liked(s), no_balkan(s), cover(s), ext(s), swarm(s), class(s), order(s)));
+    list.sort_by_cached_key(|s| (!picked(s) || s.cached == Some(false), off(s), bad(s), judged(s), liked(s), no_balkan(s), cover(s), ext(s), swarm(s), class(s), order(s)));
     let mut seen = HashSet::new();
     list.retain(|s| seen.insert(dedupe_key(s)));
     let n = list.len() as i64;
-    for (i, s) in list.iter_mut().enumerate() {
+    let marks: Vec<(bool, bool)> = list.iter().map(|s| (off(s) && !picked(s), bad(s))).collect();
+    for (i, (s, (other, broken))) in list.iter_mut().zip(marks).enumerate() {
         s.score = n - i as i64;
-        s.off_title = off.contains(&dedupe_key(s));
+        s.off_title = other;
+        s.broken = broken;
     }
     Ranked { streams: list, hidden, torrents }
 }
@@ -505,19 +509,21 @@ mod tests {
 
     #[test]
     fn other_titles_go_last() {
-        let want = Wanted { titles: vec!["Friends".into()], year: Some(1994), ..Default::default() };
+        let ident = |t: &str, y: i64| Ident { titles: vec![t.into()], year: Some(y), ..Default::default() };
+        let off_title = |s: &Stream, i: &Ident| matches!(i.fit_stream(s), Fit::Other | Fit::Unknown);
+        let want = ident("Friends", 1994);
         assert!(off_title(&named("Your Friends and Neighbors S01E01 This Is What Happens 2160p WEB-DL.mkv"), &want));
         assert!(off_title(&named("Friends from College S01E01 Welcome to New York 1080p WEB-DL.mkv"), &want));
         assert!(off_title(&named("The.Recruit.S01E01.1080p.WEB-DL.mkv"), &want));
         assert!(!off_title(&named("Friends S01E01 1080p WEB-DL DDP2.0 H.264-GRP.mkv"), &want));
         assert!(!off_title(&named("Friends.1994.S01E01.1080p.BluRay.mkv"), &want));
         assert!(off_title(&named("Friends.2024.S01E01.1080p.WEB-DL.mkv"), &want));
-        let eu = Wanted { titles: vec!["Euphoria".into()], year: Some(2019), ..Default::default() };
+        let eu = ident("Euphoria", 2019);
         assert!(!off_title(&named("Euphoria.US.S03E04.Kitty.Likes.to.Dance.2160p.WEB-DL.mkv"), &eu));
-        let dune = Wanted { titles: vec!["Dune: Part Two".into()], year: Some(2024), ..Default::default() };
+        let dune = ident("Dune: Part Two", 2024);
         assert!(!off_title(&named("Dune.Part.Two.2024.2160p.UHD.BluRay.mkv"), &dune));
         assert!(off_title(&named("Dune.1984.2160p.UHD.BluRay.mkv"), &dune));
-        let greys = Wanted { titles: vec!["Grey's Anatomy".into()], year: Some(2005), ..Default::default() };
+        let greys = ident("Grey's Anatomy", 2005);
         assert!(!off_title(&named("Greys.Anatomy.S21E01.1080p.WEB.h264.mkv"), &greys));
         // nothing to read: no verdict
         assert!(!off_title(&named("video.mkv"), &want));
@@ -550,7 +556,7 @@ mod tests {
 
     #[test]
     fn foreign_names_never_sink_everything() {
-        let want = Wanted { titles: vec!["Attack on Titan".into()], year: Some(2013), ..Default::default() };
+        let want = Wanted { ident: Ident { titles: vec!["Attack on Titan".into()], year: Some(2013), ..Default::default() }, ..Default::default() };
         let list = vec![named("Shingeki no Kyojin S01E01 1080p BluRay.mkv")];
         let r = rank(list, &Prefs::default(), None, None, None, &want);
         assert_eq!(r.streams.len(), 1);
@@ -649,8 +655,13 @@ mod tests {
             st("Movie.2010.1080p.WEB-DL.H.264-FIT", Some(false), 4.0),
         ]);
         let r = rank(list, &p, None, None, Some(120.0), &Wanted::default());
+        // cached goes first even so (it plays); with both cached the one within the level does
+        assert_eq!(groups(&r), ["BIG", "FIT"]);
+        assert_eq!(r.streams[0].warn.as_deref(), Some("level"));
+        let mut both = r.streams.clone();
+        both[1].cached = Some(true);
+        let r = rank(both, &p, None, None, Some(120.0), &Wanted::default());
         assert_eq!(groups(&r), ["FIT", "BIG"]);
-        assert_eq!(r.streams[1].warn.as_deref(), Some("level"));
         assert_eq!(r.streams[0].warn, None);
     }
 
@@ -717,6 +728,66 @@ mod tests {
         // this very file was liked: before the group
         want.learned.good_files.insert(crate::matches::file_key(&c));
         assert_eq!(groups(&rank(answer(vec![a, b, c]), &p, None, None, None, &want)), ["CCC", "BBB", "AAA"]);
+    }
+
+    /// the files the old gumball really got (2026-12-22): the new show and paired episodes led the list
+    #[test]
+    fn the_old_gumball_gets_its_own_files() {
+        let file = |f: &str, res: u32, cached: Option<bool>| {
+            let mut s = named(f);
+            s.group = parse_release(f).group;
+            s.cached = cached;
+            s.resolution = res;
+            s.source = Some("WEB-DL".into());
+            s.binge_group = Some(format!("aio|{res}p|WEB-DL"));
+            s
+        };
+        let eps = ["The DVD", "The Responsible", "The Third", "The Debt"];
+        let ident = |ep: usize| Ident {
+            titles: vec!["The Amazing World of Gumball".into()],
+            not: vec!["The Wonderfully Weird World of Gumball".into()],
+            year: Some(2011),
+            episode: Some(eps[ep - 1].into()),
+            others: eps.iter().enumerate().filter(|(i, _)| i + 1 != ep).map(|(_, e)| e.to_string()).collect(),
+            ..Default::default()
+        };
+        let new = file("The Wonderfully Weird World of Gumball S01E02 The Assistant 1080p DSNP WEB-DL DDP5 1 H 264-NTb.mkv", 1080, Some(true));
+        let paired = file("The Amazing World of Gumball S01E02 The Third-The Debt 1080p WEB-DL AAC2 0 H 264-SA89.mkv", 1080, Some(true));
+        let right = file("The.Amazing.World.of.Gumball.S01E02.The.Responsible.720p.AMZN.WEB-DL.mkv", 720, Some(true));
+        let cold = file("The.Amazing.World.of.Gumball.S01E02.2160p.WEB.H265-UHD.mkv", 2160, Some(false));
+        let list = answer(vec![new.clone(), paired.clone(), cold.clone(), right.clone()]);
+        // the show remembered "1080p web-dl", and the wrong files were watched and liked before
+        let mem = SourceMemory { binge_group: Some("aio|1080p|WEB-DL".into()), provider: Some("DL".into()), ..Default::default() };
+        let mut want = Wanted { ident: ident(2), ..Default::default() };
+        want.learned.good_files.insert(crate::matches::file_key(&new));
+        want.learned.good_groups.insert("ntb".into());
+        let r = rank(list.clone(), &Prefs::default(), Some("en"), Some(&mem), Some(12.0), &want);
+        assert_eq!(r.streams.iter().map(|s| s.resolution).collect::<Vec<_>>(), [720, 2160, 1080, 1080]);
+        assert_eq!(r.streams.iter().map(|s| s.off_title).collect::<Vec<_>>(), [false, false, true, true]);
+        // nothing but the wrong show there: still marked, so nothing plays by itself
+        let r = rank(answer(vec![new.clone(), paired]), &Prefs::default(), Some("en"), Some(&mem), Some(12.0), &want);
+        assert!(r.streams.iter().all(|s| s.off_title));
+        // a file chosen by hand for this episode comes back, and the next episode takes its make
+        want.picked = Some(crate::matches::file_key(&new));
+        assert_eq!(rank(list, &Prefs::default(), Some("en"), Some(&mem), Some(12.0), &want).streams[0].filename, new.filename);
+        let next = Wanted { ident: ident(3), show_pick: ShowPick::of(&right), ..Default::default() };
+        let r = rank(answer(vec![
+            file("The.Amazing.World.of.Gumball.S01E03.1080p.WEB.H264-LACTEL.mkv", 1080, Some(true)),
+            file("The.Amazing.World.of.Gumball.S01E03.The.Third.720p.AMZN.WEB-DL.mkv", 720, Some(true)),
+        ]), &Prefs::default(), Some("en"), None, Some(12.0), &next);
+        assert_eq!(r.streams[0].resolution, 720);
+    }
+
+    #[test]
+    fn cached_first() {
+        let list = answer(vec![
+            st("Movie.2010.2160p.WEB-DL.H.265-COLD", Some(false), 8.0),
+            st("Movie.2010.2160p.WEB-DL.H.265-SILENT", None, 8.0),
+            st("Movie.2010.1080p.WEB-DL.H.264-CACHED", Some(true), 4.0),
+        ]);
+        assert_eq!(groups(&rank(list.clone(), &Prefs::default(), None, None, None, &Wanted::default())), ["CACHED", "SILENT", "COLD"]);
+        // nobody marks theirs: silence says nothing
+        assert_eq!(groups(&rank(list[..2].to_vec(), &Prefs::default(), None, None, None, &Wanted::default())), ["SILENT", "COLD"]);
     }
 
     #[test]

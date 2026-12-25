@@ -201,6 +201,23 @@ pub async fn find(kind: &str, name: &str, year: Option<i64>) -> Result<Option<i6
     Ok(first(&get(path, &q, 30 * 86400).await?))
 }
 
+/// every title of that very name but this one: (id, year, votes)
+pub async fn namesakes(kind: &str, name: &str, id: i64) -> Result<Vec<(i64, Option<i64>, i64)>> {
+    let path = if kind == "movie" { "/search/movie" } else { "/search/tv" };
+    let v = get(path, &[("query", name.to_owned()), ("include_adult", "false".into())], 30 * 86400).await?;
+    let (names, date) = if kind == "movie" { (["title", "original_title"], "release_date") } else { (["name", "original_name"], "first_air_date") };
+    Ok(v.get("results")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|r| names.iter().any(|k| r.get(*k).and_then(Value::as_str).is_some_and(|t| crate::ident::same_title(t, name))))
+        .filter_map(|r| {
+            let other = r.get("id").and_then(Value::as_i64).filter(|i| *i != id)?;
+            Some((other, year(r.get(date).and_then(Value::as_str)).as_i64(), r.get("vote_count").and_then(Value::as_i64).unwrap_or(0)))
+        })
+        .collect())
+}
+
 pub async fn search(query: &str) -> Result<Value> {
     // one multi search can be all shows ("big": 20 of them, no movie): each kind on its own
     let args = [("query", query.to_owned()), ("include_adult", "false".into())];
@@ -373,6 +390,11 @@ pub async fn details(kind: &str, id: i64) -> Result<Value> {
     titles.extend(alt.and_then(Value::as_array).into_iter().flatten().filter_map(|t| t.get("title").cloned()));
     titles.dedup();
     o.insert("titles".into(), Value::Array(titles));
+    let origin = v.get("origin_country").filter(|a| a.as_array().is_some_and(|a| !a.is_empty())).cloned().unwrap_or_else(|| {
+        Value::Array(v.get("production_countries").and_then(Value::as_array).into_iter().flatten().filter_map(|c| c.get("iso_3166_1").cloned()).collect())
+    });
+    o.insert("countries".into(), origin);
+    o.insert("votes".into(), v.get("vote_count").cloned().unwrap_or(Value::Null));
     let cast: Vec<Value> = v
         .pointer("/credits/cast")
         .and_then(Value::as_array)

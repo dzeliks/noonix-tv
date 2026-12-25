@@ -171,9 +171,12 @@ pub struct Stream {
     #[serde(default)]
     pub ext_subs: (u8, u8),
     pub score: i64,
-    /// another title by its name (ranked last, never remembered for the show)
+    /// another title or episode by its name: ranked last, never picked by itself or remembered for the show
     #[serde(default)]
     pub off_title: bool,
+    /// reported here, or it didn't play: last, and only by hand
+    #[serde(default)]
+    pub broken: bool,
     /// read from the noonix formatter line, not guessed
     #[serde(skip)]
     pub exact: bool,
@@ -262,7 +265,7 @@ pub fn normalize(addon: &str, s: &Value) -> Option<Stream> {
         if st.group.is_none() {
             // a group is a short name: not a resolution, a source, or an info hash some addons put there
             st.group = st.binge_group.as_deref().and_then(|b| b.rsplit('|').next()).filter(|g| {
-                !g.contains('.') && g.len() <= 24 && !RES.is_match(g) && !matches!(g.to_lowercase().as_str(), "web-dl" | "webrip" | "bluray" | "remux")
+                !g.contains('.') && g.len() <= 24 && real_group(g) && !RES.is_match(g) && !matches!(g.to_lowercase().as_str(), "web-dl" | "webrip" | "bluray" | "remux")
             }).map(str::to_owned);
         }
     }
@@ -296,7 +299,7 @@ pub fn parse_noonix_line(line: &str) -> Option<NoonixLine> {
             "a" => s.audio = list(v),
             "c" => s.channels = list(v).into_iter().max_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)),
             "s" => s.size = v.parse::<f64>().ok().filter(|n| *n > 0.0).map(|n| n as u64),
-            "g" => s.group = (!v.is_empty()).then(|| v.to_owned()),
+            "g" => s.group = real_group(v).then(|| v.to_owned()),
             "sv" => s.service = (!v.is_empty()).then(|| service_short(v)),
             "k" => s.cached = match v { "1" | "true" => Some(true), "0" | "false" => Some(false), _ => None },
             "l" => s.languages = list(v).iter().map(|l| lang_code(l)).collect(),
@@ -402,6 +405,13 @@ static SERVICE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\[(TB|RD|AD|PM|DL|ED|OC|
 static SEEDERS: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:👤|\bseeders?\b\s*:?|\bseeds?\b\s*:?|\bs:)\s*(\d{1,6})").unwrap());
 static GROUP: Lazy<Regex> = Lazy::new(|| Regex::new(r"-([A-Za-z0-9]{2,12})(?:\.[a-z0-9]{2,4})?$").unwrap());
 
+/// "-DL" of a WEB-DL, "-HD" of a DTS-HD, "-02" of an episode range: the end of a name without a group
+pub fn real_group(g: &str) -> bool {
+    let l = g.to_lowercase();
+    let range = l.bytes().any(|b| b.is_ascii_digit()) && l.trim_start_matches(['s', 'e']).bytes().all(|b| b.is_ascii_digit());
+    !l.is_empty() && !range && !matches!(l.as_str(), "dl" | "rip" | "hd" | "ma" | "ray" | "hdr" | "hdma" | "x264" | "x265" | "h264" | "h265" | "1080p" | "2160p" | "720p")
+}
+
 // word-bounded, case-insensitive; compiled once per pattern
 fn has(text: &str, pat: &'static str) -> bool {
     has_tail(text, pat, false)
@@ -495,7 +505,7 @@ pub fn parse_release(text: &str) -> Stream {
     .find(|(p, _)| has(text, p))
     .map(|(_, n)| n.to_string());
     let last_line = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
-    s.group = GROUP.captures(last_line.trim()).map(|c| c[1].to_owned());
+    s.group = GROUP.captures(last_line.trim()).map(|c| c[1].to_owned()).filter(|g| real_group(g));
     s.languages = languages(text);
     s.subtitles = subtitle_languages(text);
     s

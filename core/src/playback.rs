@@ -7,6 +7,7 @@ use crate::store::{self, Progress};
 use crate::stremio::Stream;
 use crate::system::{self, ModeSwitch};
 use crate::matches::{self, Rel, Sub};
+use crate::preflight::{self, Look};
 use crate::{app, home, subtitles, tmdb, trakt};
 use std::collections::HashSet;
 use anyhow::{Context, Result};
@@ -99,6 +100,8 @@ struct Session {
     slow_said: bool,
     /// the source was picked by hand: kept as this title's file as soon as it plays
     picked: bool,
+    /// its link answered with a video
+    answered: bool,
     /// the subtitle delay the core knows of (applied or kept); a different one at stop was set by hand
     delay_ms: i64,
 }
@@ -210,6 +213,7 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
             addons::remember(profile, tmdb_id, &stream).await.ok();
         }
     }
+    let ident = addons::ident_of(kind, tmdb_id, season, episode).await;
     let prefs = addons::prefs(profile).await;
     let original = item.original_language.as_deref();
     let headers: Vec<String> = stream.headers.iter().map(|(k, v)| format!("{k}: {v}")).collect();
@@ -237,7 +241,7 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         segments: Vec::new(),
         next_asked: false,
         next: None,
-        release: subtitles::Release { title: item.title.clone(), ..subtitles::Release::of(&stream) },
+        release: subtitles::Release { title: item.title.clone(), ident, ..subtitles::Release::of(&stream) },
         rel: matches::rel_of(&item.key(), (item.kind == "episode").then_some(tmdb_id), &stream),
         stream: stream.clone(),
         sub: None,
@@ -253,8 +257,24 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         stalled: 0.0,
         slow_said: false,
         picked: args.get("picked").and_then(Value::as_bool).unwrap_or(false),
+        answered: false,
         delay_ms: 0,
     });
+    // the link is looked at while the player opens it: one that isn't the video is left before it shows
+    if !stream.local {
+        let s = stream.clone();
+        app::RUNTIME.spawn(async move {
+            match preflight::look(&s).await {
+                Look::Good => {
+                    if let Some(s) = SESSION.lock().await.as_mut().filter(|s| s.id == id) {
+                        s.answered = true;
+                    }
+                }
+                Look::Bad => not_the_video(id).await,
+                Look::Unclear => {}
+            }
+        });
+    }
     system::write_state(Some(json!({ "state": "loading", "title": item.title })));
     // what was picked by hand on this show's earlier episodes goes first
     let kept = if kind == "episode" { show_tracks(profile, tmdb_id).await } else { Value::Null };
@@ -291,7 +311,7 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         })
         .unwrap_or_default();
 
-    let (id, item, profile, mut release, rel, local, picked) = {
+    let (id, item, profile, mut release, rel, stream, picked) = {
         let mut g = SESSION.lock().await;
         let s = g.as_mut().context("no playback session")?;
         s.duration = duration;
@@ -299,13 +319,23 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         s.release.fps = fps;
         s.release.duration = duration;
         s.output = output.clone();
-        (s.id, s.item.clone(), s.profile, s.release.clone(), s.rel.clone(), s.stream.local, s.picked)
+        (s.id, s.item.clone(), s.profile, s.release.clone(), s.rel.clone(), s.stream.clone(), s.picked)
     };
+    let local = stream.local;
     // picked by hand: this title's file from now on, not only once watched to the end (a resume
     // after leaving early comes back to it)
     if picked && duration >= REAL_SECS {
-        let r = rel.clone();
-        store::with(move |c| matches::watched(c, &r, None)).await.ok();
+        let (r, s, p) = (rel.clone(), stream, profile);
+        store::with(move |c| {
+            addons::keep_pick(c, p, &r.title, r.show, &s)?;
+            // chosen again after a report: the viewer knows better
+            if matches::get(c, &r, "")?.is_some_and(|m| m.verdict == matches::BAD) {
+                matches::judge(c, &r, None, matches::WATCHED, None)?;
+            }
+            matches::watched(c, &r, None)
+        })
+        .await
+        .ok();
     }
     release.fps = fps;
     release.duration = duration;
@@ -328,7 +358,8 @@ pub async fn loaded(args: &Value) -> Result<Value> {
     // of the user's own is whatever it is, and so is a title tmdb lists as that short)
     let dud = !local && duration > 0.0 && duration < DUD_SECS && !listed_short(&item).await;
     if dud {
-        mark_dud(id, rel.clone(), duration).await;
+        tracing::warn!("{duration:.0} s long: an error clip, not the title");
+        not_the_video(id).await;
     }
 
     // the file's own subtitle tracks, minus the ones the viewers reported for this release
@@ -703,10 +734,10 @@ pub async fn tick(args: &Value) -> Result<Value> {
     if !s.dud_checked && s.duration > 0.0 {
         s.dud_checked = true;
         if !s.stream.local && s.duration < DUD_SECS {
-            let (id, item, rel, d) = (s.id, s.item.clone(), s.rel.clone(), s.duration);
+            let (id, item) = (s.id, s.item.clone());
             app::RUNTIME.spawn(async move {
                 if !listed_short(&item).await {
-                    mark_dud(id, rel, d).await;
+                    not_the_video(id).await;
                 }
             });
         }
@@ -784,7 +815,25 @@ async fn find_next(profile: i64, show: i64, season: i64, episode: i64) -> Option
     let (ns, ne) = home::next_episode(show, season, episode).await?;
     let q = Query { req: "next".into(), kind: "show".into(), tmdb: show, season: Some(ns), episode: Some(ne) };
     let found = addons::streams(profile, q).await.ok()?;
-    let top = found.get("streams").and_then(Value::as_array).and_then(|a| a.first()).cloned()?;
+    let list: Vec<Stream> = found
+        .get("streams")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter_map(|v| serde_json::from_value::<Stream>(v.clone()).ok())
+        .filter(|s| !s.off_title && !s.broken)
+        .take(4)
+        .collect();
+    // the first whose link answers: the next episode starts on something that plays
+    let mut top = None;
+    for s in &list {
+        if preflight::look(s).await != Look::Bad {
+            top = Some(s);
+            break;
+        }
+        let (title, file) = (store::episode_key(show, ns, ne), matches::file_key(s));
+        store::with(move |c| addons::add_dead(c, &title, &file)).await.ok();
+    }
+    let top = top?.clone();
     let ep = tmdb::episode_details(show, ns, ne).await.ok();
     Some(json!({
         "kind": "show",
@@ -817,6 +866,11 @@ pub async fn stop(args: &Value) -> Result<Value> {
             let rel = s.rel.clone();
             store::with(move |c| matches::set_offset(c, &rel, &sub, d)).await.ok();
         }
+    }
+    // the link was fine and the player couldn't play it: not tried by itself again for now
+    if reason == "error" && !s.started && s.answered && !s.dud {
+        let (title, file) = (s.rel.title.clone(), s.rel.file.clone());
+        store::with(move |c| addons::add_dead(c, &title, &file)).await.ok();
     }
     let frac = if s.duration > 0.0 { s.position / s.duration } else { 0.0 };
     // past the outro guess or at the end of file counts as watched
@@ -908,11 +962,11 @@ fn release_label(s: &Stream) -> String {
 pub async fn match_rate(args: &Value) -> Result<Value> {
     let verdict = args.get("verdict").and_then(Value::as_str).context("missing verdict")?.to_owned();
     let reason = args.get("reason").and_then(Value::as_str).map(str::to_owned);
-    let (rel, sub) = {
+    let (rel, sub, stream, profile) = {
         let mut g = SESSION.lock().await;
         let s = g.as_mut().context("nothing is playing")?;
         s.reported = verdict == "bad";
-        (s.rel.clone(), s.sub.clone())
+        (s.rel.clone(), s.sub.clone(), s.stream.clone(), s.profile)
     };
     store::with(move |c| {
         match (verdict.as_str(), reason.as_deref()) {
@@ -922,7 +976,10 @@ pub async fn match_rate(args: &Value) -> Result<Value> {
                     matches::judge(c, &rel, Some(s), matches::GOOD, None)?;
                 }
             }
-            ("bad", Some("av")) => matches::judge(c, &rel, None, matches::BAD, Some("av"))?,
+            ("bad", Some("av")) => {
+                matches::judge(c, &rel, None, matches::BAD, Some("av"))?;
+                addons::drop_pick(c, profile, &rel.title, rel.show, &stream)?;
+            }
             ("bad", Some(r @ ("sync" | "wrong"))) => {
                 let s = sub.as_ref().context("no subtitles are on")?;
                 matches::judge(c, &rel, Some(s), matches::BAD, Some(r))?;
@@ -1041,7 +1098,7 @@ async fn sources_left(mark: bool) -> Result<(Vec<Stream>, Item, f64)> {
         .flatten()
         .filter_map(|v| serde_json::from_value::<Stream>(v.clone()).ok())
         // the list only has torrents when they're allowed
-        .filter(|s| (s.url.is_some() || s.info_hash.is_some() || s.packed.is_some()) && !s.off_title && !tried.contains(&matches::file_key(s)) && !same_copy(s, &copies))
+        .filter(|s| (s.url.is_some() || s.info_hash.is_some() || s.packed.is_some()) && !s.off_title && !s.broken && !tried.contains(&matches::file_key(s)) && !same_copy(s, &copies))
         .collect();
     Ok((left, item, pos))
 }
@@ -1063,7 +1120,9 @@ pub async fn match_next_source(args: &Value) -> Result<Value> {
     let pos = args.get("position").and_then(Value::as_f64).filter(|p| *p > 0.0).unwrap_or(pos);
     // picked from the sources list with one addon shown: its next one, the rest when it has none
     let addon = args.get("addon").and_then(Value::as_str).unwrap_or("");
-    let next = left.iter().find(|s| !addon.is_empty() && s.addon == addon).or(left.first());
+    // never at the price of a cached one from another addon
+    let ready = left.iter().any(|s| s.cached == Some(true));
+    let next = left.iter().find(|s| !addon.is_empty() && s.addon == addon && (!ready || s.cached == Some(true))).or(left.first());
     // the title to open it with (after "next episode" the ui's own target is the previous one)
     let target = json!({ "kind": q_kind(&item), "tmdb": item.tmdb, "season": item.season, "episode": item.episode });
     Ok(json!({ "stream": next, "start": pos, "target": target }))
@@ -1087,16 +1146,19 @@ async fn listed_short(item: &Item) -> bool {
     matches!(mins, Some(m) if m > 0.0 && m <= 2.0)
 }
 
-/// an error clip instead of the title: the release is judged bad, nothing of it is saved or
-/// scrobbled, and the ui moves on to the next source
-async fn mark_dud(id: u64, rel: Rel, duration: f64) {
-    tracing::warn!("{:.0} s long: an error clip, not the title", duration);
-    store::with(move |c| matches::judge(c, &rel, None, matches::BAD, Some("av"))).await.ok();
-    if let Some(s) = SESSION.lock().await.as_mut().filter(|s| s.id == id) {
+/// an error clip or page instead of the title: the file is left alone for half a day, nothing of it
+/// is saved or scrobbled, and the ui moves on to the next source
+async fn not_the_video(id: u64) {
+    let (rel, early) = {
+        let mut g = SESSION.lock().await;
+        let Some(s) = g.as_mut().filter(|s| s.id == id && !s.dud) else { return };
         s.reported = true;
         s.dud = true;
-    }
-    app::emit("playback.dud", json!({ "session": id }));
+        (s.rel.clone(), !s.started)
+    };
+    tracing::warn!("the source isn't the video: moving on");
+    store::with(move |c| addons::add_dead(c, &rel.title, &rel.file)).await.ok();
+    app::emit("playback.dud", json!({ "session": id, "early": early }));
 }
 
 fn q_kind(item: &Item) -> &'static str {

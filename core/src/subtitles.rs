@@ -46,6 +46,8 @@ pub struct Release {
     pub size: u64,
     /// the movie's or show's name (the sites that search by name too)
     pub title: String,
+    /// what a name for this title and episode looks like
+    pub ident: std::sync::Arc<crate::ident::Ident>,
 }
 
 impl Release {
@@ -60,6 +62,7 @@ impl Release {
             url: s.url.clone(),
             size: s.size.unwrap_or(0),
             title: String::new(),
+            ident: Default::default(),
         }
     }
 }
@@ -336,10 +339,26 @@ pub fn two_letter(tag: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// `word` in `text` with nothing of a word right around it ("dl" isn't in "mnkyddl")
+fn has_word(text: &str, word: &str) -> bool {
+    !word.is_empty()
+        && text.match_indices(word).any(|(i, m)| {
+            !text[..i].chars().next_back().is_some_and(char::is_alphanumeric) && !text[i + m.len()..].chars().next().is_some_and(char::is_alphanumeric)
+        })
+}
+
 /// how well a subtitle fits this exact file: group, fps, resolution, codec, web timing
 pub fn match_score(attr: &Value, rel: &Release) -> f64 {
-    let release = attr.get("release").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    let raw = attr.get("release").and_then(Value::as_str).unwrap_or("");
+    let release = raw.to_lowercase();
     let mut n = 0.0;
+    // the sites count some shows' episodes in another order: the episode's own name tells
+    let (ours, theirs) = (crate::ident::range(&rel.name), crate::ident::range(raw));
+    match rel.ident.fit(raw) {
+        crate::ident::Fit::Other => n -= 40.0,
+        _ if ours != theirs && !raw.is_empty() => n -= 30.0,
+        _ => {}
+    }
     // found by the file's own hash: timed against these very bytes
     if attr.get("hash").and_then(Value::as_bool).unwrap_or(false) {
         n += 60.0;
@@ -348,14 +367,16 @@ pub fn match_score(attr: &Value, rel: &Release) -> f64 {
     if !release.is_empty() && same_name(&release, &rel.name) {
         n += 40.0;
     }
-    if let Some(g) = rel.group.as_deref().map(str::to_lowercase).filter(|g| g.len() > 1) {
-        if release.contains(&g) {
+    if let Some(g) = rel.group.as_deref().map(str::to_lowercase).filter(|g| crate::stremio::real_group(g)) {
+        if has_word(&release, &g) {
             n += 20.0;
         }
     }
     let fps = attr.get("fps").and_then(Value::as_f64).unwrap_or(0.0);
-    if rel.fps > 0.0 && fps > 0.0 && (rel.fps - fps).abs() < 0.01 {
-        n += 8.0;
+    if rel.fps > 0.0 && fps > 0.0 {
+        let off = (rel.fps - fps).abs();
+        // 25 against 23.976 drifts by 4 %. the tag is often wrong, so it only breaks a tie
+        n += if off < 0.01 { 8.0 } else if off > 0.5 { -6.0 } else { 0.0 };
     }
     if rel.resolution > 0 && release.contains(&format!("{}p", rel.resolution)) {
         n += 5.0;
@@ -901,7 +922,7 @@ fn liked_bonus(attr: &Value, src: &Src, lang: &str, learn: &SubLearn) -> f64 {
         return 100.0;
     }
     let release = name.to_lowercase();
-    let hit = learn.liked.iter().any(|(provider, group, l)| provider == src.provider() && l == lang && release.contains(group.as_str()));
+    let hit = learn.liked.iter().any(|(provider, group, l)| provider == src.provider() && l == lang && crate::stremio::real_group(group) && has_word(&release, group));
     if hit { 15.0 } else { 0.0 }
 }
 
@@ -1502,9 +1523,29 @@ mod tests {
         assert_eq!(score("Show.S01E02.2160p.WEB-DL.H.265-GRP", 23.976), 40.0);
         // another web group at the same fps still times well
         assert_eq!(score("Show.S01E02.1080p.WEB-DL.x264-ZZZ", 23.976), 12.0);
-        // a bluray at 25 fps barely counts
-        assert_eq!(score("Show.S01E02.1080p.BluRay.x264-DEMAND", 25.0), 0.0);
+        // a bluray at 25 fps goes behind one that says nothing
+        assert_eq!(score("Show.S01E02.1080p.BluRay.x264-DEMAND", 25.0), -6.0);
+        assert_eq!(score("Show.S01E02.1080p.BluRay.x264-DEMAND", 0.0), 0.0);
         assert!(translated(&json!({ "ai_translated": true })) && !translated(&json!({})));
+    }
+
+    #[test]
+    fn a_subtitle_of_another_episode_or_order_goes_last() {
+        let ident = crate::ident::Ident {
+            titles: vec!["The Amazing World of Gumball".into()],
+            year: Some(2011),
+            episode: Some("The Third".into()),
+            others: vec!["The DVD".into(), "The Responsible".into(), "The Debt".into(), "The End".into()],
+            ..Default::default()
+        };
+        let rel = Release { name: "The.Amazing.World.of.Gumball.S01E03.The.Third.1080p.AMZN.WEB-DL.mkv".into(), group: Some("DL".into()), resolution: 1080, ident: ident.into(), ..Default::default() };
+        let score = |release: &str| match_score(&json!({ "release": release }), &rel);
+        // "DL" is no group, and isn't in "MNKYDDL" either
+        assert_eq!(score("The Amazing World of Gumball S01E03 1080p H265-MNKYDDL"), 5.0);
+        assert!(score("The.Amazing.World.of.Gumball.S01E03.The.End.WEB-DL") <= -30.0);
+        assert!(score("The.Amazing.World.of.Gumball.S01E03-E04.WEB-DL") < 0.0);
+        assert!(score("The.Amazing.World.of.Gumball.S01E02.The.Third.WEB-DL") > 0.0);
+        assert!(has_word("show.web.h264-grp", "grp") && !has_word("show-mnkyddl", "dl"));
     }
 
     #[test]

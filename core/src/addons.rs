@@ -1,14 +1,17 @@
 // addon registry + parallel stream lookup across enabled addons
 use crate::config::{preview, redact};
-use crate::ranking::{self, Prefs};
+use crate::ident::{Ident, Namesake};
+use crate::ranking::{self, Prefs, ShowPick};
 use crate::store::{self, SourceMemory};
 use crate::stremio::{self, Addon, Stream};
 use crate::{app, tmdb};
 use anyhow::{Context, Result};
 use futures::stream::{FuturesUnordered, StreamExt};
 use rusqlite::{params, Connection};
+use once_cell::sync::Lazy;
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Serialize)]
@@ -232,6 +235,95 @@ struct AddonStatus {
     error: Option<String>,
 }
 
+fn title_key(q: &Query) -> String {
+    match (q.season, q.episode) {
+        (Some(se), Some(ep)) if q.kind != "movie" => store::episode_key(q.tmdb, se, ep),
+        _ => store::movie_key(q.tmdb),
+    }
+}
+
+/// how a release of this title is recognised (ident.rs): its names, its year, the season's episode
+/// names, and the other titles of the same name. what can't be looked up in time is left out
+pub async fn ident(q: &Query, d: &Value) -> Ident {
+    let strings = |k: &str| -> Vec<String> { d.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(|t| t.as_str().map(str::to_owned)).collect() };
+    let mut out = Ident { titles: strings("titles"), countries: strings("countries"), year: d.get("year").and_then(Value::as_i64), ..Default::default() };
+    let votes = d.get("votes").and_then(Value::as_i64).unwrap_or(0);
+    let name = d.get("title").and_then(Value::as_str).unwrap_or("").to_owned();
+    let wait = Duration::from_millis(2500);
+    let same = async { tokio::time::timeout(wait, tmdb::namesakes(&q.kind, &name, q.tmdb)).await.ok().and_then(Result::ok).unwrap_or_default() };
+    let season = async {
+        match q.season {
+            Some(n) if q.kind != "movie" => tokio::time::timeout(wait, tmdb::season(q.tmdb, n)).await.ok().and_then(Result::ok),
+            _ => None,
+        }
+    };
+    let (same, season) = tokio::join!(same, season);
+    // a name hardly anyone means says nothing about a file without a year
+    out.namesakes = same.into_iter().map(|(_, year, n)| Namesake { year, known: n >= 50 && n * 5 >= votes }).collect();
+    for e in season.as_ref().and_then(|s| s.get("episodes")).and_then(Value::as_array).into_iter().flatten() {
+        let Some(t) = e.get("episodeTitle").and_then(Value::as_str) else { continue };
+        // "Episode 4" names nothing
+        let named = crate::ident::words(t);
+        if named.len() == 2 && named[0] == "episode" {
+            continue;
+        }
+        if e.get("episode").and_then(Value::as_i64) == q.episode {
+            out.episode = Some(t.to_owned());
+        } else {
+            out.others.push(t.to_owned());
+        }
+    }
+    out
+}
+
+/// names tmdb lists for this title that some file goes by: another title's own name comes off the
+/// list ("the wonderfully weird world of gumball" under the old show). asked once a month at most
+async fn borrowed(kind: &str, id: i64, ident: &mut Ident, all: &[Stream]) {
+    // the title and the original title are always its own
+    let main = 2.min(ident.titles.len());
+    let files = all.iter().filter(|s| !s.local).map(|s| s.filename.as_deref().unwrap_or(s.title.as_str()));
+    let ask: Vec<String> = ident.doubtful(main, files).into_iter().take(6).collect();
+    let answers = futures::future::join_all(ask.into_iter().map(|name| async move {
+        let r = tokio::time::timeout(Duration::from_millis(2500), tmdb::namesakes(kind, &name, id)).await.ok().and_then(Result::ok);
+        (name, r.is_some_and(|l| !l.is_empty()))
+    }))
+    .await;
+    for (name, taken) in answers {
+        if taken {
+            tracing::info!("\"{name}\" is another title's name");
+            ident.titles.retain(|t| !crate::ident::same_title(t, &name));
+            ident.not.push(name);
+        }
+    }
+}
+
+/// the last titles' identities, as their source lists settled them (the subtitles read them too)
+static IDENTS: Lazy<std::sync::Mutex<Vec<(String, Arc<Ident>)>>> = Lazy::new(Default::default);
+
+fn keep_ident(key: &str, i: &Ident) -> Arc<Ident> {
+    let i = Arc::new(i.clone());
+    let mut g = IDENTS.lock().unwrap_or_else(|e| e.into_inner());
+    g.retain(|(k, _)| k != key);
+    g.push((key.to_owned(), i.clone()));
+    if g.len() > 8 {
+        g.remove(0);
+    }
+    i
+}
+
+pub async fn ident_of(kind: &str, tmdb: i64, season: Option<i64>, episode: Option<i64>) -> Arc<Ident> {
+    let q = Query { req: String::new(), kind: kind.to_owned(), tmdb, season, episode };
+    let key = title_key(&q);
+    let kept = IDENTS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| *k == key).map(|(_, i)| i.clone());
+    match kept {
+        Some(i) => i,
+        None => match tmdb::details(kind, tmdb).await {
+            Ok(d) => keep_ident(&key, &ident(&q, &d).await),
+            Err(_) => Arc::default(),
+        },
+    }
+}
+
 /// asks every enabled stream addon at once; pushes "streams" after each answer
 pub async fn streams(profile: i64, q: Query) -> Result<Value> {
     let d = tmdb::details(&q.kind, q.tmdb).await?;
@@ -247,17 +339,27 @@ pub async fn streams(profile: i64, q: Query) -> Result<Value> {
     };
     let runtime = d.get("runtime").and_then(Value::as_f64);
     let original = d.get("originalLanguage").and_then(Value::as_str).map(str::to_owned);
-    let want = ranking::Wanted {
-        titles: d.get("titles").and_then(Value::as_array).map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_owned)).collect()).unwrap_or_default(),
-        year: d.get("year").and_then(Value::as_i64),
-        learned: {
-            let title = match (q.season, q.episode) {
-                (Some(se), Some(ep)) if q.kind != "movie" => store::episode_key(q.tmdb, se, ep),
-                _ => store::movie_key(q.tmdb),
-            };
+    let key = title_key(&q);
+    let mut want = ranking::Wanted {
+        ident: ident(&q, &d).await,
+        ..{
             let show = (q.kind != "movie").then_some(q.tmdb);
-            store::with(move |c| crate::matches::learned(c, &title, show)).await.unwrap_or_default()
-        },
+            let key = key.clone();
+            store::with(move |c| {
+                let scope = format!("profile:{profile}");
+                let get = |k: String| store::get_setting(c, &scope, &k).ok().flatten();
+                let mut learned = crate::matches::learned(c, &key, show)?;
+                learned.bad_files.extend(dead(c, &key));
+                Ok(ranking::Wanted {
+                    learned,
+                    picked: get(format!("picked:{key}")).and_then(|v| v.as_str().map(str::to_owned)),
+                    show_pick: show.and_then(|s| get(format!("picked_show:{s}"))).and_then(|v| serde_json::from_value(v).ok()),
+                    ..Default::default()
+                })
+            })
+            .await
+            .unwrap_or_default()
+        }
     };
     let skind = if q.kind == "movie" { "movie" } else { "series" };
     let vid = stremio::video_id(&imdb, q.season, q.episode);
@@ -331,6 +433,7 @@ pub async fn streams(profile: i64, q: Query) -> Result<Value> {
                 st.formatting = Some(fmt);
                 record(id, Some(fmt), None).await;
                 all.extend(list);
+                borrowed(&q.kind, q.tmdb, &mut want.ident, &all).await;
             }
             Err(e) => {
                 let msg = redact(&format!("{e:#}"));
@@ -346,9 +449,10 @@ pub async fn streams(profile: i64, q: Query) -> Result<Value> {
                 sub_pool = Some(tokio::time::timeout(Duration::from_secs(4), t).await.ok().and_then(Result::ok).unwrap_or_default());
             }
         }
+        let ident = keep_ident(&key, &want.ident);
         if let Some(pool) = &sub_pool {
             for s in &mut all[fitted..] {
-                s.ext_subs = crate::subtitles::fits(pool, &sub_sets, &crate::subtitles::Release::of(s));
+                s.ext_subs = crate::subtitles::fits(pool, &sub_sets, &crate::subtitles::Release { ident: ident.clone(), ..crate::subtitles::Release::of(s) });
             }
             fitted = all.len();
         }
@@ -390,6 +494,7 @@ async fn cached_streams(row: i64, a: &Addon, kind: &str, vid: &str) -> Result<Ve
     Ok(raw.iter().filter_map(|s| stremio::normalize(&a.name, s)).collect())
 }
 
+/// what plays, for the show's next episodes (not what a viewer chose: that's kept apart)
 pub async fn remember(profile: i64, show: i64, s: &Stream) -> Result<()> {
     let m = SourceMemory {
         provider: s.group.clone(),
@@ -397,4 +502,41 @@ pub async fn remember(profile: i64, show: i64, s: &Stream) -> Result<()> {
         binge_group: s.binge_group.clone(),
     };
     store::with(move |c| store::set_source_memory(c, profile, show, &m)).await
+}
+
+/// a source chosen by hand: this title comes back to it, and the show's other episodes take the
+/// same make (never one of another title)
+pub fn keep_pick(c: &Connection, profile: i64, title: &str, show: Option<i64>, s: &Stream) -> Result<()> {
+    let scope = format!("profile:{profile}");
+    store::set_setting(c, &scope, &format!("picked:{title}"), &json!(crate::matches::file_key(s)))?;
+    if let (Some(show), Some(p), false) = (show, ShowPick::of(s), s.off_title) {
+        store::set_setting(c, &scope, &format!("picked_show:{show}"), &serde_json::to_value(p)?)?;
+    }
+    Ok(())
+}
+
+/// files of this title that didn't answer or weren't the video, for half a day: a link can come back
+pub fn dead(c: &Connection, title: &str) -> Vec<String> {
+    store::cache_get(c, &format!("dead:{title}")).ok().flatten().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+pub fn add_dead(c: &Connection, title: &str, file: &str) -> Result<()> {
+    let mut all = dead(c, title);
+    if !all.iter().any(|f| f == file) {
+        all.push(file.to_owned());
+    }
+    store::cache_put(c, &format!("dead:{title}"), &serde_json::to_string(&all)?, 12 * 3600)
+}
+
+/// it was reported or didn't play: not the choice any more
+pub fn drop_pick(c: &Connection, profile: i64, title: &str, show: Option<i64>, s: &Stream) -> Result<()> {
+    let scope = format!("profile:{profile}");
+    let key = format!("picked:{title}");
+    if store::get_setting(c, &scope, &key)?.and_then(|v| v.as_str().map(str::to_owned)) == Some(crate::matches::file_key(s)) {
+        store::set_setting(c, &scope, &key, &Value::Null)?;
+        if let Some(show) = show {
+            store::set_setting(c, &scope, &format!("picked_show:{show}"), &Value::Null)?;
+        }
+    }
+    Ok(())
 }
