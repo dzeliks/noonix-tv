@@ -218,9 +218,11 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
     let ident = addons::ident_of(kind, tmdb_id, season, episode).await;
     let prefs = addons::prefs(profile).await;
     let original = item.original_language.as_deref();
+    let plain = stream.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     let headers: Vec<String> = stream.headers.iter().map(|(k, v)| format!("{k}: {v}")).collect();
     // the mac: https through the core's own tls (relay.rs), which then sends the stream's headers itself
     let relayed = if crate::relay::wanted() { crate::relay::url_for(&url, &stream.headers).await } else { None };
+    let clock = std::sync::Arc::new(crate::clock::Clock::new(&url, plain));
     let (url, headers) = match relayed {
         Some(local) => (local, Vec::new()),
         None => (url, headers),
@@ -243,7 +245,7 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         segments: Vec::new(),
         next_asked: false,
         next: None,
-        release: subtitles::Release { title: item.title.clone(), ident, ..subtitles::Release::of(&stream) },
+        release: subtitles::Release { title: item.title.clone(), ident, clock, ..subtitles::Release::of(&stream) },
         rel: matches::rel_of(&item.key(), (item.kind == "episode").then_some(tmdb_id), &stream),
         stream: stream.clone(),
         sub: None,
@@ -384,8 +386,10 @@ pub async fn loaded(args: &Value) -> Result<Value> {
     .filter(|f| !off && std::path::Path::new(&f.path).exists());
     let take = take && imported.is_none();
     if let Some(f) = imported {
+        let release = release.clone();
         app::RUNTIME.spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            let f = subtitles::on_time(f, &release).await;
             hand_over(id, vec![f], true).await;
         });
     }
@@ -712,14 +716,15 @@ fn imported_key(item: &str) -> String {
 pub async fn import_sub(path: &str) -> Result<Value> {
     let path = path.to_owned();
     let found = tokio::task::spawn_blocking(move || subtitles::import(&path)).await??;
-    let (id, profile, key) = {
+    let (id, profile, release, key) = {
         let g = SESSION.lock().await;
         let s = g.as_ref().context("nothing is playing")?;
-        (s.id, s.profile, imported_key(&s.item.key()))
+        (s.id, s.profile, s.release.clone(), imported_key(&s.item.key()))
     };
+    // kept as it came: the next play may be another file
     let v = serde_json::to_value(&found)?;
     store::with(move |c| store::set_setting(c, &format!("profile:{profile}"), &key, &v)).await?;
-    hand_over(id, vec![found], true).await;
+    hand_over(id, vec![subtitles::on_time(found, &release).await], true).await;
     Ok(json!({ "ok": true }))
 }
 
@@ -1304,10 +1309,10 @@ pub async fn all_subs(args: &Value) -> Result<Value> {
 pub async fn pick_sub(args: &Value) -> Result<Value> {
     let key = args.get("key").and_then(Value::as_str).context("missing key")?.to_owned();
     let track = args.get("track").and_then(Value::as_i64);
-    let (id, rel, known) = {
+    let (id, rel, release, known) = {
         let g = SESSION.lock().await;
         let s = g.as_ref().context("nothing is playing")?;
-        (s.id, s.rel.clone(), s.ext.iter().find(|f| f.key == key).map(|f| f.sub()))
+        (s.id, s.rel.clone(), s.release.clone(), s.ext.iter().find(|f| f.key == key).map(|f| f.sub()))
     };
     let (sub, out) = match track {
         Some(t) => {
@@ -1322,7 +1327,7 @@ pub async fn pick_sub(args: &Value) -> Result<Value> {
             (sub, json!({ "select": t }))
         }
         None => {
-            let f = subtitles::fetch_listed(&key).await?;
+            let f = subtitles::fetch_listed(&key, &release).await?;
             let sub = f.sub();
             hand_over(id, vec![f], true).await;
             (Some(sub), json!({ "added": true }))

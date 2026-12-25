@@ -177,7 +177,7 @@ pub fn set_offset(c: &Connection, rel: &Rel, sub: &Sub, ms: i64) -> Result<()> {
         "insert into match_marks (title, show, release, release_group, sub, sub_lang, sub_name, provider, sub_src, verdict, offset_ms, updated)
          values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?12, ?10, ?11)
          on conflict(title, release, sub) do update set offset_ms = excluded.offset_ms, updated = excluded.updated,
-           verdict = ?12, reason = null",
+           sub_src = coalesce(excluded.sub_src, sub_src), verdict = ?12, reason = null",
         params![
             rel.title, rel.show, rel.file, rel.group, sub.key, none_if_empty(&sub.lang), none_if_empty(&sub.name),
             none_if_empty(&sub.provider), sub.src.as_ref().map(Value::to_string), ms, store::now(), GOOD
@@ -328,12 +328,26 @@ fn sub_row(r: &rusqlite::Row) -> rusqlite::Result<(Sub, i64)> {
     ))
 }
 
+/// a delay goes with the file's times: one set on a subtitle as it came isn't for a moved one, or the
+/// other way round
+fn same_times(kept: Option<&str>, sub: &Sub) -> bool {
+    let timed = |v: Option<&Value>| v.and_then(|v| v.get("timed")?.as_str().map(str::to_owned)).unwrap_or_default();
+    let kept = kept.and_then(|s| serde_json::from_str::<Value>(s).ok());
+    let (a, b) = (timed(kept.as_ref()), timed(sub.src.as_ref()));
+    a == b || (a != "moved" && b != "moved") || (!a.is_empty() && !b.is_empty())
+}
+
 /// the timing for a subtitle on this release: set here, or the same pairing on another episode
 /// (same release group, same subtitle source made for the same group). (ms, from where)
 pub fn offset_for(c: &Connection, rel: &Rel, sub: &Sub) -> Result<Option<(i64, Option<String>)>> {
     if let Some(m) = get(c, rel, &sub.key)? {
         if let Some(ms) = m.offset_ms {
-            return Ok(Some((ms, None)));
+            let src: Option<String> = c.query_row(
+                "select sub_src from match_marks where title = ?1 and release = ?2 and sub = ?3",
+                params![rel.title, rel.file, sub.key],
+                |r| r.get(0),
+            )?;
+            return Ok(same_times(src.as_deref(), sub).then_some((ms, None)));
         }
         // a sync report without a fix: no guessing on top of it
         if m.verdict != 0 {
@@ -342,15 +356,18 @@ pub fn offset_for(c: &Connection, rel: &Rel, sub: &Sub) -> Result<Option<(i64, O
     }
     let (Some(show), Some(group)) = (rel.show, rel.group.as_deref()) else { return Ok(None) };
     let mut st = c.prepare(
-        "select title, sub_name, offset_ms from match_marks
+        "select title, sub_name, offset_ms, sub_src from match_marks
          where show = ?1 and release_group = ?2 and provider = ?3 and sub_lang = ?4 and offset_ms is not null and title != ?5
          order by updated desc",
     )?;
     let rows = st.query_map(params![show, group, sub.provider, sub.lang, rel.title], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)?))
+        Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)?, r.get::<_, Option<String>>(3)?))
     })?;
     for row in rows {
-        let (title, name, ms) = row?;
+        let (title, name, ms, src) = row?;
+        if !same_times(src.as_deref(), sub) {
+            continue;
+        }
         let same = sub.is_embedded() || name.as_deref().is_some_and(|n| same_kind(n, &sub.name));
         if same {
             return Ok(Some((ms, Some(title))));

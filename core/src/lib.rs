@@ -14,6 +14,7 @@ pub mod extensions;
 pub mod ffi;
 pub mod home;
 pub mod http;
+pub mod clock;
 pub mod cues;
 pub mod ident;
 pub mod mkv;

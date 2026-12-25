@@ -69,6 +69,10 @@ impl Track {
     pub fn starts(&self) -> Vec<f64> {
         self.lines.iter().map(|l| l.0).collect()
     }
+    #[cfg(test)]
+    pub fn with(starts: &[f64], forced: bool) -> Self {
+        Track { forced, lines: starts.iter().map(|s| (*s, 0, None)).collect(), ..Default::default() }
+    }
 }
 
 /// one element: (id, where its data starts, its size; none = unknown)

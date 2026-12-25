@@ -48,6 +48,8 @@ pub struct Release {
     pub title: String,
     /// what a name for this title and episode looks like
     pub ident: std::sync::Arc<crate::ident::Ident>,
+    /// the video's own subtitle times, read when first needed
+    pub clock: std::sync::Arc<crate::clock::Clock>,
 }
 
 impl Release {
@@ -63,6 +65,7 @@ impl Release {
             size: s.size.unwrap_or(0),
             title: String::new(),
             ident: Default::default(),
+            clock: Default::default(),
         }
     }
 }
@@ -102,6 +105,62 @@ fn wrong_length(path: &str, rel: &Release) -> Option<String> {
     }
     let bytes = std::fs::read(path).ok()?;
     length_off(last_cue(&String::from_utf8_lossy(&bytes)), rel.duration)
+}
+
+/// a downloaded subtitle held against the playing file
+struct Settled {
+    /// the file to play: the same one, or a copy with its times moved
+    path: String,
+    /// "ok" on the video's own times, "moved" onto them, none when there was nothing to hold it against
+    timed: Option<&'static str>,
+    /// for another cut or episode
+    wrong: Option<String>,
+}
+
+async fn settle(path: String, rel: &Release) -> Settled {
+    use crate::clock::Verdict;
+    let text = std::fs::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let starts: Vec<f64> = crate::cues::parse(&text).iter().map(|c| c.start).collect();
+    match rel.clock.judge(&starts).await {
+        Verdict::OnTime => Settled { path, timed: Some("ok"), wrong: None },
+        Verdict::Off(f) => {
+            tracing::info!("subtitle moved {:+.2} s, speed {:.4} ({:.0}% of its lines fit)", f.offset, f.scale, f.share * 100.0);
+            let p = std::path::Path::new(&path);
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("srt");
+            let to = p.with_extension(format!("t{:.0}_{:.0}.{ext}", f.offset * 1000.0, f.scale * 10000.0));
+            match std::fs::write(&to, crate::cues::retime(&text, &f)) {
+                Ok(()) => Settled { path: to.to_string_lossy().into_owned(), timed: Some("moved"), wrong: None },
+                Err(e) => {
+                    tracing::warn!("moved subtitle: {e}");
+                    Settled { path, timed: None, wrong: None }
+                }
+            }
+        }
+        Verdict::Other => Settled { path, timed: None, wrong: Some("its lines aren't this video's".into()) },
+        Verdict::Unknown => {
+            let wrong = wrong_length(&path, rel);
+            Settled { path, timed: None, wrong }
+        }
+    }
+}
+
+/// a subtitle the viewer brought or chose: on the video's times when they can be told, never refused
+pub async fn on_time(mut f: Found, rel: &Release) -> Found {
+    let s = settle(f.path, rel).await;
+    f.path = s.path;
+    f.src = with_timed(f.src, s.timed);
+    f
+}
+
+/// kept with the subtitle: a delay set by hand on a moved file means nothing on the file as it came
+fn with_timed(mut src: Value, timed: Option<&str>) -> Value {
+    if let Some(t) = timed {
+        if !src.is_object() {
+            src = json!({});
+        }
+        src["timed"] = json!(t);
+    }
+    src
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1091,10 +1150,11 @@ pub fn fits(pool: &[(String, Value)], sets: &[Vec<String>], rel: &Release) -> (u
     (covered.min(255) as u8, hits.len().min(255) as u8)
 }
 
-fn found(c: &Cand, path: String, liked: bool) -> Found {
+fn found(c: &Cand, s: Settled, liked: bool) -> Found {
     // the release it was made for tells two of a language apart
     let title = if c.release.is_empty() { c.src.label() } else { c.release.clone() };
-    Found { path, lang: c.lang.clone(), title, score: c.fit, key: c.src.key(), provider: c.src.provider().into(), src: c.src.json(), liked }
+    let src = with_timed(c.src.json(), s.timed);
+    Found { path: s.path, lang: c.lang.clone(), title, score: c.fit, key: c.src.key(), provider: c.src.provider().into(), src, liked }
 }
 
 /// what one find round hands the player
@@ -1116,7 +1176,7 @@ pub struct Outcome {
 
 /// up to `n` of a set's candidates, downloaded, the wrong lengths skipped. the daily quota spent
 /// on opensubtitles.com stops its candidates (the free sources go on)
-async fn fill(cands: Vec<Cand>, n: usize, rel: &Release, tried: &std::collections::HashSet<String>) -> (Vec<(Cand, String)>, Vec<String>, bool) {
+async fn fill(cands: Vec<Cand>, n: usize, rel: &Release, tried: &std::collections::HashSet<String>) -> (Vec<(Cand, Settled)>, Vec<String>, bool) {
     let mut got = Vec::new();
     let mut seen = Vec::new();
     let mut spent = false;
@@ -1131,14 +1191,14 @@ async fn fill(cands: Vec<Cand>, n: usize, rel: &Release, tried: &std::collection
         }
         seen.push(key);
         match download(&c.src).await {
-            Ok(path) => match wrong_length(&path, rel) {
-                Some(why) => {
+            Ok(path) => match settle(path, rel).await {
+                Settled { wrong: Some(why), .. } => {
                     tracing::info!("subtitle skipped, {why}: {}", c.release);
                     wrong += 1;
                 }
-                None => {
+                s => {
                     tracing::info!("subtitle {} from {}, fit {:.0} quality {:.1}: {}", c.lang, c.src.label(), c.fit, c.quality, c.release);
-                    got.push((c, path));
+                    got.push((c, s));
                 }
             },
             Err(e) => {
@@ -1199,7 +1259,7 @@ pub async fn find_live(
                     let c = Cand { translated: false, fit: 100.0, lang_rank: 0, quality: 0.0, src, release: s.name.clone(), lang: s.lang.clone() };
                     tracing::info!("subtitle {} liked with this release: {}", c.lang, c.release);
                     tried.insert(c.src.key());
-                    first.push(found(&c, path, true));
+                    first.push(found(&c, settle(path, rel).await, true));
                     count[i] += 1;
                     best[i] = best[i].max(100.0);
                 }
@@ -1248,7 +1308,7 @@ pub async fn find_live(
                     continue;
                 }
                 let top = got.iter().map(|(c, _)| c.fit).fold(f64::MIN, f64::max);
-                let out: Vec<Found> = got.iter().map(|(c, p)| found(c, p.clone(), false)).collect();
+                let out: Vec<Found> = got.into_iter().map(|(c, s)| found(&c, s, false)).collect();
                 count[i] += out.len();
                 best[i] = best[i].max(top);
                 if upgrade {
@@ -1364,11 +1424,11 @@ pub async fn everything(imdb: &str, season: Option<i64>, episode: Option<i64>, w
     out
 }
 
-/// a line of the last list, downloaded (no length check: the viewer chose it)
-pub async fn fetch_listed(key: &str) -> Result<Found> {
+/// a line of the last list, downloaded (put on the video's times, never refused: the viewer chose it)
+pub async fn fetch_listed(key: &str, rel: &Release) -> Result<Found> {
     let c = LISTED.lock().unwrap().iter().find(|c| c.src.key() == key).cloned().context("that subtitle isn't in the list any more")?;
     let path = download(&c.src).await?;
-    Ok(found(&c, path, false))
+    Ok(found(&c, settle(path, rel).await, false))
 }
 
 /// "try other subtitles": the next candidate of a language set past the ones already tried,
@@ -1392,11 +1452,16 @@ pub async fn next(
     let mut wrong = 0;
     for (i, c) in all.iter().enumerate() {
         match download(&c.src).await {
-            Ok(path) if wrong < 3 && wrong_length(&path, rel).is_some() => {
-                tracing::info!("subtitle skipped, {}: {}", wrong_length(&path, rel).unwrap_or_default(), c.release);
-                wrong += 1;
+            Ok(path) => {
+                let s = settle(path, rel).await;
+                match &s.wrong {
+                    Some(why) if wrong < 3 => {
+                        tracing::info!("subtitle skipped, {why}: {}", c.release);
+                        wrong += 1;
+                    }
+                    _ => return Ok((Some(found(c, s, false)), all.len() - i - 1)),
+                }
             }
-            Ok(path) => return Ok((Some(found(c, path, false)), all.len() - i - 1)),
             Err(e) => tracing::warn!("subtitle download: {e:#}"),
         }
     }
