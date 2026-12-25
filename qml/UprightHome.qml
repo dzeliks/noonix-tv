@@ -20,6 +20,13 @@ Item {
     function toTop() { wheel.stop();  glide.restart() }
     NumberAnimation { id: glide; target: list; property: "contentY"; to: list.originY; duration: 380; easing.type: Easing.OutCubic }
 
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0; color: Theme.duskTop }
+            GradientStop { position: 1; color: Theme.duskEnd }
+        }
+    }
     ListView {
         id: list
         anchors.fill: parent

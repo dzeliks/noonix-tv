@@ -45,7 +45,7 @@ Item {
         anchors.fill: parent
         gradient: Gradient {
             GradientStop { position: 0; color: Theme.deep }
-            GradientStop { position: 1; color: "#050508" }
+            GradientStop { position: 1; color: Theme.duskEnd }
         }
     }
     readonly property real artH: width * 9 / 16 + Theme.safeTop * 0.6 + 40 * pt

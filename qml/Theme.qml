@@ -90,6 +90,9 @@ QtObject {
     readonly property color bg: "#000000"
     // where the covers' shading ends: the dusk's purple (WallGlass), so a cover fades into the page, not into black
     readonly property color deep: "#120f21"
+    // an upright page's ground: the dusk down to its purple (landscape's ends in black, under the rows)
+    readonly property color duskTop: "#1f1938"
+    readonly property color duskEnd: "#120f21"
     readonly property color fg: "#FFFFFF"
     readonly property color fg2: Qt.rgba(1, 1, 1, 0.66)
     readonly property color fg3: Qt.rgba(1, 1, 1, 0.42)

@@ -37,8 +37,8 @@ Item {
         opacity: wg.running ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 320 } }
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#1b1630" }
-            GradientStop { position: 1.0; color: "#050508" }
+            GradientStop { position: 0.0; color: Theme.upright ? Theme.duskTop : "#1b1630" }
+            GradientStop { position: 1.0; color: Theme.upright ? Theme.duskEnd : "#050508" }
         }
     }
     GlassBackdrop {
