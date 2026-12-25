@@ -71,6 +71,8 @@ Window {
     property var playFrom: null
     property var fallbacks: []            // ranked sources left to try when one fails or never starts
     property bool retried: false
+    property bool handPicked: false       // this source was chosen in the list: a failure asks, never moves on by itself
+    property int autoTries: 0             // whole lists asked again after every runner-up failed
     property string autoReq: ""
     property bool setupDone: true
     property bool autoLogin: false       // off: "who's watching?" after the launch splash
@@ -794,6 +796,8 @@ Window {
                 win.retried = true
                 // the core walks its own list from here
                 win.fallbacks = []
+                win.handPicked = false
+                win.autoTries = 0
                 win.switchingSource = true
                 watchStart(d.stream)
                 Player.play(Object.assign({}, d.target, { stream: d.stream, start: d.start }))
@@ -880,27 +884,33 @@ Window {
         var pending = removals[(t.kind === "movie" ? "movie:" : "show:") + t.tmdb]
         if (pending) undoRemoval(pending.item)
         retried = false
+        autoTries = 0
         sourceAddon = ""
         if (stream) { fallbacks = []; begin(stream, true); return }
+        findBest(t, from)
+    }
+    function findBest(t, from) {
         finder.open(t, from, true)
         autoReq = "auto-" + Date.now()
         var req = autoReq
         Api.call("streams.list", Object.assign({ req: req }, t), function (ok, d) {
             if (req !== win.autoReq) return
-            var list = ok && d ? d.streams || [] : []
+            // another title's file, a reported one or one that just failed never plays by itself
+            var list = (ok && d ? d.streams || [] : []).filter(function (s) { return !s.offTitle && !s.broken })
             if (!list.length) {
                 finder.close()
                 win.playProblem("nosources", "", ok && d && d.done ? d : null)
                 return
             }
-            win.fallbacks = list.slice(1, 4)
+            win.fallbacks = list.slice(1, 6)
             win.begin(list[0])
         })
     }
     // picked: chosen by hand in the sources list (the core keeps it as the title's file right away)
     function begin(stream, picked) {
         if (!finder.active) finder.open(playTarget)
-        finder.starting(stream)
+        handPicked = !!picked
+        finder.starting(stream, retried && !picked)
         watchStart(stream)
         Player.play(Object.assign({}, playTarget, { stream: stream, picked: !!picked }))
     }
@@ -909,25 +919,43 @@ Window {
         startTimer.stop()
         if (!stream || stream.local) return
         // a torrent, or usenet (the nzb and every volume's first part come before the video)
-        startTimer.interval = (stream.infoHash || stream.packed) && !stream.url ? 75000 : 25000
+        startTimer.interval = (stream.infoHash || stream.packed) && !stream.url ? 75000 : stream.cached === true ? 15000 : 25000
         startTimer.restart()
     }
     Timer {
         id: startTimer
         onTriggered: if (Player.state === "opening" || Player.state === "loading") win.sourceFailed("no start", qsTr("That source took too long, trying another"))
     }
-    // the next ranked one, else the popup
+    // the next ranked one, a fresh list when they ran out (what failed is marked by then), else the popup.
+    // quiet while the finder is up: it says what it tries
     function sourceFailed(raw, say) {
         startTimer.stop()
         if (win.fallbacks.length) {
             win.retried = true
-            toast.show(say)
+            if (win.videoUp) toast.show(say)
             win.begin(win.fallbacks.shift())
+        } else if (!win.handPicked && Input.online && win.autoTries < 2 && win.playTarget) {
+            win.autoTries++
+            win.retried = true
+            win.findBest(win.playTarget, win.playFrom)
         } else {
             finder.close()
             win.stopPlayback()
             win.playProblem("failed", raw)
         }
+    }
+    // the next episode on the source the core prepared (at the end, or asked for sooner)
+    function nextEpisode() {
+        var n = Player.next
+        if (!n || !n.stream) return
+        playTarget = { kind: "show", tmdb: n.tmdb, season: n.season, episode: n.episode }
+        playFrom = { episodeTitle: n.title || "" }
+        fallbacks = []
+        retried = false
+        handPicked = false
+        autoTries = 0
+        watchStart(n.stream)
+        Player.playNext()
     }
     function cancelFind() {
         autoReq = ""
@@ -980,6 +1008,7 @@ Window {
                     toast.show(label ? qsTr("Switched to %1").arg(label) : qsTr("Source switched"))
                 })
             }
+            if (s === "playing" && win.videoUp) finder.close()
             if (s === "playing" && !win.videoUp) {
                 // cut, never fade: hdr video under a fading window dips (kwin blends in linear light)
                 win.videoUp = true
@@ -1172,7 +1201,11 @@ Window {
         // the source sent an error clip instead of the title: the next one, like a report
         function onPushed(name, d) {
             if (!win.playing) return
-            if (name === "playback.dud") win.nextSource(qsTr("That source sent an error clip · trying another"))
+            if (name === "playback.dud") {
+                // still loading: on to the next without a word. a pick of the viewer's own is explained
+                if (!win.videoUp && !win.handPicked) win.sourceFailed("clip", "")
+                else win.nextSource(qsTr("That source sent an error clip · trying another"))
+            }
             else if (name === "playback.dv") win.nextSource(qsTr("Dolby Vision without HDR10 · switching to another version"), true)
             // every source answered (or ran out of time) and none of the subtitle languages is there
             else if (name === "playback.nosubs") toast.show(qsTr("No subtitles found in your languages"))

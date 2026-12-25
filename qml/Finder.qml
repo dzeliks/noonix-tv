@@ -40,9 +40,10 @@ FocusScope {
         status = qsTr("Starting the trailer")
     }
     // what was picked, while it opens
-    function starting(s) {
+    // again: the one before it didn't play
+    function starting(s, again) {
         grace.stop(); opacity = 1
-        status = qsTr("Starting")
+        status = again ? qsTr("Trying another source…") : qsTr("Starting")
         var bits = []
         if (s.resolution >= 2160) bits.push("4K")
         else if (s.resolution > 0) bits.push(s.resolution + "p")

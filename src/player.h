@@ -177,6 +177,7 @@ signals:
 private:
     void drain();
     void onFileLoaded();
+    void startWhenReady(qint64 session, int waited);
     void onEnd(const QString &reason, const QString &error);
     void tick(const QString &reason, double stall = -1);
     void setState(const QString &s, const QString &error = {});
@@ -226,6 +227,7 @@ private:
     bool reopenAt(double pos);
     QVariantList m_segments, m_chapters, m_audio, m_subs;
     bool m_markFrame = false;
+    bool m_firstReady = false;
     bool m_refresh = false;
     QSet<QString> m_addedSubs;
     QString m_subSig;             // the subtitle on screen as last told to the core

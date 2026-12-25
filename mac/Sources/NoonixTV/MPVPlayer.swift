@@ -121,7 +121,7 @@ final class MPVPlayer {
 
     @ObservationIgnored let layer = VideoLayer()
     @ObservationIgnored private var mpv: OpaquePointer?
-    @ObservationIgnored private var session: Int64 = 0
+    @ObservationIgnored private(set) var session: Int64 = 0
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var addedSubs: Set<String> = []
     @ObservationIgnored private var subSig = ""
@@ -366,6 +366,7 @@ final class MPVPlayer {
             set("force-media-title", title)
             set("pause", "yes")
             let start = (r["start"] as? NSNumber)?.doubleValue ?? 0
+            firstReady = false
             command(["loadfile", url, "replace", "-1", start > 0 ? "start=\(Int(start))" : ""].filter { !$0.isEmpty })
         } catch {
             state = .failed(error.localizedDescription)
@@ -516,13 +517,18 @@ final class MPVPlayer {
         command(["stop"])
         releaseLater()
         if session != 0 {
-            let args: [String: Any] = ["position": exactPosition, "duration": duration, "reason": reason,
-                                       "subDelayMs": Int((subDelay * 1000).rounded())]
-            session = 0
-            // detached: on quit the main thread waits and a main-actor task would never run
-            Task.detached { _ = try? await Core.shared.raw("playback.stop", args) }
+            closeSession(reason)
         }
         state = .idle
+    }
+
+    private func closeSession(_ reason: String) {
+        // with its id: it can land after the next one opened
+        let args: [String: Any] = ["session": session, "position": exactPosition, "duration": duration, "reason": reason,
+                                   "subDelayMs": Int((subDelay * 1000).rounded())]
+        session = 0
+        // detached: on quit the main thread waits and a main-actor task would never run
+        Task.detached { _ = try? await Core.shared.raw("playback.stop", args) }
     }
 
     /// mpv goes a minute after the last video: its packet pool, the decoder's frames and the gpu's
@@ -634,18 +640,35 @@ final class MPVPlayer {
                 default: break
                 }
             case MPV_EVENT_PLAYBACK_RESTART:
+                firstReady = true
                 restartAt = Date()
             case MPV_EVENT_FILE_LOADED:
                 readTracks()
                 loaded()
             case MPV_EVENT_END_FILE:
                 if let end = e.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee, end.reason == MPV_END_FILE_REASON_ERROR {
-                    state = .failed(String(cString: mpv_error_string(end.error)))
+                    let why = String(cString: mpv_error_string(end.error))
+                    stopTicks()
+                    if session != 0 { closeSession("error") }
+                    state = .failed(why)
                 }
             default:
                 break
             }
         }
+    }
+
+    /// the first picture of this file was drawn (mpv's playback restart, still paused)
+    @ObservationIgnored private var firstReady = false
+    private func cached() -> Double {
+        var d = 0.0
+        if let mpv { mpv_get_property(mpv, "demuxer-cache-duration", MPV_FORMAT_DOUBLE, &d) }
+        return d
+    }
+    private func cacheIdle() -> Bool {
+        var f: Int32 = 0
+        if let mpv { mpv_get_property(mpv, "demuxer-cache-idle", MPV_FORMAT_FLAG, &f) }
+        return f != 0
     }
 
     /// the file is open (paused): the core picks subtitles and starts scrobbling, then it plays
@@ -703,6 +726,14 @@ final class MPVPlayer {
             await TVDisplay.match(fps: rate, video: videoParams())
             guard mine == session else { return }
             #endif
+            // the loading screen stays until the first picture is there with a bit behind it, so it never
+            // opens on black or stops right away. a picture that never comes is the start timer's (AppModel)
+            var waited = 0
+            while !firstReady || (waited < 50 && cached() < 2 && !cacheIdle()) {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard mine == session, state == .opening else { return }
+                if firstReady { waited += 1 }
+            }
             set("pause", "no")
             state = .playing
             hardwareAgain(mine)

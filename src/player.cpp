@@ -356,6 +356,7 @@ void Player::loadFile(const QString &url, double start)
         setOpt("start", start > 0 ? QString::number(start, 'f', 1) : QStringLiteral("none"));
         const QByteArray u = url.toUtf8();
         m_markFrame = true;
+        m_firstReady = false;
         m_addedSubs.clear();
         m_subSig.clear();
         setSubDelay(0);
@@ -643,15 +644,30 @@ void Player::onFileLoaded()
                  else if (pick == -1)
                      setSubtitleTrack(0);
              }
-             setPaused(false);
-             // the unpause lands later: the first report must already say playing
-             m_paused = false;
-             emit pausedChanged();
-             setState(QStringLiteral("playing"));
-             subChanged();
-             tick(QStringLiteral("start"));
-             m_tickTimer.start();
+             startWhenReady(session, 0);
          });
+}
+
+// the loading screen stays until the first picture is there with a bit behind it, so it never opens on
+// black or stops right away. a picture that never comes is the start timer's (Main.qml)
+void Player::startWhenReady(qint64 session, int waited)
+{
+    if (session != m_session || m_state != QLatin1String("loading"))
+        return;
+    const bool enough = m_firstReady
+        && (waited >= 5000 || getNode("demuxer-cache-duration").toDouble() >= 2 || getNode("demuxer-cache-idle").toBool());
+    if (!enough) {
+        QTimer::singleShot(100, this, [this, session, waited] { startWhenReady(session, m_firstReady ? waited + 100 : 0); });
+        return;
+    }
+    setPaused(false);
+    // the unpause lands later: the first report must already say playing
+    m_paused = false;
+    emit pausedChanged();
+    setState(QStringLiteral("playing"));
+    subChanged();
+    tick(QStringLiteral("start"));
+    m_tickTimer.start();
 }
 
 void Player::tick(const QString &reason, double stall)
@@ -699,7 +715,7 @@ void Player::onEnd(const QString &reason, const QString &error)
     }
     const qint64 session = m_session;
     call(QStringLiteral("playback.stop"),
-         QJsonObject{{QStringLiteral("position"), m_pos}, {QStringLiteral("duration"), m_dur}, {QStringLiteral("reason"), reason},
+         QJsonObject{{QStringLiteral("session"), session}, {QStringLiteral("position"), m_pos}, {QStringLiteral("duration"), m_dur}, {QStringLiteral("reason"), reason},
                      {QStringLiteral("subDelayMs"), qRound64(m_subDelay * 1000)}},
          [this, session](bool ok, const QJsonObject &r) {
              if (session != m_session)
@@ -916,6 +932,7 @@ void Player::drain()
             break;
         }
         case MPV_EVENT_PLAYBACK_RESTART:
+            m_firstReady = true;
 #ifdef Q_OS_ANDROID
             m_firstFrame.stop();
 #endif

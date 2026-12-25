@@ -559,9 +559,10 @@ final class FinderModel {
     }
 
     /// what was picked, while it opens
-    func starting(_ s: [String: Any]) {
+    /// again: the one before it didn't play
+    func starting(_ s: [String: Any], again: Bool = false) {
         shown = true
-        status = L("Starting")
+        status = again ? L("Trying another source…") : L("Starting")
         var bits: [String] = []
         let res = (s["resolution"] as? Int) ?? 0
         if res >= 2160 { bits.append(L("4K")) } else if res > 0 { bits.append("\(res)p") }

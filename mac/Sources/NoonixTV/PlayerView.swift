@@ -248,8 +248,14 @@ final class Osd {
         player.onTime = { [weak self] in self?.pillCheck() }
         // the core caught an error clip (shorter than the title, tmdb's length says) or dolby vision
         // without hdr10 it can't show: on to another source (qml does the same)
-        Core.shared.on("playback.dud", key: "osd") { [weak self] _ in
-            Task { await self?.nextSource(say: L("That source sent an error clip · trying another")) }
+        Core.shared.on("playback.dud", key: "osd") { [weak self] data in
+            let id = ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["session"] as? NSNumber)?.int64Value
+            Task { @MainActor in
+                guard let self, let app = self.app, id == self.player.session else { return }
+                // still loading: on to the next without a word. a pick of the viewer's own is explained
+                if self.player.state == .opening, !app.handPicked { app.playFailed("clip", say: ""); return }
+                await self.nextSource(say: L("That source sent an error clip · trying another"))
+            }
         }
         Core.shared.on("playback.dv", key: "osd") { [weak self] _ in
             Task { await self?.nextSource(say: L("Dolby Vision without HDR10 · switching to another version"), keepIfNone: true) }
@@ -1105,6 +1111,8 @@ extension Osd {
         // a switch that doesn't play goes to the popup, not to the first pick's runners-up
         app.retried = true
         app.fallbacks = []
+        app.handPicked = false
+        app.autoTries = 0
         app.watchStart(stream)
         let cur = app.playTarget
         let target = PlayTarget(kind: t["kind"] as? String ?? cur?.kind ?? "movie",
@@ -1684,7 +1692,10 @@ struct PlayerView: View {
             #if os(macOS)
             if player.trailer { app.trailerDone(); return }
             #endif
-            if player.next != nil { osd?.show(); osd?.zone = .skip } else { app.stopPlayback() }
+            // the real end: the next one plays. a stream that broke off early waits on the card
+            if player.next != nil {
+                if player.duration - player.exactPosition < 30 { app.playNext() } else { osd?.show(); osd?.zone = .skip }
+            } else { app.stopPlayback() }
         }
         .onChange(of: (osd?.shown ?? true) || player.state == .ended, initial: true) { _, up in player.setSubtitleLift(up) }
         // the lifted line ends 30 above the seek bar (OsdView: H - 224); upright split: the video has its own half

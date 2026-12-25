@@ -515,17 +515,19 @@ pub fn keep_pick(c: &Connection, profile: i64, title: &str, show: Option<i64>, s
     Ok(())
 }
 
-/// files of this title that didn't answer or weren't the video, for half a day: a link can come back
+/// files of this title that lately didn't answer or weren't the video. for a while only: a link can come back
 pub fn dead(c: &Connection, title: &str) -> Vec<String> {
-    store::cache_get(c, &format!("dead:{title}")).ok().flatten().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    let from = format!("dead:{title}:");
+    let get = || -> Result<Vec<String>> {
+        let mut q = c.prepare("select substr(key, ?2) from cache where substr(key, 1, ?2 - 1) = ?1 and expires > ?3")?;
+        let rows = q.query_map(params![from, from.chars().count() as i64 + 1, store::now()], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    };
+    get().unwrap_or_default()
 }
 
-pub fn add_dead(c: &Connection, title: &str, file: &str) -> Result<()> {
-    let mut all = dead(c, title);
-    if !all.iter().any(|f| f == file) {
-        all.push(file.to_owned());
-    }
-    store::cache_put(c, &format!("dead:{title}"), &serde_json::to_string(&all)?, 12 * 3600)
+pub fn add_dead(c: &Connection, title: &str, file: &str, secs: i64) -> Result<()> {
+    store::cache_put(c, &format!("dead:{title}:{file}"), "1", secs)
 }
 
 /// it was reported or didn't play: not the choice any more

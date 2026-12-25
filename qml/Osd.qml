@@ -205,6 +205,11 @@ FocusScope {
             else if (Player.state === "ended") { osd.show(); osd.zone = osd.nextReady ? "skip" : "row" }
             else if (Player.state === "idle") osd.fullFromWindow = false
         }
+        // the real end of an episode (the core has put it down as watched): the next one plays. a stream
+        // that broke off early waits on the card
+        function onEnded(completed) {
+            if (completed && osd.nextReady && Player.state === "ended" && Player.duration - Player.position < 30) win.nextEpisode()
+        }
     }
 
     // ---- fast-forward / rewind scrubbing (like remote.lua): x8 doubling to x1024, the other
@@ -293,7 +298,7 @@ FocusScope {
     function skipAction() {
         pillUsed = pillKey
         if (zone === "skip") zone = "bar"
-        if (nextUp) { Player.playNext(); return }
+        if (nextUp) { win.nextEpisode(); return }
         if (segment) Player.seekTo(segment.kind === "outro" ? Math.max(0, dur - 1) : segment.end)
     }
     // the sheet spans the left group (subtitles, audio, this button), like the track picker
@@ -341,7 +346,7 @@ FocusScope {
         if (k === Qt.Key_MediaStop) { osd.exit(); return }
         if (k === Qt.Key_PageUp) { Player.seek(30); show(); return }
         if (k === Qt.Key_PageDown) { Player.seek(-30); show(); return }
-        if (k === Qt.Key_MediaNext) { if (nextReady) Player.playNext(); return }
+        if (k === Qt.Key_MediaNext) { if (nextReady) win.nextEpisode(); return }
         // the menu key: the match sheet, like a card's options while browsing
         if (k === Qt.Key_Menu) { show(); zone = "row"; rowIndex = buttons.indexOf("match"); openMatch(); return }
         if (k === Qt.Key_Escape || k === Qt.Key_Back) {

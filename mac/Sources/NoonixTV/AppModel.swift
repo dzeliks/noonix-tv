@@ -982,15 +982,24 @@ final class AppModel {
     /// the next ranked sources when the first one doesn't play (one more try, then the problem popup)
     @ObservationIgnored var fallbacks: [[String: Any]] = []
     @ObservationIgnored var retried = false
+    /// this source was chosen in the list: a failure asks, never moves on by itself
+    @ObservationIgnored var handPicked = false
+    /// whole lists asked again after every runner-up failed
+    @ObservationIgnored var autoTries = 0
 
     func play(_ t: PlayTarget, stream: [String: Any]? = nil) {
         removals["\(t.kind):\(t.tmdb)"] = nil
         playTarget = t
         retried = false
+        autoTries = 0
         fallbacks = []
         let f = FinderModel(target: t)
         finder = f
         if let stream { begin(stream, picked: true); return }
+        findBest(t, f)
+    }
+
+    private func findBest(_ t: PlayTarget, _ f: FinderModel) {
         Task {
             try? await Task.sleep(for: .milliseconds(350))
             if finder === f { f.shown = true }
@@ -1000,13 +1009,14 @@ final class AppModel {
             let data = try? await Core.shared.raw("streams.list", t.args(req: req))
             guard finder === f else { return }
             let o = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-            let list = (o?["streams"] as? [[String: Any]]) ?? []
+            // another title's file, a reported one or one that just failed never plays by itself
+            let list = ((o?["streams"] as? [[String: Any]]) ?? []).filter { $0["offTitle"] as? Bool != true && $0["broken"] as? Bool != true }
             guard let first = list.first else {
                 finder = nil
                 problem(.noSources, known: (o?["done"] as? Bool) == true ? data : nil)
                 return
             }
-            fallbacks = Array(list.dropFirst().prefix(3))
+            fallbacks = Array(list.dropFirst().prefix(5))
             begin(first)
         }
     }
@@ -1014,7 +1024,8 @@ final class AppModel {
     /// picked: chosen by hand in the sources list (the core keeps it as the title's file right away)
     private func begin(_ stream: [String: Any], picked: Bool = false) {
         guard let t = playTarget else { return }
-        finder?.starting(stream)
+        handPicked = picked
+        finder?.starting(stream, again: retried && !picked)
         playing = true
         watchStart(stream)
         Task { await player.play(t, stream: stream, picked: picked) }
@@ -1026,7 +1037,7 @@ final class AppModel {
         startWatch?.cancel()
         guard stream["local"] as? Bool != true else { return }
         // a torrent, or usenet (the nzb and every volume's first part come before the video)
-        let secs = (stream["infoHash"] != nil || stream["packed"] != nil) && stream["url"] == nil ? 75.0 : 25.0
+        let secs = (stream["infoHash"] != nil || stream["packed"] != nil) && stream["url"] == nil ? 75.0 : stream["cached"] as? Bool == true ? 15.0 : 25.0
         startWatch = Task { [weak self] in
             try? await Task.sleep(for: .seconds(secs))
             guard !Task.isCancelled, let self, self.player.state == .opening else { return }
@@ -1040,6 +1051,11 @@ final class AppModel {
         let t = PlayTarget(kind: "show", tmdb: (n.raw["tmdb"] as? NSNumber)?.intValue ?? cur.tmdb, season: n.season,
                            episode: n.episode, title: cur.title, episodeTitle: n.title, start: 0)
         playTarget = t
+        fallbacks = []
+        retried = false
+        handPicked = false
+        autoTries = 0
+        watchStart(stream)
         Task { await player.play(t, stream: stream) }
     }
 
@@ -1101,10 +1117,21 @@ final class AppModel {
         if player.trailer { trailerFailed(); return }
         #endif
         startWatch?.cancel()
+        // the next ranked one, a fresh list when they ran out (what failed is marked by then), else the
+        // popup. quiet while the finder is up: it says what it tries
         if !fallbacks.isEmpty {
             retried = true
-            toast(say)
+            if finder == nil { toast(say) }
             begin(fallbacks.removeFirst())
+            return
+        }
+        if !handPicked, autoTries < 2, Net.shared.online, let t = playTarget {
+            autoTries += 1
+            retried = true
+            let f = finder ?? FinderModel(target: t)
+            finder = f
+            f.shown = true
+            findBest(t, f)
             return
         }
         stopPlayback()

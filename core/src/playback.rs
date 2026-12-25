@@ -25,6 +25,8 @@ const NEXT_AT: f64 = 0.70;
 const OUTRO_GUESS_SECS: f64 = 50.0;
 /// shorter than this, a "movie" or "episode" is a debrid error clip ("unexpected provider response")
 const DUD_SECS: f64 = 90.0;
+/// a file that isn't the video, or can't be played, is left alone this long
+const DEAD_SECS: i64 = 12 * 3600;
 /// "watched to the end" counts as a quiet good only for a real file
 const REAL_SECS: f64 = 300.0;
 
@@ -831,7 +833,7 @@ async fn find_next(profile: i64, show: i64, season: i64, episode: i64) -> Option
             break;
         }
         let (title, file) = (store::episode_key(show, ns, ne), matches::file_key(s));
-        store::with(move |c| addons::add_dead(c, &title, &file)).await.ok();
+        store::with(move |c| addons::add_dead(c, &title, &file, DEAD_SECS)).await.ok();
     }
     let top = top?.clone();
     let ep = tmdb::episode_details(show, ns, ne).await.ok();
@@ -848,7 +850,17 @@ async fn find_next(profile: i64, show: i64, season: i64, episode: i64) -> Option
 
 /// end of the session: final save + scrobble, history, undo the tv side effects
 pub async fn stop(args: &Value) -> Result<Value> {
-    let Some(mut s) = SESSION.lock().await.take() else { return Ok(json!({ "session": null })) };
+    let mut s = {
+        let mut g = SESSION.lock().await;
+        // a late goodbye from the video before this one: that one was closed when this one opened
+        if let (Some(id), Some(s)) = (args.get("session").and_then(Value::as_u64), g.as_ref()) {
+            if s.id != id {
+                return Ok(json!({ "session": null }));
+            }
+        }
+        let Some(s) = g.take() else { return Ok(json!({ "session": null })) };
+        s
+    };
     crate::torrent::stop().await;
     crate::relay::clear();
     crate::usenet::clear();
@@ -867,10 +879,12 @@ pub async fn stop(args: &Value) -> Result<Value> {
             store::with(move |c| matches::set_offset(c, &rel, &sub, d)).await.ok();
         }
     }
-    // the link was fine and the player couldn't play it: not tried by itself again for now
-    if reason == "error" && !s.started && s.answered && !s.dud {
-        let (title, file) = (s.rel.title.clone(), s.rel.file.clone());
-        store::with(move |c| addons::add_dead(c, &title, &file)).await.ok();
+    // it never played: not tried by itself again for now. briefly when nobody knows why (it may have
+    // been the internet here)
+    let gave_up = reason == "error" || (reason == "replaced" && s.last_save.elapsed().as_secs() >= 14);
+    if gave_up && !s.started && !s.dud && !s.stream.local {
+        let (title, file, secs) = (s.rel.title.clone(), s.rel.file.clone(), if s.answered && reason == "error" { DEAD_SECS } else { 600 });
+        store::with(move |c| addons::add_dead(c, &title, &file, secs)).await.ok();
     }
     let frac = if s.duration > 0.0 { s.position / s.duration } else { 0.0 };
     // past the outro guess or at the end of file counts as watched
@@ -1157,7 +1171,7 @@ async fn not_the_video(id: u64) {
         (s.rel.clone(), !s.started)
     };
     tracing::warn!("the source isn't the video: moving on");
-    store::with(move |c| addons::add_dead(c, &rel.title, &rel.file)).await.ok();
+    store::with(move |c| addons::add_dead(c, &rel.title, &rel.file, DEAD_SECS)).await.ok();
     app::emit("playback.dud", json!({ "session": id, "early": early }));
 }
 
