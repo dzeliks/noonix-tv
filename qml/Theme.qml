@@ -24,6 +24,14 @@ QtObject {
     property real landH: 1080
     // one point of a phone's screen (dp there): the upright layouts are drawn in these
     property real pt: 1
+    // a phone's text: the tv's sizes come out too small to read in the hand, so the small ones grow towards
+    // 20 points (more held upright, where there's room), never under 11. large ones and other screens stay
+    readonly property real textLift: !Desktop.phone ? 0 : upright ? 0.25 : 0.14
+    function fs(px) {
+        if (!textLift) return px
+        var s = px / pt
+        return s >= 20 ? px : Math.max(11, s + (20 - s) * textLift) * pt
+    }
     // a sheet's width: what it was made with, or what the window leaves it
     function fit(w) { return Math.min(w * u, gw * u - (upright ? 32 * pt : 96 * u)) }
     // the window in grid units (1920x1080 on a 16:9 screen, ~1630x770 on a phone): layouts that

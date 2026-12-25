@@ -50,7 +50,7 @@ Row {
                 // the spacing trails the last letter too: half of it back keeps the letters in the middle
                 anchors.horizontalCenterOffset: font.letterSpacing / 2
                 text: h.mode === "pad" ? String(h.look.value).toUpperCase() : h.look.value
-                font.family: Theme.display; font.pixelSize: 24 * h.u; font.weight: Font.Bold
+                font.family: Theme.display; font.pixelSize: Theme.fs(24 * h.u); font.weight: Font.Bold
                 font.letterSpacing: 0.8 * h.u
                 color: Qt.rgba(1, 1, 1, 0.85)
             }
@@ -74,7 +74,7 @@ Row {
                 visible: h.look.type === "letter"
                 anchors.centerIn: parent
                 text: h.look.type === "letter" ? h.look.value : ""
-                font.family: Theme.rounded; font.pixelSize: 26 * h.u; font.weight: Font.Bold
+                font.family: Theme.rounded; font.pixelSize: Theme.fs(26 * h.u); font.weight: Font.Bold
                 color: Qt.rgba(1, 1, 1, 0.9)
             }
             // a pad without its own labels: four dots, the one to press filled

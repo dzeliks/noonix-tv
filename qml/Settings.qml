@@ -715,7 +715,7 @@ FocusScope {
                     verticalAlignment: Text.AlignBottom
                     text: model.label
                     color: Theme.fg2
-                    font { family: Theme.display; pixelSize: 26 * settings.u; weight: Font.DemiBold }
+                    font { family: Theme.display; pixelSize: Theme.fs(26 * settings.u); weight: Font.DemiBold }
                 }
             }
             Component {
@@ -749,13 +749,13 @@ FocusScope {
                         Text {
                             text: model.label
                             color: Theme.fg
-                            font { family: Theme.display; pixelSize: 44 * br.u; weight: Font.Bold }
+                            font { family: Theme.display; pixelSize: Theme.fs(44 * br.u); weight: Font.Bold }
                         }
                         Text {
                             visible: model.value !== ""
                             text: qsTr("Version %1").arg(model.value)
                             color: br.foc ? Theme.fg2 : Theme.fg3
-                            font { family: Theme.text; pixelSize: 22 * br.u }
+                            font { family: Theme.text; pixelSize: Theme.fs(22 * br.u) }
                         }
                         Item { width: 1; height: 8 * br.u }
                         // "created by" in the ui's words, the name always as it's written
@@ -763,14 +763,14 @@ FocusScope {
                             textFormat: Text.StyledText
                             text: qsTr("Created by %1").arg("<b>aleksa.sh</b>")
                             color: br.foc ? Theme.fg : Theme.fg2
-                            font { family: Theme.text; pixelSize: 26 * br.u }
+                            font { family: Theme.text; pixelSize: Theme.fs(26 * br.u) }
                         }
                     }
                     Text {
                         anchors { right: parent.right; rightMargin: 40 * br.u; verticalCenter: parent.verticalCenter }
                         text: "›"
                         color: br.foc ? Theme.fg : Theme.fg2
-                        font { family: Theme.text; pixelSize: 34 * br.u }
+                        font { family: Theme.text; pixelSize: Theme.fs(34 * br.u) }
                     }
                     Pointer { id: brPt }
                 }

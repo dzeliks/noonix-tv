@@ -519,7 +519,7 @@ FocusScope {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: jumpFlash.side < 0 ? qsTr("%1 s back").arg(jumpFlash.secs) : qsTr("%1 s ahead").arg(jumpFlash.secs)
                 color: Theme.fg
-                font { family: Theme.text; pixelSize: 28 * osd.u; weight: Font.DemiBold; features: { "tnum": 1 } }
+                font { family: Theme.text; pixelSize: Theme.fs(28 * osd.u); weight: Font.DemiBold; features: { "tnum": 1 } }
                 layer.enabled: true
                 layer.effect: MultiEffect { shadowEnabled: true; shadowColor: Qt.rgba(0, 0, 0, 0.5); shadowBlur: 0.6 }
             }
@@ -570,7 +570,7 @@ FocusScope {
                 anchors.right: parent.right
                 text: Clock.hhmm
                 color: Theme.fg
-                font { family: Theme.rounded; pixelSize: 46 * osd.u; weight: Font.Bold }
+                font { family: Theme.rounded; pixelSize: Theme.fs(46 * osd.u); weight: Font.Bold }
             }
             Text {
                 id: osdEnds
@@ -579,7 +579,7 @@ FocusScope {
                 // follows seeks (position) and the clock: paused, the end moves on every minute
                 text: (Clock.minute, qsTr("Ends at %1").arg(Theme.endsAt(osd.dur - osd.pos)))
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 25 * osd.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(25 * osd.u); weight: Font.Medium }
             }
         }
 
@@ -615,7 +615,7 @@ FocusScope {
             Behavior on opacity { NumberAnimation { duration: 160 } }
             text: osd.item && osd.item.subtitle ? osd.item.subtitle : ""
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 30 * osd.u; weight: Font.DemiBold }
+            font { family: Theme.display; pixelSize: Theme.fs(30 * osd.u); weight: Font.DemiBold }
         }
 
         // seek bar at H-224, the times at H-180: air between them and the buttons
@@ -754,7 +754,7 @@ FocusScope {
                     anchors.centerIn: parent
                     text: osd.dur > 0 ? Theme.time(osd.dragging ? osd.dragT : barMa.mouseX / bar.width * osd.dur) : ""
                     color: Theme.fg
-                    font { family: Theme.text; pixelSize: 22 * osd.u; weight: Font.DemiBold; features: { "tnum": 1 } }
+                    font { family: Theme.text; pixelSize: Theme.fs(22 * osd.u); weight: Font.DemiBold; features: { "tnum": 1 } }
                 }
             }
             // scrub speed / held-seek jump, riding above the thumb
@@ -785,7 +785,7 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         text: osd.scrubLevel > 0 ? "×" + osd.scrubRate + "   " + Theme.time(osd.scrubT) : osd.bubble
                         color: Theme.fg
-                        font { family: Theme.text; pixelSize: 24 * osd.u; weight: Font.DemiBold; features: { "tnum": 1 } }
+                        font { family: Theme.text; pixelSize: Theme.fs(24 * osd.u); weight: Font.DemiBold; features: { "tnum": 1 } }
                     }
                 }
             }
@@ -797,19 +797,19 @@ FocusScope {
             Behavior on opacity { NumberAnimation { duration: 160 } }
             text: Theme.time(osd.timePos)
             color: Theme.fg2
-            font { family: Theme.text; pixelSize: 25 * osd.u; weight: Font.Medium; features: { "tnum": 1 } }
+            font { family: Theme.text; pixelSize: Theme.fs(25 * osd.u); weight: Font.Medium; features: { "tnum": 1 } }
         }
         Text {
             anchors { right: parent.right; rightMargin: Theme.sideMargin }
             y: parent.height - 180 * osd.u
             text: "-" + Theme.time(osd.dur - osd.timePos)
             color: Theme.fg2
-            font { family: Theme.text; pixelSize: 25 * osd.u; weight: Font.Medium; features: { "tnum": 1 } }
+            font { family: Theme.text; pixelSize: Theme.fs(25 * osd.u); weight: Font.Medium; features: { "tnum": 1 } }
         }
 
         // a narrow screen (phones): the capsule moves next to the left buttons, and where the row still
         // runs out of room the languages go short (EN), then every button goes without its label
-        TextMetrics { id: subM; font: Qt.font({ family: Theme.display, pixelSize: 27 * osd.u, weight: Font.DemiBold }); text: osd.subLabel }
+        TextMetrics { id: subM; font: Qt.font({ family: Theme.display, pixelSize: Theme.fs(27 * osd.u), weight: Font.DemiBold }); text: osd.subLabel }
         TextMetrics { id: audioM; font: subM.font; text: osd.audioLabel }
         TextMetrics { id: subC; font: subM.font; text: osd.subCode }
         TextMetrics { id: audioC; font: subM.font; text: osd.audioCode }
@@ -1039,14 +1039,14 @@ FocusScope {
             Text {
                 text: qsTr("Next Episode")
                 color: pill.foc ? Qt.rgba(0.1, 0.1, 0.12, 0.6) : Theme.fg2
-                font { family: Theme.text; pixelSize: 16 * osd.u; weight: Font.DemiBold }
+                font { family: Theme.text; pixelSize: Theme.fs(16 * osd.u); weight: Font.DemiBold }
             }
             Text {
                 width: parent.width
                 elide: Text.ElideRight
                 text: Player.next ? "S" + Player.next.season + " · E" + Player.next.episode + (Player.next.title ? "  " + Player.next.title : "") : ""
                 color: pill.foc ? Theme.focusFg : Theme.fg
-                font { family: Theme.display; pixelSize: 21 * osd.u; weight: Font.DemiBold }
+                font { family: Theme.display; pixelSize: Theme.fs(21 * osd.u); weight: Font.DemiBold }
             }
         }
         Text {
@@ -1056,7 +1056,7 @@ FocusScope {
             text: pill.label
             color: pill.foc ? Theme.focusFg : Theme.fg
             Behavior on color { ColorAnimation { duration: 140 } }
-            font { family: Theme.display; pixelSize: 29 * osd.u; weight: Font.DemiBold }
+            font { family: Theme.display; pixelSize: Theme.fs(29 * osd.u); weight: Font.DemiBold }
         }
         // its time, draining round the inside of the edge (like a card's undo)
         ShaderEffect {

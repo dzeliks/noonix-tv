@@ -30,6 +30,6 @@ Item {
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 46 * hud.u }
         text: hud.text
         color: Theme.fg
-        font { family: Theme.text; pixelSize: 27 * hud.u; weight: Font.Medium }
+        font { family: Theme.text; pixelSize: Theme.fs(27 * hud.u); weight: Font.Medium }
     }
 }

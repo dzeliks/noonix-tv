@@ -41,7 +41,7 @@ FocusScope {
             wrapMode: Text.WordWrap
             text: cf.title
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 64 * cf.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(64 * cf.u); weight: Font.Bold }
         }
         Item { width: 1; height: 26 * cf.u; visible: cf.detail !== "" }
         Text {
@@ -53,7 +53,7 @@ FocusScope {
             text: cf.detail
             color: Theme.fg2
             lineHeight: 1.15
-            font { family: Theme.text; pixelSize: 28 * cf.u }
+            font { family: Theme.text; pixelSize: Theme.fs(28 * cf.u) }
         }
         Item { width: 1; height: 56 * cf.u }
         Row {
@@ -62,7 +62,7 @@ FocusScope {
             spacing: 28 * cf.u
             // one width for both: the longer label decides
             readonly property real bw: Math.max(300 * cf.u, okM.advanceWidth + 120 * cf.u, noM.advanceWidth + 120 * cf.u)
-            TextMetrics { id: okM; text: cf.okText; font { family: Theme.display; pixelSize: 27 * cf.u; weight: Font.DemiBold } }
+            TextMetrics { id: okM; text: cf.okText; font { family: Theme.display; pixelSize: Theme.fs(27 * cf.u); weight: Font.DemiBold } }
             TextMetrics { id: noM; text: cf.noText; font: okM.font }
             GlassButton {
                 // no ok text: a notice with one button

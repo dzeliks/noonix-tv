@@ -55,7 +55,7 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         text: g.title
         color: Theme.fg2
-        font { family: Theme.display; pixelSize: 23 * g.u; weight: Font.DemiBold }
+        font { family: Theme.display; pixelSize: Theme.fs(23 * g.u); weight: Font.DemiBold }
     }
 
     Repeater {
@@ -115,14 +115,14 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: g.number || "–"
             color: g.number ? Theme.fg : Theme.fg3
-            font { family: Theme.display; pixelSize: 44 * g.u; weight: Font.Bold; features: { "tnum": 1 } }
+            font { family: Theme.display; pixelSize: Theme.fs(44 * g.u); weight: Font.Bold; features: { "tnum": 1 } }
         }
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: g.unit
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 19 * g.u }
+            font { family: Theme.text; pixelSize: Theme.fs(19 * g.u) }
         }
         Item {
             width: parent.width
@@ -131,7 +131,7 @@ Item {
                 anchors.centerIn: parent
                 text: g.note ? g.note : g.zone >= 0 ? g.zones[g.zone].label : g.waiting ? qsTr("Waiting") : g.measuring ? qsTr("Measuring…") : ""
                 color: g.zone >= 0 && g.lit && !g.note ? g.accent : g.zone >= 0 && !g.note ? Theme.fg : Theme.fg3
-                font { family: Theme.display; pixelSize: 24 * g.u; weight: g.zone >= 0 ? Font.Bold : Font.Medium }
+                font { family: Theme.display; pixelSize: Theme.fs(24 * g.u); weight: g.zone >= 0 ? Font.Bold : Font.Medium }
                 // the chosen one reads a touch larger
                 scale: g.decided && g.chosen ? 1.2 : 1
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }

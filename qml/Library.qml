@@ -92,7 +92,7 @@ FocusScope {
         x: Theme.margin; y: Theme.top(174)
         text: qsTr("Library")
         color: Theme.fg
-        font { family: Theme.display; pixelSize: 52 * library.u; weight: Font.Bold }
+        font { family: Theme.display; pixelSize: Theme.fs(52 * library.u); weight: Font.Bold }
     }
     Row {
         id: tabs
@@ -134,7 +134,7 @@ FocusScope {
         anchors { right: parent.right; rightMargin: Theme.sideMargin; verticalCenter: tabs.verticalCenter }
         text: library.offline ? qsTr("Trakt is unavailable · showing saved titles") : library.history ? qsTr("Recently watched") : ""
         color: Theme.fg3
-        font { family: Theme.text; pixelSize: 23 * library.u }
+        font { family: Theme.text; pixelSize: Theme.fs(23 * library.u) }
     }
     // off the grid (the tabs) the wheel still moves it
     function wheelScroll(w) { gridWheel.scroll(w) }
@@ -229,7 +229,7 @@ FocusScope {
                 : library.history ? qsTr("Your watched movies and episodes will appear here")
                 : library.files ? (Theme.android ? Theme.dev(qsTr("No videos from this device yet")) : qsTr("No videos from this PC yet")) : qsTr("Save something for later")
             color: Theme.fg2
-            font { family: Theme.display; pixelSize: 32 * library.u; weight: Font.Medium }
+            font { family: Theme.display; pixelSize: Theme.fs(32 * library.u); weight: Font.Medium }
         }
         Text {
             visible: !library.failed && !library.history
@@ -237,7 +237,7 @@ FocusScope {
             width: Math.min(implicitWidth, parent.width); wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
             text: library.files ? qsTr("Add the folders your movies and shows are in: Settings › Sources") : qsTr("Open a title's options and choose Add to Library")
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 24 * library.u }
+            font { family: Theme.text; pixelSize: Theme.fs(24 * library.u) }
         }
         GlassButton {
             id: retry

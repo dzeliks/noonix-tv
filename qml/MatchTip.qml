@@ -53,7 +53,7 @@ FocusScope {
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("How's this one?")
                 color: Theme.fg
-                font { family: Theme.display; pixelSize: 46 * tip.u; weight: Font.Bold }
+                font { family: Theme.display; pixelSize: Theme.fs(46 * tip.u); weight: Font.Bold }
             }
             Item { width: 1; height: (tip.tight ? 14 : 26) * tip.u }
             // the pointer: where to tap or click. keys: the key itself, as the remote, keyboard or pad has it
@@ -71,7 +71,7 @@ FocusScope {
                 text: Theme.mouse ? qsTr("Click the ? button while watching to say if the source and subtitles fit.")
                                   : qsTr("Tap the screen while watching, then the ? button, to say if the source and subtitles fit.")
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 27 * tip.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(27 * tip.u); weight: Font.Medium }
             }
             KeyHint {
                 id: hint
@@ -115,7 +115,7 @@ FocusScope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData.label
                                 color: Theme.fg
-                                font { family: Theme.text; pixelSize: 21 * tip.u; weight: Font.Medium }
+                                font { family: Theme.text; pixelSize: Theme.fs(21 * tip.u); weight: Font.Medium }
                             }
                         }
                     }
@@ -128,7 +128,7 @@ FocusScope {
                 wrapMode: Text.WordWrap
                 text: qsTr("What works is remembered for the next episodes.\nWhat doesn't gets fixed where you are.")
                 color: Theme.fg3
-                font { family: Theme.text; pixelSize: 22 * tip.u }
+                font { family: Theme.text; pixelSize: Theme.fs(22 * tip.u) }
             }
             // the buttons last, inside the card (beside it, they read as part of the video)
             Item { width: 1; height: (tip.tight ? 28 : 44) * tip.u }

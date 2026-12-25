@@ -147,7 +147,7 @@ Item {
             maximumLineCount: t.wrapLabel ? 99 : Theme.touch ? 2 : 1
             elide: t.wrapLabel ? Text.ElideNone : Text.ElideRight
             color: Theme.fg
-            font { family: Theme.text; pixelSize: 26 * t.u; weight: Font.Medium }
+            font { family: Theme.text; pixelSize: Theme.fs(26 * t.u); weight: Font.Medium }
         }
         Text {
             visible: t.detail !== ""
@@ -158,7 +158,7 @@ Item {
             maximumLineCount: t.lit || Theme.touch ? 8 : 2
             elide: Text.ElideRight
             color: t.lit ? Theme.fg2 : Theme.fg3
-            font { family: Theme.text; pixelSize: 20 * t.u }
+            font { family: Theme.text; pixelSize: Theme.fs(20 * t.u) }
         }
         Track {
             id: wideTrack
@@ -182,7 +182,7 @@ Item {
             anchors { right: track.visible ? track.left : parent.right; rightMargin: track.visible ? 24 * t.u : 0; verticalCenter: parent.verticalCenter }
             text: t.value
             color: t.lit ? Theme.fg : Theme.fg2
-            font { family: Theme.text; pixelSize: 24 * t.u }
+            font { family: Theme.text; pixelSize: Theme.fs(24 * t.u) }
         }
         Rectangle {
             id: dt
@@ -204,7 +204,7 @@ Item {
             anchors { right: sw.visible ? sw.left : parent.right; rightMargin: sw.visible ? 18 * t.u : 0; verticalCenter: parent.verticalCenter }
             width: 40 * t.u; height: width; radius: width / 2
             color: Theme.accent
-            Text { anchors.centerIn: parent; text: t.badge; color: "white"; font { family: Theme.rounded; pixelSize: 22 * t.u; weight: Font.Bold } }
+            Text { anchors.centerIn: parent; text: t.badge; color: "white"; font { family: Theme.rounded; pixelSize: Theme.fs(22 * t.u); weight: Font.Bold } }
         }
         Rectangle {
             id: sw

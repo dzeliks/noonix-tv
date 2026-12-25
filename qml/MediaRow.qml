@@ -292,6 +292,6 @@ FocusScope {
         y: list.y + 40 * row.u
         text: qsTr("Nothing here yet")
         color: Theme.fg3
-        font { family: Theme.text; pixelSize: 24 * row.u }
+        font { family: Theme.text; pixelSize: Theme.fs(24 * row.u) }
     }
 }

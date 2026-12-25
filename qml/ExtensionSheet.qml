@@ -118,14 +118,14 @@ FocusScope {
             text: sheet.mode === "preview" ? (sheet.isAddon ? qsTr("Add this addon?") : qsTr("Add this extension?")) : ""
             visible: text !== ""
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 26 * sheet.u; weight: Font.Medium }
+            font { family: Theme.text; pixelSize: Theme.fs(26 * sheet.u); weight: Font.Medium }
         }
         Text {
             width: parent.width
             text: sheet.info ? sheet.info.name || "" : ""
             elide: Text.ElideRight
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 60 * sheet.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(60 * sheet.u); weight: Font.Bold }
         }
         Column {
             width: parent.width
@@ -140,7 +140,7 @@ FocusScope {
                     elide: Text.ElideRight
                     color: index === 0 && sheet.info && sheet.info.description ? Theme.fg : Theme.fg2
                     lineHeight: 1.12
-                    font { family: Theme.text; pixelSize: 29 * sheet.u }
+                    font { family: Theme.text; pixelSize: Theme.fs(29 * sheet.u) }
                 }
             }
         }
@@ -150,7 +150,7 @@ FocusScope {
             text: qsTr("Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch.")
             wrapMode: Text.Wrap
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 24 * sheet.u }
+            font { family: Theme.text; pixelSize: Theme.fs(24 * sheet.u) }
         }
         Item { width: 1; height: 4 * sheet.u }
         Row {

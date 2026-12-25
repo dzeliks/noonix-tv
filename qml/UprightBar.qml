@@ -133,7 +133,7 @@ Item {
                         elide: Text.ElideRight
                         text: tab.modelData.label
                         color: tab.on ? Theme.fg : Theme.fg2
-                        font { family: Theme.text; pixelSize: 10.5 * bar.pt; weight: Font.DemiBold }
+                        font { family: Theme.text; pixelSize: 11 * bar.pt; weight: Font.DemiBold }
                     }
                 }
                 Pointer { okKey: false; takesFocus: false; tick: "select"; onTapped: bar.chosen(tab.modelData.id) }

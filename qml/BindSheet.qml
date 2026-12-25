@@ -119,7 +119,7 @@ FocusScope {
             Text {
                 text: bs.title
                 color: Theme.fg
-                font { family: Theme.display; pixelSize: 40 * bs.u; weight: Font.Bold }
+                font { family: Theme.display; pixelSize: Theme.fs(40 * bs.u); weight: Font.Bold }
             }
             Text {
                 width: parent.width
@@ -128,7 +128,7 @@ FocusScope {
                 text: bs.waiting >= 0 ? (bs.side === "pad" ? qsTr("Press a button on the controller") : qsTr("Press a key, Esc leaves it as it is"))
                                       : qsTr("Up to three for this action")
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 24 * bs.u }
+                font { family: Theme.text; pixelSize: Theme.fs(24 * bs.u) }
             }
             Row {
                 spacing: 20 * bs.u
@@ -167,14 +167,14 @@ FocusScope {
                                 elide: Text.ElideRight
                                 text: cell.wait ? "…" : cell.name || "–"
                                 color: cell.foc && !cell.wait ? Theme.focusFg : cell.name ? Theme.fg : Theme.fg3
-                                font { family: Theme.display; pixelSize: 32 * bs.u; weight: Font.DemiBold }
+                                font { family: Theme.display; pixelSize: Theme.fs(32 * bs.u); weight: Font.DemiBold }
                             }
                             Text {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 text: cell.wait ? qsTr("Waiting…") : qsTr("Slot %1").arg(cell.index + 1)
                                 color: cell.foc && !cell.wait ? Qt.rgba(0.1, 0.1, 0.12, 0.6) : Theme.fg3
-                                font { family: Theme.text; pixelSize: 20 * bs.u }
+                                font { family: Theme.text; pixelSize: Theme.fs(20 * bs.u) }
                             }
                         }
                         Pointer {

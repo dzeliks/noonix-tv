@@ -443,7 +443,7 @@ FocusScope {
                         text: page.episodeShown ? epHead + (epTitle && titleFits ? "  ·  " + epTitle : "")
                                                 : page.details ? page.details.tagline || "" : ""
                         color: Theme.fg
-                        font { family: Theme.display; pixelSize: 26 * page.u; weight: Font.DemiBold }
+                        font { family: Theme.display; pixelSize: Theme.fs(26 * page.u); weight: Font.DemiBold }
                     }
                     // the plot sits on the starring line and grows up; past seven lines (fewer on a phone with episodes) it
                     // scrolls slowly inside its box and comes back
@@ -489,7 +489,7 @@ FocusScope {
                                 text: !titled ? plain : "<b>" + Theme.escapeHtml(tagLine.epTitle) + "</b>" + (plain ? "<br>" + Theme.escapeHtml(plain) : "")
                                 color: Theme.fg
                                 opacity: 0.86
-                                font { family: Theme.text; pixelSize: 24 * page.u }
+                                font { family: Theme.text; pixelSize: Theme.fs(24 * page.u) }
                                 lineHeight: 1.16
                                 wrapMode: Text.WordWrap
                             }
@@ -568,7 +568,7 @@ FocusScope {
                         visible: text !== ""
                         elide: Text.ElideRight
                         color: Theme.meta
-                        font { family: Theme.text; pixelSize: 21 * page.u }
+                        font { family: Theme.text; pixelSize: Theme.fs(21 * page.u) }
                         text: {
                             var c = page.details && page.details.cast ? page.details.cast.slice(0, 4).map(function (p) { return p.name }) : []
                             return c.length ? qsTr("Starring %1").arg(c.join(", ")) : ""
@@ -590,7 +590,7 @@ FocusScope {
                         visible: text !== ""
                         elide: Text.ElideRight
                         color: Theme.meta
-                        font { family: Theme.text; pixelSize: 21 * page.u; weight: Font.Medium }
+                        font { family: Theme.text; pixelSize: Theme.fs(21 * page.u); weight: Font.Medium }
                         text: page.aboutLine
                     }
                 }
@@ -679,7 +679,7 @@ FocusScope {
                         TextMetrics {
                             id: infoWord
                             text: qsTr("Info")
-                            font { family: Theme.display; pixelSize: 27 * page.bu; weight: Font.DemiBold }
+                            font { family: Theme.display; pixelSize: Theme.fs(27 * page.bu); weight: Font.DemiBold }
                         }
                         enabled: !!page.details
                         opacity: page.details ? 1 : 0.5
@@ -727,7 +727,7 @@ FocusScope {
                         anchors.centerIn: parent
                         text: !modelData.name || /^Season \d+$/.test(modelData.name) ? qsTr("Season %1").arg(modelData.number) : modelData.name
                         color: parent.lit ? Theme.focusFg : parent.sel ? Theme.fg : Theme.fg2
-                        font { family: Theme.display; pixelSize: 25 * page.bu; weight: Font.DemiBold }
+                        font { family: Theme.display; pixelSize: Theme.fs(25 * page.bu); weight: Font.DemiBold }
                     }
                 }
                 Row {
@@ -917,7 +917,7 @@ FocusScope {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: qsTr("Next Season")
                                 color: Theme.touch ? Theme.fg : nextTile.ink
-                                font { family: Theme.text; pixelSize: 26 * page.u; weight: Font.DemiBold }
+                                font { family: Theme.text; pixelSize: Theme.fs(26 * page.u); weight: Font.DemiBold }
                             }
                         }
                         Pointer { id: nextPt; okKey: false; takesFocus: false; sinks: !Theme.touch; tick: "soft"; onTapped: page.stepSeason(1) }

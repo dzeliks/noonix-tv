@@ -74,7 +74,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: toast.text
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 28 * toast.u; weight: Font.Medium }
+            font { family: Theme.display; pixelSize: Theme.fs(28 * toast.u); weight: Font.Medium }
         }
         KeyHint {
             visible: toast.action !== ""

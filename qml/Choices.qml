@@ -52,7 +52,7 @@ FocusScope {
                 text: ch.title
                 color: Theme.fg
                 wrapMode: Text.WordWrap
-                font { family: Theme.display; pixelSize: 36 * ch.u; weight: Font.Bold }
+                font { family: Theme.display; pixelSize: Theme.fs(36 * ch.u); weight: Font.Bold }
             }
             Text {
                 id: detailText
@@ -63,7 +63,7 @@ FocusScope {
                 text: ch.detail
                 color: Theme.fg2
                 wrapMode: Text.WordWrap
-                font { family: Theme.text; pixelSize: 23 * ch.u }
+                font { family: Theme.text; pixelSize: Theme.fs(23 * ch.u) }
             }
             ListView {
                 id: list

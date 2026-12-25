@@ -58,7 +58,7 @@ FocusScope {
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("Get yt-dlp")
                 color: Theme.fg
-                font { family: Theme.display; pixelSize: 46 * yc.u; weight: Font.Bold }
+                font { family: Theme.display; pixelSize: Theme.fs(46 * yc.u); weight: Font.Bold }
             }
             Item { width: 1; height: 14 * yc.u }
             Text {
@@ -67,7 +67,7 @@ FocusScope {
                 wrapMode: Text.WordWrap
                 text: qsTr("A free tool that lets Noonix TV play trailers here, in its own player like an episode, instead of in your browser.")
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 27 * yc.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(27 * yc.u); weight: Font.Medium }
             }
             Item { width: 1; height: 36 * yc.u }
             Text {
@@ -79,7 +79,7 @@ FocusScope {
                     : yc.cmds.length > 1 ? qsTr("Open a terminal and run these, one after the other:")
                     : qsTr("Open a terminal, type this and press Enter:")
                 color: Theme.fg
-                font { family: Theme.text; pixelSize: 27 * yc.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(27 * yc.u); weight: Font.Medium }
             }
             Repeater {
                 model: yc.cmds
@@ -99,7 +99,7 @@ FocusScope {
                             anchors.centerIn: parent
                             text: modelData
                             color: Theme.fg
-                            font { family: "monospace"; pixelSize: 27 * yc.u }
+                            font { family: "monospace"; pixelSize: Theme.fs(27 * yc.u) }
                         }
                     }
                 }
@@ -112,7 +112,7 @@ FocusScope {
                 wrapMode: Text.WordWrap
                 text: qsTr("Then play a trailer again: no restart needed.")
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 24 * yc.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(24 * yc.u); weight: Font.Medium }
             }
             Item { width: 1; height: btns.side ? 0 : 38 * yc.u }
             SideButtons {

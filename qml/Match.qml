@@ -75,21 +75,21 @@ FocusScope {
         Text {
             text: qsTr("How's this one?")
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 30 * sheet.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(30 * sheet.u); weight: Font.Bold }
         }
         Text {
             width: parent.width
             elide: Text.ElideRight
             text: !sheet.info ? " " : sheet.info.release.label || qsTr("This source")
             color: Theme.fg2
-            font { family: Theme.text; pixelSize: 21 * sheet.u; weight: Font.Medium }
+            font { family: Theme.text; pixelSize: Theme.fs(21 * sheet.u); weight: Font.Medium }
         }
         Text {
             width: parent.width
             elide: Text.ElideRight
             text: !sheet.info ? " " : !sheet.subOn ? qsTr("Subtitles off") : sheet.subLine(sheet.info.sub)
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 20 * sheet.u }
+            font { family: Theme.text; pixelSize: Theme.fs(20 * sheet.u) }
         }
     }
     ListView {
@@ -134,14 +134,14 @@ FocusScope {
                     elide: Text.ElideRight
                     text: line.l.label || ""
                     color: Theme.fg
-                    font { family: Theme.text; pixelSize: 26 * sheet.u; weight: Font.Medium }
+                    font { family: Theme.text; pixelSize: Theme.fs(26 * sheet.u); weight: Font.Medium }
                 }
                 Text {
                     width: parent.width
                     elide: Text.ElideRight
                     text: line.l.detail || ""
                     color: line.foc ? Theme.fg2 : Theme.fg3
-                    font { family: Theme.text; pixelSize: 20 * sheet.u }
+                    font { family: Theme.text; pixelSize: Theme.fs(20 * sheet.u) }
                 }
             }
             Pointer {

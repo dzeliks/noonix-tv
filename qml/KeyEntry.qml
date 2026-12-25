@@ -145,7 +145,7 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             text: ke.title
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 40 * ke.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(40 * ke.u); weight: Font.Bold }
         }
         Text {
             width: parent.width
@@ -157,7 +157,7 @@ FocusScope {
             elide: Text.ElideRight
             text: ke.hint
             color: Theme.fg2
-            font { family: Theme.text; pixelSize: 24 * ke.u }
+            font { family: Theme.text; pixelSize: Theme.fs(24 * ke.u) }
         }
         Rectangle {
             width: parent.width
@@ -196,7 +196,7 @@ FocusScope {
             Appear { target: statusLine; key: statusLine.text }
             text: ke.status
             color: ke.ok ? "#30D158" : ke.busy ? Theme.fg2 : "#FF9F0A"
-            font { family: Theme.text; pixelSize: 24 * ke.u; weight: Font.Medium }
+            font { family: Theme.text; pixelSize: Theme.fs(24 * ke.u); weight: Font.Medium }
         }
         FocusScope {
             id: keys
@@ -267,7 +267,7 @@ FocusScope {
                 wrapMode: Text.Wrap
                 text: qsTr("Or type it on your phone: scan the code, or open %1").arg(ke.phoneAddress.replace("/", "\u200B/"))
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 22 * ke.u }
+                font { family: Theme.text; pixelSize: Theme.fs(22 * ke.u) }
             }
         }
         Text {
@@ -279,7 +279,7 @@ FocusScope {
             text: ke.mode === "osk" ? qsTr("A real keyboard works too, and Ctrl+V pastes. Back closes this.")
                                     : qsTr("Ctrl+V pastes, Enter is done, Esc closes this.")
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 22 * ke.u }
+            font { family: Theme.text; pixelSize: Theme.fs(22 * ke.u) }
         }
     }
     // the phone's way in: a code big enough to read from the sofa (about a quarter of the screen's height)
@@ -304,7 +304,7 @@ FocusScope {
                 wrapMode: Text.Wrap
                 text: qsTr("Or type it on your phone")
                 color: Theme.fg
-                font { family: Theme.display; pixelSize: 30 * ke.u; weight: Font.Bold }
+                font { family: Theme.display; pixelSize: Theme.fs(30 * ke.u); weight: Font.Bold }
             }
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -328,7 +328,7 @@ FocusScope {
                 wrapMode: Text.Wrap
                 text: qsTr("Scan it with the camera, or open")
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 22 * ke.u }
+                font { family: Theme.text; pixelSize: Theme.fs(22 * ke.u) }
             }
             Text {
                 width: parent.width
@@ -337,7 +337,7 @@ FocusScope {
                 // too long for a line (an ipv6 home): it breaks before the code, never inside it
                 text: ke.phoneAddress.replace("/", "\u200B/")
                 color: Theme.fg
-                font { family: Theme.text; pixelSize: 24 * ke.u; weight: Font.DemiBold }
+                font { family: Theme.text; pixelSize: Theme.fs(24 * ke.u); weight: Font.DemiBold }
             }
         }
     }

@@ -464,21 +464,21 @@ FocusScope {
             visible: !setup.termsOnly
             text: qsTr("Step %1 of %2").arg(setup.step + 1).arg(setup.steps.length)
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 23 * setup.u; weight: Font.Medium }
+            font { family: Theme.text; pixelSize: Theme.fs(23 * setup.u); weight: Font.Medium }
         }
         Text {
             width: parent.width
             text: setup.title[setup.name] || ""
             color: Theme.fg
             wrapMode: Text.WordWrap
-            font { family: Theme.display; pixelSize: 56 * setup.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(56 * setup.u); weight: Font.Bold }
         }
         Text {
             width: parent.width
             text: setup.blurb[setup.name] || ""
             color: Theme.fg2
             wrapMode: Text.WordWrap
-            font { family: Theme.text; pixelSize: 28 * setup.u }
+            font { family: Theme.text; pixelSize: Theme.fs(28 * setup.u) }
         }
         Item { width: 1; height: 8 * setup.u }
         Item {
@@ -528,7 +528,7 @@ FocusScope {
                             verticalAlignment: Text.AlignBottom
                             text: modelData.label
                             color: Theme.fg2
-                            font { family: Theme.display; pixelSize: 26 * setup.u; weight: Font.DemiBold }
+                            font { family: Theme.display; pixelSize: Theme.fs(26 * setup.u); weight: Font.DemiBold }
                         }
                     }
                     Component {
@@ -581,7 +581,7 @@ FocusScope {
                         wrapMode: Text.WordWrap
                         color: index === 2 ? Theme.fg3 : Theme.fg2
                         lineHeight: 1.12
-                        font { family: Theme.text; pixelSize: (index === 2 ? 24 : 28) * setup.u }
+                        font { family: Theme.text; pixelSize: Theme.fs((index === 2 ? 24 : 28) * setup.u) }
                     }
                 }
             }
@@ -603,7 +603,7 @@ FocusScope {
                         : qsTr("On your phone, open %1 and enter").arg(setup.code.verification_url)
                     TapHandler { enabled: parent.here && !!setup.code; onTapped: Qt.openUrlExternally(setup.code.verification_url) }
                     color: Theme.fg2
-                    font { family: Theme.text; pixelSize: 27 * setup.u }
+                    font { family: Theme.text; pixelSize: Theme.fs(27 * setup.u) }
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -611,7 +611,7 @@ FocusScope {
                     anchors.horizontalCenterOffset: font.letterSpacing / 2
                     text: setup.code ? setup.code.user_code : ""
                     color: Theme.fg
-                    font { family: Theme.rounded; pixelSize: 84 * setup.u; weight: Font.Bold; letterSpacing: 8 * setup.u }
+                    font { family: Theme.rounded; pixelSize: Theme.fs(84 * setup.u); weight: Font.Bold; letterSpacing: 8 * setup.u }
                 }
                 Spinner { anchors.horizontalCenter: parent.horizontalCenter; width: 44 * setup.u; height: width; running: !!setup.code }
             }

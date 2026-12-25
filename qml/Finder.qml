@@ -99,7 +99,7 @@ FocusScope {
             text: !f.target || f.target.kind === "movie" || !f.target.season ? ""
                 : "S" + f.target.season + " · E" + f.target.episode + (f.episodeTitle ? "  " + f.episodeTitle : "")
             color: Theme.fg2
-            font { family: Theme.display; pixelSize: 26 * f.u; weight: Font.DemiBold }
+            font { family: Theme.display; pixelSize: Theme.fs(26 * f.u); weight: Font.DemiBold }
         }
         Item { width: 1; height: 14 * f.u }
         Spinner {
@@ -115,7 +115,7 @@ FocusScope {
             Appear { target: statusLine; key: statusLine.text }
             text: f.status
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 29 * f.u; weight: Font.DemiBold }
+            font { family: Theme.display; pixelSize: Theme.fs(29 * f.u); weight: Font.DemiBold }
         }
         Text {
             width: parent.width
@@ -126,7 +126,7 @@ FocusScope {
             Appear { target: detailLine; key: detailLine.text }
             text: f.detail
             color: Theme.fg2
-            font { family: Theme.text; pixelSize: 23 * f.u; weight: Font.Medium }
+            font { family: Theme.text; pixelSize: Theme.fs(23 * f.u); weight: Font.Medium }
         }
     }
 }

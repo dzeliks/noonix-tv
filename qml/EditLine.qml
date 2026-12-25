@@ -21,7 +21,7 @@ TextInput {
     color: Theme.fg
     selectionColor: Qt.rgba(1, 1, 1, 0.32)
     selectedTextColor: "white"
-    font { family: Theme.display; pixelSize: size; weight: Font.Medium }
+    font { family: Theme.display; pixelSize: Theme.fs(size); weight: Font.Medium }
     onTextEdited: if (text !== value) edited(text)
     onValueChanged: if (text !== value) text = value
     Component.onCompleted: text = value

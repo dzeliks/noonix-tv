@@ -89,7 +89,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: b.text
                 color: b.ink
-                font { family: Theme.display; pixelSize: 27 * b.u; weight: Font.DemiBold }
+                font { family: Theme.display; pixelSize: Theme.fs(27 * b.u); weight: Font.DemiBold }
             }
         }
     }

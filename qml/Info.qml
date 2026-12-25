@@ -161,7 +161,7 @@ FocusScope {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: qsTr("Trailer")
                                 color: "white"
-                                font { family: Theme.display; pixelSize: 28 * info.u; weight: Font.DemiBold }
+                                font { family: Theme.display; pixelSize: Theme.fs(28 * info.u); weight: Font.DemiBold }
                             }
                         }
                         Pointer {
@@ -179,7 +179,7 @@ FocusScope {
                         text: info.d ? info.d.title || "" : ""
                         color: Theme.fg
                         wrapMode: Text.WordWrap
-                        font { family: Theme.display; pixelSize: 56 * info.u; weight: Font.Bold }
+                        font { family: Theme.display; pixelSize: Theme.fs(56 * info.u); weight: Font.Bold }
                     }
                     MetaLine {
                         item: info.d
@@ -192,7 +192,7 @@ FocusScope {
                         text: info.d && info.d.tagline ? info.d.tagline : ""
                         color: Theme.fg2
                         wrapMode: Text.WordWrap
-                        font { family: Theme.text; pixelSize: 26 * info.u; italic: true }
+                        font { family: Theme.text; pixelSize: Theme.fs(26 * info.u); italic: true }
                     }
                     Text {
                         width: parent.width
@@ -201,7 +201,7 @@ FocusScope {
                         color: Theme.fg
                         wrapMode: Text.WordWrap
                         lineHeight: 1.15
-                        font { family: Theme.text; pixelSize: 27 * info.u }
+                        font { family: Theme.text; pixelSize: Theme.fs(27 * info.u) }
                     }
                 }
             }
@@ -214,7 +214,7 @@ FocusScope {
                 Text {
                     text: qsTr("Cast")
                     color: Theme.fg
-                    font { family: Theme.display; pixelSize: 34 * info.u; weight: Font.Bold }
+                    font { family: Theme.display; pixelSize: Theme.fs(34 * info.u); weight: Font.Bold }
                 }
                 ListView {
                     id: castList
@@ -250,7 +250,7 @@ FocusScope {
                                 visible: !photo.ready
                                 text: (person.modelData.name || "").split(" ").map(function (w) { return w.charAt(0) }).slice(0, 2).join("")
                                 color: Theme.fg2
-                                font { family: Theme.display; pixelSize: 44 * info.u; weight: Font.DemiBold }
+                                font { family: Theme.display; pixelSize: Theme.fs(44 * info.u); weight: Font.DemiBold }
                             }
                             Art {
                                 id: photo
@@ -271,7 +271,7 @@ FocusScope {
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
-                            font { family: Theme.text; pixelSize: 22 * info.u; weight: Font.Medium }
+                            font { family: Theme.text; pixelSize: Theme.fs(22 * info.u); weight: Font.Medium }
                         }
                         Text {
                             anchors { top: pname.bottom; topMargin: 4 * info.u; horizontalCenter: parent.horizontalCenter }
@@ -282,7 +282,7 @@ FocusScope {
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
-                            font { family: Theme.text; pixelSize: 19 * info.u }
+                            font { family: Theme.text; pixelSize: Theme.fs(19 * info.u) }
                         }
                         Pointer {
                             id: pPt
@@ -301,7 +301,7 @@ FocusScope {
                 Text {
                     text: qsTr("Details")
                     color: Theme.fg
-                    font { family: Theme.display; pixelSize: 34 * info.u; weight: Font.Bold }
+                    font { family: Theme.display; pixelSize: Theme.fs(34 * info.u); weight: Font.Bold }
                 }
                 Grid {
                     id: factGrid
@@ -318,14 +318,14 @@ FocusScope {
                             Text {
                                 text: modelData.label
                                 color: Theme.fg3
-                                font { family: Theme.text; pixelSize: 20 * info.u; weight: Font.Medium }
+                                font { family: Theme.text; pixelSize: Theme.fs(20 * info.u); weight: Font.Medium }
                             }
                             Text {
                                 width: parent.width
                                 text: modelData.value
                                 color: Theme.fg
                                 wrapMode: Text.WordWrap
-                                font { family: Theme.text; pixelSize: 25 * info.u }
+                                font { family: Theme.text; pixelSize: Theme.fs(25 * info.u) }
                             }
                         }
                     }

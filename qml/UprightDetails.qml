@@ -175,7 +175,7 @@ Item {
                     width: parent.width
                     elide: Text.ElideRight
                     color: Theme.meta
-                    font { family: Theme.text; pixelSize: 12.5 * up.pt; weight: Font.Medium }
+                    font { family: Theme.text; pixelSize: 13 * up.pt; weight: Font.Medium }
                     text: up.host.aboutLine
                 }
             }
@@ -277,7 +277,7 @@ Item {
                                 visible: text !== ""
                                 text: [ep.e.runtime ? Theme.runtime(ep.e.runtime) : "", ep.e.airDate ? Qt.formatDate(new Date(ep.e.airDate), "d MMM yyyy") : ""].filter(function (x) { return x }).join("  ·  ")
                                 color: Theme.fg3
-                                font { family: Theme.text; pixelSize: 12 * up.pt }
+                                font { family: Theme.text; pixelSize: 13 * up.pt }
                             }
                             Text {
                                 width: parent.width
@@ -287,7 +287,7 @@ Item {
                                 wrapMode: Text.WordWrap
                                 maximumLineCount: 2
                                 elide: Text.ElideRight
-                                font { family: Theme.text; pixelSize: 12 * up.pt }
+                                font { family: Theme.text; pixelSize: 13 * up.pt }
                             }
                         }
                         // a tap plays it, holding it shows its sources
@@ -338,8 +338,8 @@ Item {
                             }
                         }
                         Item { width: 1; height: 3 * up.pt }
-                        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: p.name || ""; color: Theme.fg; font { family: Theme.text; pixelSize: 12 * up.pt; weight: Font.DemiBold } }
-                        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: p.role || ""; color: Theme.fg3; font { family: Theme.text; pixelSize: 11 * up.pt } }
+                        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: p.name || ""; color: Theme.fg; font { family: Theme.text; pixelSize: 13 * up.pt; weight: Font.DemiBold } }
+                        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: p.role || ""; color: Theme.fg3; font { family: Theme.text; pixelSize: 12 * up.pt } }
                     }
                 }
             }

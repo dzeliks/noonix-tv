@@ -156,7 +156,7 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             text: pa.editId ? qsTr("Edit Profile") : qsTr("New Profile")
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 40 * pa.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(40 * pa.u); weight: Font.Bold }
         }
         Avatar {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -215,7 +215,7 @@ FocusScope {
                         anchors.centerIn: parent
                         text: "+"
                         color: Theme.fg
-                        font { family: Theme.text; pixelSize: 40 * pa.u; weight: Font.Medium }
+                        font { family: Theme.text; pixelSize: Theme.fs(40 * pa.u); weight: Font.Medium }
                     }
                 }
                 Rectangle {
@@ -337,7 +337,7 @@ FocusScope {
                                               : Theme.say(qsTr("Up to pick a colour."), qsTr("Tap a colour above."), qsTr("Click a colour above.")))
                 : Theme.say(qsTr("Up to pick a colour or a picture. Pictures: PNG or JPG files in %1"), "", qsTr("Click a colour or a picture above. Pictures: PNG or JPG files in %1")).arg(pa.dir)
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 22 * pa.u }
+            font { family: Theme.text; pixelSize: Theme.fs(22 * pa.u) }
         }
     }
 }

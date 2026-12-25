@@ -161,7 +161,7 @@ FocusScope {
             Text {
                 text: qsTr("Speed check")
                 color: Theme.fg
-                font { family: Theme.display; pixelSize: 36 * sc.u; weight: Font.Bold }
+                font { family: Theme.display; pixelSize: Theme.fs(36 * sc.u); weight: Font.Bold }
             }
             Row {
                 topPadding: 26 * sc.u
@@ -213,7 +213,7 @@ FocusScope {
                         horizontalAlignment: Text.AlignHCenter
                         text: sc.headline ? qsTr("You can watch up to %1").arg(sc.headline) : " "
                         color: Theme.fg
-                        font { family: Theme.display; pixelSize: 30 * sc.u; weight: Font.Bold }
+                        font { family: Theme.display; pixelSize: Theme.fs(30 * sc.u); weight: Font.Bold }
                     }
                     Text {
                         width: parent.width
@@ -226,7 +226,7 @@ FocusScope {
                                                        : qsTr("No internet, so it follows the device. Change it any time in Settings › Sources"))
                             : qsTr("You can change the picture quality any time in Settings › Sources")
                         color: Theme.fg3
-                        font { family: Theme.text; pixelSize: 19 * sc.u }
+                        font { family: Theme.text; pixelSize: Theme.fs(19 * sc.u) }
                     }
                     // the offer, under what it's about
                     Item {

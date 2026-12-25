@@ -203,7 +203,7 @@ FocusScope {
                     horizontalAlignment: Text.AlignHCenter
                     text: Theme.signedSecs(Player.subDelay)
                     color: tm.low && !Theme.pointing ? Theme.fg2 : Theme.fg
-                    font { family: Theme.rounded; pixelSize: 54 * tm.u; weight: Font.Bold; features: { "tnum": 1 } }
+                    font { family: Theme.rounded; pixelSize: Theme.fs(54 * tm.u); weight: Font.Bold; features: { "tnum": 1 } }
                 }
                 RoundButton {
                     anchors.verticalCenter: parent.verticalCenter
@@ -221,7 +221,7 @@ FocusScope {
                 text: tm.detail
                 color: tm.note !== "" ? Theme.accent : Theme.fg2
                 wrapMode: Text.WordWrap
-                font { family: Theme.text; pixelSize: 24 * tm.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(24 * tm.u); weight: Font.Medium }
             }
             // by ear: the line before, then the one to listen for
             Text {
@@ -233,7 +233,7 @@ FocusScope {
                 wrapMode: Text.WordWrap
                 maximumLineCount: 1
                 elide: Text.ElideRight
-                font { family: Theme.text; pixelSize: 25 * tm.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(25 * tm.u); weight: Font.Medium }
             }
             Text {
                 visible: tm.ear
@@ -246,7 +246,7 @@ FocusScope {
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
-                font { family: Theme.rounded; pixelSize: 40 * tm.u; weight: Font.Bold }
+                font { family: Theme.rounded; pixelSize: Theme.fs(40 * tm.u); weight: Font.Bold }
             }
             Text {
                 visible: tm.ear
@@ -258,7 +258,7 @@ FocusScope {
                                 qsTr("When you hear them say the highlighted line, click Heard It"))
                 color: Theme.fg2
                 wrapMode: Text.WordWrap
-                font { family: Theme.text; pixelSize: 24 * tm.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(24 * tm.u); weight: Font.Medium }
             }
             Item { width: 1; height: 20 * tm.u }
             Row {
@@ -287,7 +287,7 @@ FocusScope {
                     : tm.low ? qsTr("◀ ▶  choose     OK  press     ▲  timing")
                     : qsTr("◀ ▶  0.1 s (hold: faster)     OK  save     ▼  more")
                 color: Theme.fg3
-                font { family: Theme.text; pixelSize: 19 * tm.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(19 * tm.u); weight: Font.Medium }
             }
         }
     }

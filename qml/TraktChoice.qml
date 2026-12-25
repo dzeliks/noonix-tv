@@ -73,13 +73,13 @@ FocusScope {
                 text: qsTr("This profile already has a history")
                 wrapMode: Text.WordWrap
                 color: Theme.fg
-                font { family: Theme.display; pixelSize: 42 * tc.u; weight: Font.Bold }
+                font { family: Theme.display; pixelSize: Theme.fs(42 * tc.u); weight: Font.Bold }
             }
             Text {
                 width: parent.width
                 text: tc.summary
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 27 * tc.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(27 * tc.u); weight: Font.Medium }
             }
             Item { width: 1; height: 10 * tc.u }
             ListView {
@@ -111,7 +111,7 @@ FocusScope {
                 topPadding: 8 * tc.u
                 text: tc.busy ? qsTr("Sending it to Trakt…") : qsTr("Back changes nothing")
                 color: Theme.fg3
-                font { family: Theme.text; pixelSize: 22 * tc.u }
+                font { family: Theme.text; pixelSize: Theme.fs(22 * tc.u) }
             }
         }
     }

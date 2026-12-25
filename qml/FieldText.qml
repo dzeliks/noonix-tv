@@ -19,7 +19,7 @@ Item {
         text: f.text.length ? (f.secret ? "•".repeat(f.text.length) : f.text) : f.placeholder
         color: f.text.length ? Theme.fg : Theme.fg3
         elide: Text.ElideLeft
-        font { family: Theme.display; pixelSize: f.size; weight: Font.Medium }
+        font { family: Theme.display; pixelSize: Theme.fs(f.size); weight: Font.Medium }
     }
     Rectangle {
         id: caret

@@ -142,14 +142,14 @@ FocusScope {
                 Text {
                     text: picker.caption
                     color: Theme.fg3
-                    font { family: Theme.text; pixelSize: 26 * picker.u; weight: Font.Medium }
+                    font { family: Theme.text; pixelSize: Theme.fs(26 * picker.u); weight: Font.Medium }
                 }
                 Text {
                     width: parent.width
                     text: picker.adding ? qsTr("Add a network share") : picker.view.path ? picker.view.name : picker.files.length ? qsTr("Where is it?") : qsTr("Where are your videos?")
                     elide: Text.ElideRight
                     color: Theme.fg
-                    font { family: Theme.display; pixelSize: 60 * picker.u; weight: Font.Bold }
+                    font { family: Theme.display; pixelSize: Theme.fs(60 * picker.u); weight: Font.Bold }
                 }
             }
         }
@@ -169,7 +169,7 @@ FocusScope {
                 text: picker.adding ? qsTr("What kind of server is it?") : picker.view.label || ""
                 elide: Text.ElideMiddle
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 28 * picker.u }
+                font { family: Theme.text; pixelSize: Theme.fs(28 * picker.u) }
             }
         }
         Item {
@@ -213,7 +213,7 @@ FocusScope {
                     visible: !picker.busy && list.count === 0
                     text: picker.files.length ? qsTr("No folders or files here") : qsTr("No folders here")
                     color: Theme.fg3
-                    font { family: Theme.text; pixelSize: 28 * picker.u }
+                    font { family: Theme.text; pixelSize: Theme.fs(28 * picker.u) }
                 }
             }
         }
@@ -222,7 +222,7 @@ FocusScope {
             visible: !picker.adding && !Theme.pointing
             text: picker.files.length ? qsTr("OK opens a folder or the file, Back goes up") : qsTr("OK opens a folder, Back goes up")
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 24 * picker.u }
+            font { family: Theme.text; pixelSize: Theme.fs(24 * picker.u) }
         }
     }
 

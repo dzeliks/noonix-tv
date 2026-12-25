@@ -50,7 +50,7 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         text: meta.parts.join("  ·  ")
         color: Theme.fg2
-        font { family: Theme.text; pixelSize: 24 * meta.u; weight: Font.Medium }
+        font { family: Theme.text; pixelSize: Theme.fs(24 * meta.u); weight: Font.Medium }
     }
     Text {
         id: rating
@@ -58,7 +58,7 @@ Row {
         visible: meta.level < 2 && !!meta.item && meta.item.rating > 0
         text: "★ " + (meta.item ? meta.item.rating : "")
         color: Theme.fg2
-        font { family: Theme.text; pixelSize: 24 * meta.u; weight: Font.Medium }
+        font { family: Theme.text; pixelSize: Theme.fs(24 * meta.u); weight: Font.Medium }
     }
     Text {
         id: ends
@@ -67,6 +67,6 @@ Row {
         // Clock.minute: re-evaluated once a minute
         text: (Clock.minute, qsTr("Ends at %1").arg(Theme.endsAt(meta.remaining)))
         color: Theme.fg
-        font { family: Theme.text; pixelSize: 24 * meta.u; weight: Font.DemiBold }
+        font { family: Theme.text; pixelSize: Theme.fs(24 * meta.u); weight: Font.DemiBold }
     }
 }

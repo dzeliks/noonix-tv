@@ -164,7 +164,7 @@ Item {
                 wrapMode: Text.WordWrap
                 text: Theme.say(qsTr("Press OK to undo"), qsTr("Tap to undo"), qsTr("Click to undo"))
                 color: "white"
-                font { family: Theme.display; pixelSize: 22 * card.u; weight: Font.DemiBold }
+                font { family: Theme.display; pixelSize: Theme.fs(22 * card.u); weight: Font.DemiBold }
             }
         }
     }
@@ -180,7 +180,7 @@ Item {
             text: card.label
             color: card.lifted || card.up ? Theme.fg : Theme.fg2
             opacity: 1 - 0.5 * card.shrink
-            font { family: Theme.display; pixelSize: 25 * card.u; weight: Font.DemiBold }
+            font { family: Theme.display; pixelSize: Theme.fs(25 * card.u); weight: Font.DemiBold }
             elide: Text.ElideRight
         }
         Text {
@@ -188,7 +188,7 @@ Item {
             text: card.sublabel
             visible: text !== ""
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 21 * card.u }
+            font { family: Theme.text; pixelSize: Theme.fs(21 * card.u) }
             elide: Text.ElideRight
         }
     }

@@ -31,7 +31,7 @@ Item {
             text: art.placeholder
             color: Theme.fg3
             font.family: Theme.display
-            font.pixelSize: 22 * Theme.u
+            font.pixelSize: Theme.fs(22 * Theme.u)
             font.weight: Font.Medium
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter

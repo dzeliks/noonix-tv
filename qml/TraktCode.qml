@@ -67,7 +67,7 @@ FocusScope {
                 horizontalAlignment: Text.AlignHCenter
                 text: tc.profileName ? qsTr("Trakt for %1").arg(tc.profileName) : "Trakt"
                 color: Theme.fg
-                font { family: Theme.display; pixelSize: 46 * tc.u; weight: Font.Bold }
+                font { family: Theme.display; pixelSize: Theme.fs(46 * tc.u); weight: Font.Bold }
             }
             Text {
                 width: parent.width
@@ -80,7 +80,7 @@ FocusScope {
                     : qsTr("On your phone, open %1 and enter").arg(tc.code.verification_url)
                 TapHandler { enabled: parent.here && !!tc.code; onTapped: Qt.openUrlExternally(tc.code.verification_url) }
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 27 * tc.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(27 * tc.u); weight: Font.Medium }
             }
             Item { width: 1; height: 6 * tc.u }
             Text {
@@ -89,7 +89,7 @@ FocusScope {
                 anchors.horizontalCenterOffset: font.letterSpacing / 2
                 text: tc.code ? tc.code.user_code : "· · · ·"
                 color: Theme.fg
-                font { family: Theme.rounded; pixelSize: 96 * tc.u; weight: Font.Bold; letterSpacing: 10 * tc.u }
+                font { family: Theme.rounded; pixelSize: Theme.fs(96 * tc.u); weight: Font.Bold; letterSpacing: 10 * tc.u }
             }
             Spinner { anchors.horizontalCenter: parent.horizontalCenter; width: 44 * tc.u; height: width; running: tc.visible }
             Text {
@@ -97,7 +97,7 @@ FocusScope {
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("Back cancels")
                 color: Theme.fg3
-                font { family: Theme.text; pixelSize: 22 * tc.u }
+                font { family: Theme.text; pixelSize: Theme.fs(22 * tc.u) }
             }
         }
     }

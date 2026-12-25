@@ -228,7 +228,7 @@ FocusScope {
 
     // like a home row's title
     component Section: Text {
-        font { family: Theme.display; pixelSize: 31 * search.u; weight: Font.DemiBold }
+        font { family: Theme.display; pixelSize: Theme.fs(31 * search.u); weight: Font.DemiBold }
         color: Theme.fg2
     }
 
@@ -379,7 +379,7 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTr("You're offline")
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 34 * search.u; weight: Font.DemiBold }
+            font { family: Theme.display; pixelSize: Theme.fs(34 * search.u); weight: Font.DemiBold }
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -388,7 +388,7 @@ FocusScope {
             wrapMode: Text.WordWrap
             text: qsTr("Search needs the internet. It picks up again once you're back online.")
             color: Theme.fg2
-            font { family: Theme.text; pixelSize: 25 * search.u }
+            font { family: Theme.text; pixelSize: Theme.fs(25 * search.u) }
         }
     }
     // nothing found: say so where the results would be
@@ -412,13 +412,13 @@ FocusScope {
                    : search.squeezed && search.kind === "movie" && search.results.length ? qsTr("No movies for “%1”")
                    : qsTr("No results for “%1”")).arg(search.query.trim())
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 34 * search.u; weight: Font.DemiBold }
+            font { family: Theme.display; pixelSize: Theme.fs(34 * search.u); weight: Font.DemiBold }
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTr("Check the spelling, or try the original title")
             color: Theme.fg2
-            font { family: Theme.text; pixelSize: 25 * search.u }
+            font { family: Theme.text; pixelSize: Theme.fs(25 * search.u) }
         }
     }
 
@@ -548,7 +548,7 @@ FocusScope {
                     required property int index
                     readonly property bool picked: kinds.at === index
                     // sized for the bold pick: nothing shifts when the pick moves
-                    TextMetrics { id: segBold; text: seg.modelData; font { family: Theme.display; pixelSize: 24 * search.u; weight: Font.DemiBold } }
+                    TextMetrics { id: segBold; text: seg.modelData; font { family: Theme.display; pixelSize: Theme.fs(24 * search.u); weight: Font.DemiBold } }
                     width: Math.ceil(segBold.advanceWidth) + 2 * 26 * search.u
                     height: kindRow.height
                     Binding { target: kinds; property: "pickX"; value: seg.x; when: seg.picked; restoreMode: Binding.RestoreNone }
@@ -558,7 +558,7 @@ FocusScope {
                         anchors.centerIn: parent
                         text: seg.modelData
                         color: seg.picked ? Theme.focusFg : Theme.hover(segPt) ? Theme.fg : Theme.fg2
-                        font { family: Theme.display; pixelSize: 24 * search.u; weight: seg.picked ? Font.DemiBold : Font.Medium }
+                        font { family: Theme.display; pixelSize: Theme.fs(24 * search.u); weight: seg.picked ? Font.DemiBold : Font.Medium }
                         Behavior on color { ColorAnimation { duration: 160 } }
                     }
                     Pointer {
@@ -632,7 +632,7 @@ FocusScope {
                 id: chipText
                 anchors.centerIn: parent
                 text: chip.modelData
-                font { family: Theme.display; pixelSize: 24 * search.u; weight: Font.Medium }
+                font { family: Theme.display; pixelSize: Theme.fs(24 * search.u); weight: Font.Medium }
                 color: chip.focused ? Theme.focusFg : "white"
             }
         }
@@ -687,7 +687,7 @@ FocusScope {
                     anchors { left: parent.left; leftMargin: 22 * search.u; right: parent.right; rightMargin: 22 * search.u; verticalCenter: parent.verticalCenter }
                     text: modelData
                     active: sug.focused
-                    font { family: Theme.display; pixelSize: 25 * search.u; weight: Font.Medium }
+                    font { family: Theme.display; pixelSize: Theme.fs(25 * search.u); weight: Font.Medium }
                     color: sug.focused ? Theme.focusFg : "white"
                 }
             }

@@ -24,7 +24,7 @@ FocusScope {
             wrapMode: Text.WordWrap
             text: qsTr("Noonix TV can't open its data")
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 64 * de.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(64 * de.u); weight: Font.Bold }
         }
         Item { width: 1; height: 26 * de.u }
         Text {
@@ -35,7 +35,7 @@ FocusScope {
             text: Theme.dev(qsTr("Your profiles and settings are still on this device, they just couldn't be read. Close Noonix TV and open it again. If this comes back, the storage may be full or the file damaged."))
             color: Theme.fg2
             lineHeight: 1.15
-            font { family: Theme.text; pixelSize: 28 * de.u }
+            font { family: Theme.text; pixelSize: Theme.fs(28 * de.u) }
         }
         Item { width: 1; height: 22 * de.u }
         Text {
@@ -45,7 +45,7 @@ FocusScope {
             wrapMode: Text.WrapAnywhere
             text: de.error
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 22 * de.u }
+            font { family: Theme.text; pixelSize: Theme.fs(22 * de.u) }
         }
         Item { width: 1; height: 56 * de.u }
         GlassButton {

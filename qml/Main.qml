@@ -1365,7 +1365,7 @@ Window {
             elide: Text.ElideRight
             text: win.menuTitle
             color: Theme.fg2
-            font { family: Theme.display; pixelSize: 24 * win.u; weight: Font.DemiBold }
+            font { family: Theme.display; pixelSize: Theme.fs(24 * win.u); weight: Font.DemiBold }
         }
         ListView {
             id: menuList
@@ -1432,7 +1432,7 @@ Window {
             anchors { horizontalCenter: parent.horizontalCenter; bottom: profList.top; bottomMargin: (Theme.short ? 72 : 96) * win.u }
             text: qsTr("Who's watching?")
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 56 * win.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(56 * win.u); weight: Font.Bold }
         }
         ListWheel { view: profList; across: !Theme.upright }
         GridView {
@@ -1511,7 +1511,7 @@ Window {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: parent.adder ? qsTr("Add Profile") : modelData.name
                     color: parent.foc || Theme.touch ? Theme.fg : Theme.fg2
-                    font { family: Theme.display; pixelSize: 32 * win.u; weight: Font.DemiBold }
+                    font { family: Theme.display; pixelSize: Theme.fs(32 * win.u); weight: Font.DemiBold }
                 }
             }
             Keys.onReturnPressed: {
@@ -1762,7 +1762,7 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Exit Full Screen")
                     color: barHover.hovered ? Theme.focusFg : Theme.fg
-                    font { family: Theme.display; pixelSize: 32 * win.u; weight: Font.DemiBold }
+                    font { family: Theme.display; pixelSize: Theme.fs(32 * win.u); weight: Font.DemiBold }
                 }
             }
             HoverHandler {
@@ -1863,7 +1863,7 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("You're offline")
                 color: Theme.fg
-                font { family: Theme.display; pixelSize: 26 * Theme.u; weight: Font.DemiBold }
+                font { family: Theme.display; pixelSize: Theme.fs(26 * Theme.u); weight: Font.DemiBold }
             }
         }
     }
@@ -1985,7 +1985,7 @@ Window {
             required property int index
             opacity: 0
             text: "Ag"
-            font { family: win.faces[index].family; weight: win.faces[index].weight; pixelSize: 26 * win.u }
+            font { family: win.faces[index].family; weight: win.faces[index].weight; pixelSize: Theme.fs(26 * win.u) }
         }
     }
     Connections {

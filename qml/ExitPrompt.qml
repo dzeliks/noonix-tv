@@ -25,7 +25,7 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTr("Exit Noonix TV?")
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 64 * ep.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(64 * ep.u); weight: Font.Bold }
         }
         Row {
             anchors.horizontalCenter: parent.horizontalCenter

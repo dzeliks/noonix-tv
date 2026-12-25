@@ -62,7 +62,7 @@ FocusScope {
             text: wn.version ? qsTr("What's new in %1").arg(wn.version) : qsTr("What's new")
             color: Theme.fg
             elide: Text.ElideRight
-            font { family: Theme.display; pixelSize: 46 * wn.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(46 * wn.u); weight: Font.Bold }
         }
         Flickable {
             id: flick
@@ -84,7 +84,7 @@ FocusScope {
                     wrapMode: Text.WordWrap
                     text: wn.error
                     color: Theme.fg2
-                    font { family: Theme.text; pixelSize: 26 * wn.u }
+                    font { family: Theme.text; pixelSize: Theme.fs(26 * wn.u) }
                 }
                 Repeater {
                     model: wn.blocks
@@ -100,7 +100,7 @@ FocusScope {
                                                    : Theme.escapeHtml(modelData.t)
                         color: modelData.k === "h" ? Theme.fg : modelData.k === "p" ? Theme.fg : Theme.fg2
                         lineHeight: 1.12
-                        font { family: modelData.k === "h" ? Theme.display : Theme.text; pixelSize: (modelData.k === "h" ? 30 : 25) * wn.u
+                        font { family: modelData.k === "h" ? Theme.display : Theme.text; pixelSize: Theme.fs((modelData.k === "h" ? 30 : 25) * wn.u)
                                weight: modelData.k === "h" ? Font.Bold : Font.Normal }
                         Text {
                             visible: modelData.k === "li"

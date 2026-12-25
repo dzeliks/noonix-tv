@@ -167,7 +167,7 @@ FocusScope {
                     visible: !modelData.icon
                     text: modelData.label
                     color: parent.tint
-                    font { family: Theme.display; pixelSize: 28 * nav.u; weight: Font.Medium }
+                    font { family: Theme.display; pixelSize: Theme.fs(28 * nav.u); weight: Font.Medium }
                 }
                 Symbol {
                     anchors.centerIn: parent
@@ -200,7 +200,7 @@ FocusScope {
         opacity: 1 - Theme.railK
         text: Clock.hhmm
         color: Theme.fg
-        font { family: Theme.rounded; pixelSize: 40 * nav.u; weight: Font.Bold }
+        font { family: Theme.rounded; pixelSize: Theme.fs(40 * nav.u); weight: Font.Bold }
     }
 
     // ---- phones: the rail. its own height (it doesn't take the top bar's), centred on the screen's
@@ -248,7 +248,7 @@ FocusScope {
         opacity: Theme.railK
         text: Clock.hhmm
         color: Qt.rgba(1, 1, 1, 0.86)
-        font { family: Theme.rounded; pixelSize: 30 * nav.u; weight: Font.DemiBold }
+        font { family: Theme.rounded; pixelSize: Theme.fs(30 * nav.u); weight: Font.DemiBold }
         x: rail.x + (Theme.railW * nav.u - implicitWidth) / 2
         y: rail.y - implicitHeight - nav.railGap
     }
@@ -319,7 +319,7 @@ FocusScope {
                     width: rail.width - x - 24 * nav.u
                     text: nav.profile ? nav.profile.name : ""
                     elide: Text.ElideRight
-                    font.family: Theme.display; font.pixelSize: 32 * nav.u; font.weight: Font.DemiBold
+                    font.family: Theme.display; font.pixelSize: Theme.fs(32 * nav.u); font.weight: Font.DemiBold
                     color: Theme.fg
                     opacity: nav.railWords ? 1 : 0
                     // out quicker than the glass folds over them (never cut mid-word)
@@ -347,7 +347,7 @@ FocusScope {
                         x: Theme.railW * nav.u + 4 * nav.u
                         anchors.verticalCenter: parent.verticalCenter
                         text: railTab.modelData.label || (railTab.modelData.id === "search" ? qsTr("Search") : qsTr("Settings"))
-                        font.family: Theme.display; font.pixelSize: 32 * nav.u; font.weight: railTab.on ? Font.DemiBold : Font.Medium
+                        font.family: Theme.display; font.pixelSize: Theme.fs(32 * nav.u); font.weight: railTab.on ? Font.DemiBold : Font.Medium
                         color: railTab.focusLit ? Theme.focusFg : railTab.on ? Theme.fg : Theme.fg2
                         opacity: nav.railWords ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: nav.railWords ? 180 : 110 } }

@@ -43,7 +43,7 @@ FocusScope {
         Text {
             text: help.topic === "debrid" ? qsTr("Debrid services") : help.asking ? qsTr("Allow torrents?") : qsTr("Torrents")
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 60 * help.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(60 * help.u); weight: Font.Bold }
         }
         Repeater {
             model: help.texts
@@ -53,7 +53,7 @@ FocusScope {
                 wrapMode: Text.Wrap
                 color: Theme.fg2
                 lineHeight: 1.15
-                font { family: Theme.text; pixelSize: 30 * help.u }
+                font { family: Theme.text; pixelSize: Theme.fs(30 * help.u) }
             }
         }
         Text {
@@ -62,7 +62,7 @@ FocusScope {
             text: qsTr("You can change it any time in Settings › Sources.")
             wrapMode: Text.Wrap
             color: Theme.fg3
-            font { family: Theme.text; pixelSize: 26 * help.u }
+            font { family: Theme.text; pixelSize: Theme.fs(26 * help.u) }
         }
         Item { width: 1; height: 6 * help.u; visible: !btns.side }
         SideButtons {

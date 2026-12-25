@@ -60,7 +60,7 @@ FocusScope {
                 horizontalAlignment: Text.AlignHCenter
                 text: sc.title
                 color: Theme.fg
-                font { family: Theme.display; pixelSize: 46 * sc.u; weight: Font.Bold }
+                font { family: Theme.display; pixelSize: Theme.fs(46 * sc.u); weight: Font.Bold }
             }
             Item { width: 1; height: 10 * sc.u }
             Text {
@@ -68,7 +68,7 @@ FocusScope {
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("Scan it with your phone's camera")
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 27 * sc.u; weight: Font.Medium }
+                font { family: Theme.text; pixelSize: Theme.fs(27 * sc.u); weight: Font.Medium }
             }
             Item { width: 1; height: btns.side ? 0 : 38 * sc.u }
             SideButtons {

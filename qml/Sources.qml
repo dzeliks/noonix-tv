@@ -113,14 +113,14 @@ FocusScope {
         Text {
             text: qsTr("Sources")
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 46 * sheet.u; weight: Font.Bold }
+            font { family: Theme.display; pixelSize: Theme.fs(46 * sheet.u); weight: Font.Bold }
         }
         Text {
             width: parent.width
             text: sheet.title
             color: Theme.fg2
             elide: Text.ElideRight
-            font { family: Theme.text; pixelSize: 25 * sheet.u }
+            font { family: Theme.text; pixelSize: Theme.fs(25 * sheet.u) }
         }
         // one chip per addon: answering / count / error
         Flow {
@@ -175,7 +175,7 @@ FocusScope {
                             anchors.verticalCenter: parent.verticalCenter
                             text: (modelData.all ? qsTr("All") : modelData.name) + (modelData.state === "loading" ? "" : "  " + (modelData.state === "error" ? qsTr("no answer") : sheet.countOf(modelData)))
                             color: chipItem.foc ? Theme.focusFg : chipItem.on ? Theme.fg : Theme.fg2
-                            font { family: Theme.text; pixelSize: 20 * sheet.u; weight: Font.Medium }
+                            font { family: Theme.text; pixelSize: Theme.fs(20 * sheet.u); weight: Font.Medium }
                         }
                         Spinner {
                             anchors.verticalCenter: parent.verticalCenter
@@ -198,7 +198,7 @@ FocusScope {
                 text: Theme.counted(qsTr("%n torrent source(s) hidden", "", sheet.torrents), sheet.torrents)
                 elide: Text.ElideRight
                 color: Theme.fg2
-                font { family: Theme.text; pixelSize: 23 * sheet.u; weight: Font.DemiBold }
+                font { family: Theme.text; pixelSize: Theme.fs(23 * sheet.u); weight: Font.DemiBold }
             }
             GlassButton {
                 id: torrentBtn
@@ -220,7 +220,7 @@ FocusScope {
                 elide: Text.ElideRight
                 text: qsTr("Unsupported formatting") + (sheet.unsupported.length ? "  ·  " + sheet.unsupported.map(function (a) { return a.name }).join(", ") : "")
                 color: Theme.cached
-                font { family: Theme.text; pixelSize: 23 * sheet.u; weight: Font.DemiBold }
+                font { family: Theme.text; pixelSize: Theme.fs(23 * sheet.u); weight: Font.DemiBold }
             }
             GlassButton {
                 id: advanced
@@ -251,7 +251,7 @@ FocusScope {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: Theme.fg2
-                    font { family: Theme.text; pixelSize: 20 * sheet.u }
+                    font { family: Theme.text; pixelSize: Theme.fs(20 * sheet.u) }
                     text: qsTr("In AIOStreams open Formatter, choose Custom and paste these as Name and Description. Noonix TV then reads every detail exactly.")
                 }
                 Text {
@@ -260,7 +260,7 @@ FocusScope {
                     maximumLineCount: 6
                     elide: Text.ElideRight
                     color: Theme.fg
-                    font { family: "monospace"; pixelSize: 17 * sheet.u }
+                    font { family: "monospace"; pixelSize: Theme.fs(17 * sheet.u) }
                     text: sheet.template ? sheet.template.name + "\n" + sheet.template.description : "…"
                 }
             }
@@ -343,14 +343,14 @@ FocusScope {
                         text: rowItem.s.filename || rowItem.s.title
                         elide: Text.ElideMiddle
                         color: Theme.fg
-                        font { family: Theme.text; pixelSize: 23 * sheet.u; weight: Font.Medium }
+                        font { family: Theme.text; pixelSize: Theme.fs(23 * sheet.u); weight: Font.Medium }
                     }
                     // too long for the row: reads through once it's the selected one
                     Marquee {
                         width: parent.width
                         active: rowItem.foc
                         color: rowItem.foc ? Theme.fg2 : Theme.fg3
-                        font { family: Theme.text; pixelSize: 20 * sheet.u }
+                        font { family: Theme.text; pixelSize: Theme.fs(20 * sheet.u) }
                         text: [rowItem.s.codec, (rowItem.s.audio || []).slice(0, 2).join(" "), rowItem.s.channels, sheet.gb(rowItem.s.size),
                                rowItem.s.group, rowItem.s.local ? (rowItem.s.addon === "Network share" ? qsTranslate("core", "Network share") : Theme.android ? Theme.dev(qsTr("This device")) : qsTranslate("core", "This PC")) : rowItem.s.addon].filter(function (x) { return x }).join("  ·  ")
                     }
@@ -365,7 +365,7 @@ FocusScope {
                         visible: !!rowItem.s.warn
                         text: sheet.warnText(rowItem.s.warn)
                         color: "#FFB340"
-                        font { family: Theme.text; pixelSize: 19 * sheet.u; weight: Font.DemiBold }
+                        font { family: Theme.text; pixelSize: Theme.fs(19 * sheet.u); weight: Font.DemiBold }
                     }
                     // a torrent: how many people share it, when the addon says
                     Text {
@@ -374,13 +374,13 @@ FocusScope {
                         text: !visible ? "" : rowItem.s.packed ? (rowItem.s.packed.kind === "nzb" ? qsTr("Usenet") : rowItem.s.packed.kind.toUpperCase())
                             : rowItem.s.seeders !== null && rowItem.s.seeders !== undefined ? qsTr("%1 sharing").arg(rowItem.s.seeders) : qsTr("Torrent")
                         color: rowItem.foc ? Theme.fg : Theme.fg2
-                        font { family: Theme.text; pixelSize: 20 * sheet.u; weight: Font.DemiBold }
+                        font { family: Theme.text; pixelSize: Theme.fs(20 * sheet.u); weight: Font.DemiBold }
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: rowItem.s.service || ""
                         color: rowItem.foc ? Theme.fg : Theme.fg2
-                        font { family: Theme.text; pixelSize: 20 * sheet.u; weight: Font.Bold }
+                        font { family: Theme.text; pixelSize: Theme.fs(20 * sheet.u); weight: Font.Bold }
                     }
                     Symbol {
                         anchors.verticalCenter: parent.verticalCenter
@@ -415,7 +415,7 @@ FocusScope {
                     wrapMode: Text.WordWrap
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.fg3
-                    font { family: Theme.text; pixelSize: 20 * sheet.u }
+                    font { family: Theme.text; pixelSize: Theme.fs(20 * sheet.u) }
                     text: !sheet.done ? (sheet.shown.length ? qsTr("Looking for more sources") : "")
                         : sheet.streams.length === 0 && !sheet.addons.length ? qsTr("Nothing here yet: add a video folder or a source in Settings › Sources")
                         : sheet.streams.length === 0 && !sheet.torrents ? qsTr("No sources found")

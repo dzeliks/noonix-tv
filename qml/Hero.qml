@@ -215,7 +215,7 @@ Item {
             topPadding: 4 * hero.u
             text: hero.curEpisode ? "S" + hero.cur.season + " · E" + hero.cur.episode + (hero.cur.episodeTitle ? "  " + hero.cur.episodeTitle : "") : ""
             color: Theme.fg
-            font { family: Theme.display; pixelSize: 31 * hero.u; weight: Font.DemiBold }
+            font { family: Theme.display; pixelSize: Theme.fs(31 * hero.u); weight: Font.DemiBold }
         }
         MetaLine {
             item: hero.cur
@@ -245,7 +245,7 @@ Item {
             text: hero.overview
             color: Theme.fg
             opacity: 0.93
-            font { family: Theme.text; pixelSize: 24 * hero.u }
+            font { family: Theme.text; pixelSize: Theme.fs(24 * hero.u) }
             lineHeight: 1.16
             wrapMode: Text.WordWrap
             maximumLineCount: Math.max(1, hero.storyLines)
@@ -260,7 +260,7 @@ Item {
             text: hero.cast
             color: Theme.meta
             elide: Text.ElideRight
-            font { family: Theme.text; pixelSize: 21 * hero.u }
+            font { family: Theme.text; pixelSize: Theme.fs(21 * hero.u) }
         }
         Text {
             id: factsText
@@ -269,7 +269,7 @@ Item {
             text: hero.facts
             color: Theme.meta
             elide: Text.ElideRight
-            font { family: Theme.text; pixelSize: 21 * hero.u; weight: Font.Medium }
+            font { family: Theme.text; pixelSize: Theme.fs(21 * hero.u); weight: Font.Medium }
         }
     }
 }
