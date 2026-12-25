@@ -297,8 +297,10 @@ async fn borrowed(kind: &str, id: i64, ident: &mut Ident, all: &[Stream]) {
     }
 }
 
+type Idents = Vec<(String, Arc<Ident>)>;
+
 /// the last titles' identities, as their source lists settled them (the subtitles read them too)
-static IDENTS: Lazy<std::sync::Mutex<Vec<(String, Arc<Ident>)>>> = Lazy::new(Default::default);
+static IDENTS: Lazy<std::sync::Mutex<Idents>> = Lazy::new(Default::default);
 
 fn keep_ident(key: &str, i: &Ident) -> Arc<Ident> {
     let i = Arc::new(i.clone());

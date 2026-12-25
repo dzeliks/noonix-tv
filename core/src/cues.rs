@@ -187,7 +187,7 @@ mod tests {
                 x ^= x >> 7;
                 x ^= x << 17;
                 let r = (x % 1000) as f64 / 1000.0;
-                t += 1.2 + 5.0 * r * r + if x % 11 == 0 { 14.0 } else { 0.0 };
+                t += 1.2 + 5.0 * r * r + if x.is_multiple_of(11) { 14.0 } else { 0.0 };
                 t
             })
             .collect()
