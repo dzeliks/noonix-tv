@@ -42,7 +42,7 @@ FocusScope {
         onRunningChanged: if (!running) home.free = Input.pointing || home.scrolled
     }
     function wheelScroll(w) {
-        if (Theme.pagesUp) { upright.item.wheelScroll(w); return }
+        if (home.up) { upright.item.wheelScroll(w); return }
         scrolled = true
         free = true
         wheel.scroll(w)
@@ -118,7 +118,9 @@ FocusScope {
     }
     // upright builds: the other layout is built too once this one stands, so turning only swaps them
     property bool twin: false
-    Timer { interval: 1500; running: Desktop.upright && !home.twin && home.visible && !Theme.lowMemory; onTriggered: home.twin = true }
+    readonly property bool up: visible ? Theme.pagesUp : Theme.lateUp
+    // (the pages out of sight after it, one by one)
+    Timer { interval: home.visible ? 1500 : home.page === "movies" ? 4000 : 5500; running: Desktop.upright && !home.twin && !Theme.lowMemory; onTriggered: home.twin = true }
     property bool marked: false
     // catalog rows come a page at a time (core home.row, 5 pages of 20): id -> { page, more, busy }
     property var paging: ({})
@@ -193,7 +195,7 @@ FocusScope {
     // a removal's end, in every row it sits in
     function leave(item) {
         ["upnext", "continue", "continue-movie", "recent"].forEach(function (id) {
-            var i = shown.findIndex(function (s) { return s.id === id }), r = Theme.pagesUp ? upright.item.rowOf(id) : i >= 0 ? rows.itemAtIndex(i) : null
+            var i = shown.findIndex(function (s) { return s.id === id }), r = home.up ? upright.item.rowOf(id) : i >= 0 ? rows.itemAtIndex(i) : null
             if (r) r.slide()
             removeLocal(id, item)
         })
@@ -247,7 +249,7 @@ FocusScope {
     // a hidden page keeps none
     readonly property var aheadDetails: {
         var v = detailsVersion, out = []
-        if (!home.visible || Theme.lowMemory || Theme.pagesUp) return out
+        if (!home.visible || Theme.lowMemory || home.up) return out
         for (var i = 0; i < near.length; ++i) {
             var d = details[keyOf(near[i])]
             if (d) out.push(d)
@@ -270,7 +272,7 @@ FocusScope {
     Item {
         id: scene
         anchors.fill: parent
-        visible: !Theme.pagesUp
+        visible: !home.up
     Hero {
         id: hero
         anchors.fill: parent
@@ -291,7 +293,7 @@ FocusScope {
         height: Math.max(parent.height * 0.47, Theme.short ? (40 + 18 + 214 * 1.5) * home.u + Math.max(30 * home.u, Theme.safeBottom + 6 * home.u) : 0)
         focus: true
         clip: false
-        model: Theme.pagesUp && !home.twin ? [] : home.shown
+        model: home.up && !home.twin ? [] : home.shown
         spacing: 8 * home.u
         // every row built ahead while idle (about ten): one built on the way down costs ~25 ms
         cacheBuffer: (Theme.lowMemory ? 1.5 : 6) * parent.height
@@ -394,7 +396,7 @@ FocusScope {
         id: edge
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: 340 * home.u
-        visible: amount > 0.001 && home.visible && !Theme.pagesUp
+        visible: amount > 0.001 && home.visible && !home.up
         property real band: height / home.height
         property real amount: { var t = Math.min(1, home.heroY / (560 * home.u)); return t * t * (3 - 2 * t) }
         property variant tex: sceneGlass.tex
@@ -408,7 +410,7 @@ FocusScope {
     Column {
         anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: parent.height * 0.53 }
         spacing: rows.spacing
-        visible: !home.known && !Theme.pagesUp
+        visible: !home.known && !home.up
         Repeater {
             model: ["landscape", "poster"]
             MediaRow { required property string modelData; width: parent.width; style: modelData; loading: true }
@@ -418,8 +420,8 @@ FocusScope {
     Loader {
         id: upright
         width: Theme.landH; height: Theme.landW
-        active: Theme.pagesUp || home.twin
-        visible: Theme.pagesUp
+        active: home.up || home.twin
+        visible: home.up
         sourceComponent: UprightHome { host: home }
     }
 }

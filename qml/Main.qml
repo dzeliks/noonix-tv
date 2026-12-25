@@ -66,15 +66,35 @@ Window {
         Theme.pagesUp = tall
         pageW = width
         pageH = height
+        if (!laidOut) Theme.lateUp = tall
         laidOut = true
         if (!swap) return
+        lateTurn.restart()
         if (menuPopup.visible) menuPopup.visible = false
+        // at once (android can draw before anything queued runs), and again when the lists have settled
+        placeTurn(was)
         Qt.callLater(function () {
-            var l = currentPage()
-            if (l && l.item && l.item.settle) l.item.settle()
-            Turn.play(was, win.width, win.height)
+            placeTurn(was)
+            turnFrames.count = 0
+            turnFrames.enabled = true
+            turnGo.restart()
         })
     }
+    function placeTurn(was) {
+        var l = currentPage()
+        if (l && l.item && l.item.settle) l.item.settle()
+        Turn.play(was, win.width, win.height)
+    }
+    // the pieces leave once the new layout has been on screen: a slow first frame would eat their way
+    Connections {
+        id: turnFrames
+        property int count: 0
+        target: win
+        enabled: false
+        function onFrameSwapped() { if (++count >= 2) turnGo.triggered() }
+    }
+    Timer { id: turnGo; interval: 900; onTriggered: { stop(); turnFrames.enabled = false; Turn.run() } }
+    Timer { id: lateTurn; interval: 700; onTriggered: Theme.lateUp = Theme.pagesUp }
     Binding { target: Theme; property: "pt"; value: Theme.android ? 1 : Math.min(win.width, win.height) / 411 }
     Binding { target: Theme; property: "safeTop"; value: safeProbe.SafeArea.margins.top }
     onUChanged: { Theme.u = u; Theme.gw = width / u; Theme.gh = height / u }
@@ -485,7 +505,8 @@ Window {
                 title: open || ({ home: qsTr("Home"), movies: qsTr("Movies"), shows: qsTr("Shows"), library: qsTr("Library"), search: qsTr("Search"), settings: qsTr("Settings") })[win.page] || ""
                 scrolled: { var l = win.currentPage(); return l && l.item && l.item.upScroll || 0 }
                 onBack: win.back()
-                onFace: win.faceMenu()
+                onFace: profilePicker.open()
+                onSettings: win.page = "settings"
                 onChosen: function (p) {
                     if (win.page !== p) { Desktop.mark("page " + p); win.page = p; return }
                     // the tab that's on: back to its top
@@ -527,15 +548,6 @@ Window {
     }
     // the bar takes no focus upright: the page keeps it
     function focusBar() { if (Theme.pagesUp) focusPage(); else nav.forceActiveFocus() }
-    // upright: a tap on the face
-    function faceMenu() {
-        menuItem = { kind: "face", title: profile ? profile.name : "" }
-        menuRow = ""; menuHome = null
-        menuAt = Qt.rect(width - Theme.margin, Theme.headH - 48 * Theme.pt, 0, 44 * Theme.pt)
-        menuList.currentIndex = 0
-        menuPopup.visible = true
-        menuList.forceActiveFocus()
-    }
     function focusPage() { var l = currentPage(); if (l) l.forceActiveFocus() }
     onPageChanged: {
         if (!nav.activeFocus) focusPage()
@@ -610,7 +622,6 @@ Window {
     readonly property var menuOptions: {
         var it = menuItem, o = []
         if (!it) return o
-        if (it.kind === "face") return [{ label: qsTr("Who's watching?"), act: "who" }, { label: qsTr("Settings"), act: "settings" }]
         if (menuEpisode || it.kind === "show") o.push({ label: qsTr("Go to Show"), act: "open" })
         else if (it.kind === "movie") o.push({ label: qsTr("Play"), act: "play" })
         // resume is the default everywhere (apple tv); starting over is one menu away
@@ -1668,6 +1679,7 @@ Window {
             function step(w) {
                 // scrolling away from the options closes them
                 if (menuPopup.visible) { win.back(); return }
+                if (whatsNew.visible) { whatsNew.wheelScroll(w); return }
                 var across = w.angleDelta.y === 0 || (w.modifiers & Qt.ShiftModifier) !== 0
                 var list = across ? Theme.wheelRow : Theme.wheelList
                 if (list && list.view.visible) { list.scroll(w); return }

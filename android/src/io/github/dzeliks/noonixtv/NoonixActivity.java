@@ -33,6 +33,7 @@ import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
@@ -552,7 +553,7 @@ public class NoonixActivity extends QtActivity {
         });
     }
 
-    // upright builds only: a phone opens and turns the way it's held (the manifest says so already, nothing
+    // a phone opens and turns the way it's held (the manifest says so already, nothing
     // turns at launch), a tablet stays on its side. NOONIX_UPRIGHT=1|0 says otherwise (tests)
     static boolean upright = false;
     private void orient() {
@@ -569,14 +570,14 @@ public class NoonixActivity extends QtActivity {
         if (want != asked)
             setRequestedOrientation(want);
         if (upright) {
-            // the pages move their own pieces as it turns: no picture of the old screen spinning over them
+            // the pages move their own pieces as it turns: the old screen fades off them, no spinning picture
             WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
+            lp.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_CROSSFADE;
             getWindow().setAttributes(lp);
         }
     }
 
-    // upright builds: landscape while a video is up, then the way the phone is held again
+    // a phone: landscape while a video is up, then the way the phone is held again
     public void turnLandscape(boolean on) {
         if (!upright)
             return;
@@ -592,7 +593,40 @@ public class NoonixActivity extends QtActivity {
     private boolean gestureNav() {
         return android.provider.Settings.Secure.getInt(getContentResolver(), "navigation_mode", 0) == 2;
     }
+    // a phone held upright shows the status bar (over the page, light on dark), sideways and videos don't
+    @SuppressWarnings("deprecation")
+    private void statusBar() {
+        if (!upright)
+            return;
+        boolean show = !videoUp && getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+        Window w = getWindow();
+        View v = w.getDecorView();
+        if (show && (w.getAttributes().flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0)
+            w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        if (show && w.getStatusBarColor() != 0)
+            w.setStatusBarColor(0);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = w.getInsetsController();
+            WindowInsets in = v.getRootWindowInsets();
+            if (c == null || in == null || in.isVisible(WindowInsets.Type.statusBars()) == show)
+                return;
+            if (show) {
+                c.setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+                c.show(WindowInsets.Type.statusBars());
+            } else {
+                c.hide(WindowInsets.Type.statusBars());
+            }
+            return;
+        }
+        int was = v.getSystemUiVisibility();
+        int now = show ? was & ~(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+                           | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                       : was | View.SYSTEM_UI_FLAG_FULLSCREEN;
+        if (now != was)
+            v.setSystemUiVisibility(now);
+    }
     private void applyBars() {
+        statusBar();
         if (Build.VERSION.SDK_INT < 30 || !gestureNav())
             return;
         WindowInsetsController c = getWindow().getInsetsController();

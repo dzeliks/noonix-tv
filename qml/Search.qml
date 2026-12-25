@@ -89,7 +89,7 @@ FocusScope {
     // a docked phone keyboard leaves less than two rows: one row of both, sideways, right above it
     readonly property real rowPosterW: (bottomY - listTop - 26 * u) / 1.5
     // upright: always that one list, as a grid of three across
-    readonly property bool up: Theme.pagesUp
+    readonly property bool up: visible ? Theme.pagesUp : Theme.lateUp
     function settle() { grid.forceLayout() }
     readonly property bool squeezed: flat && (rowPoster < 110 || up)
     // too little even for that: the field and the chips only, the results come back when the

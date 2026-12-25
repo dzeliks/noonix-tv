@@ -73,7 +73,7 @@ FocusScope {
     PageWheel { id: wheel; view: scroller }
     function wheelScroll(w) {
         if (infoOpen) { infoPage.wheelScroll(w); return }
-        if (Theme.pagesUp) { upright.item.wheelScroll(w); return }
+        if (page.up) { upright.item.wheelScroll(w); return }
         wheeled = true
         snap = true
         wheel.scroll(w)
@@ -219,6 +219,7 @@ FocusScope {
     // past a season's last episode (or before its first): the season next to it
     // upright builds: the other layout is built too once this one stands, so turning only swaps them
     property bool twin: false
+    readonly property bool up: visible ? Theme.pagesUp : Theme.lateUp
     Timer { interval: 1500; running: Desktop.upright && !page.twin && page.visible && !Theme.lowMemory; onTriggered: page.twin = true }
     Connections { target: Theme; function onPagesUpChanged() { if (page.infoOpen) page.closeInfo() } }
     property string landAt: ""
@@ -295,14 +296,14 @@ FocusScope {
     // the artwork and its shading: also what the buttons' glass refracts
     Item {
         id: art
-        visible: !Theme.pagesUp
+        visible: !page.up
         anchors.fill: parent
         Image {
             anchors.fill: parent
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             sourceSize.width: Math.round(width * Theme.dpr * Theme.backdropScale)
-            source: Theme.pagesUp && !page.twin ? "" : page.details && page.details.backdrop ? page.details.backdrop : (page.item ? page.item.backdrop || "" : "")
+            source: page.up && !page.twin ? "" : page.details && page.details.backdrop ? page.details.backdrop : (page.item ? page.item.backdrop || "" : "")
             opacity: status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 400 } }
         }
@@ -325,11 +326,11 @@ FocusScope {
             }
         }
     }
-    GlassSource { id: artGlass; sourceItem: art; live: page.visible && !Theme.pagesUp }
+    GlassSource { id: artGlass; sourceItem: art; live: page.visible && !page.up }
 
     Flickable {
         id: scroller
-        visible: !Theme.pagesUp
+        visible: !page.up
         anchors.fill: parent
         contentHeight: body.height
         // a finger drags the page (the rows in it still swipe sideways); keys and the wheel move it themselves
@@ -807,7 +808,7 @@ FocusScope {
                 }
                 onMovementEnded: if (snaps && !snapAnim.running) settle()
                 readonly property var eps: page.season ? page.season.episodes || [] : []
-                model: Theme.pagesUp && !page.twin ? 0 : eps.length
+                model: page.up && !page.twin ? 0 : eps.length
                 cacheBuffer: (Theme.lowMemory ? 500 : 1200) * page.u
                 keyNavigationEnabled: true
                 // the focus rests on the second card, so the one before stays in view
@@ -938,7 +939,7 @@ FocusScope {
                 optionsEnabled: true
                 menuItem: page.menuItem
                 onMenu: function (it, index, at) { page.menu(it, at) }
-                items: page.details && !(Theme.pagesUp && !page.twin) ? page.details.more || [] : []
+                items: page.details && !(page.up && !page.twin) ? page.details.more || [] : []
                 visible: items.length > 0
                 onActiveFocusChanged: if (activeFocus && !Input.pointing) scroller.contentY = Math.max(0, y - page.height * 0.3)
                 onActivated: function (it) { page.open(it) }
@@ -969,7 +970,7 @@ FocusScope {
         // soft: lighter at the top and eased out over a longer way (no line where it ends)
         height: 240 * page.u
         visible: opacity > 0
-        opacity: scroller.contentY > 20 * page.u && !Theme.pagesUp ? 1 : 0
+        opacity: scroller.contentY > 20 * page.u && !page.up ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220 } }
         gradient: Gradient {
             GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.62) }
@@ -991,7 +992,7 @@ FocusScope {
     function closeInfo() { infoPage.close() }
     RoundButton {
         id: backButton
-        visible: !Theme.pagesUp
+        visible: !page.up
         // in line with play under it
         x: Theme.marginL
         y: 40 * page.u
@@ -1009,8 +1010,8 @@ FocusScope {
     Loader {
         id: upright
         width: Theme.landH; height: Theme.landW
-        active: Theme.pagesUp || page.twin
-        visible: Theme.pagesUp
+        active: page.up || page.twin
+        visible: page.up
         sourceComponent: UprightDetails { host: page }
     }
 }

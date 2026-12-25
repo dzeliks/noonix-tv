@@ -69,8 +69,10 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 gradient: Gradient {
-                    GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.28) }
-                    GradientStop { position: 0.25; color: Qt.rgba(0, 0, 0, 0) }
+                    // the clock and the phone's icons stay readable on a bright picture
+                    GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.55) }
+                    GradientStop { position: 0.12; color: Qt.rgba(0, 0, 0, 0.36) }
+                    GradientStop { position: 0.34; color: Qt.rgba(0, 0, 0, 0) }
                     GradientStop { position: 0.45; color: Qt.rgba(0.07, 0.059, 0.129, 0) }
                     GradientStop { position: 1; color: Theme.deep }
                 }

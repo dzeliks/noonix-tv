@@ -17,9 +17,11 @@ Item {
     Scale { id: grow; origin.x: mark.parent ? mark.parent.width / 2 : 0; origin.y: mark.parent ? mark.parent.height / 2 : 0; xScale: 1 + (mark.s - 1) * mark.k; yScale: xScale }
     Translate { id: move; x: mark.dx * mark.k; y: mark.dy * mark.k }
     property real shade: 1 - (1 - from) * k
-    Binding { target: mark.parent; property: "opacity"; value: mark.shade; when: anim.running && mark.from < 1 }
+    Binding { target: mark.parent; property: "opacity"; value: mark.shade; when: mark.k > 0 && mark.from < 1 }
     NumberAnimation { id: anim; target: mark; property: "k"; from: 1; to: 0; duration: 420; easing.type: Easing.OutCubic }
-    function play(x, y, scale, o) { dx = x; dy = y; s = scale; from = o; k = 1; anim.restart() }
+    function play(x, y, scale, o) { dx = x; dy = y; s = scale; from = o; k = 1 }
+    function run() { anim.restart() }
+    function rest() { anim.stop(); k = 0 }
     Component.onCompleted: {
         if (!Desktop.upright || !parent) return
         var t = [grow, move]

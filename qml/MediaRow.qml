@@ -25,6 +25,13 @@ FocusScope {
     // upright: about 2.3 posters across, or a wide card and a piece of the next one
     property bool up: false
     readonly property real side: up ? 20 * Theme.pt : Theme.marginL
+    // the camera's side comes in after a turn: the cards move with the margin, not under the rail
+    property real hadSide: side
+    onSideChanged: {
+        var d = side - hadSide
+        hadSide = side
+        if (Desktop.upright && d) list.contentX = Math.max(list.originX - side, list.contentX - d)
+    }
     readonly property real sideR: up ? side : Theme.sideMarginL
     property real posterW: up ? (width - 2 * side - 24 * Theme.pt) / 2.3 / u : 214
     // names under the posters

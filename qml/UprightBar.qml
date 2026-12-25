@@ -12,6 +12,7 @@ Item {
     signal chosen(string page)
     signal back()
     signal face()
+    signal settings()
     readonly property real pt: Theme.pt
 
     // scrolled, the page blurs and sinks under the header (as at the top of the landscape home)
@@ -55,11 +56,20 @@ Item {
             onClicked: bar.back()
         }
         Text {
-            anchors { left: bar.canBack ? backBtn.right : parent.left; leftMargin: (bar.canBack ? 12 : 20) * bar.pt; right: faceBtn.left; rightMargin: 12 * bar.pt; verticalCenter: parent.verticalCenter }
+            anchors { left: bar.canBack ? backBtn.right : parent.left; leftMargin: (bar.canBack ? 12 : 20) * bar.pt; right: gearBtn.left; rightMargin: 12 * bar.pt; verticalCenter: parent.verticalCenter }
             elide: Text.ElideRight
             text: bar.title
             color: Theme.fg
             font { family: Theme.display; pixelSize: (bar.canBack ? 24 : 32) * bar.pt; weight: Font.Bold }
+        }
+        // settings, beside the face (who's watching)
+        UpButton {
+            id: gearBtn
+            anchors { right: faceBtn.left; rightMargin: 8 * bar.pt; verticalCenter: parent.verticalCenter }
+            width: 40 * bar.pt; height: width
+            visible: bar.page !== "settings"
+            icon: "gear"
+            onClicked: bar.settings()
         }
         Item {
             id: faceBtn

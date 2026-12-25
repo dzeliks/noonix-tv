@@ -39,22 +39,26 @@ FocusScope {
         closed()
     }
     function scroll(d) { flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, flick.contentY + d)) }
+    function wheelScroll(w) { glide.scroll(w) }
+    PageWheel { id: glide; view: flick }
     Keys.onEscapePressed: close()
     Keys.onBackPressed: close()
     Keys.onUpPressed: scroll(-160 * u)
     Keys.onDownPressed: scroll(160 * u)
 
-    Rectangle { anchors.fill: parent; color: "black"; opacity: 0.4 }
+    Rectangle { anchors.fill: parent; color: "black"; opacity: 0.5 }
     Shield { onOutside: wn.close() }
 
     Item {
         id: card
         anchors.centerIn: parent
-        width: Math.min(1100 * wn.u, wn.width - 2 * Theme.margin)
-        height: Math.min(wn.height - Math.max(120 * wn.u, 2 * Theme.safeBottom + 60 * wn.u), head.height + 84 * wn.u + flick.contentHeight + 180 * wn.u)
+        width: Theme.upright ? wn.width - 40 * Theme.pt : Math.min(1000 * wn.u, wn.width - 2 * Theme.margin)
+        height: Math.min(wn.height * (Theme.upright ? 0.62 : 0.8), head.height + 84 * wn.u + flick.contentHeight + 180 * wn.u)
         scale: wn.opacity > 0.5 ? 1 : 0.96
         Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
         Glass { anchors.fill: parent; kind: "panel"; radius: 52 * wn.u }
+        // long text over whatever page is behind: more under it than a menu's glass
+        Rectangle { anchors { fill: parent; margins: 1 } radius: 52 * wn.u; color: Theme.duskEnd; opacity: 0.84 }
         MouseArea { anchors.fill: parent }
         Text {
             id: head
@@ -72,7 +76,7 @@ FocusScope {
             contentHeight: notes.height
             boundsBehavior: Flickable.StopAtBounds
             clip: true
-            Behavior on contentY { enabled: !flick.moving; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            Behavior on contentY { enabled: !flick.moving && !glide.running; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
             Column {
                 id: notes
                 width: flick.width

@@ -21,7 +21,9 @@ QtObject {
         }
         return out
     }
+    // set to where they were, held there until run(): the first picture of the new layout can be a while coming
     function play(was, w, h) {
+        for (var j = 0; j < marks.length; ++j) marks[j].rest()
         for (var i = 0; i < marks.length; ++i) {
             var m = marks[i], p = placeOf(m, w, h)
             if (!p) continue
@@ -33,4 +35,5 @@ QtObject {
             else m.play(0, 24 * Theme.pt, 0.96, 0)
         }
     }
+    function run() { for (var i = 0; i < marks.length; ++i) if (marks[i].k > 0) marks[i].run() }
 }

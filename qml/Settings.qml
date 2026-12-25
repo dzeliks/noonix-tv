@@ -8,7 +8,7 @@ FocusScope {
     // the first one is search: a visit opens on sources
     property int section: 1
     // upright: the sections, then the one opened in their place (back, or the header's arrow, returns)
-    readonly property bool up: Theme.pagesUp
+    readonly property bool up: visible ? Theme.pagesUp : Theme.lateUp
     property bool opened: false
     readonly property string openTitle: opened ? sections[section] || "" : ""
     function leaveSection() { opened = false }

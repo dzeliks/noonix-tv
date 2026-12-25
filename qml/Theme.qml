@@ -19,14 +19,17 @@ QtObject {
     // the layout they had while a video turns the phone (pagesUp)
     property bool upright: false
     property bool pagesUp: false
+    // the pages out of sight follow a moment later (Main): the turn itself has only what's on screen to lay out
+    property bool lateUp: false
     // upright builds keep both layouts of a page, each at its own size: turning the phone only swaps them
     property real landW: 1920
     property real landH: 1080
     // one point of a phone's screen (dp there): the upright layouts are drawn in these
     property real pt: 1
     // a phone's text: the tv's sizes come out too small to read in the hand, so the small ones grow towards
-    // 20 points (more held upright, where there's room), never under 11. large ones and other screens stay
-    readonly property real textLift: !Desktop.phone ? 0 : upright ? 0.25 : 0.14
+    // 20 points (more in upright builds), never under 11. large ones and other screens stay. the same
+    // both ways up: a size changing with the turn laid every text out again in the middle of it
+    readonly property real textLift: !Desktop.phone ? 0 : Desktop.upright ? 0.2 : 0.14
     function fs(px) {
         if (!textLift) return px
         var s = px / pt

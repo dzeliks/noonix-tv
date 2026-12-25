@@ -77,7 +77,7 @@ FocusScope {
         ready = true; Qt.callLater(load)
     }
 
-    readonly property bool up: Theme.pagesUp
+    readonly property bool up: visible ? Theme.pagesUp : Theme.lateUp
     function settle() { grid.forceLayout() }
     Segments {
         visible: library.up
