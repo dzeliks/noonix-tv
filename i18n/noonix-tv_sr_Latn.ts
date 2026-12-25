@@ -4746,6 +4746,18 @@ Ono što ne valja sređuje se automatski.</translation>
             <source>Port 11470 is in use: Stremio Service may already be running here</source>
             <translation>Port 11470 je zauzet: Stremio Service možda već radi ovde</translation>
         </message>
+        <message>
+            <source>Disney+</source>
+            <translation>Disney+</translation>
+        </message>
+        <message>
+            <source>Disney+ Shows</source>
+            <translation>Disney+ serije</translation>
+        </message>
+        <message>
+            <source>Disney+ Movies</source>
+            <translation>Disney+ filmovi</translation>
+        </message>
     </context>
     <context>
         <name>UprightBar</name>

@@ -5,6 +5,10 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- rows
+    "Disney+": "Disney+",
+    "Disney+ Shows": "Disney+ serije",
+    "Disney+ Movies": "Disney+ filmovi",
     # ---- setup on any device
     "Your own movies and shows, and the sources you add, on this device. A few steps and you're watching.": "Tvoji filmovi i serije, i izvori koje dodaš, na ovom uređaju. Par koraka i gledaš.",
     # ---- 1.8.0: subtitle timing in one box, by ear with the line before it, sources tried while loading

@@ -11,6 +11,8 @@ const LANG: &str = "en-US";
 
 // ttl, seconds
 const TTL_LIST: i64 = 6 * 3600;
+/// a list this long past its time still shows while the new one comes
+const LIST_STALE: i64 = 3 * 86400;
 const TTL_DETAILS: i64 = 3 * 86400;
 const TTL_SEASON: i64 = 12 * 3600;
 
@@ -37,13 +39,42 @@ fn request(path: &str, query: &[(&str, String)]) -> Result<Req> {
 /// tmdb said no to the key this run (a revoked built-in one, a typo): settings offers your own
 pub static REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// a row of titles: one kept from before shows at once, an old one is asked again behind it (the next
+/// look has it), so a page never waits for the network it could do without
+async fn list(path: &str, query: &[(&str, String)]) -> Result<Value> {
+    let key = cache_key(path, query);
+    if let Some((v, old)) = http::cached_any(&key, LIST_STALE).await {
+        if old && fresh_try(&key) {
+            let (path, query) = (path.to_owned(), query.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<Vec<_>>());
+            tokio::spawn(async move {
+                let q: Vec<(&str, String)> = query.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+                let _ = get(&path, &q, TTL_LIST).await;
+            });
+        }
+        return Ok(v);
+    }
+    get(path, query, TTL_LIST).await
+}
+
+/// one try a list every few minutes: offline, each look would ask again
+fn fresh_try(key: &str) -> bool {
+    static TRIED: std::sync::Mutex<Option<std::collections::HashMap<String, std::time::Instant>>> = std::sync::Mutex::new(None);
+    let mut t = TRIED.lock().unwrap_or_else(|e| e.into_inner());
+    let t = t.get_or_insert_with(Default::default);
+    if t.get(key).is_some_and(|at| at.elapsed().as_secs() < 300) {
+        return false;
+    }
+    t.insert(key.to_owned(), std::time::Instant::now());
+    true
+}
+
+fn cache_key(path: &str, query: &[(&str, String)]) -> String {
+    format!("tmdb:{path}?{}", query.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&"))
+}
+
 async fn get(path: &str, query: &[(&str, String)], ttl: i64) -> Result<Value> {
     use std::sync::atomic::Ordering;
-    let cache_key = format!(
-        "tmdb:{path}?{}",
-        query.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")
-    );
-    let r = http::cached_json(&cache_key, ttl, request(path, query)?).await;
+    let r = http::cached_json(&cache_key(path, query), ttl, request(path, query)?).await;
     if let Err(e) = &r {
         if e.downcast_ref::<http::HttpError>().is_some_and(|h| h.status() == 401) && !REFUSED.swap(true, Ordering::SeqCst) {
             crate::app::emit("notice", json!({ "message": "TMDB refused the key: add your own in Settings › Accounts" }));
@@ -156,17 +187,17 @@ fn path_kind(kind: &str) -> &'static str {
 }
 
 pub async fn popular(kind: &str, page: u32) -> Result<Value> {
-    let v = get(&format!("/{}/popular", path_kind(kind)), &[("page", page.to_string()), ("region", REGION.into())], TTL_LIST).await?;
+    let v = list(&format!("/{}/popular", path_kind(kind)), &[("page", page.to_string()), ("region", REGION.into())]).await?;
     Ok(results(kind, &v))
 }
 
 pub async fn trending(kind: &str, page: u32) -> Result<Value> {
-    let v = get(&format!("/trending/{}/week", path_kind(kind)), &[("page", page.to_string())], TTL_LIST).await?;
+    let v = list(&format!("/trending/{}/week", path_kind(kind)), &[("page", page.to_string())]).await?;
     Ok(results(kind, &v))
 }
 
 pub async fn top_rated(kind: &str, page: u32) -> Result<Value> {
-    let v = get(&format!("/{}/top_rated", path_kind(kind)), &[("page", page.to_string()), ("region", REGION.into())], TTL_LIST).await?;
+    let v = list(&format!("/{}/top_rated", path_kind(kind)), &[("page", page.to_string()), ("region", REGION.into())]).await?;
     Ok(results(kind, &v))
 }
 
@@ -178,9 +209,14 @@ pub async fn discover(kind: &str, providers: &[i64], genre: Option<i64>, page: u
         q.push(("watch_region", REGION.into()));
     }
     if let Some(g) = genre {
+        // titles people know (tmdb's popularity alone is soaps and talk shows on tv, unreleased films)
         q.push(("with_genres", g.to_string()));
+        q.push(("vote_count.gte", if g == 99 { 50 } else { 200 }.to_string()));
+        if kind != "movie" {
+            q.push(("without_genres", "10763,10766,10767".into()));
+        }
     }
-    let v = get(&format!("/discover/{}", path_kind(kind)), &q, TTL_LIST).await?;
+    let v = list(&format!("/discover/{}", path_kind(kind)), &q).await?;
     Ok(results(kind, &v))
 }
 

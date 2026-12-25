@@ -177,7 +177,11 @@ export function discover(kind: Kind, providers: number[], genre: number | null, 
         q.push(["with_watch_providers", providers.join("|")])
         q.push(["watch_region", region])
     }
-    if (genre) q.push(["with_genres", genre])
+    if (genre) {
+        // titles people know (tmdb's popularity alone is soaps and talk shows on tv, unreleased films)
+        q.push(["with_genres", genre], ["vote_count.gte", genre === 99 ? 50 : 200])
+        if (kind === "show") q.push(["without_genres", "10763,10766,10767"])
+    }
     return get("/discover/" + pathKind(kind), q, ttlList).then(function (v) { return results(kind, v) })
 }
 

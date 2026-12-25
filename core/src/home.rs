@@ -7,51 +7,65 @@ use serde_json::{json, Value};
 /// the library's row: a phone, tablet or tv box is a device, not a pc
 const LOCAL: &str = if cfg!(any(target_os = "android", target_os = "ios")) { "On This Device" } else { "On This PC" };
 
-/// the kodi home rows, in kodi's order
+/// the home rows: yours first, then each service, what's popular everywhere last
 pub fn rows() -> Value {
     json!([
         { "id": "upnext",        "title": "Up Next",          "style": "episode" },
         { "id": "continue",      "title": "Continue Watching", "style": "landscape" },
         { "id": "recent",        "title": "Recently Played",  "style": "poster" },
         { "id": "library",       "title": LOCAL,       "style": "poster" },
-        { "id": "popular-tv",    "title": "Popular TV Shows", "style": "poster" },
-        { "id": "popular-movie", "title": "Popular Movies",   "style": "poster" },
         { "id": "netflix-tv",    "title": "Netflix Shows",    "style": "poster", "brand": "netflix" },
         { "id": "netflix-movie", "title": "Netflix Movies",   "style": "poster", "brand": "netflix" },
         { "id": "max-tv",        "title": "Max Shows",        "style": "poster", "brand": "max" },
         { "id": "max-movie",     "title": "Max Movies",       "style": "poster", "brand": "max" },
+        { "id": "disney-tv",     "title": "Disney+ Shows",    "style": "poster", "brand": "disney" },
+        { "id": "disney-movie",  "title": "Disney+ Movies",   "style": "poster", "brand": "disney" },
+        { "id": "popular-tv",    "title": "Popular TV Shows", "style": "poster" },
+        { "id": "popular-movie", "title": "Popular Movies",   "style": "poster" },
     ])
 }
 
 pub fn movie_rows() -> Value {
     json!([
-        { "id": "continue-movie", "title": "Continue Watching", "style": "landscape" },
-        { "id": "library-movie",  "title": LOCAL,        "style": "poster" },
-        { "id": "popular-movie",  "title": "Popular",           "style": "poster" },
-        { "id": "trending-movie", "title": "Trending",          "style": "poster" },
-        { "id": "netflix-movie",  "title": "Netflix",           "style": "poster", "brand": "netflix" },
-        { "id": "max-movie",      "title": "Max",               "style": "poster", "brand": "max" },
-        { "id": "genre-movie-28", "title": "Action",            "style": "poster" },
-        { "id": "genre-movie-35", "title": "Comedy",            "style": "poster" },
-        { "id": "genre-movie-53", "title": "Thriller",          "style": "poster" },
-        { "id": "genre-movie-878","title": "Science Fiction",   "style": "poster" },
-        { "id": "genre-movie-16", "title": "Animation",         "style": "poster" },
+        { "id": "continue-movie",    "title": "Continue Watching",    "style": "landscape" },
+        { "id": "library-movie",     "title": LOCAL,                  "style": "poster" },
+        { "id": "trending-movie",    "title": "Trending",             "style": "poster" },
+        { "id": "netflix-movie",     "title": "Netflix",              "style": "poster", "brand": "netflix" },
+        { "id": "max-movie",         "title": "Max",                  "style": "poster", "brand": "max" },
+        { "id": "disney-movie",      "title": "Disney+",              "style": "poster", "brand": "disney" },
+        { "id": "genre-movie-28",    "title": "Action",               "style": "poster" },
+        { "id": "genre-movie-35",    "title": "Comedy",               "style": "poster" },
+        { "id": "genre-movie-18",    "title": "Drama",                "style": "poster" },
+        { "id": "genre-movie-53",    "title": "Thriller",             "style": "poster" },
+        { "id": "genre-movie-878",   "title": "Science Fiction",      "style": "poster" },
+        { "id": "genre-movie-27",    "title": "Horror",               "style": "poster" },
+        { "id": "genre-movie-12",    "title": "Adventure",            "style": "poster" },
+        { "id": "genre-movie-10751", "title": "Family",               "style": "poster" },
+        { "id": "genre-movie-16",    "title": "Animation",            "style": "poster" },
+        { "id": "genre-movie-80",    "title": "Crime",                "style": "poster" },
+        { "id": "genre-movie-10749", "title": "Romance",              "style": "poster" },
+        { "id": "popular-movie",     "title": "Popular",              "style": "poster" },
     ])
 }
 
 pub fn show_rows() -> Value {
     json!([
-        { "id": "upnext",        "title": "Up Next",        "style": "episode" },
-        { "id": "library-show",  "title": LOCAL,     "style": "poster" },
-        { "id": "popular-tv",    "title": "Popular",        "style": "poster" },
-        { "id": "trending-tv",   "title": "Trending",       "style": "poster" },
-        { "id": "netflix-tv",    "title": "Netflix",        "style": "poster", "brand": "netflix" },
-        { "id": "max-tv",        "title": "Max",            "style": "poster", "brand": "max" },
-        { "id": "genre-tv-18",   "title": "Drama",          "style": "poster" },
-        { "id": "genre-tv-35",   "title": "Comedy",         "style": "poster" },
-        { "id": "genre-tv-80",   "title": "Crime",          "style": "poster" },
-        { "id": "genre-tv-10765","title": "Sci-Fi & Fantasy","style": "poster" },
-        { "id": "genre-tv-16",   "title": "Animation",      "style": "poster" },
+        { "id": "upnext",            "title": "Up Next",              "style": "episode" },
+        { "id": "library-show",      "title": LOCAL,                  "style": "poster" },
+        { "id": "trending-tv",       "title": "Trending",             "style": "poster" },
+        { "id": "netflix-tv",        "title": "Netflix",              "style": "poster", "brand": "netflix" },
+        { "id": "max-tv",            "title": "Max",                  "style": "poster", "brand": "max" },
+        { "id": "disney-tv",         "title": "Disney+",              "style": "poster", "brand": "disney" },
+        { "id": "genre-tv-18",       "title": "Drama",                "style": "poster" },
+        { "id": "genre-tv-35",       "title": "Comedy",               "style": "poster" },
+        { "id": "genre-tv-80",       "title": "Crime",                "style": "poster" },
+        { "id": "genre-tv-10765",    "title": "Sci-Fi & Fantasy",     "style": "poster" },
+        { "id": "genre-tv-10759",    "title": "Action & Adventure",   "style": "poster" },
+        { "id": "genre-tv-9648",     "title": "Mystery",              "style": "poster" },
+        { "id": "genre-tv-16",       "title": "Animation",            "style": "poster" },
+        { "id": "genre-tv-10751",    "title": "Family",               "style": "poster" },
+        { "id": "genre-tv-99",       "title": "Documentary",          "style": "poster" },
+        { "id": "popular-tv",        "title": "Popular",              "style": "poster" },
     ])
 }
 
@@ -83,9 +97,10 @@ pub async fn row(profile: i64, id: &str, page: u32) -> Result<Value> {
                 ["popular", k] => tmdb::popular(kind(k), page).await?,
                 ["trending", k] => tmdb::trending(kind(k), page).await?,
                 ["toprated", k] => tmdb::top_rated(kind(k), page).await?,
-                // tmdb watch providers: 8 netflix, 1899 max
+                // tmdb watch providers: 8 netflix, 1899 max, 337 disney+
                 ["netflix", k] => tmdb::discover(kind(k), &[8], None, page).await?,
                 ["max", k] => tmdb::discover(kind(k), &[1899], None, page).await?,
+                ["disney", k] => tmdb::discover(kind(k), &[337], None, page).await?,
                 ["genre", k, g] => tmdb::discover(kind(k), &[], g.parse().ok(), page).await?,
                 _ => bail!("unknown row {id}"),
             }

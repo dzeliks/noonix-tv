@@ -196,6 +196,13 @@ pub async fn json(req: &Req) -> Result<Value> {
     parse_lenient(&bytes)
 }
 
+/// what the cache has for a key and whether its time is over (by up to `stale` seconds)
+pub async fn cached_any(cache_key: &str, stale: i64) -> Option<(Value, bool)> {
+    let k = cache_key.to_owned();
+    let (text, old) = store::with(move |c| store::cache_get_aged(c, &k, stale)).await.ok().flatten()?;
+    Some((serde_json::from_str(&text).ok()?, old))
+}
+
 /// cached json: fresh hit, else network, else stale copy when offline
 pub async fn cached_json(cache_key: &str, ttl_secs: i64, req: Req) -> Result<Value> {
     let key = cache_key.to_owned();

@@ -537,6 +537,12 @@ pub fn cache_get(c: &Connection, key: &str) -> Result<Option<String>> {
         .optional()?)
 }
 
+/// with whether it's expired, by `stale` seconds at most
+pub fn cache_get_aged(c: &Connection, key: &str, stale: i64) -> Result<Option<(String, bool)>> {
+    let t = now();
+    Ok(c.query_row("select value, expires <= ?2 from cache where key = ?1 and expires > ?2 - ?3", params![key, t, stale], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
+}
+
 /// even when expired (offline fallback)
 pub fn cache_get_stale(c: &Connection, key: &str) -> Result<Option<String>> {
     Ok(c.query_row("select value from cache where key = ?1", params![key], |r| r.get(0)).optional()?)
