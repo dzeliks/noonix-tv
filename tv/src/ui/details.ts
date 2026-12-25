@@ -354,9 +354,15 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     // ---- layout: shows put the story where the episode row still fits under it
 
     function layout(): void {
-        const top = isMovie || !(details && details.seasons && details.seasons.length)
-            ? Math.round(1080 * 0.2)
-            : Math.max(60, 1080 - edge - (info.offsetHeight + underInfo))
+        const shows = !isMovie && !!(details && details.seasons && details.seasons.length)
+        // the story gets the lines that fit above the episodes: one more would push the row down for that story only
+        let lines = 7
+        if (shows) {
+            const rest = story.offsetHeight - plot.offsetHeight
+            lines = Math.max(2, Math.min(7, Math.floor((1080 - edge - underInfo - 60 - rest) / plotLine)))
+        }
+        ;(plot.style as any).webkitLineClamp = plot.classList.contains("open") ? "" : String(lines)
+        const top = !shows ? Math.round(1080 * 0.2) : Math.max(60, 1080 - edge - (info.offsetHeight + underInfo))
         spacer.style.height = top + "px"
     }
 
@@ -374,7 +380,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
             if (!alive) return
             const ep = part === "episodes" ? episodes.current() : null
             const story = (ep && ep.overview) || (details && details.overview) || item.overview || ""
-            if (details && plot.textContent !== story) { plot.textContent = story; plot.classList.remove("open"); plot.scrollTop = 0; storyShade.update() }
+            if (details && plot.textContent !== story) { plot.textContent = story; plot.classList.remove("open"); plot.scrollTop = 0; layout(); storyShade.update() }
         }, 160)
         more.place(part === "more", part !== "actions" || isMovie)
         const y = part === "more" ? Math.max(0, moreEl.offsetTop - 1080 * 0.3) : 0

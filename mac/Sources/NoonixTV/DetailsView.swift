@@ -531,11 +531,12 @@ struct DetailsView: View {
         // the back button top left would sit on the logo: it steps right of the button
         let logoTop = top + infoH - (logoH + idSpacing + metaH)
         let backOver = logoTop < WindowState.shared.belowLights(40 * u) + 72 * u
-        // tight with episodes: as many plot lines as fit above them (two at least)
+        // with episodes: as many plot lines as fit above them (two at least); a line more would push the
+        // episode row down for that story only
         let fixedH = (34 + 14 + 26 + 14 + 26 + 14) * u
         let room = H - edge - headroom - underInfo + lend - fixedH
-        let plotLines = !tight ? 7 : !model.seasonsRoom ? min(7, 4 + max(0, Int(((H * 0.2 - headroom) / (29 * u)).rounded(.down))))
-            : max(2, min(7, Int(((room - 28 * u) / (29 * u)).rounded(.down))))
+        let plotLines = !tight && !model.seasonsRoom ? 7 : !model.seasonsRoom ? min(7, 4 + max(0, Int(((H * 0.2 - headroom) / (29 * u)).rounded(.down))))
+            : max(2, min(7, Int(((room - 28 * u) / (33.4 * u)).rounded(.down))))
         // the identity column ends 40 before the story's (a narrow screen: the duo's outer one)
         let rightM = Theme.rightMargin(u)
         let idW: CGFloat = min(W * 0.44, W - margin - rightM - W * 0.36 - 40 * u)

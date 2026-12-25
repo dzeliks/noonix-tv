@@ -427,10 +427,11 @@ FocusScope {
                         // whole lines, measured: the font's line is taller than its pixel size
                         readonly property real line: plotText.lineCount ? plotText.implicitHeight / plotText.lineCount : 32 * page.u
                         readonly property real pad: 14 * page.u
-                        // tight with episodes: as many lines as fit above them (two at least)
+                        // with episodes: as many lines as fit above them (two at least)
                         readonly property real room: page.height - page.edge - body.headroom - body.underInfo + info.lend - story.fixedH
                         // tight movie: four lines and as many more as the room over the page gives (seven at most)
-                        readonly property real full: !page.tight ? 7 * line + 2 * pad
+                        // with episodes always what fits: a line more would push the episode row down for that story only
+                        readonly property real full: !page.tight && !seasonsRow.visible ? 7 * line + 2 * pad
                                                      : !seasonsRow.visible ? Math.min(7, 4 + Math.max(0, Math.floor((page.height * 0.2 - body.headroom) / line))) * line + 2 * pad
                                                      : Math.max(2 * line, Math.min(7 * line, Math.floor((room - 2 * pad) / line) * line)) + 2 * pad
                         readonly property real tall: plotText.implicitHeight + 2 * pad
