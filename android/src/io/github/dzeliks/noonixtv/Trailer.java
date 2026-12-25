@@ -94,7 +94,15 @@ final class Trailer {
         }, "Noonix");
         w.loadDataWithBaseURL(BASE, page(src), "text/html", "utf-8", null);
         d.setContentView(w, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        d.setOnDismissListener(x -> w.destroy());
+        // on its side like any video, then the way the phone is held again
+        NoonixActivity n = a instanceof NoonixActivity ? (NoonixActivity) a : null;
+        if (n != null)
+            n.turnLandscape(true);
+        d.setOnDismissListener(x -> {
+            w.destroy();
+            if (n != null && !n.playingVideo())
+                n.turnLandscape(false);
+        });
         // a tv box's remote or a pad: ok pauses, left / right jump 10 s (back closes, the dialog's own)
         d.setOnKeyListener((x, code, e) -> {
             String js = null;

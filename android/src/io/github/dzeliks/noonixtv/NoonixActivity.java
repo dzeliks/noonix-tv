@@ -536,6 +536,7 @@ public class NoonixActivity extends QtActivity {
                 }
             }
         }
+        orient();
         super.onCreate(state);
         self = this;
         playingNow = new PlayingNow(this);
@@ -551,8 +552,34 @@ public class NoonixActivity extends QtActivity {
         });
     }
 
+    // upright builds only: a phone opens and turns the way it's held (the manifest says so already, nothing
+    // turns at launch), a tablet stays on its side. NOONIX_UPRIGHT=1|0 says otherwise (tests)
+    static boolean upright = false;
+    private void orient() {
+        int asked = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        try {
+            asked = getPackageManager().getActivityInfo(getComponentName(), 0).screenOrientation;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        String e = Os.getenv("NOONIX_UPRIGHT");
+        boolean on = e != null && !e.isEmpty() ? !e.equals("0") : asked == ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
+        upright = on && getResources().getConfiguration().smallestScreenWidthDp < 600
+                && !getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        int want = upright ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        if (want != asked)
+            setRequestedOrientation(want);
+        if (upright) {
+            // the pages move their own pieces as it turns: no picture of the old screen spinning over them
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
+            getWindow().setAttributes(lp);
+        }
+    }
+
     // upright builds: landscape while a video is up, then the way the phone is held again
     public void turnLandscape(boolean on) {
+        if (!upright)
+            return;
         runOnUiThread(() -> setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                                        : ActivityInfo.SCREEN_ORIENTATION_FULL_USER));
     }
@@ -561,6 +588,7 @@ public class NoonixActivity extends QtActivity {
     // brings them out and back needs a second one. outside the player the gesture line stays
     // (drawn over, see-through) so one swipe goes back
     private volatile boolean videoUp = false;
+    boolean playingVideo() { return videoUp; }
     private boolean gestureNav() {
         return android.provider.Settings.Secure.getInt(getContentResolver(), "navigation_mode", 0) == 2;
     }
