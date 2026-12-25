@@ -51,7 +51,7 @@ FocusScope {
 
     Item {
         anchors.centerIn: parent
-        width: 980 * tc.u
+        width: Theme.fit(980)
         height: body.height + 120 * tc.u
         Resize on height {}
         scale: tc.opacity > 0.5 ? 1 : 0.96

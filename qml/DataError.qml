@@ -32,7 +32,7 @@ FocusScope {
             width: Math.min(parent.width, 900 * de.u)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: qsTr("Your profiles and settings are still on this device, they just couldn't be read. Close Noonix TV and open it again. If this comes back, the storage may be full or the file damaged.")
+            text: Theme.dev(qsTr("Your profiles and settings are still on this device, they just couldn't be read. Close Noonix TV and open it again. If this comes back, the storage may be full or the file damaged."))
             color: Theme.fg2
             lineHeight: 1.15
             font { family: Theme.text; pixelSize: 28 * de.u }

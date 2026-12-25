@@ -40,7 +40,7 @@ FocusScope {
         id: card
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: -btns.shift
-        width: 900 * yc.u
+        width: Theme.fit(900)
         // the same room above and below
         height: body.height + 120 * yc.u
         Resize on height {}

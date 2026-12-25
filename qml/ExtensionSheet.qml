@@ -110,7 +110,7 @@ FocusScope {
 
     Column {
         anchors.centerIn: parent
-        width: 1240 * sheet.u
+        width: Theme.fit(1240)
         spacing: 30 * sheet.u
         scale: sheet.opacity > 0.5 ? 1 : 0.96
         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }

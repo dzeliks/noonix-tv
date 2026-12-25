@@ -29,7 +29,7 @@ FocusScope {
         id: card
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: -btns.shift
-        width: 760 * sc.u
+        width: Theme.fit(760)
         height: body.height + 120 * sc.u
         Resize on height {}
         scale: sc.opacity > 0.5 ? 1 : 0.96

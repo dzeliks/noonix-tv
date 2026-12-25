@@ -147,7 +147,7 @@ FocusScope {
         id: card
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: -btns.shift
-        width: 880 * sc.u
+        width: Theme.fit(880)
         height: body.height + 2 * 44 * sc.u
         Resize on height {}
         scale: sc.opacity > 0.5 ? 1 : 0.96
@@ -219,8 +219,8 @@ FocusScope {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
-                        text: sc.suggestLow ? (sc.lowRamPc ? qsTr("This device has little memory: Low Memory Mode helps it run smoothly")
-                                                           : qsTr("This device is on the slow side: Low Memory Mode helps it run smoothly"))
+                        text: sc.suggestLow ? (sc.lowRamPc ? Theme.dev(qsTr("This device has little memory: Low Memory Mode helps it run smoothly"))
+                                                           : Theme.dev(qsTr("This device is on the slow side: Low Memory Mode helps it run smoothly")))
                             : Theme.lowMemory && sc.headline && sc.headline !== sc.names.light && sc.headline !== sc.names.hd ? qsTr("Low memory mode plays up to Full HD")
                             : sc.why ? (sc.net.skipped ? qsTr("Without the internet check it follows the device. Change it any time in Settings › Sources")
                                                        : qsTr("No internet, so it follows the device. Change it any time in Settings › Sources"))
@@ -281,7 +281,7 @@ FocusScope {
     function skipOrRun() {
         if (!(net && net.running)) { run(); return }
         skipAsk.open({ title: qsTr("Skip the internet check?"),
-                       detail: qsTr("Without it the picture quality follows this device alone, so some videos may stutter or not play at all. You can set it yourself any time in Settings › Quality."),
+                       detail: Theme.dev(qsTr("Without it the picture quality follows this device alone, so some videos may stutter or not play at all. You can set it yourself any time in Settings › Quality.")),
                        ok: qsTr("Skip Anyway"), cancel: qsTr("Keep Measuring"), yes: sc.skip })
     }
     function act() { if (choice === 0) skipOrRun(); else if (choice === 2) lowOn(); else close() }

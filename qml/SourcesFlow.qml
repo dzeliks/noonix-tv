@@ -35,7 +35,7 @@ Item {
     // on this pc, adding an addon or extension, then the ones added
     readonly property var lines: {
         var out = [], l = lib || {}, on = l.on !== false, folders = l.folders || []
-        out.push({ header: true, label: (Theme.android ? qsTr("On this device") : qsTr("On this PC")) })
+        out.push({ header: true, label: (Theme.android ? Theme.dev(qsTr("On this device")) : qsTr("On this PC")) })
         out.push({ label: qsTr("Use the library"), symbol: "books", checkable: true, checked: on, act: "lib:on",
                    detail: !on ? qsTr("Off: only the sources below play")
                          : l.scanning ? qsTr("Looking through your folders…")
@@ -60,7 +60,7 @@ Item {
         // android: only through the system's picker (an app can't browse files outside media folders)
         if (!Theme.android || flow.systemFiles)
             out.push({ label: qsTr("Open a .noonix file"), symbol: "doc", mark: "plus", value: "+", act: "src:file",
-                       detail: Theme.android ? qsTr("A Noonix TV extension saved on this device") : qsTr("A Noonix TV extension saved on this PC") })
+                       detail: Theme.android ? Theme.dev(qsTr("A Noonix TV extension saved on this device")) : qsTr("A Noonix TV extension saved on this PC") })
         // and what's added, apart from the adding
         var mine = []
         exts.forEach(function (e) {
@@ -104,12 +104,12 @@ Item {
         // lg and samsung tvs stream torrents themselves; this computer can do it for them (more memory, a disk)
         if (t.allowed === true)
             out.push({ label: qsTr("Stream torrents to TVs"), symbol: "tv", checkable: true, checked: tvs.on === true, act: "tvserver",
-                       detail: !tvs.on ? qsTr("Noonix TV on an LG or Samsung TV plays torrent sources through this device. Each TV asks here first")
+                       detail: !tvs.on ? Theme.dev(qsTr("Noonix TV on an LG or Samsung TV plays torrent sources through this device. Each TV asks here first"))
                              : tvs.error ? qsTranslate("core", tvs.error)
                              : qsTr("On the TV: Settings › Streaming server › %1, while Noonix TV is open here. Only on a home network you trust").arg(tvs.address || "") })
         if (t.allowed === true && tvs.on === true && tvs.allowed > 0)
             out.push({ label: qsTr("Forget allowed TVs"), symbol: "xmark", value: String(tvs.allowed), act: "tvforget",
-                       detail: qsTr("Each TV asks again before it can use this device") })
+                       detail: Theme.dev(qsTr("Each TV asks again before it can use this device")) })
         return out
     }
 

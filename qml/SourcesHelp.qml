@@ -36,7 +36,7 @@ FocusScope {
         id: col
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: -btns.shift
-        width: 1240 * help.u
+        width: Theme.fit(1240)
         spacing: 34 * help.u
         scale: help.opacity > 0.5 ? 1 : 0.96
         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }

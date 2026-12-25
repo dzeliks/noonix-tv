@@ -18,6 +18,7 @@ Item {
     property real u: Theme.u             // smaller where room is short
     signal clicked()
     signal pointed()
+    property real swell: 0.08            // how much bigger lit (a button as wide as the screen: hardly)
     property bool pointerFocus: true     // the mouse focuses it; false: the owner keeps the focus (pointed())
     implicitHeight: 76 * u
     implicitWidth: (text ? label.implicitWidth + 64 * u : 76 * u) + (icon && text ? 44 * u : 0)
@@ -37,7 +38,7 @@ Item {
     Item {
         id: body
         anchors.fill: parent
-        scale: 1 + 0.08 * (b.touch ? b.press : Theme.pointing ? b.k : b.lift)
+        scale: 1 + b.swell * (b.touch ? b.press : Theme.pointing ? b.k : b.lift)
         RectangularShadow {
             anchors.fill: bg
             radius: bg.radius

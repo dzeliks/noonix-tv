@@ -67,7 +67,7 @@ FocusScope {
     Glass {
         id: card
         anchors.centerIn: parent
-        width: 760 * f.u
+        width: Theme.fit(760)
         height: col.height + 2 * 56 * f.u
         Resize on height {}
         radius: 56 * f.u

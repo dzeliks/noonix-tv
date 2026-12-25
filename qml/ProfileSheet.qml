@@ -114,7 +114,7 @@ FocusScope {
 
     Column {
         anchors.centerIn: parent
-        width: 1240 * sheet.u
+        width: Theme.fit(1240)
         spacing: 30 * sheet.u
         scale: sheet.opacity > 0.5 ? 1 : 0.96
         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
@@ -134,7 +134,7 @@ FocusScope {
                 letter: sheet.info ? (sheet.info.name || "").trim().charAt(0).toUpperCase() : ""
             }
             Text {
-                width: 1240 * sheet.u - face.width - 28 * sheet.u
+                width: Theme.fit(1240) - face.width - 28 * sheet.u
                 anchors.verticalCenter: parent.verticalCenter
                 text: sheet.info ? sheet.info.name || "" : ""
                 elide: Text.ElideRight

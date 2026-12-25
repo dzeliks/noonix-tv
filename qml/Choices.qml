@@ -33,7 +33,7 @@ FocusScope {
 
     Item {
         anchors.centerIn: parent
-        width: 800 * ch.u
+        width: Theme.fit(800)
         // the rows' 24 + 28 at the sides and the bottom: the panel's 52, corners round each other
         height: body.height + (44 + 28) * ch.u
         Resize on height {}
