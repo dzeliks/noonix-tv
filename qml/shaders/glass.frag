@@ -29,6 +29,7 @@ layout(std140, binding = 0) uniform buf {
     float backdropOn;   // 0: no stream yet -> plain dark glass, 0.25: video shows through unfrosted, -1: wait
     float soft;         // 0..1: frost from the Gaussian-blurred copy instead of the mip taps
     vec4 selfUv;        // where the item sits on screen (uv x, y, w, h): for a copy of it in a layer it fills; 0 = unused
+    vec2 frostSize;     // the blurred copy, in its own pixels (upright on a phone: 135x240)
 };
 #define size vec2(w, h)
 #define screenTexel vec2(texelX, texelY)
@@ -52,10 +53,9 @@ vec3 frosted(vec2 uv, float lod, float r)
 
 // the Gaussian frost, magnified 16x: cubic B-spline (4 bilinear taps). Plain
 // bilinear leaves a faint 16 px lattice that crawls when the scene moves.
-const vec2 FROST_SIZE = vec2(240.0, 135.0);
 vec3 frostAt(vec2 uv)
 {
-    vec2 st = uv * FROST_SIZE - 0.5;
+    vec2 st = uv * frostSize - 0.5;
     vec2 i = floor(st);
     vec2 f = st - i;
     vec2 f2 = f * f, f3 = f2 * f;
@@ -64,8 +64,8 @@ vec3 frostAt(vec2 uv)
     vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
     vec2 w3 = f3 / 6.0;
     vec2 s0 = w0 + w1, s1 = w2 + w3;
-    vec2 h0 = (i - 0.5 + w1 / s0) / FROST_SIZE;
-    vec2 h1 = (i + 1.5 + w3 / s1) / FROST_SIZE;
+    vec2 h0 = (i - 0.5 + w1 / s0) / frostSize;
+    vec2 h1 = (i + 1.5 + w3 / s1) / frostSize;
     return s0.y * (s0.x * texture(frostTex, vec2(h0.x, h0.y)).rgb + s1.x * texture(frostTex, vec2(h1.x, h0.y)).rgb)
          + s1.y * (s0.x * texture(frostTex, vec2(h0.x, h1.y)).rgb + s1.x * texture(frostTex, vec2(h1.x, h1.y)).rgb);
 }

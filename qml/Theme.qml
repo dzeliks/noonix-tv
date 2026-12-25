@@ -14,13 +14,24 @@ QtObject {
     }
     // the frost's two blur passes: their taps are one texel of this, so they render at exactly this
     // size (at the screen's density they skipped texels of the big copy and the frost streaked)
-    readonly property size frostSize: Qt.size(240, 135)
+    readonly property size frostSize: upright ? Qt.size(135, 240) : Qt.size(240, 135)
+    // a phone held upright (demo builds, Desktop.upright): Main sets it from the window's shape. pages keep
+    // the layout they had while a video turns the phone (pagesUp)
+    property bool upright: false
+    property bool pagesUp: false
+    // upright builds keep both layouts of a page, each at its own size: turning the phone only swaps them
+    property real landW: 1920
+    property real landH: 1080
+    // one point of a phone's screen (dp there): the upright layouts are drawn in these
+    property real pt: 1
+    // a sheet's width: what it was made with, or what the window leaves it
+    function fit(w) { return Math.min(w * u, gw * u - (upright ? 32 * pt : 96 * u)) }
     // the window in grid units (1920x1080 on a 16:9 screen, ~1630x770 on a phone): layouts that
     // run short of room ask these instead of assuming the tv's page
     property real gw: 1920
     property real gh: 1080
     // size classes: short = a phone in landscape, compact = narrow (portrait, small windows; later)
-    readonly property bool short: gh < 900
+    readonly property bool short: Desktop.upright || gh < 900
     readonly property bool compact: gw < 1200
     // the narrowest grid the layouts are made for (Main sets it); lower it once every page has a
     // compact layout. phones draw larger (Desktop.boost): their grid is narrower
@@ -89,6 +100,7 @@ QtObject {
     // side only, the other one keeps its usual margin
     property real safeLeft: 0
     property real safeRight: 0
+    property real safeTop: 0            // upright: the status bar or the camera
     property real safeBottom: 0         // a gesture bar / nav bar along the bottom
     // phones: a slim rail at the left edge instead of the top bar (F1 step 1, like the iphone's); pages keep
     // their layout, the side margin makes room for it
@@ -104,10 +116,14 @@ QtObject {
     property bool railShown: true
     // what the top bar took at the top of a page, given back under the rail: a page's top y (in grid
     // units, as if under the bar) lifted by it, never into the edge
-    function top(y) { return y * u + railK * (Math.max(44 * u, (y - 126) * u) - y * u) }
+    readonly property real headH: Math.max(safeTop, 20 * pt) + 52 * pt    // upright: the page's name and the face
+    readonly property real barH: Math.max(safeBottom, 12 * pt) + 64 * pt  // upright: the tab bar
+    function top(y) { return upright ? headH + 8 * pt + Math.max(0, y - 174) * u : y * u + railK * (Math.max(44 * u, (y - 126) * u) - y * u) }
     readonly property real railRoom: railShown ? railK * (railW + 24) * u : 0
-    readonly property real margin: Math.max(96 * u, safeLeft + 20 * u) + railRoom   // the left side margin (tv: both)
-    readonly property real sideMargin: Math.max(96 * u, safeRight + 20 * u)   // the right side: the rail's room is on the left only
+    readonly property real margin: upright ? 20 * pt : marginL
+    readonly property real marginL: Math.max(96 * u, safeLeft + 20 * u) + railRoom   // the left side margin (tv: both)
+    readonly property real sideMargin: upright ? 20 * pt : sideMarginL
+    readonly property real sideMarginL: Math.max(96 * u, safeRight + 20 * u)   // the right side: the rail's room is on the left only
     // every on-screen keyboard's width (search's column, the cards' content), on the 1080 grid
     readonly property real keyboardW: 575
     readonly property real radius: 22 * u
@@ -162,6 +178,15 @@ QtObject {
         var dd = ago === 0 ? qsTr("today") : ago === 1 ? qsTr("yesterday") : Qt.formatDate(d, "ddd d MMM")
         return qsTr("%1 at %2").arg(dd).arg(Qt.formatTime(d, "HH:mm"))
     }
+    // "this device" as what it is: this phone, this tablet, this tv (a pc's lines say pc themselves). the serbian
+    // endings are the same for all of them
+    readonly property string deviceWord: !android ? "" : Desktop.tv ? "TV" : Desktop.phone ? "phone" : "tablet"
+    function dev(t) {
+        if (!deviceWord) return t
+        var sr = { phone: "telefon", tablet: "tablet", TV: "TV" }[deviceWord], dash = deviceWord === "TV" ? "-" : ""
+        return t.replace(/\b([Tt]his|[Yy]our) ([Dd])evice\b/g, function (m, a, d) { return a + " " + (d === "D" ? deviceWord.charAt(0).toUpperCase() + deviceWord.slice(1) : deviceWord) })
+                .replace(/([OoTt]v(?:aj|oj|om|og|im)) uređaj(em|a|u)?/g, function (m, a, end) { return a + " " + sr + (end ? dash + (end === "em" ? "om" : end) : "") })
+    }
     // subtitle timing: "+0.4 s", "−1.2 s"
     function signedSecs(s) { return (s > 0 ? "+" : s < 0 ? "−" : "") + Math.abs(s || 0).toFixed(1).replace(".", Qt.locale().decimalPoint) + " s" }
     // a line the core sent in english (qml/CoreStrings.js lists them), %1 = its count
@@ -206,7 +231,7 @@ QtObject {
             var warn = q.lowMemory && l.id !== "light" && l.id !== "hd" ? qsTr("Low memory mode plays up to Full HD")
                 : i <= rec ? ""
                 : !l.netOk ? qsTr("May stutter: wants about %1 Mbit/s, this connection has %2").arg(l.needMbps).arg(q.mbps)
-                : !l.deviceOk ? qsTr("May be too much for this device")
+                : !l.deviceOk ? Theme.dev(qsTr("May be too much for this device"))
                 : qsTr("Not measured yet: may stutter here")
             return { label: names[l.id], detail: about[l.id] + (warn ? "  ·  " + warn : ""), checkable: true, checked: l.id === cur, act: "quality:" + l.id }
         }))

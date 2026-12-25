@@ -9,6 +9,7 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     float band;
     float amount;
+    vec2 frostSize;    // the blurred copy, in its own pixels
 };
 out gl_PerVertex { vec4 gl_Position; };
 

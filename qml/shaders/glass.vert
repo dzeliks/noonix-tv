@@ -27,6 +27,7 @@ layout(std140, binding = 0) uniform buf {
     float backdropOn;
     float soft;
     vec4 selfUv;        // where the item sits on screen (uv x, y, w, h): for a copy of it in a layer it fills; 0 = unused
+    vec2 frostSize;     // the blurred copy, in its own pixels (upright on a phone: 135x240)
 };
 #define size vec2(w, h)
 #define screenTexel vec2(texelX, texelY)

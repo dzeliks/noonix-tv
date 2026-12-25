@@ -41,18 +41,18 @@ Item {
     }
     ShaderEffect {
         id: blurH
-        width: 240; height: 135; visible: false
+        width: Theme.frostSize.width; height: Theme.frostSize.height; visible: false
         property variant source: bdTex
-        property vector2d dir: Qt.vector2d(1 / 240, 0)
+        property vector2d dir: Qt.vector2d(1 / Theme.frostSize.width, 0)
         property real sigma: 2.8
         fragmentShader: "qrc:/shaders/blur.frag.qsb"
     }
     ShaderEffectSource { id: blurHTex; sourceItem: blurH; hideSource: true; live: true; smooth: true; textureSize: Theme.frostSize; visible: false }
     ShaderEffect {
         id: blurV
-        width: 240; height: 135; visible: false
+        width: Theme.frostSize.width; height: Theme.frostSize.height; visible: false
         property variant source: blurHTex
-        property vector2d dir: Qt.vector2d(0, 1 / 135)
+        property vector2d dir: Qt.vector2d(0, 1 / Theme.frostSize.height)
         property real sigma: 2.8
         fragmentShader: "qrc:/shaders/blur.frag.qsb"
     }
