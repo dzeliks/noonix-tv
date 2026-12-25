@@ -1,0 +1,34 @@
+{
+  "titles": {
+    "gumball1": { "titles": ["The Amazing World of Gumball", "Гъмбол"], "not": ["The Wonderfully Weird World of Gumball"], "year": 2011, "countries": ["US", "GB"], "namesakes": [],
+      "episode": "The DVD", "others": ["The Responsible", "The Third", "The Debt", "The End", "The Dress"] },
+    "gumball3": { "titles": ["The Amazing World of Gumball"], "not": [], "year": 2011, "countries": ["US"], "namesakes": [],
+      "episode": "The Third", "others": ["The DVD", "The Responsible", "The Debt", "The End", "The Dress"] },
+    "office": { "titles": ["The Office"], "not": [], "year": 2005, "countries": ["US"], "namesakes": [{ "year": 2001, "known": true }], "episode": "Diversity Day", "others": ["Pilot"] },
+    "dune": { "titles": ["Dune: Part Two"], "not": [], "year": 2024, "countries": ["US"], "namesakes": [], "episode": null, "others": [] },
+    "friends": { "titles": ["Friends"], "not": [], "year": 1994, "countries": ["US"], "namesakes": [], "episode": null, "others": [] }
+  },
+  "fits": [
+    { "title": "gumball1", "name": "The Wonderfully Weird World of Gumball S01E01 The Burger 1080p DSNP WEB-DL DDP5 1 H 264-NTb.mkv", "fit": "other" },
+    { "title": "gumball1", "name": "The.Amazing.World.of.Gumball.S01E01.DUAL.VFI.1080p.WEB.H264-LACTEL.mkv", "fit": "fine" },
+    { "title": "gumball1", "name": "The.Amazing.World.of.Gumball.2025.S01E01.1080p.WEB.mkv", "fit": "other" },
+    { "title": "gumball1", "name": "The.Amazing.World.of.Gumball.S01E02.The.DVD.Webrip.EN.US", "fit": "fine" },
+    { "title": "gumball1", "name": "The Amazing World of Gumball (2011) S01E01 - The DVD.1080p.H265.EAC3.6CH-MNKYDDL", "fit": "fine" },
+    { "title": "gumball3", "name": "The Amazing World of Gumball S01E02 The Third-The Debt 1080p WEB-DL AAC2 0 H 264-SA89.mkv", "fit": "unsure" },
+    { "title": "gumball3", "name": "1x03-04 The Amazing World of Gumball [The Third] + [The Debt] 1080p.mkv", "fit": "unsure" },
+    { "title": "gumball3", "name": "The Amazing World of Gumball S01E03 The End-The Dress 1080p WEB-DL AAC2 0 H 264-SA89.mkv", "fit": "other" },
+    { "title": "office", "name": "The.Office.US.S01E02.1080p.BluRay.x265.mkv", "fit": "fine" },
+    { "title": "office", "name": "The.Office.UK.S01E02.1080p.BluRay.x265.mkv", "fit": "other" },
+    { "title": "office", "name": "The.Office.S01E02.1080p.BluRay.x265.mkv", "fit": "unsure" },
+    { "title": "office", "name": "The.Office.S01E02.Diversity.Day.1080p.BluRay.x265.mkv", "fit": "fine" },
+    { "title": "dune", "name": "Dune.Part.Two.2024.2160p.UHD.BluRay.mkv", "fit": "fine" },
+    { "title": "dune", "name": "Dune.1984.2160p.UHD.BluRay.mkv", "fit": "other" },
+    { "title": "friends", "name": "Your Friends and Neighbors S01E01 This Is What Happens 2160p WEB-DL.mkv", "fit": "unknown" },
+    { "title": "friends", "name": "video.mkv", "fit": "fine" }
+  ],
+  "groups": [
+    { "name": "The.Amazing.World.of.Gumball.S01E03.The.Third.1080p.AMZN.WEB-DL.mkv", "family": "~the amazing world of gumball|1080p amzn web dl" },
+    { "name": "Show.S01E02.1080p.WEB.H264-GRP.mkv", "family": "grp" },
+    { "name": "video.mkv", "family": null }
+  ]
+}

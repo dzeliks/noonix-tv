@@ -11,6 +11,8 @@ import * as library from "./library"
 import { platform } from "../platform"
 import * as look from "../ui/look"
 import { address, parseRelease, parseSize, pattern } from "./release"
+import * as tmdb from "./tmdb"
+import { Ident, doubtful, fit, sameTitle } from "./ident"
 
 export { parseRelease, pattern }
 
@@ -48,6 +50,10 @@ export interface Stream {
     languages: string[]
     /** why it may not play well on this tv */
     warn: string | null
+    /** another title, year or episode by its name: last in the list, never played by itself */
+    off?: boolean
+    /** may be a title of the same name, or holds more than this episode */
+    unsure?: boolean
 }
 
 /** a title's sources ask: a movie or one episode */
@@ -134,8 +140,72 @@ export function streams(t: Target): Promise<Stream[]> {
     })).then(function (lists) {
         torrentsSkipped = skipped
         torrentsWhy = settings.all().torrents !== true ? "allow" : "server"
-        const ranked = rank(own.concat.apply(own, lists))
-        return t.tmdb ? memory.order(t.kind, t.tmdb, ranked) : ranked
+        const all: Stream[] = own.concat.apply(own, lists)
+        return identOf(t, all).then(function (id) {
+            // another title, year or episode goes last and never plays by itself. an unknown name too, but
+            // only while something does match: foreign names must never sink everything
+            const fits = all.map(function (s) { return s.share || !id ? "fine" : fit(id, fileName(s)) })
+            const named = fits.some(function (f) { return f === "fine" || f === "unsure" })
+            all.forEach(function (s, i) {
+                s.off = fits[i] === "other" || (fits[i] === "unknown" && named)
+                s.unsure = fits[i] === "unsure"
+            })
+            const ranked = rank(all)
+            return t.tmdb ? memory.order(t.kind, t.tmdb, ranked, t.season, t.episode) : ranked
+        })
+    })
+}
+
+function fileName(s: Stream): string { return s.filename || s.title.split("\n")[0] }
+
+let lastIdent: { key: string; id: Ident } | null = null
+/** the title the last list was asked for: subtitles are read against it too */
+export function identFor(t: Target): Ident | null {
+    return lastIdent && lastIdent.key === identKey(t) ? lastIdent.id : null
+}
+function identKey(t: Target): string { return t.kind + ":" + t.tmdb + ":" + (t.season || 0) + ":" + (t.episode || 0) }
+
+/** how a release of this title is recognised (core addons.rs ident); null when tmdb doesn't answer in time */
+function identOf(t: Target, all: Stream[]): Promise<Ident | null> {
+    const kind = t.kind, tmdbId = t.tmdb
+    if (!tmdbId || !all.length) return Promise.resolve(null)
+    const ready = identFor(t)
+    if (ready) return Promise.resolve(ready)
+    const soon = function <T>(p: Promise<T>, none: T): Promise<T> {
+        return new Promise<T>(function (done) {
+            const timer = setTimeout(function () { done(none) }, 2500)
+            p.then(function (v) { clearTimeout(timer); done(v) }, function () { clearTimeout(timer); done(none) })
+        })
+    }
+    return soon(tmdb.details(kind, tmdbId), null as tmdb.Details | null).then(function (d) {
+        if (!d) return null
+        const votes = d.votes || 0
+        return Promise.all([
+            soon(tmdb.namesakes(kind, d.title, tmdbId), []),
+            t.season !== undefined && kind !== "movie" ? soon(tmdb.season(tmdbId, t.season).then(function (s) { return s.episodes }), []) : Promise.resolve([] as tmdb.Episode[]),
+        ]).then(function (r) {
+            const id: Ident = { titles: d.titles.slice(), not: [], year: d.year ? Number(d.year) : null, countries: d.isos || [], episode: null, others: [],
+                // a name hardly anyone means says nothing about a file without a year
+                namesakes: r[0].map(function (n) { return { year: n.year, known: n.votes >= 50 && n.votes * 5 >= votes } }) }
+            r[1].forEach(function (e) {
+                // "Episode 4" names nothing
+                if (!e.episodeTitle || /^episode \d+$/i.test(e.episodeTitle)) return
+                if (e.episode === t.episode) id.episode = e.episodeTitle
+                else id.others.push(e.episodeTitle)
+            })
+            // a listed name can be another title's own ("the wonderfully weird world of gumball")
+            const ask = doubtful(id, 2, all.filter(function (s) { return !s.share }).map(fileName)).slice(0, 6)
+            return Promise.all(ask.map(function (name) {
+                return soon(tmdb.namesakes(kind, name, tmdbId), []).then(function (l) {
+                    if (!l.length) return
+                    id.titles = id.titles.filter(function (x) { return !sameTitle(x, name) })
+                    id.not.push(name)
+                })
+            })).then(function () {
+                lastIdent = { key: identKey(t), id: id }
+                return id
+            })
+        })
     })
 }
 
@@ -287,7 +357,7 @@ export function rank(list: Stream[]): Stream[] {
         return s.warn !== "cam" && !hidden.some(function (r) { return r.test(t) })
     })
     const score = function (s: Stream): number {
-        let n = 0
+        let n = s.off ? -1e9 : 0
         // your own file first, as the core's local ones
         if (s.share) n += 1e8
         if (!s.warn) n += 1e7
@@ -296,6 +366,8 @@ export function rank(list: Stream[]): Stream[] {
         // (below what any resolution adds, as the core's tier does: a 4k copy nobody shares stalls)
         else if (s.torrent) n += s.seeders !== null && s.seeders < 3 ? -3e6 : 1e6 + Math.min(s.seeders || 0, 500) * 100
         else if (s.cached === null) n += 2e6
+        // may be a namesake's, or two episodes in one file
+        if (s.unsure) n -= 25e5
         n += Math.min(s.resolution, maxResolution()) * 1000
         // over the limit: the closest one first
         if (s.warn === "level") n -= s.resolution * 10

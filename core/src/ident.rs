@@ -286,6 +286,32 @@ mod tests {
         assert_eq!(e1.fit("The Amazing World of Gumball (2011) S01E01 - The DVD.1080p.H265.EAC3.6CH-MNKYDDL"), Fit::Fine);
     }
 
+    // the tv web app's port passes the same cases (tv/test/ident.test.mjs)
+    #[test]
+    fn shared_cases() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../fixtures/title-fits.json")).unwrap();
+        let list = |x: &serde_json::Value| x.as_array().unwrap().iter().map(|t| t.as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        for c in v["fits"].as_array().unwrap() {
+            let t = &v["titles"][c["title"].as_str().unwrap()];
+            let i = Ident {
+                titles: list(&t["titles"]),
+                not: list(&t["not"]),
+                year: t["year"].as_i64(),
+                countries: list(&t["countries"]),
+                namesakes: t["namesakes"].as_array().unwrap().iter().map(|n| Namesake { year: n["year"].as_i64(), known: n["known"] == true }).collect(),
+                episode: t["episode"].as_str().map(str::to_owned),
+                others: list(&t["others"]),
+            };
+            let name = c["name"].as_str().unwrap();
+            assert_eq!(format!("{:?}", i.fit(name)).to_lowercase(), c["fit"].as_str().unwrap(), "{name}");
+        }
+        for c in v["groups"].as_array().unwrap() {
+            let name = c["name"].as_str().unwrap();
+            let s = Stream { filename: Some(name.into()), ..crate::stremio::parse_release(name) };
+            assert_eq!(family(&s).as_deref(), c["family"].as_str(), "{name}");
+        }
+    }
+
     #[test]
     fn two_titles_with_one_name() {
         let us = Ident {

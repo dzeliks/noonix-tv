@@ -1,4 +1,5 @@
 // tmdb: the lists, details and art (core/src/tmdb.rs, the same shapes)
+import { sameTitle } from "./ident"
 import { json, query, HttpError } from "./http"
 import { cached } from "./store"
 import * as settings from "./settings"
@@ -35,6 +36,8 @@ export interface Details extends Item {
     certification: string | null
     tagline: string | null
     titles: string[]
+    /** iso codes of where it's from */
+    isos?: string[]
     cast: { name: string; role: string; photo: string | null }[]
     more: Item[]
     runtime: number | null
@@ -376,6 +379,7 @@ export function moreInfo(kind: Kind, v: any, d: Details): void {
     d.countries = names(v.production_countries, all, 3)
     d.originalTitle = (kind === "movie" ? v.original_title : v.original_name) || null
     d.votes = v.vote_count || null
+    d.isos = (v.origin_country || []).concat((v.production_countries || []).map(function (c: any) { return c.iso_3166_1 }))
 }
 
 // the official trailer on youtube or vimeo (a teaser when there's none)
@@ -402,6 +406,17 @@ export function episode(show: number, e: any): Episode {
 export function season(show: number, n: number): Promise<{ number: number; name: string; episodes: Episode[] }> {
     return get("/tv/" + show + "/season/" + n, [], ttlSeason).then(function (v) {
         return { number: n, name: v.name, episodes: (v.episodes || []).map(function (e: any) { return episode(show, e) }) }
+    })
+}
+
+/** other titles of this very name, and how known they are (core tmdb.rs namesakes) */
+export function namesakes(kind: Kind, name: string, id: number): Promise<{ year: number | null; votes: number }[]> {
+    return get(kind === "movie" ? "/search/movie" : "/search/tv", [["query", name], ["include_adult", "false"]], 30 * 86400).then(function (v) {
+        return ((v && v.results) || []).filter(function (r: any) {
+            return r.id !== id && [r.title, r.name, r.original_title, r.original_name].some(function (t) { return !!t && sameTitle(t, name) })
+        }).map(function (r: any) {
+            return { year: parseInt(r.release_date || r.first_air_date || "", 10) || null, votes: r.vote_count || 0 }
+        })
     })
 }
 

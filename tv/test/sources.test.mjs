@@ -56,6 +56,22 @@ test("liked first, reported last, the rest as ranked", function () {
     assert.equal(memory.isBad(a), false)
 })
 
+test("a picked file comes back, another title's never goes first", function () {
+    const old = stream("Gumball.S01E01.1080p.WEB.H264-LACTEL.mkv"), other = stream("Weird.Gumball.S01E01.1080p.WEB-DL-NTb.mkv", { off: true, cached: true })
+    assert.deepEqual(memory.order("show", 9, [other, old], 1, 1), [old, other])
+    assert.equal(memory.skipped(other), true)
+    // liking it by watching teaches nothing about the show
+    memory.like("show", 9, other)
+    assert.deepEqual(memory.order("show", 9, [other, old], 1, 1), [old, other])
+    const third = stream("Gumball.S01E01.720p.WEB-ZZZ.mkv")
+    memory.pick("show", 9, 1, 1, third)
+    assert.deepEqual(memory.order("show", 9, [old, third, other], 1, 1), [third, old, other])
+    // it failed: not by itself again
+    memory.failed(third)
+    assert.equal(memory.skipped(third), true)
+    assert.deepEqual(memory.order("show", 9, [third, old], 1, 1), [old, third])
+})
+
 test("torrent links the way stremio builds them", function () {
     const h = "0123456789abcdef0123456789abcdef01234567"
     assert.equal(sources.torrentUrl("http://pc:11470", {}, h), "http://pc:11470/" + h + "/-1")

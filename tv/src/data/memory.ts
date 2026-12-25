@@ -3,11 +3,14 @@
 import type { Stream } from "./sources"
 import * as profiles from "./profiles"
 import * as store from "./store"
+import { family } from "./ident"
 
 interface Memory {
     /** "movie:1" / "show:1" -> liked files and release groups */
     good: { [title: string]: { files: string[]; groups: string[] } }
     bad: string[]
+    /** what was picked by hand: "movie:1" / "show:1:2:3" -> its file */
+    picked?: { [title: string]: string }
 }
 
 function get(): Memory { return store.get<Memory>(profiles.key("sources"), { good: {}, bad: [] }) }
@@ -15,11 +18,8 @@ function put(m: Memory): void { store.set(profiles.key("sources"), m) }
 
 export function fileKey(s: Stream): string { return (s.filename || s.title.split("\n")[0]).trim().toLowerCase() }
 
-/** the release group as the name writes it ("…-GRP.mkv") */
-export function groupOf(s: Stream): string | null {
-    const m = /-([a-z0-9]{2,})(?:\[[^\]]*\])?(?:\.[a-z0-9]{2,4})?$/i.exec(s.filename || s.title.split("\n")[0])
-    return m ? m[1].toLowerCase() : null
-}
+/** who made it: the release group, or the make of a name without one */
+export function groupOf(s: Stream): string | null { return family(s.filename || s.title.split("\n")[0]) }
 
 function keep<T>(list: T[], v: T, max: number): T[] {
     return [v].concat(list.filter(function (x) { return x !== v })).slice(0, max)
@@ -30,7 +30,7 @@ export function like(kind: string, tmdb: number, s: Stream): void {
     const k = kind + ":" + tmdb
     const g = m.good[k] || { files: [], groups: [] }
     g.files = keep(g.files, fileKey(s), 20)
-    const grp = groupOf(s)
+    const grp = s.off ? null : groupOf(s)
     if (grp && kind === "show") g.groups = keep(g.groups, grp, 5)
     m.good[k] = g
     m.bad = m.bad.filter(function (f) { return f !== fileKey(s) })
@@ -50,18 +50,46 @@ export function isGood(kind: string, tmdb: number, s: Stream): boolean {
 
 export function isBad(s: Stream): boolean { return get().bad.indexOf(fileKey(s)) >= 0 }
 
+function pickKey(kind: string, tmdb: number, season?: number, episode?: number): string {
+    return kind + ":" + tmdb + (kind === "show" ? ":" + season + ":" + episode : "")
+}
+
+/** a source chosen by hand: this title comes back to it (the show's other episodes take its make, like()) */
+export function pick(kind: string, tmdb: number, season: number | undefined, episode: number | undefined, s: Stream): void {
+    like(kind, tmdb, s)
+    const m = get()
+    const all = m.picked || {}
+    const k = pickKey(kind, tmdb, season, episode)
+    // the oldest go first: the store is small
+    const keys = Object.keys(all).filter(function (x) { return x !== k }).slice(-199)
+    const out: { [title: string]: string } = {}
+    keys.forEach(function (x) { out[x] = all[x] })
+    out[k] = fileKey(s)
+    m.picked = out
+    put(m)
+}
+
+/** files that didn't play, until the app closes: a link can come back */
+const dead: string[] = []
+export function failed(s: Stream): void { if (dead.indexOf(fileKey(s)) < 0) dead.push(fileKey(s)) }
+
+/** never by itself: another title's file, a reported one, one that just failed */
+export function skipped(s: Stream): boolean { return !!s.off || isBad(s) || dead.indexOf(fileKey(s)) >= 0 }
+
 /** the list in the viewers' order; the rest keeps the ranking */
-export function order(kind: string, tmdb: number, list: Stream[]): Stream[] {
+export function order(kind: string, tmdb: number, list: Stream[], season?: number, episode?: number): Stream[] {
     const m = get()
     const g = m.good[kind + ":" + tmdb]
-    if (!g && !m.bad.length) return list
+    const mine = (m.picked || {})[pickKey(kind, tmdb, season, episode)]
     const tier = function (s: Stream): number {
         const f = fileKey(s)
-        if (m.bad.indexOf(f) >= 0) return 3
-        if (g && g.files.indexOf(f) >= 0 && s.cached !== false) return 0
+        if (m.bad.indexOf(f) >= 0 || dead.indexOf(f) >= 0) return 5
+        if (f === mine && s.cached !== false) return 0
+        if (s.off) return 4
+        if (g && g.files.indexOf(f) >= 0 && s.cached !== false) return 1
         const grp = groupOf(s)
-        if (g && grp && g.groups.indexOf(grp) >= 0 && !s.warn) return 1
-        return 2
+        if (g && grp && g.groups.indexOf(grp) >= 0 && !s.warn && !s.unsure && s.cached !== false) return 2
+        return 3
     }
     return list.map(function (s, i) { return { s: s, t: tier(s), i: i } })
         .sort(function (a, b) { return a.t - b.t || a.i - b.i })

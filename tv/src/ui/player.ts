@@ -17,6 +17,7 @@ import * as progress from "../data/progress"
 import * as trakt from "../data/trakt"
 import * as subtitles from "../data/subs"
 import * as memory from "../data/memory"
+import { Ident } from "../data/ident"
 import * as skip from "../data/skip"
 import * as settings from "../data/settings"
 import * as engine from "../data/engine"
@@ -174,7 +175,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         say(tr("Looking for sources…"))
         spinner.style.display = ""
         if (r.stream) {
-            list = [r.stream].concat((r.list || []).filter(function (s) { return s !== r.stream }))
+            list = [r.stream].concat((r.list || []).filter(function (s) { return s !== r.stream && !memory.skipped(s) }))
             at = 0
             start()
             return
@@ -185,7 +186,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             // no imdb id: only the library's files of it
             return sources.streams({ kind: r.item.kind, imdb: imdb || "", tmdb: r.item.id, season: r.season, episode: r.episode }).then(function (got) {
                 if (!alive || req !== r) return
-                list = pickOrder(got)
+                list = pickOrder(got).filter(function (s) { return !memory.skipped(s) })
                 at = 0
                 if (!list.length) {
                     spinner.style.display = "none"
@@ -240,7 +241,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     function pickOrder(got: sources.Stream[]): sources.Stream[] {
         const group = playedGroup
         if (!group) return got
-        const same = function (s: sources.Stream): boolean { return s.bingeGroup === group && !memory.isBad(s) }
+        const same = function (s: sources.Stream): boolean { return s.bingeGroup === group && s.cached !== false && !s.unsure }
         return got.filter(same).concat(got.filter(function (s) { return !same(s) }))
     }
 
@@ -265,7 +266,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         const open = function (url?: string) {
             video.open(url || s.url)
             // a torrent first finds people and its file list on the server
-            startTimer = window.setTimeout(function () { if (!started) fail("no start") }, s.torrent ? startWait * 3 : startWait)
+            startTimer = window.setTimeout(function () { if (!started) fail("no start") }, s.torrent ? startWait * 3 : s.cached ? startWait * 0.6 : startWait)
         }
         // a file on a network share: the engine opens it and hands a link
         if (s.share) {
@@ -362,6 +363,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     function fail(why: string): void {
         if (!alive) return
         lastWhy = why
+        if (list[at] && navigator.onLine !== false) memory.failed(list[at])
         console.warn("source " + (at + 1) + "/" + list.length + " failed: " + why)
         at++
         start()
@@ -383,7 +385,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             if (d > 0 && d < DUD_SECS && cur && !cur.share) {
                 listedShort().then(function (short) {
                     if (short || !alive || list[at] !== cur) return
-                    memory.report(cur)
+                    memory.failed(cur)
                     playedGroup = null
                     started = false
                     app.toast(tr("That source sent an error clip · trying another"))
@@ -403,9 +405,9 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 started = true
                 startedAt = Date.now()
                 clearTimeout(startTimer)
-                if (list[at]) playedGroup = list[at].bingeGroup
+                if (list[at]) playedGroup = list[at].off ? null : list[at].bingeGroup
                 // picked by hand: this title's file from now on, not only after a good match (a resume after leaving early)
-                if (req.picked && at === 0 && list[0] && video.duration() >= 300) memory.like(req.item.kind, req.item.id, list[0])
+                if (req.picked && at === 0 && list[0] && video.duration() >= 300) memory.pick(req.item.kind, req.item.id, req.season, req.episode, list[0])
                 poster.style.display = "none"
                 say("")
                 trakt.scrobble("start", target(), share())
@@ -832,7 +834,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         entries.push({ label: tr("Off"), icon: any ? undefined : "check", run: function () { dropExt(); video.setText(-1); subs.textContent = ""; keep({ subsOff: true }) } })
         order.forEach(function (c, k) {
             text.forEach(function (t) { if (rankOf(t) === k) entries.push(own(t)) })
-            if (found) subtitles.best(found, c, release()).slice(0, 2).forEach(function (x) { entries.push(online(x)) })
+            if (found) subtitles.best(found, c, release(), titleId()).slice(0, 2).forEach(function (x) { entries.push(online(x)) })
         })
         text.forEach(function (t) { if (rankOf(t) === order.length) (t.on && !ext ? entries : rest).push(own(t)) })
         if (ext && !shown[extId]) entries.push({ label: extName, icon: "check", run: function () { /* on */ } })
@@ -853,7 +855,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             }
             langs.sort(function (a, b) { return rank(a) - rank(b) || (subtitles.languageName(a) < subtitles.languageName(b) ? -1 : 1) })
             langs.forEach(function (l) {
-                subtitles.best(found as subtitles.Found[], l, release()).forEach(function (x) { if (!shown[x.id]) more.push(online(x)) })
+                subtitles.best(found as subtitles.Found[], l, release(), titleId()).forEach(function (x) { if (!shown[x.id]) more.push(online(x)) })
             })
         }
         if (more.length) entries.push({ label: tr("All Subtitles") + "  ·  " + trn("%n more", more.length), icon: "list", run: function () {
@@ -876,7 +878,12 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     }
 
     function subTarget(): sources.Target | null {
-        return req.imdb ? { kind: req.item.kind, imdb: req.imdb, season: req.season, episode: req.episode } : null
+        return req.imdb ? { kind: req.item.kind, imdb: req.imdb, tmdb: req.item.id, season: req.season, episode: req.episode } : null
+    }
+
+    function titleId(): Ident | null {
+        const t = subTarget()
+        return t ? sources.identFor(t) : null
     }
 
     function release(): string {
@@ -943,9 +950,9 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             for (let k = 0; k < order.length; k++) {
                 const mine = k ? ownFor(order[k]) : -1
                 if (mine >= 0) { if (!ext && !own[mine].on) video.setText(own[mine].id); return }
-                const pick = subtitles.best(f, order[k], release())[0]
+                const pick = subtitles.best(f, order[k], release(), titleId())[0]
                 if (!pick) continue
-                const s = subtitles.fit(pick, release())
+                const s = subtitles.fit(pick, release(), titleId())
                 if (!ext) {
                     // the first pick waits a moment for the other sources unless all are in
                     if (!last && Date.now() - t0 < 1500) return
@@ -1031,7 +1038,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         // the other files of this language, closest to the release first
         const others = function (): subtitles.Found[] {
             const on = (found || []).filter(function (f) { return f.id === extId })[0]
-            return on ? subtitles.best(found || [], on.lang, release()) : []
+            return on ? subtitles.best(found || [], on.lang, release(), titleId()) : []
         }
         const backB = h("div.tbtn.round", null, icon("back10", 34))
         const playB = h("div.tbtn.round", null, icon("pause", 34))

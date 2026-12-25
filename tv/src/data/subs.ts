@@ -5,6 +5,7 @@ import { json, send } from "./http"
 import * as store from "./store"
 import * as sources from "./sources"
 import { tr } from "../i18n"
+import { Ident, family, fit as titleFit, range } from "./ident"
 
 export interface Found { id: string; lang: string; url: string; name: string; addon: string; downloads?: number }
 export interface Cue { start: number; end: number; text: string }
@@ -188,19 +189,24 @@ function words(s: string): string[] {
 }
 
 /** of one language, the closest to the release playing first (same group and source: the timing fits) */
-export function best(found: Found[], choice: string, release: string): Found[] {
+export function best(found: Found[], choice: string, release: string, id?: Ident | null): Found[] {
     return found.filter(function (f) { return matches(choice, f.lang) })
-        .map(function (f, i) { return { f: f, s: fit(f, release), i: i } })
+        .map(function (f, i) { return { f: f, s: fit(f, release, id), i: i } })
         // the same fit: the more downloaded (opensubtitles.org says), then the source's own order
         .sort(function (a, b) { return b.s - a.s || (b.f.downloads || 0) - (a.f.downloads || 0) || a.i - b.i })
         .map(function (x) { return x.f })
 }
 
-/** how close a subtitle's name is to the release playing: words in common */
-export function fit(f: Found, release: string): number {
+/** how close a subtitle's name is to the release playing: words in common. one of another episode, or for
+ *  two episodes in one file, goes last (the sites count some shows in another order) */
+export function fit(f: Found, release: string, id?: Ident | null): number {
     const mine = words(release)
     const theirs = words(f.name)
     let n = 0
+    if (f.name && ((id && titleFit(id, f.name) === "other") || range(f.name) !== range(release))) n -= 30
+    // made by the same group: its timing fits
+    const a = family(release), b = family(f.name)
+    if (a && a === b && a.charAt(0) !== "~") n += 8
     for (let i = 0; i < theirs.length; i++) if (mine.indexOf(theirs[i]) >= 0) n++
     return n
 }
