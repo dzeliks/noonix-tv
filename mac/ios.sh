@@ -7,7 +7,7 @@
 #   mac/ios.sh ipa        an unsigned .ipa for sideloading (altstore, sideloadly sign it with your apple id)
 #   mac/ios.sh tv         apple tv: the simulator (tv-device, tv-ipa: the same for a real apple tv)
 #   CORE=0 mac/ios.sh     the app only (the core as last built)
-#   NOONIX_UPRIGHT=1      a phone's upright layouts too, and it opens the way it's held (off in releases)
+#   NOONIX_UPRIGHT=0      a phone stays on its side (no upright layouts)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -35,7 +35,7 @@ if [[ -z ${DEVELOPER_DIR:-} ]]; then
 fi
 echo "xcode: $(xcodebuild -version | head -1) (${DEVELOPER_DIR:-xcode-select})" >&2
 conf=${CONF:-Release}
-upright=0; [[ ${NOONIX_UPRIGHT:-0} == 1 && $tv == 0 ]] && upright=1
+upright=1; [[ ${NOONIX_UPRIGHT:-1} == 0 || $tv == 1 ]] && upright=0
 
 if [[ ${CORE:-1} != 0 ]]; then
     rustup target add "$t" >/dev/null 2>&1 || true
@@ -119,10 +119,10 @@ $([[ $tv == 1 ]] || echo '    <key>UILaunchScreen</key><dict><key>UIColorName</k
     <key>UIRequiresFullScreen</key><true/>
     <!-- promotion iphones: animations up to 120 hz (else capped at 60) -->
     <key>CADisableMinimumFrameDurationOnPhone</key><true/>
-    <key>UIStatusBarHidden</key><true/>
-    <key>UIViewControllerBasedStatusBarAppearance</key><false/>
+    <key>UIStatusBarHidden</key><$([[ $upright == 1 ]] && echo false || echo true)/>
+    <key>UIViewControllerBasedStatusBarAppearance</key><$([[ $upright == 1 ]] && echo true || echo false)/>
     <key>UIUserInterfaceStyle</key><string>Dark</string>
-    <!-- a phone launches landscape (no upright first frame); later turns follow Launch.mask, which lets a
+    <!-- a phone launches the way it's held (NOONIX_UPRIGHT=0: landscape); later turns follow Launch.mask, which lets a
          tablet-sized phone screen (duo open) turn freely -->
     <key>UISupportedInterfaceOrientations</key>
     <array>$([[ $upright == 1 ]] && echo '<string>UIInterfaceOrientationPortrait</string>')<string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>

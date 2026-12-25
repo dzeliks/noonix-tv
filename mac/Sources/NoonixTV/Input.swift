@@ -946,6 +946,28 @@ enum DevKeys {
         if line.hasPrefix("railtap:"), let p = Page(rawValue: String(line.dropFirst(8))), let i = Page.allCases.firstIndex(of: p) {
             Input.touched(); Frames.shared.boost(1.2); RailState.shared.tapped(i); return
         }
+        // the phone turned: turn:up | turn:side. a settings section: section:<id>. a sheet: sheet:<what>
+        if line.hasPrefix("turn:") {
+            for sc in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+                sc.requestGeometryUpdate(.iOS(interfaceOrientations: line.hasSuffix("up") ? .portrait : .landscapeRight))
+            }
+            return
+        }
+        if line.hasPrefix("section:"), let app = AppModel.current, let i = SettingsModel.sections.firstIndex(where: { $0.id == line.dropFirst(8) }) {
+            Input.touched(); app.choose(.settings); app.settings.section = i; app.settings.showNow(); app.settings.inPage = true; app.settings.opened = true; return
+        }
+        if line.hasPrefix("sheet:"), let app = AppModel.current {
+            Input.touched()
+            switch line.dropFirst(6) {
+            case "who": app.openPicker()
+            case "help": app.help = SourcesHelpModel(topic: "debrid")
+            case "news": let w = WhatsNewModel(); app.whatsNew = w; Task { if let d = await WhatsNewModel.fetch() { w.take(d) } }
+            case "setup": Task { await app.openSetup(again: true) }
+            case "sources": if let d = app.detailStack.last { app.openSources(d.playTarget) }
+            default: break
+            }
+            return
+        }
         if line == "addprofile" { Input.touched(); AppModel.current?.addProfile(); return }
         if line.hasPrefix("kind:") { withAnimation(.easeOut(duration: 0.24)) { AppModel.current?.search.kind = String(line.dropFirst(5)) }; return }
         if line.hasPrefix("page:"), let p = Page(rawValue: String(line.dropFirst(5))) { Input.touched(); AppModel.current?.choose(p); AppModel.current?.navFocused = false; return }

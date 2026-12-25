@@ -57,7 +57,7 @@ struct WhatsNewView: View {
         let u = app.u
         let W = app.size.width, H = app.size.height
         ZStack {
-            Color.black.opacity(0.4).contentShape(.rect).onTapGesture { model.close(app) }
+            Color.black.opacity(0.5).contentShape(.rect).onTapGesture { model.close(app) }
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.version.isEmpty ? L("What's new") : L("What's new in %1", model.version))
                     .font(Theme.display(46 * u, .bold)).foregroundStyle(Theme.fg).lineLimit(1)
@@ -73,8 +73,10 @@ struct WhatsNewView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .endMark()
                     }
                     .scrollIndicators(.never)
+                    .moreBelow(Dusk.deep, u: u)
                     .onChange(of: model.at) { withAnimation(.easeOut(duration: 0.22)) { proxy.scrollTo(model.at, anchor: .top) } }
                 }
                 .padding(.top, 24 * u)
@@ -86,10 +88,12 @@ struct WhatsNewView: View {
                 }
                 .padding(.top, 30 * u)
             }
-            .padding(60 * u)
-            .frame(width: min(1100 * u, W - 2 * Theme.plainMargin(u)))
-            .frame(maxHeight: H - max(120 * u, Theme.safeTop + Theme.safeBottom + 40))
+            .padding((app.upright ? 44 : 60) * u)
+            .frame(width: app.upright ? W - 40 : min(1000 * u, W - 2 * Theme.plainMargin(u)))
+            .frame(maxHeight: H * (app.upright ? 0.62 : 0.8))
             .fixedSize(horizontal: false, vertical: true)
+            // long text over whatever page is behind: more under it than a menu's glass
+            .background { RoundedRectangle(cornerRadius: 52 * u, style: .continuous).fill(Dusk.deep.opacity(0.84)) }
             .panelGlass(52 * u, u: u)
             .contentShape(.rect)
             .onTapGesture {}
@@ -113,4 +117,43 @@ struct WhatsNewView: View {
             Text(b.t).font(Theme.text(26 * u)).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
         }
     }
+}
+
+/// text that scrolls (qml MoreBelow): while there's more below, its last lines sink into the ground.
+/// endMark() on what's inside the scroll view, moreBelow() on the scroll view
+@MainActor @Observable private final class MoreMark { var end: CGFloat = 0; var room: CGFloat = 0; var on: Bool { end > room + 12 } }
+extension EnvironmentValues { @Entry fileprivate var moreMark: MoreMark? = nil }
+private struct EndMark: ViewModifier {
+    @Environment(\.moreMark) private var mark
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("more")).maxY.rounded() } action: { mark?.end = $0 }
+    }
+}
+private struct MoreBelow: ViewModifier {
+    let ground: Color
+    let u: CGFloat
+    @State private var mark = MoreMark()
+    func body(content: Content) -> some View {
+        content
+            .coordinateSpace(name: "more")
+            .environment(\.moreMark, mark)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mark.room = $0 }
+            .overlay(alignment: .bottom) { Shade(mark: mark, ground: ground).frame(height: min(110 * u, mark.room * 0.3)) }
+    }
+    /// its own view: a scroll moves the mark every frame, only this looks at it
+    struct Shade: View {
+        let mark: MoreMark
+        let ground: Color
+        var body: some View {
+            LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.66), location: 0.6),
+                                   .init(color: ground.opacity(0.94), location: 1)], startPoint: .top, endPoint: .bottom)
+                .opacity(mark.on ? 1 : 0)
+                .animation(.easeOut(duration: 0.18), value: mark.on)
+                .allowsHitTesting(false)
+        }
+    }
+}
+extension View {
+    func endMark() -> some View { modifier(EndMark()) }
+    func moreBelow(_ ground: Color, u: CGFloat) -> some View { modifier(MoreBelow(ground: ground, u: u)) }
 }

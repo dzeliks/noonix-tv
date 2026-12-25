@@ -38,7 +38,8 @@ struct NoonixApp: App {
                 .ignoresSafeArea()
                 .persistentSystemOverlays(.hidden)
                 #if os(iOS)
-                .statusBarHidden()
+                // a phone held upright shows it, like any app
+                .statusBarHidden(!app.upright)
                 #endif
                 .task { await app.start() }
         }

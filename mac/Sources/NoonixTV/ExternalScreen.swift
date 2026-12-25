@@ -107,6 +107,7 @@ final class VideoHome: UIView {
         v.backgroundColor = .black
         Cast.shared.player = p
         Cast.shared.phone = v
+        PiP.shared.attach(v, p)
         Cast.shared.place()
         return v
     }

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// a phone held upright gets layouts made for a phone (in points, native pieces) while landscape
 /// keeps the tv-like pages and the rail. a build has it when its Info.plist says NXUpright
-/// (NOONIX_UPRIGHT=1 mac/ios.sh ...); the release builds don't. dev: the same variable at launch
+/// (mac/ios.sh, unless NOONIX_UPRIGHT=0). the same variable at launch says otherwise (tests)
 enum Upright {
     /// the pages' side margin
     static let margin: CGFloat = 20
@@ -61,7 +61,7 @@ struct UprightShell: View {
         }
     }
 
-    /// the page's name large on the left, the face on the right: who's watching, or settings
+    /// the page's name large on the left, settings and the face (who's watching) on the right
     private var header: some View {
         HStack(spacing: 12) {
             if inside {
@@ -76,14 +76,24 @@ struct UprightShell: View {
             Text(title).font(.system(size: inside ? 24 : 32, weight: .bold)).foregroundStyle(Theme.fg).lineLimit(1)
                 .textShade(.clock(u: 0.6))
             Spacer()
+            if app.page != .settings {
+                Button { go(.settings) } label: {
+                    Image(systemName: "gearshape").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.fg)
+                        .frame(width: 40, height: 40)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .nxGlass(.tinted(.black.opacity(0.2)), in: .circle, interactive: true)
+                .accessibilityLabel(L("Settings"))
+            }
             if let p = app.currentProfile {
-                Menu {
-                    Button { app.openPicker() } label: { Label(L("Who's watching?"), systemImage: "person.2") }
-                    Button { app.choose(.settings) } label: { Label(L("Settings"), systemImage: "gearshape") }
-                } label: {
+                Button { app.openPicker() } label: {
                     Avatar(colour: p.color, letter: String(p.name.prefix(1)).uppercased(), size: 38, image: p.avatar)
                         .frame(width: 44, height: 44)
+                        .contentShape(.circle)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("Who's watching?"))
             }
         }
         .padding(.horizontal, 20)
@@ -472,6 +482,8 @@ struct UprightDetails: View {
     @Environment(AppModel.self) private var app
     let model: DetailsModel
     @State private var story = false
+    /// the page slid under the clock and the back button
+    @State private var under = false
 
     var body: some View {
         let W = app.size.width
@@ -492,6 +504,9 @@ struct UprightDetails: View {
                                                startPoint: .top, endPoint: .bottom)
                             }
                             .offset(y: -pull)
+                            .onChange(of: g.frame(in: .scrollView).minY < -W * 0.25) { _, on in
+                                withAnimation(.easeOut(duration: 0.2)) { under = on }
+                            }
                     }
                     .frame(height: W * 9 / 16 + Theme.safeTop * 0.6)
 
@@ -532,6 +547,17 @@ struct UprightDetails: View {
             }
             .scrollIndicators(.hidden)
             .ignoresSafeArea()
+
+            // the clock and the back button stay readable: over a bright picture, then over the page passing under
+            LinearGradient(colors: [.black.opacity(0.42), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: max(Theme.safeTop, 20) + 44)
+                .opacity(under ? 0 : 1)
+                .allowsHitTesting(false)
+            LinearGradient(stops: [.init(color: Dusk.deep, location: 0), .init(color: Dusk.deep.opacity(0.9), location: 0.65), .init(color: Dusk.deep.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: max(Theme.safeTop, 20) + 76)
+                .opacity(under ? 1 : 0)
+                .allowsHitTesting(false)
 
             Button { app.back() } label: {
                 Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.fg)

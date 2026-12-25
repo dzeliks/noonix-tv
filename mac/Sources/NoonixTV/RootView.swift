@@ -33,7 +33,8 @@ struct RootView: View {
                     RailState.shared.side(w)
                     #endif
                     Theme.safeBottom = w.safeAreaInsets.bottom
-                    Theme.safeTop = w.safeAreaInsets.top
+                    // upright the status bar shows: a phone with no notch counts its 20 pt once it's up
+                    Theme.safeTop = max(w.safeAreaInsets.top, Upright.on && g.size.height > g.size.width ? 20 : 0)
                 }
                 #endif
                 #if os(iOS)

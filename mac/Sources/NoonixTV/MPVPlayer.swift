@@ -116,7 +116,7 @@ final class MPVPlayer {
     }
 
     @ObservationIgnored let layer = VideoLayer()
-    @ObservationIgnored private var mpv: OpaquePointer?
+    @ObservationIgnored private(set) var mpv: OpaquePointer?
     @ObservationIgnored private(set) var session: Int64 = 0
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var addedSubs: Set<String> = []
@@ -389,17 +389,46 @@ final class MPVPlayer {
     /// the app went to the background (ios): the video waits
     #if os(iOS)
     /// leaving the app (home, the screen off, another app): the sound plays on and the system's
-    /// controls take over; the picture stops (ios doesn't let the gpu draw in the background) and
-    /// comes back with the app
+    /// controls take over; the picture goes to the small window (PiP) or stops (ios doesn't let the gpu
+    /// draw in the background), and comes back with the app
     @ObservationIgnored private var hiddenVid: String?
     func background() {
+        guard PiP.shared.leaving() else { hidePicture(); return }
+        // no window after all (the screen went off): the sound alone
+        Task {
+            try? await Task.sleep(for: .milliseconds(1500))
+            if !PiP.shared.active, UIApplication.shared.applicationState != .active { hidePicture() }
+        }
+    }
+    func hidePicture() {
         guard let mpv, hiddenVid == nil, state == .playing || state == .opening else { return }
         let v = mpv_get_property_string(mpv, "vid")
         hiddenVid = v.map { String(cString: $0) } ?? "auto"
         mpv_free(v)
         set("vid", "no")
     }
+    /// the picture's shape at a small window's size
+    func videoShape() -> (width: Int, height: Int)? {
+        guard let mpv else { return nil }
+        var w: Int64 = 0, h: Int64 = 0
+        guard mpv_get_property(mpv, "dwidth", MPV_FORMAT_INT64, &w) >= 0, mpv_get_property(mpv, "dheight", MPV_FORMAT_INT64, &h) >= 0, w > 0, h > 0 else { return nil }
+        return w >= h ? (960, max(2, Int(960 * h / w) / 2 * 2)) : (max(2, Int(960 * w / h) / 2 * 2), 960)
+    }
+    /// software for the small window (frames copied back from the decoder, a quick shrink), or the gpu again
+    func draw(soft: Bool) {
+        if soft {
+            set("sws-scaler", "bilinear"); set("sws-fast", "yes"); set("zimg-fast", "yes")
+            set("sub-pos", "100")
+            set("hwdec", "videotoolbox-copy")
+            set("vo", "libmpv")
+        } else {
+            set("hwdec", ProcessInfo.processInfo.environment["NOONIX_HWDEC"] ?? "videotoolbox")
+            set("vo", "gpu-next")
+            setSubtitleLift(lifted)
+        }
+    }
     func foreground() {
+        PiP.shared.returned()
         guard let v = hiddenVid else { return }
         hiddenVid = nil
         if mpv != nil, state == .playing || state == .opening { set("vid", v == "no" ? "auto" : v) }
@@ -407,6 +436,7 @@ final class MPVPlayer {
     /// the system's now playing follows what plays
     private func told() {
         NowPlaying.shared.sync(self)
+        PiP.shared.sync()
         Cast.shared.playing(state == .playing || state == .opening)
     }
     #else
@@ -483,6 +513,9 @@ final class MPVPlayer {
         release = Task { [weak self] in
             try? await Task.sleep(for: .seconds(60))
             guard let self, !Task.isCancelled, self.state == .idle, let m = self.mpv else { return }
+            #if os(iOS)
+            PiP.shared.drop()
+            #endif
             self.mpv = nil
             mpv_set_wakeup_callback(m, nil, nil)
             // waits for mpv's own threads: not on the main one. then the allocator hands back what
