@@ -25,12 +25,27 @@ FocusScope {
     // width, centred; icon 168 at x 91, name 88 px bold at x 289 on a baseline of 270.8. everything
     // moves in the box's own units: a window that resizes mid-glide (full screen coming late, another
     // screen) only rescales the box, the icon still lands in the middle and the name all the way in
-    readonly property real k: width * 0.625 / 800
-    readonly property real bx: (width - 800 * k) / 2
-    readonly property real by: (height - 480 * k) / 2
+    // higher than wide (a phone held upright): larger, the name under the icon and as wide as it. there the
+    // icon comes down to the middle as the name goes up behind it: the same glide along the other axis, so a
+    // turn only swaps the frames around what moves and it carries on from where it was
+    readonly property bool tall: height > width
+    readonly property real iconSide: width * 0.625 / 800 * 168
+    readonly property real iconTall: Math.min(width * 0.5, height * 0.24)
+    readonly property real k: (tall ? iconTall : iconSide) / 168
+    readonly property real iconX: tall ? width / 2 : width / 2 - shift * k        // the icon's centre at rest
+    readonly property real iconY: height / 2 - (tall ? drop * k : 0)
     readonly property real shift: 400 - 175        // the icon's centre to the box's middle
+    readonly property real drop: 28                // upright: the same, down
+    readonly property real nameDrop: 140           // upright: the name's baseline under the icon's centre
+    readonly property real nameBy: name.width + 118     // the name's way in, behind the icon
+    readonly property real axis: tall ? 90 : 0
+    readonly property real alongIcon: tall ? drop / shift : 1
+    readonly property real alongName: tall ? (nameDrop + 4) / nameBy : 1
     readonly property real slow: Desktop.splashSlow   // dev: NOONIX_SPLASH_SLOW=4 for recordings
-    readonly property real res: Math.max(0.25, 168 * k * 1.25 * Theme.dpr / 1024)   // svg px per icon unit
+    readonly property real res: Math.max(0.25, 1.25 * Theme.dpr / 1024 * (Desktop.upright
+        // the same both ways up: a turn never draws the svgs again
+        ? Math.max(Math.max(width, height) * 0.625 / 800 * 168, Math.min(Math.min(width, height) * 0.5, Math.max(width, height) * 0.24))
+        : 168 * k))   // svg px per icon unit
 
     function play() {
         if (phase !== "waiting" || !introDone) return
@@ -114,63 +129,113 @@ FocusScope {
         fragmentShader: "qrc:/shaders/splash.frag.qsb"
     }
 
+    // a way along the glide's axis: what's in it moves by x, sideways or (turned) down, by its own share
+    component Along: Item {
+        property real by: 1
+        rotation: splash.axis
+        scale: by
+        transformOrigin: Item.TopLeft
+    }
+    // back upright and to size in there
+    component Level: Item {
+        property real by: 1
+        property bool turned: true
+        rotation: turned ? -splash.axis : 0
+        scale: 1 / by
+        transformOrigin: Item.TopLeft
+    }
+
+    // in the box's units, from the icon's centre
     Item {
         id: art
-        x: splash.bx; y: splash.by
-        width: 800; height: 480
+        x: splash.iconX; y: splash.iconY
         scale: splash.k
         transformOrigin: Item.TopLeft
         // the name, clipped at the icon's centre: it slides in behind the icon, all of it, and
         // never comes out the other side
         Item {
-            id: nameClip
-            x: 175
+            id: nameLift
             opacity: splash.intro ? 0 : 1
-            width: 1000
-            height: 480
-            clip: true
-            Text {
-                id: name
-                x: 114
-                y: 270.8 - baselineOffset
-                text: "Noonix TV"
-                color: "white"
-                renderType: Text.CurveRendering
-                font { family: Theme.display; weight: Font.Bold; pixelSize: 88; letterSpacing: -2 }
+            Along {
+                by: splash.alongIcon
+                Item {
+                    id: clipSlide
+                    Level {
+                        by: splash.alongIcon
+                        turned: false
+                        Item {
+                            y: -500
+                            width: 1000
+                            height: 1000
+                            clip: true
+                            Item {
+                                y: 500
+                                scale: splash.alongName
+                                transformOrigin: Item.TopLeft
+                                Item {
+                                    id: nameSlide
+                                    Level {
+                                        by: splash.alongName
+                                        Text {
+                                            id: name
+                                            x: splash.tall ? -84 : 114
+                                            y: (splash.tall ? splash.nameDrop : 30.8) - baselineOffset * scale
+                                            scale: splash.tall ? 168 / Math.max(1, width) : 1
+                                            transformOrigin: Item.TopLeft
+                                            text: "Noonix TV"
+                                            color: "white"
+                                            renderType: Text.CurveRendering
+                                            font { family: Theme.display; weight: Font.Bold; pixelSize: 88; letterSpacing: -2 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        Item {
-            id: logo
-            x: 91
-            y: 156
-            opacity: splash.intro ? 0 : 1
-            width: 168; height: width
-            // the rise is an offset: the window may still be growing to full screen as it starts (windows)
+        Along {
+            by: splash.alongIcon
             Item {
-                id: lift
-                width: parent.width; height: parent.height
-                Item {
-                    id: zoom
-                    anchors.fill: parent
+                id: logoSlide
+                Level {
+                    by: splash.alongIcon
                     Item {
-                        width: 1024; height: 1024
-                        scale: logo.width / 1024
-                        transformOrigin: Item.TopLeft
-                        Part { file: "plate"; box: Qt.rect(0, 0, 1024, 1024) }
-                        Antenna { id: antL; file: "antenna-left" }
-                        // mirrored, same beat: they spread apart, swing back together and settle
-                        Antenna { id: antR; file: "antenna-right"; amp: -1 }
-                        Part { file: "head"; box: Qt.rect(232, 300, 560, 544) }
-                        // each eye closes into itself, then opens again as a happy arc in the same spot
-                        Part { id: eyeL; file: "eye-left"; box: Qt.rect(376, 544, 88, 112) }
-                        Part { id: eyeR; file: "eye-right"; box: Qt.rect(560, 544, 88, 112) }
-                        Part { id: happyL; file: "eye-happy-left"; box: Qt.rect(376, 544, 88, 112); opacity: 0 }
-                        Part { id: happyR; file: "eye-happy-right"; box: Qt.rect(560, 544, 88, 112); opacity: 0 }
-                        Part { file: "features"; box: Qt.rect(280, 640, 464, 96) }
-                        Part { id: mouth; file: "mouth"; box: Qt.rect(456, 688, 112, 48) }
-                        Part { id: smile; file: "smile"; box: Qt.rect(432, 680, 160, 112); opacity: 0; transformOrigin: Item.Top }
-                        Part { id: blush; file: "blush"; box: Qt.rect(334, 662, 356, 56); opacity: 0.5625 }   // 0.45 of the svg's 0.8
+                        id: logo
+                        x: -84
+                        y: -84
+                        opacity: splash.intro ? 0 : 1
+                        width: 168; height: width
+                        // the rise is an offset: the window may still be growing to full screen as it starts (windows)
+                        Item {
+                            id: lift
+                            width: parent.width; height: parent.height
+                            Item {
+                                id: zoom
+                                anchors.fill: parent
+                                Item {
+                                    width: 1024; height: 1024
+                                    scale: logo.width / 1024
+                                    transformOrigin: Item.TopLeft
+                                    Part { file: "plate"; box: Qt.rect(0, 0, 1024, 1024) }
+                                    Antenna { id: antL; file: "antenna-left" }
+                                    // mirrored, same beat: they spread apart, swing back together and settle
+                                    Antenna { id: antR; file: "antenna-right"; amp: -1 }
+                                    Part { file: "head"; box: Qt.rect(232, 300, 560, 544) }
+                                    // each eye closes into itself, then opens again as a happy arc in the same spot
+                                    Part { id: eyeL; file: "eye-left"; box: Qt.rect(376, 544, 88, 112) }
+                                    Part { id: eyeR; file: "eye-right"; box: Qt.rect(560, 544, 88, 112) }
+                                    Part { id: happyL; file: "eye-happy-left"; box: Qt.rect(376, 544, 88, 112); opacity: 0 }
+                                    Part { id: happyR; file: "eye-happy-right"; box: Qt.rect(560, 544, 88, 112); opacity: 0 }
+                                    Part { file: "features"; box: Qt.rect(280, 640, 464, 96) }
+                                    Part { id: mouth; file: "mouth"; box: Qt.rect(456, 688, 112, 48) }
+                                    Part { id: smile; file: "smile"; box: Qt.rect(432, 680, 160, 112); opacity: 0; transformOrigin: Item.Top }
+                                    Part { id: blush; file: "blush"; box: Qt.rect(334, 662, 356, 56); opacity: 0.5625 }   // 0.45 of the svg's 0.8
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -199,9 +264,9 @@ FocusScope {
             OpacityAnimator { target: bg; from: 0; to: 1; duration: 700 * splash.slow; easing.type: Easing.InOutSine }
             OpacityAnimator { target: light; from: 0; to: 1; duration: 700 * splash.slow; easing.type: Easing.InOutSine }
             YAnimator { target: lift; from: splash.riseBy; to: 0; duration: 900 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.rise }
-            YAnimator { target: nameClip; from: splash.riseBy; to: 0; duration: 900 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.rise }
+            YAnimator { target: nameLift; from: splash.riseBy; to: 0; duration: 900 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.rise }
             OpacityAnimator { target: logo; from: 0; to: 1; duration: 550 * splash.slow; easing.type: Easing.OutSine }
-            OpacityAnimator { target: nameClip; from: 0; to: 1; duration: 550 * splash.slow; easing.type: Easing.OutSine }
+            OpacityAnimator { target: nameLift; from: 0; to: 1; duration: 550 * splash.slow; easing.type: Easing.OutSine }
         }
         PauseAnimation { duration: 200 * splash.slow }
         onFinished: splash.introDone = true
@@ -210,9 +275,9 @@ FocusScope {
     ParallelAnimation {
         id: show
         // the icon to the middle; the name goes the other way, all of it in behind the icon
-        XAnimator { target: logo; from: 91; to: 91 + splash.shift; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
-        XAnimator { target: nameClip; from: 175; to: 175 + splash.shift; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
-        XAnimator { target: name; from: 114; to: -name.width - 4; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
+        XAnimator { target: logoSlide; from: 0; to: splash.shift; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
+        XAnimator { target: clipSlide; from: 0; to: splash.shift; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
+        XAnimator { target: nameSlide; from: 0; to: -splash.nameBy; duration: 1000 * splash.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: splash.glide }
         // the smile: eyes close into themselves and open as happy arcs, the mouth grows open
         // from under the nose as the old one goes, cheeks warm up. staggered, never two faces at once
         SequentialAnimation {

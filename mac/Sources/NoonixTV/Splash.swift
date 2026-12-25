@@ -94,7 +94,6 @@ final class SplashModel {
 struct SplashView: View {
     let model: SplashModel
     let size: CGSize
-    @State private var nameWidth: CGFloat = 0
 
     /// the overlay's brand ("noonix-tv")
     private static let c1 = Color(red: 0xD9 / 255, green: 0x3D / 255, blue: 0x8A / 255)
@@ -176,13 +175,19 @@ struct SplashView: View {
     @ViewBuilder private func frame(_ v: V) -> some View {
         let W = size.width, H = size.height
         // the launch card's lockup: an 800x480 box at 62.5 % of the width, centred; icon 168 at
-        // x 91, the name 88 bold at x 289 on a baseline of 270.8
-        let k = W * 0.625 / 800
-        let bx = (W - 800 * k) / 2, by = (H - 480 * k) / 2
-        let icon = 168 * k
-        let shift = W / 2 - (bx + 175 * k)
-        let clipX = bx + 175 * k + shift * v.glide
-        let nameX = 114 * k + (-nameWidth - 4 * k - 114 * k) * v.glide
+        // x 91, the name 88 bold at x 289 on a baseline of 270.8.
+        // higher than wide: larger, the name under the icon and as wide as it; the icon comes down to
+        // the middle as the name goes up behind it. all from the same values: a turn midway carries on
+        let tall = H > W
+        let icon = tall ? min(W * 0.5, H * 0.24) : W * 0.625 / 800 * 168
+        let k = icon / 168
+        let font = tall ? Self.fontSize(width: icon) : 88 * k
+        // the icon's centre at rest, and now
+        let restX = tall ? W / 2 : W / 2 - 225 * k, restY = tall ? H / 2 - 28 * k : H / 2
+        let cx = restX + (W / 2 - restX) * v.glide, cy = restY + (H / 2 - restY) * v.glide
+        // the name's start and baseline from the icon's centre
+        let nameX = tall ? -icon / 2 : 114 * k - (Self.nameWidth(font) + 118 * k) * v.glide
+        let nameY = tall ? 140 * k - 144 * k * v.glide : 30.8 * k
         let lift = 70 * k * v.rise
         ZStack(alignment: .topLeading) {
             // what the pink blooms out of
@@ -196,19 +201,18 @@ struct SplashView: View {
             // the name, clipped at the icon's centre: it slides in behind the icon and never
             // comes out the other side
             Color.clear
-                .frame(width: max(0, W - (bx + 175 * k)), height: H)
+                .frame(width: W, height: H)
                 .overlay(alignment: .topLeading) {
                     Text("Noonix TV")
-                        .font(.system(size: 88 * k, weight: .bold)).tracking(-2 * k)
+                        .font(.system(size: font, weight: .bold)).tracking(-2 * font / 88)
                         .foregroundStyle(.white)
                         .fixedSize()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nameWidth = $0 }
                         .alignmentGuide(.top) { d in d[.firstTextBaseline] }
-                        .offset(x: nameX, y: by + 270.8 * k)
+                        .offset(x: nameX + (tall ? W / 2 : 0), y: nameY + (tall ? 0 : H / 2))
                         .opacity(v.name)
                 }
                 .clipped()
-                .offset(x: clipX, y: lift)
+                .offset(x: tall ? cx - W / 2 : cx, y: (tall ? cy : cy - H / 2) + lift)
                 .opacity(v.lockup)
 
             kitty(v)
@@ -216,7 +220,7 @@ struct SplashView: View {
                 .scaleEffect(v.zoom)
                 .scaleEffect(icon / 1024, anchor: .topLeading)
                 .frame(width: icon, height: icon, alignment: .topLeading)
-                .offset(x: bx + 91 * k + shift * v.glide, y: by + 156 * k + lift)
+                .offset(x: cx - icon / 2, y: cy - icon / 2 + lift)
                 .opacity(v.lockup)
 
             // the top-left light, over everything (the card lights its art too)
@@ -235,6 +239,26 @@ struct SplashView: View {
             .allowsHitTesting(false)
         }
         .frame(width: W, height: H, alignment: .topLeading)
+    }
+
+    /// the name's width at a size, known before it's drawn (a turn changes it from one frame to the next)
+    private static func nameWidth(_ size: CGFloat) -> CGFloat {
+        if let w = widths[size] { return w }
+        #if os(macOS)
+        let f = NSFont.systemFont(ofSize: size, weight: .bold)
+        #else
+        let f = UIFont.systemFont(ofSize: size, weight: .bold)
+        #endif
+        let w = NSAttributedString(string: "Noonix TV", attributes: [.font: f, .kern: -2 * size / 88]).size().width
+        widths[size] = w
+        return w
+    }
+    private static var widths: [CGFloat: CGFloat] = [:]
+    /// the size that makes it this wide
+    private static func fontSize(width: CGFloat) -> CGFloat {
+        guard width > 0 else { return 1 }
+        let first = 88 * width / nameWidth(88)
+        return first * width / nameWidth(first)
     }
 
     /// the icon's parts in its 1024 units (the svgs' viewboxes)
