@@ -36,9 +36,12 @@ Item {
         id: blink
         interval: 530
         repeat: true
-        running: f.active
-        onTriggered: caret.on = !caret.on
+        // ten seconds without a key: it stays lit, so the screen can rest
+        property int blinks: 20
+        running: f.active && f.visible && blinks > 0
+        onTriggered: { blinks--; caret.on = blinks === 0 || !caret.on }
     }
-    onTextChanged: { caret.on = true; blink.restart() }
-    onActiveChanged: caret.on = true
+    function lit() { caret.on = true; blink.blinks = 20 }
+    onTextChanged: { lit(); if (blink.running) blink.restart() }
+    onActiveChanged: lit()
 }

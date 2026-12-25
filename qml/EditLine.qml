@@ -41,16 +41,20 @@ TextInput {
         y: (e.height - height) / 2
         radius: width / 2
         color: Theme.fg
+        // ten seconds without a key: it stays lit, so the screen can rest
+        property int blinks: 20
+        function lit() { on = true; blinks = 20 }
         Timer {
             interval: 530
             repeat: true
-            running: e.activeFocus
-            onTriggered: caret.on = !caret.on
+            running: e.activeFocus && e.visible && caret.blinks > 0
+            onTriggered: { caret.blinks--; caret.on = caret.blinks === 0 || !caret.on }
         }
         Connections {
             target: e
-            function onTextChanged() { caret.on = true }
-            function onCursorPositionChanged() { caret.on = true }
+            function onTextChanged() { caret.lit() }
+            function onCursorPositionChanged() { caret.lit() }
+            function onActiveFocusChanged() { caret.lit() }
         }
     }
     Text {

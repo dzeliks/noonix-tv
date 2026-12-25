@@ -482,6 +482,7 @@ struct UprightDetails: View {
     @Environment(AppModel.self) private var app
     let model: DetailsModel
     @State private var story = false
+    @State private var long = false
     /// the page slid under the clock and the back button
     @State private var under = false
 
@@ -517,10 +518,21 @@ struct UprightDetails: View {
                         MetaLine(item: it, details: d, u: 0.5, maxWidth: W - 40)
                         buttons
                         if let o = it.overview, !o.isEmpty {
-                            Text(o).font(.system(size: 15)).foregroundStyle(Theme.fg2)
-                                .lineLimit(story ? nil : 3)
-                                .contentShape(.rect)
-                                .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { story.toggle() } }
+                            HStack(alignment: .bottom, spacing: 12) {
+                                Text(o).font(.system(size: 15)).foregroundStyle(Theme.fg2)
+                                    .lineLimit(story ? nil : 3)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(alignment: .top) {
+                                        // all of it, unseen: is there more than the three lines
+                                        Text(o).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true).hidden()
+                                            .onGeometryChange(for: Bool.self) { $0.size.height > 62 } action: { long = $0 }
+                                    }
+                                Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.fg3)
+                                    .rotationEffect(.degrees(story ? 180 : 0)).padding(.bottom, 4)
+                                    .opacity(long ? 1 : 0)
+                            }
+                            .contentShape(.rect)
+                            .onTapGesture { if long { withAnimation(.easeOut(duration: 0.24)) { story.toggle() } } }
                         }
                     }
                     .padding(.horizontal, 20)
@@ -542,6 +554,7 @@ struct UprightDetails: View {
                             .scrollIndicators(.hidden)
                         }
                     }
+                    facts
                 }
                 .padding(.bottom, max(Theme.safeBottom, 16) + 20)
             }
@@ -672,6 +685,29 @@ struct UprightDetails: View {
             }
         }
         .padding(.horizontal, 20)
+    }
+
+    /// the info page's own part, where the page ends
+    @ViewBuilder private var facts: some View {
+        let all = InfoView.facts(model)
+        if !all.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(L("Details")).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.fg)
+                if let t = model.details?.tagline, !t.isEmpty {
+                    Text(t).font(.system(size: 15).italic()).foregroundStyle(Theme.fg2).fixedSize(horizontal: false, vertical: true)
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .topLeading), count: 2), alignment: .leading, spacing: 16) {
+                    ForEach(Array(all.enumerated()), id: \.offset) { _, f in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(f.0).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.fg3).lineLimit(1)
+                            Text(f.1).font(.system(size: 15)).foregroundStyle(Theme.fg).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
     }
 
     private func castRow(_ cast: [Details.Person]) -> some View {

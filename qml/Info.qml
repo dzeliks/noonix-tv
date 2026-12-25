@@ -40,9 +40,12 @@ FocusScope {
     function money(n) {
         return n >= 1e9 ? "$" + (n / 1e9).toFixed(1) + " B" : "$" + Math.round(n / 1e6) + " M"
     }
-    readonly property var facts: {
-        var x = d, out = []
+    readonly property var facts: factsOf(d)
+    // who made it and the rest, label and value (an upright title page ends with them)
+    function factsOf(x) {
+        var out = []
         if (!x) return out
+        var isMovie = x.kind === "movie"
         var add = function (label, v) {
             if (Array.isArray(v) ? v.length : !!v) out.push({ label: label, value: Array.isArray(v) ? v.join(", ") : String(v) })
         }

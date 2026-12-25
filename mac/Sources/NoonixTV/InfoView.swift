@@ -16,8 +16,10 @@ struct InfoView: View {
         n >= 1e9 ? String(format: "$%.1f B", n / 1e9) : "$\(Int((n / 1e6).rounded())) M"
     }
 
-    private var facts: [(String, String)] {
-        guard let d else { return [] }
+    private var facts: [(String, String)] { Self.facts(model) }
+    /// who made it and the rest, label and value (an upright title page ends with them)
+    static func facts(_ model: DetailsModel) -> [(String, String)] {
+        guard let d = model.details else { return [] }
         var out: [(String, String)] = []
         func add(_ label: String, _ v: [String]?) { if let v, !v.isEmpty { out.append((label, v.joined(separator: ", "))) } }
         func add(_ label: String, _ v: String?) { if let v, !v.isEmpty { out.append((label, v)) } }
@@ -30,8 +32,8 @@ struct InfoView: View {
         if !model.isMovie, let n = d.seasonCount, n > 0 {
             add(L("Seasons"), Ln("%n season(s)", n) + (d.episodeCount.map { "  ·  " + Ln("%n episode(s)", $0) } ?? ""))
         }
-        if let b = d.budget, b > 0 { add(L("Budget"), Self.money(b)) }
-        if let r = d.revenue, r > 0 { add(L("Box office"), Self.money(r)) }
+        if let b = d.budget, b > 0 { add(L("Budget"), money(b)) }
+        if let r = d.revenue, r > 0 { add(L("Box office"), money(r)) }
         if let r = d.item.rating, r > 0 { add("TMDB", String(format: "★ %.1f", r) + (d.votes.map { "  ·  " + Ln("%n vote(s)", $0) } ?? "")) }
         return out
     }

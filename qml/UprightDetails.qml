@@ -12,6 +12,7 @@ Item {
     readonly property var eps: host.season && host.season.number === host.seasonNo ? host.season.episodes || [] : []
     readonly property real side: 20 * pt
     property bool storyOpen: false
+    property bool storyMoves: false
     PageWheel { id: wheel; view: flick }
     function wheelScroll(w) { wheel.scroll(w) }
 
@@ -24,6 +25,7 @@ Item {
         if (k === shownKey) return
         if (shownKey) ys[shownKey] = flick.contentY
         shownKey = k
+        storyMoves = false
         storyOpen = false
         backTo = win.detailStack.length < depth ? ys[k] || 0 : 0
         depth = win.detailStack.length
@@ -149,19 +151,39 @@ Item {
                         onClicked: up.host.toggleLibrary()
                     }
                 }
-                // three lines of the story, a tap shows the rest
-                Text {
-                    id: story
-                    visible: text !== ""
+                // three lines of the story, a tap opens the rest where it is
+                Item {
+                    id: storyBox
+                    visible: story.text !== ""
                     width: parent.width
-                    text: up.d ? up.d.overview || "" : ""
-                    color: Theme.fg2
-                    font { family: Theme.text; pixelSize: 15 * up.pt }
-                    lineHeight: 1.12
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: up.storyOpen ? 1000 : 3
-                    elide: Text.ElideRight
-                    TapHandler { enabled: story.truncated || up.storyOpen; onTapped: up.storyOpen = !up.storyOpen }
+                    property real shut: 0
+                    height: up.storyOpen ? story.implicitHeight : shut
+                    clip: true
+                    Behavior on height { enabled: up.storyMoves; NumberAnimation { id: grow; duration: 240; easing.type: Easing.OutCubic; onRunningChanged: if (!running) up.storyMoves = false } }
+                    Text {
+                        id: story
+                        width: parent.width - 26 * up.pt
+                        text: up.d ? up.d.overview || "" : ""
+                        color: Theme.fg2
+                        font { family: Theme.text; pixelSize: 15 * up.pt }
+                        lineHeight: 1.12
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: up.storyOpen || up.storyMoves ? 1000 : 3
+                        elide: Text.ElideRight
+                        onImplicitHeightChanged: if (!up.storyOpen && !up.storyMoves) storyBox.shut = implicitHeight
+                    }
+                    Symbol {
+                        visible: story.truncated || up.storyOpen || up.storyMoves
+                        anchors { right: parent.right; bottom: parent.bottom; bottomMargin: 3 * up.pt }
+                        width: 14 * up.pt; height: width
+                        name: "chevronright"; weight: 2.4; color: Theme.fg3
+                        rotation: up.storyOpen ? -90 : 90
+                        Behavior on rotation { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    }
+                    TapHandler {
+                        enabled: story.truncated || up.storyOpen
+                        onTapped: { up.storyMoves = true; up.storyOpen = !up.storyOpen }
+                    }
                 }
                 Column {
                     visible: !up.d
@@ -356,6 +378,57 @@ Item {
                 visible: items.length > 0
                 onActivated: function (m) { up.host.open(m) }
                 onMenu: function (m, index, at) { up.host.menu(m, at) }
+            }
+
+            // the info page's own part, where the page ends
+            Column {
+                visible: facts.count > 0
+                x: up.side
+                width: parent.width - 2 * up.side
+                spacing: 14 * up.pt
+                Text {
+                    text: qsTr("Details")
+                    color: Theme.fg
+                    font { family: Theme.display; pixelSize: 20 * up.pt; weight: Font.Bold }
+                }
+                Text {
+                    visible: text !== ""
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: up.d ? up.d.tagline || "" : ""
+                    color: Theme.fg2
+                    font { family: Theme.text; pixelSize: 15 * up.pt; italic: true }
+                }
+                Grid {
+                    id: factGrid
+                    width: parent.width
+                    columns: 2
+                    columnSpacing: 20 * up.pt
+                    rowSpacing: 16 * up.pt
+                    Repeater {
+                        id: facts
+                        model: up.host.factsOf(up.d)
+                        Column {
+                            required property var modelData
+                            width: (factGrid.width - factGrid.columnSpacing) / 2
+                            spacing: 3 * up.pt
+                            Text {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: modelData.label
+                                color: Theme.fg3
+                                font { family: Theme.text; pixelSize: 13 * up.pt; weight: Font.Medium }
+                            }
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: modelData.value
+                                color: Theme.fg
+                                font { family: Theme.text; pixelSize: 15 * up.pt }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

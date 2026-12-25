@@ -990,6 +990,7 @@ FocusScope {
         onClosed: infoBtn.forceActiveFocus()
     }
     readonly property bool infoOpen: infoPage.visible && infoPage.opacity > 0.5
+    function factsOf(x) { return infoPage.factsOf(x) }
     function openInfo() { thenFirst = null; if (details) infoPage.open(details) }
     function closeInfo() { infoPage.close() }
     RoundButton {

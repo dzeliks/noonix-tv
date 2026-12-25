@@ -407,7 +407,7 @@ struct CardStrip: View {
         }
         // a page kept under another one: its rows aren't the dev verbs' (hdrag/hfling)
         .onChange(of: pageLive) { _, live in if Touch.testing, !live { Touch.testRows[ObjectIdentifier(side)] = nil } }
-        .onDisappear { if Touch.testing { Touch.testRows[ObjectIdentifier(side)] = nil } }
+        .onDisappear { if Touch.testing { Touch.testRows[ObjectIdentifier(side)] = nil; side.touchDown = nil } }
         #endif
         .animation(!side.free ? Theme.slide : nil, value: first)
         // the end follows the cards: a row that fills in after it's built (more like this) scrolls all the way

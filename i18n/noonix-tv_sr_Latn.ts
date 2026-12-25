@@ -4792,6 +4792,10 @@ Ono što ne valja sređuje se automatski.</translation>
     <context>
         <name>UprightDetails</name>
         <message>
+            <source>Details</source>
+            <translation>Detalji</translation>
+        </message>
+        <message>
             <source>Cast</source>
             <translation>Glumci</translation>
         </message>

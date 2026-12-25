@@ -411,8 +411,9 @@ struct FieldLine: View {
     }
 
     private var caret: some View {
-        TimelineView(.periodic(from: typedAt, by: 0.53)) { ctx in
-            let on = Int(ctx.date.timeIntervalSince(typedAt) / 0.53) % 2 == 0
+        // ten seconds without a key: it stays lit, so the screen can rest
+        TimelineView(.explicit((0...20).map { typedAt.addingTimeInterval(0.53 * Double($0)) })) { ctx in
+            let on = Int((ctx.date.timeIntervalSince(typedAt) / 0.53).rounded()) % 2 == 0
             Capsule().fill(Theme.fg)
                 .frame(width: 3 * u, height: size * 1.15)
                 .opacity(active && on ? 1 : 0)

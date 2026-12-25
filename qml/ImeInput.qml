@@ -25,6 +25,8 @@ TextInput {
     Keys.onReturnPressed: finish()
     Keys.onEnterPressed: finish()
     onActiveFocusChanged: if (!activeFocus && on) Qt.inputMethod.hide()
+    // unseen, but its own blinking would redraw the whole page
+    onCursorVisibleChanged: if (cursorVisible) cursorVisible = false
 
     function open() {
         if (text !== value) text = value
