@@ -107,8 +107,8 @@ else()
     set(PLATFORM_LIBS Qt6::GuiPrivate PkgConfig::MPV PkgConfig::WL)
 endif()
 
-# a phone's upright layouts (demo, off in releases; NOONIX_UPRIGHT=1|0 at start overrides it)
-option(NOONIX_UPRIGHT "phones: upright layouts, opened the way the phone is held" OFF)
+# a phone's upright layouts (NOONIX_UPRIGHT=1|0 at start overrides it)
+option(NOONIX_UPRIGHT "phones: upright layouts, opened the way the phone is held" ON)
 
 qt_add_executable(noonix-tv ${SOURCES})
 target_include_directories(noonix-tv PRIVATE ${CMAKE_CURRENT_BINARY_DIR})

@@ -215,7 +215,7 @@ jobs:
       tag: ${{ needs.draft.outputs.tag }}
     secrets: inherit
 
-  # the android app (tv boxes, tablets, phones in landscape): an arm64 apk, the full app, and an armv7
+  # the android app (tv boxes, tablets, phones): an arm64 apk, the full app, and an armv7
   # one for 32-bit tv boxes (no hdr or new rendering planned there), x86_64 for chromebooks and pc
   # boxes. a release's apks carry
   # the release key (secrets ANDROID_KEYSTORE / ANDROID_KEYSTORE_PASS, tools/android/keystore.sh);
