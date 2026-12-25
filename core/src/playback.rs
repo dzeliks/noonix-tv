@@ -1278,6 +1278,8 @@ pub async fn all_subs(args: &Value) -> Result<Value> {
             "made": if own { None } else { matches::sub_group_name(&sub.name) },
             "fit": false, "hi": false, "downloads": Value::Null, "translated": false,
             "auto": auto.contains(&sub.key), "on": *on,
+            // held against the video's own times (or moved onto them)
+            "timed": sub.src.as_ref().is_some_and(|s| s.get("timed").is_some()),
         })
     };
     for (id, on, sub) in rows.iter().filter(|(_, _, s)| !found.iter().any(|f| f.key == s.key)) {

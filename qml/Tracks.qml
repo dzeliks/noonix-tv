@@ -103,7 +103,8 @@ FocusScope {
         out.push({ kind: "sub", id: 0, label: qsTr("Off"), selected: !tracks.some(function (t) { return t.selected }) })
         var byId = {}, numbered = {}
         tracks.forEach(function (t) { byId[t.id] = t })
-        function trackLine(t) {
+        // timed: the core held it against the video's own subtitle times
+        function trackLine(t, timed) {
             var known = t.lang && t.lang !== "und"
             var label = (known ? Theme.langName(t.lang) : qsTr("Subtitles")) + (t.forced ? " · " + qsTr("Forced") : t.sdh ? " · SDH" : "")
             // the same language twice without a title: number them
@@ -113,7 +114,7 @@ FocusScope {
             // downloads live in the cache's subs folder, anything else sits next to the video
             var os = t.external && !mine && /[\\/]subs[\\/][^\\/]+$/.test(t.file || "")
             var made = os ? tr.groupOf(t.title) : ""
-            var detail = (mine ? [t.title] : os ? [tr.siteOf(t.file), made ? qsTr("made for %1").arg(made) : ""]
+            var detail = (mine ? [t.title] : os ? [tr.siteOf(t.file), timed ? qsTr("Fits this video") : made ? qsTr("made for %1").arg(made) : ""]
                           : t.external ? [qsTr("Next to the video")]
                           : [t.title, tr.subKind(t.codec), qsTr("In the video")]).filter(function (x) { return x }).join("  ·  ")
             return { kind: "sub", id: t.id, label: numbered[label] > 1 && !t.title ? label + " " + numbered[label] : label, detail: detail, selected: t.selected }
@@ -143,7 +144,7 @@ FocusScope {
                 g.items.forEach(function (x, i) {
                     var t = x.track !== undefined && x.track !== null ? byId[x.track] : null
                     if (t) shown["sub:" + t.id] = true    // listed here, in the main list or under All Subtitles
-                    var line = t ? trackLine(t) : foundLine(x, i)
+                    var line = t ? trackLine(t, x.timed) : foundLine(x, i)
                     if (g.mine && (x.own || x.auto || online++ < 2)) out.push(line)
                     else more.push(line)
                 })
@@ -264,7 +265,7 @@ FocusScope {
                     verticalAlignment: Text.AlignBottom
                     text: modelData.label
                     color: Theme.fg2
-                    font { family: Theme.display; pixelSize: 28 * tr.u; weight: Font.Bold }
+                    font { family: Theme.display; pixelSize: Theme.fs(28 * tr.u); weight: Font.Bold }
                 }
             }
             Component {
