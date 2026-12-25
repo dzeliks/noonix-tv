@@ -21,13 +21,24 @@
 <table>
   <tr>
     <td><img src="docs/screenshots/player.jpg" alt="The player"></td>
-    <td><img src="docs/screenshots/match.jpg" alt="Fixing a source or subtitles while watching"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/library.jpg" alt="The videos on this computer"></td>
     <td><img src="docs/screenshots/details.jpg" alt="A title's page"></td>
   </tr>
+  <tr>
+    <td><img src="docs/screenshots/subtitles.jpg" alt="Picking subtitles while watching"></td>
+    <td><img src="docs/screenshots/timing.jpg" alt="Moving the subtitles earlier or later"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/match.jpg" alt="Fixing a source or subtitles while watching"></td>
+    <td><img src="docs/screenshots/library.jpg" alt="The videos on this computer"></td>
+  </tr>
 </table>
+
+<p align="center">
+  <img src="docs/screenshots/iphone/upright-1-home.png" width="24%" alt="Home on an iPhone held upright">
+  <img src="docs/screenshots/iphone/upright-2-title.png" width="24%" alt="A title's page on an iPhone">
+  <img src="docs/screenshots/iphone/upright-3-library.png" width="24%" alt="The library on an iPhone">
+  <img src="docs/screenshots/iphone/upright-4-search.png" width="24%" alt="Search on an iPhone">
+</p>
 
 ## Features
 
@@ -165,7 +176,8 @@ Free software under the [GNU GPL v3.0 or later](LICENSE). Builds link GPL builds
 FFmpeg. Every bundled library is listed with its license in the app's `THIRD-PARTY.txt`.
 
 The screenshots show the Blender open movies Sintel, Tears of Steel, Elephants Dream, Big Buck
-Bunny, Caminandes, Cosmos Laundromat, Sprite Fright, Charge and Wing It!, © Blender Foundation |
+Bunny, Caminandes, Cosmos Laundromat, Agent 327, Spring, Coffee Run, Sprite Fright, Charge and
+Wing It!, © Blender Foundation |
 [blender.org](https://www.blender.org), under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 or [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
