@@ -429,6 +429,9 @@ final class MPVPlayer {
     }
     func foreground() {
         PiP.shared.returned()
+        showPicture()
+    }
+    func showPicture() {
         guard let v = hiddenVid else { return }
         hiddenVid = nil
         if mpv != nil, state == .playing || state == .opening { set("vid", v == "no" ? "auto" : v) }

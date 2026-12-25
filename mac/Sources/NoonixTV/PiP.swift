@@ -29,6 +29,7 @@ final class PiP: NSObject {
 
     private weak var player: MPVPlayer?
     private var controller: AVPictureInPictureController?
+    private var suspended: NSKeyValueObservation?
     private var clock: CMTimebase?
     private var drawer: Drawer?
     /// the small window is up (or on its way)
@@ -54,6 +55,14 @@ final class PiP: NSObject {
         let c = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: surface.video, playbackDelegate: self))
         c.delegate = self
         controller = c
+        // the screen locked with the window up: the sound alone, the picture again once it's seen
+        suspended = c.observe(\.isPictureInPictureSuspended, options: [.new]) { [weak self] _, ch in
+            let off = ch.newValue ?? false
+            Task { @MainActor in
+                guard let self, self.active else { return }
+                if off { self.player?.hidePicture() } else { self.player?.showPicture() }
+            }
+        }
         sync()
     }
 
