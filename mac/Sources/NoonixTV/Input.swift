@@ -968,6 +968,20 @@ enum DevKeys {
             }
             return
         }
+        // the player's subtitle list, its timing box, by ear. an upright page scrolled to y: scroll:<y>
+        if ["subs", "timing", "ear"].contains(line), let o = Osd.shared {
+            Input.touched()
+            if line == "subs" { o.show(); o.picker = "sub" } else if line == "timing" { o.picker = nil; o.openTiming() } else { o.timingPress("ear") }
+            return
+        }
+        if line.hasPrefix("scroll:"), let y = Double(line.dropFirst(7)) {
+            func tall(_ v: UIView) -> [UIScrollView] {
+                ((v as? UIScrollView).map { $0.contentSize.height > $0.bounds.height + 40 && $0.window != nil ? [$0] : [] } ?? []) + v.subviews.flatMap(tall)
+            }
+            let all = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap(tall)
+            all.last?.setContentOffset(CGPoint(x: 0, y: y), animated: true)
+            return
+        }
         if line == "addprofile" { Input.touched(); AppModel.current?.addProfile(); return }
         if line.hasPrefix("kind:") { withAnimation(.easeOut(duration: 0.24)) { AppModel.current?.search.kind = String(line.dropFirst(5)) }; return }
         if line.hasPrefix("page:"), let p = Page(rawValue: String(line.dropFirst(5))) { Input.touched(); AppModel.current?.choose(p); AppModel.current?.navFocused = false; return }
