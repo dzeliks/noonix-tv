@@ -5,6 +5,7 @@
 # tv boxes: playback only keeps working). no 32-bit x86: cxx-qt-lib's qvariant doesn't fit it
 #   QT_ANDROID=<qt for android> QT_HOST=<host qt> ANDROID_SDK_ROOT=<sdk> [ANDROID_NDK_ROOT=<ndk>] [ABI=<abi>]
 #   [KEYSTORE=<file> KEYSTORE_ALIAS=<alias> KEYSTORE_PASS=<pass>] tools/android/build.sh <work dir>
+#   NOONIX_UPRIGHT=1 = a phone's upright layouts too (demo builds; off in releases)
 #   -> <work>/Noonix-TV-<version>-android-<arm64|armv7|x86_64>.apk
 # built-in app keys come from the NOONIX_TMDB_* / NOONIX_TRAKT_* environment, like the other builds
 set -euo pipefail
@@ -28,12 +29,13 @@ esac
 
 "$QT_ANDROID/bin/qt-cmake" -S "$root" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DQT_HOST_PATH="$QT_HOST" -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ndk" \
-    -DQT_ANDROID_ABIS="$abi" -DNOONIX_MPV_DIR="$work/libmpv" -DNOONIX_QMAKE="$QT_ANDROID/bin/qmake"
+    -DQT_ANDROID_ABIS="$abi" -DNOONIX_MPV_DIR="$work/libmpv" -DNOONIX_QMAKE="$QT_ANDROID/bin/qmake" \
+    -DNOONIX_UPRIGHT="$([[ ${NOONIX_UPRIGHT:-0} == 1 ]] && echo ON || echo OFF)"
 cmake --build "$work/build" --target apk
 
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/core/Cargo.toml" | head -1)
 apk="$(ls -t "$work/build/android-build/build/outputs/apk/release/"*.apk | head -1)"
-out="$work/Noonix-TV-$version-android-$name.apk"
+out="$work/Noonix-TV-$version-android-$name$([[ ${NOONIX_UPRIGHT:-0} == 1 ]] && echo -upright || true).apk"
 tools="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)"
 # libmpv's c++ runtime (newer than the ndk's), stored like the other native libs: uncompressed
 stage="$work/stage"

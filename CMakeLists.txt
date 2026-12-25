@@ -107,6 +107,9 @@ else()
     set(PLATFORM_LIBS Qt6::GuiPrivate PkgConfig::MPV PkgConfig::WL)
 endif()
 
+# a phone's upright layouts (demo, off in releases; NOONIX_UPRIGHT=1|0 at start overrides it)
+option(NOONIX_UPRIGHT "phones: upright layouts, opened the way the phone is held" OFF)
+
 qt_add_executable(noonix-tv ${SOURCES})
 target_include_directories(noonix-tv PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 if(WIN32)
@@ -121,8 +124,19 @@ if(ANDROID)
     list(GET NOONIX_V 1 V_MINOR)
     list(GET NOONIX_V 2 V_PATCH)
     math(EXPR NOONIX_VERSION_CODE "${V_MAJOR} * 1000000 + ${V_MINOR} * 1000 + ${V_PATCH}")
+    # upright builds open the way the phone is held: the activity's orientation is in the manifest, so
+    # nothing turns at launch
+    set(NOONIX_ANDROID_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android)
+    if(NOONIX_UPRIGHT)
+        set(NOONIX_ANDROID_DIR ${CMAKE_CURRENT_BINARY_DIR}/android-upright)
+        file(REMOVE_RECURSE ${NOONIX_ANDROID_DIR})
+        file(COPY android/ DESTINATION ${NOONIX_ANDROID_DIR})
+        file(READ android/AndroidManifest.xml NOONIX_MANIFEST)
+        string(REPLACE "sensorLandscape" "fullUser" NOONIX_MANIFEST "${NOONIX_MANIFEST}")
+        file(WRITE ${NOONIX_ANDROID_DIR}/AndroidManifest.xml "${NOONIX_MANIFEST}")
+    endif()
     set_target_properties(noonix-tv PROPERTIES
-        QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android
+        QT_ANDROID_PACKAGE_SOURCE_DIR ${NOONIX_ANDROID_DIR}
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_TARGET_SDK_VERSION 36
         QT_ANDROID_VERSION_NAME ${NOONIX_VERSION}
@@ -170,6 +184,9 @@ if(TARGET Qt6::WebEngineQuick)
 endif()
 
 # dev builds play muted unless NOONIX_MUTE=0 (house rule: tests are muted)
+if(NOONIX_UPRIGHT)
+    target_compile_definitions(noonix-tv PRIVATE NOONIX_UPRIGHT)
+endif()
 option(NOONIX_DEFAULT_MUTE "start mpv muted" OFF)
 if(NOONIX_DEFAULT_MUTE)
     target_compile_definitions(noonix-tv PRIVATE NOONIX_DEFAULT_MUTE)

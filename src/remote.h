@@ -134,6 +134,8 @@ class Desktop : public QObject
     Q_PROPERTY(QString systemLanguage READ systemLanguage CONSTANT)
     // a phone (android, smallest width under 600dp): the ui is drawn larger. NOONIX_PHONE=1|0 forces it
     Q_PROPERTY(bool phone READ phone CONSTANT)
+    // a phone held upright gets its own layouts: demo builds (cmake NOONIX_UPRIGHT) or NOONIX_UPRIGHT=1
+    Q_PROPERTY(bool upright READ upright CONSTANT)
     // android tv (leanback): the tv's own modes can be switched
     Q_PROPERTY(bool tv READ tv CONSTANT)
     // android: the phone has a real haptic engine (settings › system › haptics shows then)
@@ -155,6 +157,9 @@ public:
     QString language() const { return m_language; }
     QString systemLanguage() const;
     bool phone() const;
+    bool upright() const;
+    // android: the player turns to landscape, the pages follow the phone again after it
+    Q_INVOKABLE void turnLandscape(bool on);
     bool tv() const;
     int totalRamMb() const;
     bool lowRam() const;

@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// F1 step 2: a phone held upright gets layouts made for a phone (in points, native pieces) while
-/// landscape keeps the tv-like pages and the rail. off until every screen has its upright form: the
-/// title page, settings and the sheets still only come in landscape (dev: NOONIX_UPRIGHT=1)
+/// a phone held upright gets layouts made for a phone (in points, native pieces) while landscape
+/// keeps the tv-like pages and the rail. a build has it when its Info.plist says NXUpright
+/// (NOONIX_UPRIGHT=1 mac/ios.sh ...); the release builds don't. dev: the same variable at launch
 enum Upright {
     #if os(iOS)
-    static let on = Platform.phone && ["1", "start"].contains(ProcessInfo.processInfo.environment["NOONIX_UPRIGHT"])
+    private static let env = ProcessInfo.processInfo.environment["NOONIX_UPRIGHT"]
+    static let on = Platform.phone && (env.map { $0 != "0" } ?? (Bundle.main.object(forInfoDictionaryKey: "NXUpright") as? Bool ?? false))
     /// dev: turned upright at launch (a simulator can't be turned without its window)
-    static let start = on && ProcessInfo.processInfo.environment["NOONIX_UPRIGHT"] == "start"
+    static let start = on && env == "start"
     #else
     static let on = false
     static let start = false

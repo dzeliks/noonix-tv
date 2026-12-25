@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.PictureInPictureParams;
 import android.content.res.Configuration;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -515,7 +516,7 @@ public class NoonixActivity extends QtActivity {
     // tests: am start ... --es noonixEnv "NOONIX_HIDE=1,2 NOONIX_MUTE=1". qt takes no launch arguments
     // in a release build, and there only these harmless few are let in (a debuggable build takes any).
     // any app can send this extra: nothing here may reach mpv's options or write a file
-    private static final String[] TEST_ENV = {"NOONIX_HIDE", "NOONIX_MUTE", "NOONIX_KEYLOG", "NOONIX_PHONE", "NOONIX_SCALE", "NOONIX_GRIDW", "QT_LOGGING_RULES"};
+    private static final String[] TEST_ENV = {"NOONIX_HIDE", "NOONIX_MUTE", "NOONIX_KEYLOG", "NOONIX_PHONE", "NOONIX_SCALE", "NOONIX_GRIDW", "NOONIX_UPRIGHT", "QT_LOGGING_RULES"};
 
     @Override
     public void onCreate(Bundle state) {
@@ -548,6 +549,12 @@ public class NoonixActivity extends QtActivity {
             if (!videoUp)
                 applyBars();
         });
+    }
+
+    // upright builds: landscape while a video is up, then the way the phone is held again
+    public void turnLandscape(boolean on) {
+        runOnUiThread(() -> setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                                       : ActivityInfo.SCREEN_ORIENTATION_FULL_USER));
     }
 
     // qt's full screen hides every bar: with gesture navigation the first edge swipe then only

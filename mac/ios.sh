@@ -7,6 +7,7 @@
 #   mac/ios.sh ipa        an unsigned .ipa for sideloading (altstore, sideloadly sign it with your apple id)
 #   mac/ios.sh tv         apple tv: the simulator (tv-device, tv-ipa: the same for a real apple tv)
 #   CORE=0 mac/ios.sh     the app only (the core as last built)
+#   NOONIX_UPRIGHT=1      a phone's upright layouts too, and it opens the way it's held (off in releases)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -34,6 +35,7 @@ if [[ -z ${DEVELOPER_DIR:-} ]]; then
 fi
 echo "xcode: $(xcodebuild -version | head -1) (${DEVELOPER_DIR:-xcode-select})" >&2
 conf=${CONF:-Release}
+upright=0; [[ ${NOONIX_UPRIGHT:-0} == 1 && $tv == 0 ]] && upright=1
 
 if [[ ${CORE:-1} != 0 ]]; then
     rustup target add "$t" >/dev/null 2>&1 || true
@@ -123,7 +125,8 @@ $([[ $tv == 1 ]] || echo '    <key>UILaunchScreen</key><dict><key>UIColorName</k
     <!-- a phone launches landscape (no upright first frame); later turns follow Launch.mask, which lets a
          tablet-sized phone screen (duo open) turn freely -->
     <key>UISupportedInterfaceOrientations</key>
-    <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+    <array>$([[ $upright == 1 ]] && echo '<string>UIInterfaceOrientationPortrait</string>')<string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+$([[ $upright == 1 ]] && echo '    <key>NXUpright</key><true/>')
     <key>UISupportedInterfaceOrientations~ipad</key>
     <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string></array>
     <key>UIApplicationSupportsIndirectInputEvents</key><true/>
@@ -143,7 +146,7 @@ if [[ $kind == ipa || $kind == tv-ipa ]]; then
     pay=$(mktemp -d)
     mkdir "$pay/Payload"
     cp -R "$app" "$pay/Payload/"
-    ipa="$here/dist-ios/Noonix-TV-$version-ios.ipa"
+    ipa="$here/dist-ios/Noonix-TV-$version-ios$([[ $upright == 1 ]] && echo -upright || true).ipa"
     [[ $tv == 1 ]] && ipa="$here/dist-ios/Noonix-TV-$version-tvos.ipa"
     rm -f "$ipa"
     (cd "$pay" && zip -qry "$ipa" Payload)

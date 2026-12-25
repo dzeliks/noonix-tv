@@ -716,6 +716,30 @@ bool Desktop::phone() const
     return on;
 }
 
+bool Desktop::upright() const
+{
+    static const bool on = [this] {
+        if (qEnvironmentVariableIsSet("NOONIX_UPRIGHT"))
+            return phone() && qEnvironmentVariable("NOONIX_UPRIGHT") != QLatin1String("0");
+#ifdef NOONIX_UPRIGHT
+        return phone();
+#else
+        return false;
+#endif
+    }();
+    return on;
+}
+
+void Desktop::turnLandscape(bool on)
+{
+#ifdef Q_OS_ANDROID
+    if (upright())
+        QJniObject(QNativeInterface::QAndroidApplication::context()).callMethod<void>("turnLandscape", "(Z)V", jboolean(on));
+#else
+    Q_UNUSED(on)
+#endif
+}
+
 bool Desktop::tv() const
 {
     static const bool on = [] {
