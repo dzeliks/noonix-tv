@@ -22,15 +22,25 @@ FocusScope {
     readonly property var current: items.length ? items[Math.min(list.currentIndex, items.length - 1)] : null
     readonly property real u: Theme.u
     // a poster's width on the 1080 grid (search's two rows draw them smaller)
-    property real posterW: 214
+    // upright: about 2.3 posters across, or a wide card and a piece of the next one
+    property bool up: false
+    readonly property real side: up ? 20 * Theme.pt : Theme.marginL
+    readonly property real sideR: up ? side : Theme.sideMarginL
+    property real posterW: up ? (width - 2 * side - 24 * Theme.pt) / 2.3 / u : 214
+    // names under the posters
+    readonly property bool named: up
+    // upright every row is covers, an episode's too (its show's cover, the episode under it)
+    readonly property string look: up ? "poster" : style
+    readonly property bool episodes: up && items.length > 0 && items[0].kind === "episode"
+    readonly property real linesH: !named ? 0 : episodes ? 74 * u : 44 * u
     // how far the row fades out at its right end (0: none) while there's more to the right
     property real fadeEnd: 0
-    readonly property real cardH: style === "poster" ? posterW * u * 1.5 : 400 * u * 9 / 16 + 92 * u
-    readonly property real cardW: (style === "poster" ? posterW : 400) * u
-    readonly property int restSlot: style === "poster" ? 2 : 1
+    readonly property real cardH: look === "poster" ? posterW * u * 1.5 + linesH : 400 * u * 9 / 16 + 92 * u
+    readonly property real cardW: (look === "poster" ? posterW : 400) * u
+    readonly property int restSlot: look === "poster" ? 2 : 1
     // a hair too wide for the screen (4 landscape cards): the margin gives way, the row stays put
-    readonly property real overrun: items.length * (cardW + list.spacing) - list.spacing + Theme.margin + Theme.sideMargin - width
-    readonly property real slack: overrun > 0 && overrun < Theme.margin / 2 ? overrun : 0
+    readonly property real overrun: items.length * (cardW + list.spacing) - list.spacing + side + sideR - width
+    readonly property real slack: overrun > 0 && overrun < side / 2 ? overrun : 0
     // first card left in view: the rest slot, or less once the row has hit its end
     // (the mouse doesn't scroll the row: then it's where the row really is)
     readonly property int firstShown: {
@@ -125,29 +135,29 @@ FocusScope {
 
     // the focused card grows 10 %: leave it room under the title (less on a short screen: the
     // cards' lines come first there, but the grown art still never touches the title)
-    readonly property real gap: Theme.short ? (style === "poster" ? cardH : cardW * 9 / 16) * 0.05 + 14 * u : 40 * u
-    height: header.height + gap + cardH + 30 * u
+    readonly property real gap: up ? 10 * Theme.pt : Theme.short ? (look === "poster" ? cardH : cardW * 9 / 16) * 0.05 + 14 * u : 40 * u
+    height: header.height + gap + cardH + (up ? 6 * Theme.pt : 30 * u)
 
     Text {
         id: header
-        x: Theme.margin
+        x: row.side
         text: row.title
-        color: row.activeFocus ? Theme.fg : Theme.fg2
-        font { family: Theme.display; pixelSize: 31 * row.u; weight: Font.DemiBold }
+        color: row.activeFocus || row.up ? Theme.fg : Theme.fg2
+        font { family: Theme.display; pixelSize: row.up ? 20 * Theme.pt : 31 * row.u; weight: row.up ? Font.Bold : Font.DemiBold }
         Behavior on color { ColorAnimation { duration: 180 } }
     }
     // a placeholder row (no title yet) has a placeholder title
     SkeletonBar {
         visible: row.title === ""
-        x: Theme.margin
+        x: row.side
         anchors.verticalCenter: header.verticalCenter
         width: 260 * row.u; height: 24 * row.u; radius: height / 2
     }
     // the options are one key away: say so on the focused row
     KeyHint {
-        anchors { right: parent.right; rightMargin: Theme.sideMargin; verticalCenter: header.verticalCenter }
+        anchors { right: parent.right; rightMargin: row.sideR; verticalCenter: header.verticalCenter }
         visible: opacity > 0
-        opacity: row.optionsEnabled && row.activeFocus && row.items.length ? 1 : 0
+        opacity: row.optionsEnabled && row.activeFocus && row.items.length && !row.up ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220 } }
         key: "MENU"
         label: qsTr("Options")
@@ -164,9 +174,9 @@ FocusScope {
         height: row.cardH + 30 * row.u
         orientation: ListView.Horizontal
         focus: true
-        spacing: (row.style === "poster" ? 34 : 44) * row.u
-        leftMargin: Theme.margin
-        rightMargin: Theme.sideMargin - row.slack
+        spacing: row.up ? 12 * Theme.pt : (row.look === "poster" ? 34 : 44) * row.u
+        leftMargin: row.side
+        rightMargin: row.sideR - row.slack
         clip: false
         reuseItems: true
         cacheBuffer: (Theme.lowMemory ? 500 : 1200) * row.u
@@ -183,7 +193,7 @@ FocusScope {
         // the next page on its way: a spinner where the next card comes
         footer: Item {
             width: row.more ? 120 * row.u + list.spacing : 0
-            height: row.style === "poster" ? row.cardH : row.cardW * 9 / 16
+            height: row.look === "poster" ? row.cardH : row.cardW * 9 / 16
             Spinner {
                 visible: row.more
                 x: list.spacing + (120 * row.u - width) / 2
@@ -208,15 +218,18 @@ FocusScope {
             required property int index
             required property string cardKey
             media: row.byKey[cardKey] || ({})
-            style: row.style
+            style: row.look
             posterW: row.posterW * row.u
+            linesAt: row.linesH
+            named: row.named
+            up: row.up
             undoable: row.undoable
             ListView.onReused: leaveT = 0
             focused: ListView.isCurrentItem && (list.activeFocus || row.menuItem === media)
             z: focused ? 1 : 0
             // cards scrolled into the margin leave instead of peeking (keys, the mouse); a finger moves the
             // row freely, every card in view stays out to the screen's edge like a native row
-            opacity: index < row.firstShown && !Theme.touch ? 0 : 1
+            opacity: index < row.firstShown && !Theme.touch && !row.up ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 220 } }
         }
         Keys.onReturnPressed: row.activate()
@@ -249,32 +262,33 @@ FocusScope {
         fragmentShader: "qrc:/shaders/sidefade.frag.qsb"
     }
 
-    ListWheel { id: wheel; view: list; across: true; cards: true; restX: Theme.margin + row.restSlot * (row.cardW + list.spacing); cardW: row.cardW }
+    ListWheel { id: wheel; view: list; across: true; cards: true; restX: row.side + row.restSlot * (row.cardW + list.spacing); cardW: row.cardW }
     RowArrows {
         view: list
         restSlot: row.restSlot
         cardW: row.cardW
-        artH: row.style === "poster" ? row.cardH : row.cardW * 9 / 16
+        artH: row.look === "poster" ? row.cardW * 1.5 : row.cardW * 9 / 16
+        visible: !row.up
     }
 
     // placeholder cards until the row has its titles
     Row {
-        x: Theme.margin
+        x: row.side
         y: list.y
         spacing: list.spacing
         visible: opacity > 0
         opacity: row.loading && row.items.length === 0 ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 140 } }
         Repeater {
-            model: Math.ceil((row.width - Theme.margin) / (row.cardW + list.spacing))
+            model: Math.max(0, Math.ceil((row.width - row.side) / (row.cardW + list.spacing)))
             // required: the delegate's context would otherwise shadow the ids here (row)
-            Skeleton { required property int index; style: row.style; cardW: row.cardW }
+            Skeleton { required property int index; style: row.look; cardW: row.cardW }
         }
     }
 
     Text {
         visible: !row.loading && row.items.length === 0
-        x: Theme.margin
+        x: row.side
         y: list.y + 40 * row.u
         text: qsTr("Nothing here yet")
         color: Theme.fg3

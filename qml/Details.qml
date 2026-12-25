@@ -73,6 +73,7 @@ FocusScope {
     PageWheel { id: wheel; view: scroller }
     function wheelScroll(w) {
         if (infoOpen) { infoPage.wheelScroll(w); return }
+        if (Theme.pagesUp) { upright.item.wheelScroll(w); return }
         wheeled = true
         snap = true
         wheel.scroll(w)
@@ -216,6 +217,10 @@ FocusScope {
         return null
     }
     // past a season's last episode (or before its first): the season next to it
+    // upright builds: the other layout is built too once this one stands, so turning only swaps them
+    property bool twin: false
+    Timer { interval: 1500; running: Desktop.upright && !page.twin && page.visible && !Theme.lowMemory; onTriggered: page.twin = true }
+    Connections { target: Theme; function onPagesUpChanged() { if (page.infoOpen) page.closeInfo() } }
     property string landAt: ""
     function stepSeason(dir) {
         var all = seasonsRow.seasons
@@ -269,16 +274,35 @@ FocusScope {
         actions.focus = true
     }
 
+    readonly property string playLabel: {
+        if (trailerFirst) return qsTr("Play Trailer")
+        if (!details) return qsTr("Play")
+        if (isMovie) return details.position > 60 ? qsTr("Resume") : qsTr("Play")
+        var t = playTarget()
+        return (t.season === 1 && t.episode === 1 ? qsTr("Play") : qsTr("Continue")) + "  S" + t.season + " E" + t.episode
+    }
+    // "HBO · 5 seasons · New episode Sat 5 Dec"
+    readonly property string aboutLine: {
+        var d = details, f = []
+        if (!d) return ""
+        if (d.network) f.push(d.network)
+        if (d.seasons && d.seasons.length) f.push(Theme.counted(qsTr("%n season(s)", "", d.seasons.length), d.seasons.length))
+        if (d.nextAir && d.nextAir.airDate) f.push(qsTr("New episode %1").arg(Theme.day(d.nextAir.airDate)))
+        else if (d.status && d.status !== "Released" && d.status !== "Returning Series") f.push(qsTranslate("core", d.status))
+        return f.join("  ·  ")
+    }
+
     // the artwork and its shading: also what the buttons' glass refracts
     Item {
         id: art
+        visible: !Theme.pagesUp
         anchors.fill: parent
         Image {
             anchors.fill: parent
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             sourceSize.width: Math.round(width * Theme.dpr * Theme.backdropScale)
-            source: page.details && page.details.backdrop ? page.details.backdrop : (page.item ? page.item.backdrop || "" : "")
+            source: Theme.pagesUp && !page.twin ? "" : page.details && page.details.backdrop ? page.details.backdrop : (page.item ? page.item.backdrop || "" : "")
             opacity: status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 400 } }
         }
@@ -301,10 +325,11 @@ FocusScope {
             }
         }
     }
-    GlassSource { id: artGlass; sourceItem: art; live: page.visible }
+    GlassSource { id: artGlass; sourceItem: art; live: page.visible && !Theme.pagesUp }
 
     Flickable {
         id: scroller
+        visible: !Theme.pagesUp
         anchors.fill: parent
         contentHeight: body.height
         // a finger drags the page (the rows in it still swipe sideways); keys and the wheel move it themselves
@@ -336,19 +361,20 @@ FocusScope {
                 id: info
                 width: page.width
                 // tight: the story's end sits beside the buttons when they leave it the room
-                readonly property real lend: page.tight && Theme.margin + actionsRow.width + 40 * page.u < story.x
+                readonly property real lend: page.tight && Theme.marginL + actionsRow.width + 40 * page.u < story.x
                                              ? actions.height + body.spacing : 0
                 height: Math.max(identity.height, story.height - lend)
                 Column {
                     id: identity
-                    x: Theme.margin
+                    x: Theme.marginL
                     anchors.bottom: parent.bottom
                     // ends 40 before the story's column (a narrow window)
-                    width: Math.min(page.width * 0.44, page.width - Theme.margin - Theme.sideMargin - story.width - 40 * page.u)
+                    width: Math.min(page.width * 0.44, page.width - Theme.marginL - Theme.sideMarginL - story.width - 40 * page.u)
                     spacing: (page.tight ? 14 : 20) * page.u
                     // room under the logo: a tall one doesn't sit on the line below.
                     // tight: as tall as what's left over the episode row (never under 90)
                     Logo {
+                        TurnMark { key: Desktop.upright ? "logo:" + page.tmdbId : "" }
                         // the back button top left would sit on it: it steps right of the button
                         x: topRoom.height + info.height - identity.height < backButton.y + backButton.height
                            ? backButton.width + 20 * page.u : 0
@@ -392,7 +418,7 @@ FocusScope {
                 }
                 Column {
                     id: story
-                    anchors { right: parent.right; rightMargin: Theme.sideMargin; bottom: parent.bottom; bottomMargin: -info.lend }
+                    anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: parent.bottom; bottomMargin: -info.lend }
                     width: page.width * 0.36
                     spacing: 14 * page.u
                     // the lines round the plot (tight: the plot gets what they leave)
@@ -565,15 +591,7 @@ FocusScope {
                         elide: Text.ElideRight
                         color: Theme.meta
                         font { family: Theme.text; pixelSize: 21 * page.u; weight: Font.Medium }
-                        text: {
-                            var d = page.details, f = []
-                            if (!d) return ""
-                            if (d.network) f.push(d.network)
-                            if (d.seasons && d.seasons.length) f.push(Theme.counted(qsTr("%n season(s)", "", d.seasons.length), d.seasons.length))
-                            if (d.nextAir && d.nextAir.airDate) f.push(qsTr("New episode %1").arg(Theme.day(d.nextAir.airDate)))
-                            else if (d.status && d.status !== "Released" && d.status !== "Returning Series") f.push(qsTranslate("core", d.status))
-                            return f.join("  ·  ")
-                        }
+                        text: page.aboutLine
                     }
                 }
             }
@@ -581,8 +599,8 @@ FocusScope {
             // actions
             FocusScope {
                 id: actions
-                x: Theme.margin
-                width: page.width - Theme.margin - Theme.sideMargin
+                x: Theme.marginL
+                width: page.width - Theme.marginL - Theme.sideMarginL
                 height: (page.tight ? 66 : 90) * page.u
                 focus: true
                 // back up on the buttons: the page's top (title and all) in view again
@@ -593,6 +611,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     GlassButton {
                         id: playBtn
+                        TurnMark { key: "play"; fades: true }
                         // a finger: the white one (a remote shows it by focus)
                         primary: Theme.touch
                         glass: true
@@ -600,13 +619,7 @@ FocusScope {
                         u: page.bu
                         focus: true
                         icon: "play"
-                        text: {
-                            if (page.trailerFirst) return qsTr("Play Trailer")
-                            if (!page.details) return qsTr("Play")
-                            if (page.isMovie) return page.details.position > 60 ? qsTr("Resume") : qsTr("Play")
-                            var t = page.playTarget()
-                            return (t.season === 1 && t.episode === 1 ? qsTr("Play") : qsTr("Continue")) + "  S" + t.season + " E" + t.episode
-                        }
+                        text: page.playLabel
                         KeyNavigation.right: overBtn.visible ? overBtn : srcBtn
                         onClicked: if (page.trailerFirst) page.playTrailer(); else page.play(page.playTarget(), null)
                     }
@@ -683,8 +696,8 @@ FocusScope {
                 id: seasonsRow
                 // a show's details still coming: the row already holds its place (skeleton pills), nothing jumps
                 visible: !page.isMovie && !!page.item && (!page.details || (page.details.seasons || []).length > 0)
-                x: Theme.margin
-                width: page.width - Theme.margin
+                x: Theme.marginL
+                width: page.width - Theme.marginL
                 height: visible ? (page.tight ? 46 : 60) * page.u : 0
                 orientation: ListView.Horizontal
                 spacing: 16 * page.bu
@@ -736,16 +749,16 @@ FocusScope {
             }
 
             ListWheel { view: seasonsRow; across: true }
-            ListWheel { id: epWheel; view: episodes; across: true; cards: true; restX: Theme.margin + page.cardW + 44 * page.u; cardW: page.cardW }
+            ListWheel { id: epWheel; view: episodes; across: true; cards: true; restX: Theme.marginL + page.cardW + 44 * page.u; cardW: page.cardW }
             ListView {
                 id: episodes
                 visible: seasonsRow.visible
                 width: page.width
                 height: visible ? page.cardW * 9 / 16 + 150 * page.u : 0
                 orientation: ListView.Horizontal
-                leftMargin: Theme.margin
+                leftMargin: Theme.marginL
                 // a phone: the last card can come to the left edge too (it's the lit one there)
-                rightMargin: snaps ? Math.max(Theme.sideMargin, width - Theme.margin - page.cardW) : Theme.sideMargin
+                rightMargin: snaps ? Math.max(Theme.sideMarginL, width - Theme.marginL - page.cardW) : Theme.sideMarginL
                 spacing: 44 * page.u
                 // phones: the leftmost episode is always the lit one (its story above). a finger's scroll comes to
                 // rest on a card's edge, then it's lit (ring, story) once it stands still
@@ -794,7 +807,7 @@ FocusScope {
                 }
                 onMovementEnded: if (snaps && !snapAnim.running) settle()
                 readonly property var eps: page.season ? page.season.episodes || [] : []
-                model: eps.length
+                model: Theme.pagesUp && !page.twin ? 0 : eps.length
                 cacheBuffer: (Theme.lowMemory ? 500 : 1200) * page.u
                 keyNavigationEnabled: true
                 // the focus rests on the second card, so the one before stays in view
@@ -812,7 +825,7 @@ FocusScope {
                     visible: episodes.count === 0
                     spacing: episodes.spacing
                     Repeater {
-                        model: Math.ceil(episodes.width / (page.cardW + episodes.spacing))
+                        model: Math.max(0, Math.ceil(episodes.width / (page.cardW + episodes.spacing)))
                         Skeleton { style: "wide"; cardW: page.cardW }
                     }
                 }
@@ -823,6 +836,7 @@ FocusScope {
                     height: episodes.height
                     Card {
                         id: epCard
+                        turnKey: "ep:" + modelData.season + ":" + modelData.episode
                         style: "episode"
                         wideW: page.cardW
                         media: Object.assign({ kind: "episode" }, modelData, {
@@ -858,7 +872,7 @@ FocusScope {
                 footer: Item {
                     // a short season: the tile at the right edge of the safe area, not right after the last card
                     // (the right edge in line with the story: the rail's room is on the left only)
-                    readonly property real room: episodes.width - Theme.margin - Theme.sideMargin - episodes.count * (page.cardW + episodes.spacing) + episodes.spacing
+                    readonly property real room: episodes.width - Theme.marginL - Theme.sideMarginL - episodes.count * (page.cardW + episodes.spacing) + episodes.spacing
                     width: page.nextSeason ? Math.max(240 * page.u + episodes.spacing, room) : 0
                     height: episodes.height
                     visible: page.nextSeason !== null
@@ -924,7 +938,7 @@ FocusScope {
                 optionsEnabled: true
                 menuItem: page.menuItem
                 onMenu: function (it, index, at) { page.menu(it, at) }
-                items: page.details ? page.details.more || [] : []
+                items: page.details && !(Theme.pagesUp && !page.twin) ? page.details.more || [] : []
                 visible: items.length > 0
                 onActiveFocusChanged: if (activeFocus && !Input.pointing) scroller.contentY = Math.max(0, y - page.height * 0.3)
                 onActivated: function (it) { page.open(it) }
@@ -943,8 +957,8 @@ FocusScope {
         // and its scroll bar under the cards' lines (the mouse, a finger moving the row; never the keys)
         ScrollBarX {
             view: episodes
-            x: Theme.margin
-            width: episodes.width - Theme.margin - Theme.sideMargin
+            x: Theme.marginL
+            width: episodes.width - Theme.marginL - Theme.sideMarginL
             y: episodes.y + page.cardW * 9 / 16 + 112 * page.u
         }
     }
@@ -955,7 +969,7 @@ FocusScope {
         // soft: lighter at the top and eased out over a longer way (no line where it ends)
         height: 240 * page.u
         visible: opacity > 0
-        opacity: scroller.contentY > 20 * page.u ? 1 : 0
+        opacity: scroller.contentY > 20 * page.u && !Theme.pagesUp ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220 } }
         gradient: Gradient {
             GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.62) }
@@ -977,8 +991,9 @@ FocusScope {
     function closeInfo() { infoPage.close() }
     RoundButton {
         id: backButton
+        visible: !Theme.pagesUp
         // in line with play under it
-        x: Theme.margin
+        x: Theme.marginL
         y: 40 * page.u
         size: 72
         icon: "chevronleft"
@@ -989,5 +1004,13 @@ FocusScope {
         Keys.onEnterPressed: page.back()
         Keys.onDownPressed: actions.forceActiveFocus()
         Keys.onRightPressed: actions.forceActiveFocus()
+    }
+    // a phone held upright: the same title drawn its own way
+    Loader {
+        id: upright
+        width: Theme.landH; height: Theme.landW
+        active: Theme.pagesUp || page.twin
+        visible: Theme.pagesUp
+        sourceComponent: UprightDetails { host: page }
     }
 }

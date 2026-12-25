@@ -256,6 +256,7 @@ FocusScope {
 
     Glass {
         id: rail
+        TurnMark { key: "bar"; side: Qt.point(-60 * Theme.pt, 0) }
         visible: Theme.railK > 0
         kind: "panel"
         // the lens copies the rail into a texture of its own: the glass there still frosts what's behind it

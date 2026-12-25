@@ -42,6 +42,7 @@ FocusScope {
         onRunningChanged: if (!running) home.free = Input.pointing || home.scrolled
     }
     function wheelScroll(w) {
+        if (Theme.pagesUp) { upright.item.wheelScroll(w); return }
         scrolled = true
         free = true
         wheel.scroll(w)
@@ -115,6 +116,9 @@ FocusScope {
             break
         }
     }
+    // upright builds: the other layout is built too once this one stands, so turning only swaps them
+    property bool twin: false
+    Timer { interval: 1500; running: Desktop.upright && !home.twin && home.visible && !Theme.lowMemory; onTriggered: home.twin = true }
     property bool marked: false
     // catalog rows come a page at a time (core home.row, 5 pages of 20): id -> { page, more, busy }
     property var paging: ({})
@@ -172,6 +176,8 @@ FocusScope {
         for (var i = 0; i < specs.length; ++i)
             if (personal.indexOf(specs[i].id) >= 0) loadRow(specs[i].id)
     }
+    readonly property real upScroll: upright.item ? upright.item.scrolled : 0
+    function toTop() { if (upright.item) upright.item.toTop() }
     function removeLocal(rowId, item) {
         // by what it is: the item came through a signal, it isn't the same object any more
         var c = cache, key = rowId.indexOf("library") === 0 ? null : win.itemKey(item), same = [item.kind, item.id, item.show, item.season, item.episode].join(":")
@@ -187,7 +193,7 @@ FocusScope {
     // a removal's end, in every row it sits in
     function leave(item) {
         ["upnext", "continue", "continue-movie", "recent"].forEach(function (id) {
-            var i = shown.findIndex(function (s) { return s.id === id }), r = i >= 0 ? rows.itemAtIndex(i) : null
+            var i = shown.findIndex(function (s) { return s.id === id }), r = Theme.pagesUp ? upright.item.rowOf(id) : i >= 0 ? rows.itemAtIndex(i) : null
             if (r) r.slide()
             removeLocal(id, item)
         })
@@ -241,7 +247,7 @@ FocusScope {
     // a hidden page keeps none
     readonly property var aheadDetails: {
         var v = detailsVersion, out = []
-        if (!home.visible || Theme.lowMemory) return out
+        if (!home.visible || Theme.lowMemory || Theme.pagesUp) return out
         for (var i = 0; i < near.length; ++i) {
             var d = details[keyOf(near[i])]
             if (d) out.push(d)
@@ -264,6 +270,7 @@ FocusScope {
     Item {
         id: scene
         anchors.fill: parent
+        visible: !Theme.pagesUp
     Hero {
         id: hero
         anchors.fill: parent
@@ -284,7 +291,7 @@ FocusScope {
         height: Math.max(parent.height * 0.47, Theme.short ? (40 + 18 + 214 * 1.5) * home.u + Math.max(30 * home.u, Theme.safeBottom + 6 * home.u) : 0)
         focus: true
         clip: false
-        model: home.shown
+        model: Theme.pagesUp && !home.twin ? [] : home.shown
         spacing: 8 * home.u
         // every row built ahead while idle (about ten): one built on the way down costs ~25 ms
         cacheBuffer: (Theme.lowMemory ? 1.5 : 6) * parent.height
@@ -325,7 +332,7 @@ FocusScope {
             rowId: modelData.id
             optionsEnabled: true
             menuItem: home.menuItem
-            title: qsTranslate("core", modelData.title)
+            title: Theme.dev(qsTranslate("core", modelData.title))
             style: modelData.style
             items: (home.version, home.cache[modelData.id] || [])
             loading: (home.version, home.cache[modelData.id] === undefined)
@@ -387,10 +394,11 @@ FocusScope {
         id: edge
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: 340 * home.u
-        visible: amount > 0.001 && home.visible
+        visible: amount > 0.001 && home.visible && !Theme.pagesUp
         property real band: height / home.height
         property real amount: { var t = Math.min(1, home.heroY / (560 * home.u)); return t * t * (3 - 2 * t) }
         property variant tex: sceneGlass.tex
+        property vector2d frostSize: Qt.vector2d(Theme.frostSize.width, Theme.frostSize.height)
         property variant frost: sceneGlass.frost
         vertexShader: "qrc:/shaders/edge.vert.qsb"
         fragmentShader: "qrc:/shaders/edge.frag.qsb"
@@ -400,10 +408,18 @@ FocusScope {
     Column {
         anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: parent.height * 0.53 }
         spacing: rows.spacing
-        visible: !home.known
+        visible: !home.known && !Theme.pagesUp
         Repeater {
             model: ["landscape", "poster"]
             MediaRow { required property string modelData; width: parent.width; style: modelData; loading: true }
         }
+    }
+    // a phone held upright: the same rows drawn its own way
+    Loader {
+        id: upright
+        width: Theme.landH; height: Theme.landW
+        active: Theme.pagesUp || home.twin
+        visible: Theme.pagesUp
+        sourceComponent: UprightHome { host: home }
     }
 }

@@ -71,7 +71,7 @@ FocusScope {
     readonly property bool editable: flat && !ime && !InputMode.pcFinger
     readonly property real imeTop: Math.min(height, mapFromItem(null, 0, imeIn.keyboardTop).y)
     readonly property real bottomY: Math.min(height, imeTop) - 44 * u
-    readonly property real gridGap: 40 * u
+    readonly property real gridGap: up ? Math.floor((width - 28 * Theme.pt) / 3) - posterW : 40 * u
     readonly property real fullW: width - Theme.margin - Theme.sideMargin
     readonly property real listTop: (chips.visible ? chips.y + chips.height : field.y + field.height) + 26 * u
     // the results' box: left of the column with the keyboard, under the field without it
@@ -88,11 +88,14 @@ FocusScope {
     readonly property real rowPoster: Math.min(214, ((bottomY - areaTop - sectionGap) / 2 - 38 * u - rowGap - 30 * u) / 1.5 / u)
     // a docked phone keyboard leaves less than two rows: one row of both, sideways, right above it
     readonly property real rowPosterW: (bottomY - listTop - 26 * u) / 1.5
-    readonly property bool squeezed: flat && rowPoster < 110
+    // upright: always that one list, as a grid of three across
+    readonly property bool up: Theme.pagesUp
+    function settle() { grid.forceLayout() }
+    readonly property bool squeezed: flat && (rowPoster < 110 || up)
     // too little even for that: the field and the chips only, the results come back when the
     // keyboard goes (a chip tap sends it away)
-    readonly property bool tight: squeezed && rowPosterW < 110 * u
-    readonly property real posterW: Math.max(110 * u, Math.min(230 * u, rowPosterW))
+    readonly property bool tight: squeezed && !up && rowPosterW < 110 * u
+    readonly property real posterW: up ? Math.min(214 * u, Math.floor((width - 28 * Theme.pt) / 3) - 8 * Theme.pt) : Math.max(110 * u, Math.min(230 * u, rowPosterW))
     readonly property var suggestions: {
         // typing: what people likely mean, from the core's ranking; else what's trending
         var src = searching ? suggested : popTv.map(function (x) { return x.title }), out = []
@@ -299,22 +302,24 @@ FocusScope {
         }
     }
     // ---- a docked phone keyboard: one row of both, sideways, right above it
-    ListWheel { view: grid; cards: true }
+    ListWheel { view: grid; cards: !search.up }
     GridView {
         id: grid
-        x: 0
-        leftMargin: Theme.margin - search.gridGap / 2
+        x: search.up ? 14 * Theme.pt : 0
+        leftMargin: search.up ? 0 : Theme.margin - search.gridGap / 2
         rightMargin: leftMargin
         y: search.listTop - 8 * search.u
-        width: search.width
-        height: cellHeight
-        flow: GridView.FlowTopToBottom
+        width: search.width - 2 * x
+        height: search.up ? search.height - y : cellHeight
+        bottomMargin: search.up ? Theme.barH + 8 * Theme.pt : 0
+        flow: search.up ? GridView.FlowLeftToRight : GridView.FlowTopToBottom
         visible: opacity > 0
         opacity: search.squeezed && !search.tight ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 160 } }
         cellWidth: search.posterW + search.gridGap
-        cellHeight: search.posterW * 1.5 + 24 * search.u
-        clip: Input.pointing
+        cellHeight: search.posterW * 1.5 + 24 * search.u + (search.up ? 44 * search.u : 0)
+        clip: Input.pointing || search.up
+        onMovingChanged: if (moving && search.up && search.ime) Qt.inputMethod.hide()
         model: search.squeezed ? search.shown.length : 0
         keyNavigationEnabled: true
         highlightRangeMode: Input.pointing ? GridView.NoHighlightRange : GridView.ApplyRange
@@ -332,6 +337,8 @@ FocusScope {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 10 * search.u
                 posterW: search.posterW
+                named: search.up
+                up: search.up
                 media: modelData
                 focused: parent.GridView.isCurrentItem && (grid.activeFocus || search.menuItem === modelData)
             }
@@ -427,7 +434,7 @@ FocusScope {
         x: search.flat ? Theme.margin : search.columnX
         y: search.topY - 8 * search.u
         width: search.flat ? search.fullW - (kinds.visible ? kinds.width + 16 * search.u : 0) : search.columnW
-        height: 64 * search.u
+        height: search.up ? 44 * Theme.pt : 64 * search.u
         radius: height / 2
         color: Qt.rgba(1, 1, 1, editLine.activeFocus ? 0.14 : 0.1)
         border.width: 1 * search.u
@@ -443,7 +450,7 @@ FocusScope {
             text: search.ime ? imeIn.displayText : search.query
             placeholder: qsTr("Movies and shows")
             active: search.visible && (search.ime ? imeIn.activeFocus : keys.activeFocus)
-            size: 26 * search.u
+            size: search.up ? 16 * Theme.pt : 26 * search.u
         }
         EditLine {
             id: editLine
@@ -452,7 +459,7 @@ FocusScope {
             anchors { left: glassIcon.right; leftMargin: 25 * search.u; right: parent.right; rightMargin: 24 * search.u; verticalCenter: parent.verticalCenter }
             value: search.query
             placeholder: qsTr("Movies and shows")
-            size: 26 * search.u
+            size: search.up ? 16 * Theme.pt : 26 * search.u
             onEdited: function (t) { search.query = t }
             onActiveFocusChanged: if (activeFocus) search.zone = "field"
             onDone: search.focusRows(0)
@@ -491,7 +498,7 @@ FocusScope {
     // ---- small screens: all | shows | movies beside the field, same height, a white capsule on the pick
     FocusScope {
         id: kinds
-        visible: search.squeezed
+        visible: search.squeezed && !search.up
         x: field.x + field.width + 16 * search.u
         y: field.y
         width: kindRow.width + 2 * inset

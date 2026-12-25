@@ -96,20 +96,20 @@ FocusScope {
         language: qsTr("Choose your language"),
         welcome: qsTr("Welcome to Noonix TV"), profiles: qsTr("Who watches here?"),
         terms: qsTr("Before you start"), videos: qsTr("Your videos"), trakt: qsTr("Trakt"), audio: qsTr("Audio languages"), subtitles: qsTr("Subtitles"), background: qsTr("Stay signed in"),
-        playback: (Theme.android ? qsTr("This device") : qsTr("This PC")), benchmark: qsTr("Speed check"), quality: qsTr("Picture quality"), done: qsTr("You're all set")
+        playback: (Theme.android ? Theme.dev(qsTr("This device")) : qsTr("This PC")), benchmark: qsTr("Speed check"), quality: qsTr("Picture quality"), done: qsTr("You're all set")
     })
     readonly property var blurb: ({
         language: qsTr("You can change it any time in Settings."),
-        welcome: (Desktop.phone ? qsTr("Your own movies and shows, and the sources you add, on this phone. A few steps and you're watching.") : qsTr("Your own movies and shows, and the sources you add, on this TV. A few steps and you're watching.")),
+        welcome: (Theme.android ? Theme.dev(qsTr("Your own movies and shows, and the sources you add, on this device. A few steps and you're watching.")) : qsTr("Your own movies and shows, and the sources you add, on this TV. A few steps and you're watching.")),
         terms: qsTr("Please read this, then agree to go on."),
         profiles: qsTr("Everyone gets their own Up Next, progress and language choices."),
-        videos: (Theme.android ? qsTr("Noonix TV plays the videos on this device and the sources you add yourself. Pick the folders your movies and shows are in; an addon or extension is optional.") : qsTr("Noonix TV plays the videos on this PC and the sources you add yourself. Pick the folders your movies and shows are in; an addon or extension is optional.")),
+        videos: (Theme.android ? Theme.dev(qsTr("Noonix TV plays the videos on this device and the sources you add yourself. Pick the folders your movies and shows are in; an addon or extension is optional.")) : qsTr("Noonix TV plays the videos on this PC and the sources you add yourself. Pick the folders your movies and shows are in; an addon or extension is optional.")),
         trakt: Theme.say(qsTr("Optional: Trakt keeps what you watched in sync. OK on a profile signs it in or out, or skip it for now."), qsTr("Optional: Trakt keeps what you watched in sync. Tap a profile to sign it in or out, or skip it for now."), qsTr("Optional: Trakt keeps what you watched in sync. Click a profile to sign it in or out, or skip it for now.")),
         audio: Theme.pointing ? qsTr("The languages you like to hear, best first. Noonix TV picks the audio track in this order.") : qsTr("The languages you like to hear, best first. Noonix TV picks the audio track in this order. Right jumps to Continue."),
         subtitles: Theme.pointing ? qsTr("Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't.") : qsTr("Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't. Right jumps to Continue."),
         background: qsTr("Logins expire when nothing uses them for a while. Noonix TV can check them once a day."),
         playback: qsTr("These can be changed any time in Settings."),
-        benchmark: qsTr("How fast this internet connection and this device are. The next step picks a picture quality from it."),
+        benchmark: Theme.dev(qsTr("How fast this internet connection and this device are. The next step picks a picture quality from it.")),
         quality: qsTr("Picked from the speed check. Higher ones may stutter here, lower ones always play smoothly. Sources above it still show, last and marked. You can change it in Settings."),
         done: gaps.length ? qsTr("Almost there. You can start now and add the rest later in Settings.") : qsTr("That's everything. You can change any of it later in Settings.")
     })
@@ -306,7 +306,7 @@ FocusScope {
         // on without a reading: say what that risks, once
         if (name === "benchmark" && !speed.running && !speed.netDone && !speed.devDone && !skipSure) {
             skipAsk.open({ title: qsTr("Skip the speed check?"),
-                           detail: qsTr("Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Quality."),
+                           detail: Theme.dev(qsTr("Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Quality.")),
                            ok: qsTr("Skip Anyway"), cancel: qsTr("Run It"),
                            yes: function () { setup.skipSure = true; setup.next() },
                            no: function () { Qt.callLater(function () { speed.open(true) }) } })
@@ -406,6 +406,7 @@ FocusScope {
         MultiEffect {
             anchors.fill: parent
             source: appCopy
+            autoPaddingEnabled: false
             scale: 0.84 + 0.16 * frame.reveal
             blurEnabled: true
             blurMax: 64
@@ -429,7 +430,7 @@ FocusScope {
         anchors.fill: parent
         contentWidth: width
         // the last buttons clear a phone's gesture bar
-        contentHeight: Math.max(height, col.height + 40 * setup.u + Math.max(40 * setup.u, Theme.safeBottom + 28 * setup.u))
+        contentHeight: Math.max(height, col.height + (Theme.upright ? Theme.safeTop + 36 * Theme.pt : 40 * setup.u) + Math.max(40 * setup.u, Theme.safeBottom + 28 * setup.u))
         interactive: contentHeight > height + 1
         boundsBehavior: Flickable.StopAtBounds
         clip: interactive
@@ -456,8 +457,8 @@ FocusScope {
     Column {
         id: col
         x: (scroller.width - width) / 2
-        y: Math.max(40 * setup.u, (scroller.height - height) / 2)
-        width: 1100 * setup.u
+        y: Theme.upright ? Theme.safeTop + 36 * Theme.pt : Math.max(40 * setup.u, (scroller.height - height) / 2)
+        width: Theme.fit(1100)
         spacing: 22 * setup.u
         Text {
             visible: !setup.termsOnly
@@ -483,7 +484,7 @@ FocusScope {
         Item {
             width: parent.width
             // a finger: the whole list, the page scrolls (a list scrolling inside a scrolling page traps the swipe)
-            height: setup.lines.length ? Math.min(Theme.touch ? list.contentHeight : 530 * setup.u, list.contentHeight) + 32 * setup.u : 0
+            height: setup.lines.length ? Math.min(Theme.touch || Theme.upright ? list.contentHeight : 530 * setup.u, list.contentHeight) + 32 * setup.u : 0
             visible: height > 0
             Glass { anchors.fill: parent; kind: "panel"; radius: 40 * setup.u }
             ListWheel { view: list }
@@ -495,7 +496,7 @@ FocusScope {
                 // the clip follows the panel's round corners (a flat one cut a lit row square); a layer only while cut
                 layer.enabled: contentHeight > height + 1
                 layer.effect: MultiEffect { maskEnabled: true; maskSource: listMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
-                interactive: !Theme.touch
+                interactive: !Theme.touch && !Theme.upright
                 model: setup.lines
                 onModelChanged: {
                     var i = setup.keepIndex < 0 ? setup.firstLine() : Math.min(setup.keepIndex, setup.lines.length - 1)
@@ -570,7 +571,7 @@ FocusScope {
                 spacing: 24 * setup.u
                 Repeater {
                     model: [
-                        (Theme.android ? qsTr("Noonix TV is only a player. It comes with no videos and no sources: it plays the files on your device and whatever addons or extensions you add yourself.") : qsTr("Noonix TV is only a player. It comes with no videos and no sources: it plays the files on your PC and whatever addons or extensions you add yourself.")),
+                        (Theme.android ? Theme.dev(qsTr("Noonix TV is only a player. It comes with no videos and no sources: it plays the files on your device and whatever addons or extensions you add yourself.")) : qsTr("Noonix TV is only a player. It comes with no videos and no sources: it plays the files on your PC and whatever addons or extensions you add yourself.")),
                         qsTr("You're responsible for what you watch and download with it. Only use videos you have the right to, and follow the laws where you live."),
                         qsTr("Noonix TV is free software (GNU GPL 3.0) and comes with no warranty. Full terms: github.com/dzeliks/noonix-tv › TERMS.md")
                     ]
@@ -622,16 +623,16 @@ FocusScope {
             width: parent.width
             height: buttonRow.height
             z: 1
-            readonly property real lift: !Theme.touch || !scroller.interactive ? 0
+            readonly property real lift: Theme.upright ? scroller.contentY + scroller.height - Math.max(24 * Theme.pt, Theme.safeBottom + 14 * Theme.pt) - (col.y + y + height) : !Theme.touch || !scroller.interactive ? 0
                 : Math.min(0, scroller.contentY + scroller.height - Math.max(40 * setup.u, Theme.safeBottom + 28 * setup.u) - (col.y + y + height))
             transform: Translate { y: buttons.lift }
             Rectangle {
                 x: -col.x
                 width: scroller.width
                 y: -64 * setup.u
-                height: parent.height + 64 * setup.u + Math.max(40 * setup.u, Theme.safeBottom + 28 * setup.u)
+                height: parent.height + 64 * setup.u + Math.max(40 * setup.u, Theme.safeBottom + 28 * setup.u, Theme.upright ? 24 * Theme.pt : 0)
                 // stays while the step scrolls, also at its end (the buttons sit on it either way)
-                opacity: Theme.touch && scroller.interactive ? 1 : 0
+                opacity: (Theme.touch || Theme.upright) && scroller.interactive ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 160 } }
                 gradient: Gradient {
                     GradientStop { position: 0; color: "transparent" }
@@ -641,10 +642,14 @@ FocusScope {
             }
             Row {
                 id: buttonRow
-                spacing: 24 * setup.u
+                spacing: (Theme.upright ? 16 : 24) * setup.u
+                layoutDirection: Theme.upright ? Qt.RightToLeft : Qt.LeftToRight
                 GlassButton {
                     id: continueBtn
                     primary: true
+                    swell: Theme.upright ? 0.015 : 0.08
+                    width: Theme.upright ? col.width - (backBtn.visible ? backBtn.width + buttonRow.spacing : 0) : implicitWidth
+                    height: Theme.upright ? 50 * Theme.pt : implicitHeight
                     text: setup.name === "done" ? qsTr("Start Watching") : setup.name === "welcome" ? qsTr("Get Started") : setup.name === "terms" ? qsTr("I Agree")
                         : setup.name === "trakt" && !((setup.info && setup.info.profiles) || []).some(function (p) { return p.trakt === "own" }) ? qsTr("Skip for Now") : qsTr("Continue")
                     onClicked: setup.next()
@@ -654,7 +659,10 @@ FocusScope {
                 GlassButton {
                     id: backBtn
                     visible: setup.step > 0
-                    text: qsTr("Back")
+                    height: continueBtn.height
+                    width: Theme.upright ? height : implicitWidth
+                    icon: Theme.upright ? "chevronleft" : ""
+                    text: Theme.upright ? "" : qsTr("Back")
                     onClicked: setup.back()
                     Keys.onUpPressed: setup.enterList()
                 }

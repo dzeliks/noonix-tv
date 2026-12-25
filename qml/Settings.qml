@@ -7,6 +7,11 @@ FocusScope {
     readonly property real u: Theme.u
     // the first one is search: a visit opens on sources
     property int section: 1
+    // upright: the sections, then the one opened in their place (back, or the header's arrow, returns)
+    readonly property bool up: Theme.pagesUp
+    property bool opened: false
+    readonly property string openTitle: opened ? sections[section] || "" : ""
+    function leaveSection() { opened = false }
     property bool copied: false
     Timer { id: copiedTimer; interval: 2200; onTriggered: settings.copied = false }
     // a phone or tablet with nothing but a finger: no buttons to set up (a controller, remote or keyboard brings them)
@@ -79,6 +84,7 @@ FocusScope {
         if (visible) { load(); return }
         // the next visit starts at the top, like a fresh page
         swap.stop()
+        opened = false
         page.opacity = 1
         section = 1
         menu.currentIndex = 1
@@ -137,10 +143,16 @@ FocusScope {
         id: menu
         x: Theme.margin
         y: Theme.top(200)
-        width: 420 * settings.u
+        width: settings.up ? settings.width - 2 * x : 420 * settings.u
+        clip: settings.up
+        // the sections go left as one opens over them
+        opacity: settings.up && settings.opened ? 0 : 1
+        visible: opacity > 0
+        transform: Translate { x: settings.up ? (menu.opacity - 1) * 60 * Theme.pt : 0 }
+        Behavior on opacity { enabled: settings.up; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         height: parent.height - y
         // the last section keeps room under it (it sat on the window's edge)
-        bottomMargin: Math.max(48 * settings.u, Theme.safeBottom + 24 * settings.u)
+        bottomMargin: settings.up ? Theme.barH + 8 * Theme.pt : Math.max(48 * settings.u, Theme.safeBottom + 24 * settings.u)
         focus: true
         model: settings.sections
         spacing: 8 * settings.u
@@ -159,6 +171,7 @@ FocusScope {
         Keys.onUpPressed: function (e) { if (currentIndex === 0) settings.upFromTop(); else decrementCurrentIndex() }
         Keys.onRightPressed: page.forceActiveFocus()
         Keys.onReturnPressed: {
+            if (settings.up) settings.opened = true
             // search: straight to typing
             if (settings.sectionIds[currentIndex] === "search") { if (settings.section !== currentIndex) swap.restart(); settings.openSearch(); return }
             if (settings.section !== currentIndex) swap.restart(); else page.forceActiveFocus()
@@ -174,8 +187,8 @@ FocusScope {
             source: win.wallSource
             // the open section keeps a faint capsule; the mouse off the list (or the keys in the page): the
             // others go grey, so the open one reads at a glance
-            selected: settings.section === index
-            opacity: selected || (Theme.pointing ? menuHover.hovered : menu.activeFocus) ? 1 : 0.5
+            selected: settings.section === index && !settings.up
+            opacity: selected || settings.up || (Theme.pointing ? menuHover.hovered : menu.activeFocus) ? 1 : 0.5
             Behavior on opacity { NumberAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
         }
     }
@@ -638,12 +651,16 @@ FocusScope {
     ListWheel { view: page }
     ListView {
         id: page
-        visible: settings.ready
+        visible: settings.ready && (!settings.up || settings.opened)
         // the clip is wider than the rows: a lifted row keeps its rounded corners
         readonly property real pad: 24 * settings.u
-        anchors { left: menu.right; leftMargin: 80 * settings.u - pad; right: parent.right; rightMargin: Theme.sideMargin - pad; top: menu.top; bottom: parent.bottom }
+        x: settings.up ? Theme.margin - pad : menu.x + menu.width + 80 * settings.u - pad
+        y: menu.y
+        width: settings.width - x - (Theme.sideMargin - pad)
+        height: settings.height - y
+        enabled: !settings.up || settings.opened
         topMargin: 12 * settings.u
-        bottomMargin: 40 * settings.u
+        bottomMargin: settings.up ? Theme.barH + 8 * Theme.pt : 40 * settings.u
         clip: true
         model: rows
         spacing: 6 * settings.u

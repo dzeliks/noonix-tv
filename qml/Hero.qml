@@ -157,7 +157,7 @@ Item {
     readonly property real infoBottom: parent ? band + (Theme.short ? 16 : 34) * u : 0
     // the info left, the story right: each 42 %, or half the room between the margins on a narrow
     // screen, so they never run into each other
-    readonly property real col: Math.min(width * 0.42, (width - Theme.margin - Theme.sideMargin - 40 * u) / 2)
+    readonly property real col: Math.min(width * 0.42, (width - Theme.marginL - Theme.sideMarginL - 40 * u) / 2)
     // the story fits between the top bar and the rows: as many lines as there's height for, the
     // starring and facts lines first give way on a very short screen
     FontMetrics { id: storyFm; font: overviewText.font }
@@ -175,14 +175,14 @@ Item {
         opacity: hero.cur ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 140 } }
         Column {
-            x: Theme.margin
+            x: Theme.marginL
             anchors { bottom: parent.bottom; bottomMargin: hero.infoBottom }
             spacing: 26 * hero.u
             SkeletonBar { width: 460 * hero.u; height: 120 * hero.u; radius: 26 * hero.u }
             SkeletonBar { width: 380 * hero.u; height: 26 * hero.u; radius: height / 2 }
         }
         Column {
-            anchors { right: parent.right; rightMargin: Theme.sideMargin; bottom: parent.bottom; bottomMargin: hero.infoBottom }
+            anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: parent.bottom; bottomMargin: hero.infoBottom }
             width: hero.col
             spacing: 18 * hero.u
             Repeater {
@@ -194,7 +194,7 @@ Item {
 
     Column {
         id: info
-        x: Theme.margin
+        x: Theme.marginL
         anchors { bottom: parent.bottom; bottomMargin: hero.infoBottom }
         width: hero.col
         spacing: 16 * hero.u
@@ -233,7 +233,7 @@ Item {
     }
     Column {
         id: story
-        anchors { right: parent.right; rightMargin: Theme.sideMargin; bottom: parent.bottom; bottomMargin: hero.infoBottom }
+        anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: parent.bottom; bottomMargin: hero.infoBottom }
         width: hero.col
         spacing: 14 * hero.u
         opacity: hero.cur && hero.overview && hero.storyLines > 0 ? hero.textOpacity : 0

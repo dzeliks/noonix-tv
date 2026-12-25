@@ -5,6 +5,8 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- setup on any device
+    "Your own movies and shows, and the sources you add, on this device. A few steps and you're watching.": "Tvoji filmovi i serije, i izvori koje dodaš, na ovom uređaju. Par koraka i gledaš.",
     # ---- 1.8.0: subtitle timing in one box, by ear with the line before it, sources tried while loading
     "Nobody speaks from here on": "Odavde više niko ne govori",
     "Set by ear. Watch a line or two, then save": "Podešeno po sluhu. Pogledaj rečenicu-dve, pa sačuvaj",
@@ -271,7 +273,6 @@ T = {
     "Tap a colour above.": "Dodirni boju gore.",
     "Click a colour above.": "Klikni boju gore.",
     "Click a colour or a picture above. Pictures: PNG or JPG files in %1": "Klikni boju ili sliku gore. Slike: PNG ili JPG fajlovi u %1",
-    "Your own movies and shows, and the sources you add, on this phone. A few steps and you're watching.": "Tvoji filmovi i serije, i izvori koje dodaš, na ovom telefonu. Par koraka i gledaš.",
     "Optional: Trakt keeps what you watched in sync. Tap a profile to sign it in or out, or skip it for now.": "Opciono: Trakt drži odgledano u sinhronizaciji. Dodirni profil da ga prijaviš ili odjaviš, a možeš i da preskočiš za sad.",
     "Optional: Trakt keeps what you watched in sync. Click a profile to sign it in or out, or skip it for now.": "Opciono: Trakt drži odgledano u sinhronizaciji. Klikni profil da ga prijaviš ili odjaviš, a možeš i da preskočiš za sad.",
     "The languages you like to hear, best first. Noonix TV picks the audio track in this order.": "Jezici koje voliš da slušaš, od najdražeg. Noonix TV bira zvuk tim redom.",

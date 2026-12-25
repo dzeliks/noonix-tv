@@ -96,8 +96,11 @@ FocusScope {
     Glass {
         id: panel
         kind: "panel"
-        anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 40 * sheet.u }
-        width: parent.width * 0.5
+        dim: up ? 0.66 : 0.40
+        // upright: a sheet from the bottom, as wide as the phone
+        readonly property bool up: Theme.upright
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: up ? 8 * Theme.pt : 40 * sheet.u; topMargin: up ? Theme.headH + 24 * Theme.pt : 40 * sheet.u; bottomMargin: up ? Math.max(8 * Theme.pt, Theme.safeBottom) : 40 * sheet.u }
+        width: up ? parent.width - 16 * Theme.pt : parent.width * 0.5
         radius: 56 * sheet.u
     }
 
@@ -105,7 +108,7 @@ FocusScope {
 
     Column {
         id: head
-        anchors { left: panel.left; right: panel.right; top: panel.top; margins: 56 * sheet.u }
+        anchors { left: panel.left; right: panel.right; top: panel.top; margins: (panel.up ? 40 : 56) * sheet.u }
         spacing: 14 * sheet.u
         Text {
             text: qsTr("Sources")
@@ -312,16 +315,17 @@ FocusScope {
             readonly property var s: sheet.byKey[rowKey] || ({})
             readonly property var hdr: (s.hdr || []).filter(function (h) { return h !== "SDR" })
             width: list.width
-            height: 116 * sheet.u
+            height: (panel.up ? 158 : 116) * sheet.u
             Pointer { id: rowPt; okKey: false; onTapped: if (rowItem.s.addon !== undefined) sheet.pick(rowItem.s) }
             Item {
-                anchors { fill: parent; leftMargin: 28 * sheet.u; rightMargin: 28 * sheet.u }
+                anchors { fill: parent; leftMargin: (panel.up ? 16 : 28) * sheet.u; rightMargin: anchors.leftMargin }
                 scale: rowItem.foc ? 1.02 : 1
                 RowGlass { anchors.fill: parent; radius: 28 * sheet.u; lit: rowItem.foc }   // + 28 = the panel's 56
                 Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
                 Row {
                     id: badges
-                    anchors { left: parent.left; leftMargin: 26 * sheet.u; verticalCenter: parent.verticalCenter }
+                    // upright: the marks over the name, which gets the row's whole width
+                    anchors { left: parent.left; leftMargin: 26 * sheet.u; verticalCenter: parent.verticalCenter; verticalCenterOffset: panel.up ? -42 * sheet.u : 0 }
                     spacing: 8 * sheet.u
                     // three marks keep the column, fewer leave their room to the title
                     width: Math.max(implicitWidth, (rowItem.hdr.length >= 2 ? 210 : 104) * sheet.u)
@@ -332,7 +336,7 @@ FocusScope {
                     }
                 }
                 Column {
-                    anchors { left: badges.right; leftMargin: 16 * sheet.u; right: tail.left; rightMargin: 16 * sheet.u; verticalCenter: parent.verticalCenter }
+                    anchors { left: panel.up ? badges.left : badges.right; leftMargin: panel.up ? 0 : 16 * sheet.u; right: panel.up ? tail.right : tail.left; rightMargin: panel.up ? 0 : 16 * sheet.u; verticalCenter: parent.verticalCenter; verticalCenterOffset: panel.up ? 26 * sheet.u : 0 }
                     spacing: 6 * sheet.u
                     Text {
                         width: parent.width
@@ -348,12 +352,12 @@ FocusScope {
                         color: rowItem.foc ? Theme.fg2 : Theme.fg3
                         font { family: Theme.text; pixelSize: 20 * sheet.u }
                         text: [rowItem.s.codec, (rowItem.s.audio || []).slice(0, 2).join(" "), rowItem.s.channels, sheet.gb(rowItem.s.size),
-                               rowItem.s.group, rowItem.s.local ? (rowItem.s.addon === "Network share" ? qsTranslate("core", "Network share") : Theme.android ? qsTr("This device") : qsTranslate("core", "This PC")) : rowItem.s.addon].filter(function (x) { return x }).join("  ·  ")
+                               rowItem.s.group, rowItem.s.local ? (rowItem.s.addon === "Network share" ? qsTranslate("core", "Network share") : Theme.android ? Theme.dev(qsTr("This device")) : qsTranslate("core", "This PC")) : rowItem.s.addon].filter(function (x) { return x }).join("  ·  ")
                     }
                 }
                 Row {
                     id: tail
-                    anchors { right: parent.right; rightMargin: 26 * sheet.u; verticalCenter: parent.verticalCenter }
+                    anchors { right: parent.right; rightMargin: 26 * sheet.u; verticalCenter: badges.verticalCenter }
                     spacing: 8 * sheet.u
                     // may stutter here (above the picture quality level, few people sharing)
                     Text {
@@ -433,11 +437,11 @@ FocusScope {
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         Repeater {
-            model: Math.max(1, Math.min(6, Math.floor(list.height / (126 * sheet.u))))
+            model: Math.max(1, Math.min(6, Math.floor(list.height / ((panel.up ? 168 : 126) * sheet.u))))
             Item {
                 required property int index
                 width: list.width
-                height: 116 * sheet.u
+                height: (panel.up ? 158 : 116) * sheet.u
                 opacity: 1 - index * 0.14
                 SkeletonBar {
                     id: skBadge

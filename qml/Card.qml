@@ -10,6 +10,9 @@ Item {
     property bool focused: false
     // phones' episodes: the one whose story shows, a ring with no lift
     property bool outlined: false
+    // a poster with its name under it (upright: no hero says it)
+    property bool named: false
+    property bool up: false
     // with the mouse in use only the card under it: moving off lets it down
     // a finger down on it: lit and sunk in (Pointer), not lifted
     readonly property bool lifted: focused && (Input.pointing !== true || Theme.hover(point)) && !(Theme.android && point.down)
@@ -23,6 +26,10 @@ Item {
     readonly property real inset: 16 * u * shrink
     // the tile's outline rounds out as the cover pulls in, so every gap stays even round the corners
     readonly property real outerRadius: art.radius + inset
+    readonly property bool lines: wide || named
+    // the room its lines have (a row gives all its cards the same)
+    property real linesAt: named ? 44 * u : 0
+    readonly property real linesH: wide ? 92 * u : linesAt
     // media.label / media.sublabel override the defaults (season pages)
     readonly property string label: media.label !== undefined ? media.label
         : media.kind === "episode" ? (media.showTitle || "") : (media.title || "")
@@ -59,8 +66,10 @@ Item {
     transform: Translate { x: -card.leaveT * 36 * card.u }
 
     width: artW
-    height: artH + (wide ? 92 * u : 0)
+    height: artH + linesH
 
+    property string turnKey: Desktop.upright && media.kind ? "card:" + win.itemKey(media) : ""
+    TurnMark { key: card.turnKey }
     Item {
         id: lift
         opacity: 1 - card.leaveT
@@ -82,6 +91,7 @@ Item {
         Art {
             id: art
             anchors.fill: parent
+            radius: card.up ? 14 * Theme.pt : 18 * card.u
             source: card.wide ? (card.media.still || card.media.backdrop || "") : (card.media.poster || "")
             placeholder: card.label
             opacity: 1 - 0.45 * card.shrink
@@ -160,7 +170,7 @@ Item {
     }
 
     Column {
-        visible: card.wide
+        visible: card.lines
         opacity: 1 - card.leaveT
         anchors { top: lift.bottom; topMargin: (card.lifted ? 30 : 16) * card.u; left: parent.left; right: parent.right }
         Behavior on anchors.topMargin { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
@@ -168,7 +178,7 @@ Item {
         Text {
             width: parent.width
             text: card.label
-            color: card.lifted ? Theme.fg : Theme.fg2
+            color: card.lifted || card.up ? Theme.fg : Theme.fg2
             opacity: 1 - 0.5 * card.shrink
             font { family: Theme.display; pixelSize: 25 * card.u; weight: Font.DemiBold }
             elide: Text.ElideRight

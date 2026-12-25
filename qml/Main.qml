@@ -14,7 +14,7 @@ Window {
     // windows draws the video in the scene (black behind), unless mpv has its own window under
     // this one (hdr): then see-through while video is up
     color: Qt.platform.os === "windows" && !(Video.native && videoUp) ? "black" : "transparent"
-    onVideoUpChanged: Video.showNative(videoUp)
+    onVideoUpChanged: { Video.showNative(videoUp); if (Desktop.upright && Theme.android) turn(videoUp) }
     title: "Noonix TV"
 
     // dev: NOONIX_DEBUG=1 logs where the focus goes
@@ -23,7 +23,60 @@ Window {
     // a narrow window keeps the size until the grid is Theme.minGridW wide (compact layouts below 1200)
     // a desktop window smaller than 960x540 keeps u at 0.5 (text stays readable) and gets a shorter or
     // narrower grid instead, like a phone's; the window's minimum size stops it where that still fits
-    readonly property real u: Math.max(Qt.platform.os === "android" ? 0 : 0.5, Math.min(height / 1080 * Desktop.boost, width / Theme.minGridW))
+    // a phone held upright: the same size as on its side (the grid is as wide as that one is high)
+    readonly property real u: tall ? width / 1080 * Desktop.boost
+        : Math.max(Qt.platform.os === "android" ? 0 : 0.5, Math.min(height / 1080 * Desktop.boost, width / Theme.minGridW))
+    readonly property bool tall: Desktop.upright && height > width && !(Theme.android && Math.min(width, height) >= 600)
+    onTallChanged: { relayout(); if (turning && tall !== videoUp) turnDone.restart() }
+    property bool turning: false
+    // upright builds: the phone goes on its side for the video and back after it, black meanwhile (the pages
+    // keep their size and place under it)
+    readonly property bool holdPages: Desktop.upright && (videoUp || turning)
+    function turn(on) {
+        turning = true
+        cover.opacity = 1
+        Desktop.turnLandscape(on)
+        turnLate.interval = on ? 900 : 600       // held on its side already: nothing turns
+        turnLate.restart()
+    }
+    function turned() {
+        turnLate.stop(); turnDone.stop()
+        if (!turning) return
+        turning = false
+        laidOut = false      // nothing flies out from under the cover
+        relayout()
+        cover.opacity = 0
+    }
+    Timer { id: turnLate; onTriggered: win.turned() }
+    Timer { id: turnDone; interval: 120; onTriggered: win.turned() }
+    // the window's shape, handed to the pages in one step: where everything was, the other layout, and each
+    // piece on its way there (Turn). while a video is up they keep the one they had
+    property real pageW: width
+    property real pageH: height
+    property bool laidOut: false
+    function relayout() {
+        if (!Desktop.upright) return
+        if (holdPages) { Theme.upright = tall; return }
+        if (Theme.upright === tall && pageW === width && pageH === height && laidOut) return
+        var swap = laidOut && Theme.pagesUp !== tall
+        var was = swap ? Turn.look(pageW, pageH) : null
+        Theme.landW = Math.max(width, height)
+        Theme.landH = Math.min(width, height)
+        Theme.upright = tall
+        Theme.pagesUp = tall
+        pageW = width
+        pageH = height
+        laidOut = true
+        if (!swap) return
+        if (menuPopup.visible) menuPopup.visible = false
+        Qt.callLater(function () {
+            var l = currentPage()
+            if (l && l.item && l.item.settle) l.item.settle()
+            Turn.play(was, win.width, win.height)
+        })
+    }
+    Binding { target: Theme; property: "pt"; value: Theme.android ? 1 : Math.min(win.width, win.height) / 411 }
+    Binding { target: Theme; property: "safeTop"; value: safeProbe.SafeArea.margins.top }
     onUChanged: { Theme.u = u; Theme.gw = width / u; Theme.gh = height / u }
     Binding { target: Theme; property: "minGridW"; value: Desktop.gridW > 0 ? Desktop.gridW : 1920 / Desktop.boost }
     Binding { target: Theme; property: "pointing"; value: Input.pointing === true }
@@ -38,11 +91,11 @@ Window {
     Timer { interval: 30000; repeat: true; running: true; onTriggered: Theme.nap++ }
     // the window's safe area: backgrounds still go under a cutout, the side margins clear it
     Item { id: safeProbe; anchors.fill: parent }
-    Binding { target: Theme; property: "safeLeft"; value: safeProbe.SafeArea.margins.left }
-    Binding { target: Theme; property: "safeRight"; value: safeProbe.SafeArea.margins.right }
+    Binding { target: Theme; property: "safeLeft"; value: safeProbe.SafeArea.margins.left; when: !win.tall; restoreMode: Binding.RestoreNone }
+    Binding { target: Theme; property: "safeRight"; value: safeProbe.SafeArea.margins.right; when: !win.tall; restoreMode: Binding.RestoreNone }
     Binding { target: Theme; property: "safeBottom"; value: safeProbe.SafeArea.margins.bottom }
-    onWidthChanged: { Theme.gw = width / u; railCheck() }
-    onHeightChanged: { Theme.gh = height / u; railCheck() }
+    onWidthChanged: { Theme.gw = width / u; railCheck(); relayout() }
+    onHeightChanged: { Theme.gh = height / u; railCheck(); relayout() }
     // a desktop window made phone-shaped (twice as wide as tall or more, under 900 high) takes the
     // phones' side rail; a little give either way so a resize along the line doesn't flip it back and forth
     function railCheck() {
@@ -55,7 +108,7 @@ Window {
     Item {
         id: railEase
         property real k: Theme.rail ? 1 : 0
-        Behavior on k { NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
+        Behavior on k { enabled: !Desktop.upright; NumberAnimation { duration: 360; easing.type: Easing.InOutCubic } }
     }
     Binding { target: Theme; property: "railK"; value: railEase.k }
 
@@ -104,6 +157,7 @@ Window {
     Timer { id: openedCheck; interval: 15000; onTriggered: if (!win.playing) Api.call("quality.opened", {}) }
     Component.onCompleted: {
         railCheck()
+        relayout()
         Theme.u = u
         Theme.gw = width / u
         Theme.gh = height / u
@@ -209,18 +263,18 @@ Window {
     }
     ShaderEffect {
         id: blurH
-        width: 240; height: 135; visible: false
+        width: Theme.frostSize.width; height: Theme.frostSize.height; visible: false
         property variant source: bdTex
-        property vector2d dir: Qt.vector2d(1 / 240, 0)
+        property vector2d dir: Qt.vector2d(1 / Theme.frostSize.width, 0)
         property real sigma: 2.8
         fragmentShader: "qrc:/shaders/blur.frag.qsb"
     }
     ShaderEffectSource { id: blurHTex; sourceItem: blurH; hideSource: true; live: win.backdropLive; smooth: true; textureSize: Theme.frostSize; visible: false }
     ShaderEffect {
         id: blurV
-        width: 240; height: 135; visible: false
+        width: Theme.frostSize.width; height: Theme.frostSize.height; visible: false
         property variant source: blurHTex
-        property vector2d dir: Qt.vector2d(0, 1 / 135)
+        property vector2d dir: Qt.vector2d(0, 1 / Theme.frostSize.height)
         property real sigma: 2.8
         fragmentShader: "qrc:/shaders/blur.frag.qsb"
     }
@@ -241,7 +295,8 @@ Window {
     // ---- browse
     FocusScope {
         id: browse
-        anchors.fill: parent
+        width: Desktop.upright ? win.pageW : win.width
+        height: Desktop.upright ? win.pageH : win.height
         visible: !win.videoUp
         focus: !win.playing
         Keys.onMenuPressed: function (event) { event.accepted = toast.trigger() }
@@ -264,7 +319,7 @@ Window {
             // animation on the way
             Loader {
                 id: homeL
-                anchors.fill: parent
+                width: Desktop.upright ? Theme.landW : parent.width; height: Desktop.upright ? Theme.landH : parent.height
                 active: true
                 visible: win.page === "home" && !win.detailStack.length
                 focus: visible && !nav.activeFocus
@@ -275,12 +330,12 @@ Window {
                     onOpen: function (it) { win.openItem(it) }
                     onPlay: function (it) { win.playNext(it) }
                     onMenu: function (it, rowId, at) { win.rowMenu(it, rowId, homeL.item, at) }
-                    onUpFromTop: nav.forceActiveFocus()
+                    onUpFromTop: win.focusBar()
                 }
             }
             Loader {
                 id: moviesL
-                anchors.fill: parent
+                width: Desktop.upright ? Theme.landW : parent.width; height: Desktop.upright ? Theme.landH : parent.height
                 active: win.page === "movies" || (!Theme.lowMemory && (item !== null || win.warmed >= 1))
                 asynchronous: win.page !== "movies"
                 visible: win.page === "movies" && !win.detailStack.length
@@ -292,12 +347,12 @@ Window {
                     onOpen: function (it) { win.openItem(it) }
                     onPlay: function (it) { win.playNext(it) }
                     onMenu: function (it, rowId, at) { win.rowMenu(it, rowId, moviesL.item, at) }
-                    onUpFromTop: nav.forceActiveFocus()
+                    onUpFromTop: win.focusBar()
                 }
             }
             Loader {
                 id: showsL
-                anchors.fill: parent
+                width: Desktop.upright ? Theme.landW : parent.width; height: Desktop.upright ? Theme.landH : parent.height
                 active: win.page === "shows" || (!Theme.lowMemory && (item !== null || win.warmed >= 2))
                 asynchronous: win.page !== "shows"
                 visible: win.page === "shows" && !win.detailStack.length
@@ -309,7 +364,7 @@ Window {
                     onOpen: function (it) { win.openItem(it) }
                     onPlay: function (it) { win.playNext(it) }
                     onMenu: function (it, rowId, at) { win.rowMenu(it, rowId, showsL.item, at) }
-                    onUpFromTop: nav.forceActiveFocus()
+                    onUpFromTop: win.focusBar()
                 }
             }
             Loader {
@@ -323,7 +378,7 @@ Window {
                     focus: true
                     onOpen: function (it) { win.openItem(it) }
                     onMenu: function (it, rowId, at) { win.rowMenu(it, rowId, searchL.item, at) }
-                    onUpFromTop: nav.forceActiveFocus()
+                    onUpFromTop: win.focusBar()
                 }
             }
             Loader {
@@ -333,7 +388,7 @@ Window {
                 asynchronous: win.page !== "settings"
                 visible: win.page === "settings" && !win.detailStack.length
                 focus: visible && !nav.activeFocus
-                sourceComponent: Settings { focus: true; onUpFromTop: nav.forceActiveFocus() }
+                sourceComponent: Settings { focus: true; onUpFromTop: win.focusBar() }
             }
             Loader {
                 id: libraryL
@@ -347,14 +402,14 @@ Window {
                     profileId: win.profile ? win.profile.id : 0
                     onOpen: function (it) { win.openItem(it) }
                     onMenu: function (it, rowId, at) { win.rowMenu(it, rowId, libraryL.item, at) }
-                    onUpFromTop: nav.forceActiveFocus()
+                    onUpFromTop: win.focusBar()
                 }
             }
             // built once (warmed with the pages) and kept: opening a title swaps its item, closing
             // fades it out over the page with its content still there
             Loader {
                 id: detailsL
-                anchors.fill: parent
+                width: Desktop.upright ? Theme.landW : parent.width; height: Desktop.upright ? Theme.landH : parent.height
                 readonly property bool shown: win.detailStack.length > 0
                 property var shownItem: null
                 active: shown || item !== null || win.warmed >= 6
@@ -390,8 +445,8 @@ Window {
             profile: win.profile
             // a title opening: the bar fades with the page going, not gone in one frame
             opacity: win.detailStack.length ? 0 : 1
-            visible: opacity > 0
-            enabled: !win.detailStack.length
+            visible: opacity > 0 && !Theme.pagesUp
+            enabled: !win.detailStack.length && !Theme.pagesUp
             Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             // the page behind changes, focus stays in the bar until down
             onChosen: function (p) { Desktop.mark("page " + p); win.page = p; nav.forceActiveFocus() }
@@ -411,6 +466,31 @@ Window {
                 if (e.text.length === 1 && e.text > " " && !(e.modifiers & Qt.ControlModifier) && searchL.item) {
                     searchL.item.typeFromBar(e.text)
                     e.accepted = true
+                }
+            }
+        }
+        Loader {
+            id: uprightBar
+            anchors.fill: parent
+            active: Theme.pagesUp || item !== null
+            visible: opacity > 0 && Theme.pagesUp
+            opacity: win.detailStack.length ? 0 : 1
+            enabled: !win.detailStack.length
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            sourceComponent: UprightBar {
+                page: win.page
+                profile: win.profile
+                readonly property var open: win.page === "settings" && settingsL.item ? settingsL.item.openTitle : ""
+                canBack: open !== ""
+                title: open || ({ home: qsTr("Home"), movies: qsTr("Movies"), shows: qsTr("Shows"), library: qsTr("Library"), search: qsTr("Search"), settings: qsTr("Settings") })[win.page] || ""
+                scrolled: { var l = win.currentPage(); return l && l.item && l.item.upScroll || 0 }
+                onBack: win.back()
+                onFace: win.faceMenu()
+                onChosen: function (p) {
+                    if (win.page !== p) { Desktop.mark("page " + p); win.page = p; return }
+                    // the tab that's on: back to its top
+                    var l = win.currentPage()
+                    if (l && l.item && l.item.toTop) l.item.toTop()
                 }
             }
         }
@@ -445,6 +525,17 @@ Window {
         if (detailStack.length) return detailsL
         return { home: homeL, movies: moviesL, shows: showsL, search: searchL, library: libraryL, settings: settingsL }[page] || homeL
     }
+    // the bar takes no focus upright: the page keeps it
+    function focusBar() { if (Theme.pagesUp) focusPage(); else nav.forceActiveFocus() }
+    // upright: a tap on the face
+    function faceMenu() {
+        menuItem = { kind: "face", title: profile ? profile.name : "" }
+        menuRow = ""; menuHome = null
+        menuAt = Qt.rect(width - Theme.margin, Theme.headH - 48 * Theme.pt, 0, 44 * Theme.pt)
+        menuList.currentIndex = 0
+        menuPopup.visible = true
+        menuList.forceActiveFocus()
+    }
     function focusPage() { var l = currentPage(); if (l) l.forceActiveFocus() }
     onPageChanged: {
         if (!nav.activeFocus) focusPage()
@@ -458,7 +549,7 @@ Window {
         if (sources.visible) { sources.close(); return }
         if (menuPopup.visible) { menuPopup.visible = false; focusPage(); return }
         if (profileAdd.visible) { profileAdd.visible = false; profileReturn.forceActiveFocus(); return }
-        if (profilePicker.visible) { profilePicker.close(); nav.forceActiveFocus(); return }
+        if (profilePicker.visible) { profilePicker.close(); win.focusBar(); return }
         if (detailStack.length && detailsL.item && detailsL.item.infoOpen) { detailsL.item.closeInfo(); return }
         if (detailStack.length) {
             var s = detailStack.slice(); s.pop(); detailStack = s
@@ -467,8 +558,9 @@ Window {
         }
         if (page === "search" && !nav.activeFocus && searchL.item && searchL.item.backToTyping()) return
         // a finger never sees the focus: back goes straight on
-        if (!nav.activeFocus && !Theme.touch) { nav.forceActiveFocus(); return }
-        if (page !== "home") { page = "home"; nav.forceActiveFocus(); return }
+        if (page === "settings" && Theme.pagesUp && settingsL.item && settingsL.item.opened) { settingsL.item.leaveSection(); return }
+        if (!nav.activeFocus && !Theme.touch && !Theme.pagesUp) { win.focusBar(); return }
+        if (page !== "home") { page = "home"; win.focusBar(); return }
         // a phone or tablet leaves like any app (no asking); a tv or a computer asks first
         if (Theme.touch || (Theme.android && !Desktop.tv)) { Input.toBackground(); return }
         exitPrompt.open()
@@ -518,6 +610,7 @@ Window {
     readonly property var menuOptions: {
         var it = menuItem, o = []
         if (!it) return o
+        if (it.kind === "face") return [{ label: qsTr("Who's watching?"), act: "who" }, { label: qsTr("Settings"), act: "settings" }]
         if (menuEpisode || it.kind === "show") o.push({ label: qsTr("Go to Show"), act: "open" })
         else if (it.kind === "movie") o.push({ label: qsTr("Play"), act: "play" })
         // resume is the default everywhere (apple tv); starting over is one menu away
@@ -563,6 +656,8 @@ Window {
         if (o.act === "clear") { clearProgress(); return }
         menuPopup.visible = false
         focusPage()
+        if (o.act === "who") { profilePicker.open(); return }
+        if (o.act === "settings") { page = "settings"; return }
         if (o.act === "open") {
             detailStack = detailStack.concat([it.kind !== "episode" ? it : { kind: "show", id: it.show, title: it.showTitle, backdrop: it.backdrop, poster: it.poster }])
         } else if (o.act === "play") {
@@ -755,7 +850,7 @@ Window {
         else
             o = { title: qsTr("Couldn't play this"),
                   detail: /format|nothing to play|no audio or video/.test(why) ? qsTr("This file is in a format that can't be played here. Another source usually works.")
-                        : /output|decod/.test(why) ? qsTr("This device couldn't play the picture or sound of this file. Another source usually works.")
+                        : /output|decod/.test(why) ? Theme.dev(qsTr("This device couldn't play the picture or sound of this file. Another source usually works."))
                         : /torrent|peer/.test(why) ? qsTr("Nobody is sharing this torrent right now. Another source usually works.")
                         : qsTr("The source stopped answering or its link ran out. Another source usually works."),
                   ok: qsTr("Pick another source"), cancel: qsTr("Close"), yes: function () { if (t) win.openSources(t) } }
@@ -765,7 +860,7 @@ Window {
     // it keeps stopping to load (or drops frames): one level lower until the app quits, on a source that fits it
     function suggestLower(d) {
         var name = ({ light: qsTr("Light"), hd: qsTr("Full HD"), "4k": qsTr("4K"), max: qsTr("Maximum") })[d.level] || d.level
-        var why = d.why === "device" ? qsTr("This device is struggling with this one") : qsTr("Playback keeps stopping to load")
+        var why = d.why === "device" ? Theme.dev(qsTr("This device is struggling with this one")) : qsTr("Playback keeps stopping to load")
         toast.show(qsTr("%1 · try %2 for now?").arg(why).arg(name), qsTr("Switch"), function () {
             Api.call("quality.session", { id: d.level }, function (ok) {
                 if (ok) win.nextSource(qsTr("%1 until you quit · Settings › Quality changes it for good").arg(name))
@@ -999,7 +1094,7 @@ Window {
             if (s === "playing" && !win.videoUp) {
                 // cut, never fade: hdr video under a fading window dips (kwin blends in linear light)
                 win.videoUp = true
-                cover.opacity = 0
+                if (!win.turning) cover.opacity = 0
                 finder.close()
                 osd.forceActiveFocus()
                 if (!win.matchTipOff && !win.matchTipShown && !(Player.item && Player.item.trailer)) tipTimer.restart()
@@ -1019,7 +1114,7 @@ Window {
         opacity: 0
         visible: opacity > 0
         Behavior on opacity { enabled: !win.videoUp; NumberAnimation { duration: 240 } }
-        Timer { id: coverOut; interval: 60; onTriggered: cover.opacity = 0 }
+        Timer { id: coverOut; interval: 60; onTriggered: if (!win.turning) cover.opacity = 0 }
     }
 
     // the glass can't frost this picture: a sheet over it would show the line through it
@@ -1339,15 +1434,19 @@ Window {
             color: Theme.fg
             font { family: Theme.display; pixelSize: 56 * win.u; weight: Font.Bold }
         }
-        ListWheel { view: profList; across: true }
-        ListView {
+        ListWheel { view: profList; across: !Theme.upright }
+        GridView {
             id: profList
             anchors.centerIn: parent
-            orientation: ListView.Horizontal
-            width: Math.min(parent.width - Theme.margin - Theme.sideMargin, count * 240 * win.u + (count - 1) * 60 * win.u)
+            // one row; upright two across, down the page
+            flow: Theme.upright ? GridView.FlowLeftToRight : GridView.FlowTopToBottom
+            cellWidth: 300 * win.u
+            readonly property real rowH: (Theme.upright ? 340 : Theme.short ? 270 : 320) * win.u
+            cellHeight: rowH
+            width: Theme.upright ? 2 * cellWidth : Math.min(parent.width - Theme.margin - Theme.sideMargin + 60 * win.u, count * cellWidth)
             // short screens: no slack under the names, so the gaps above and below match
-            height: (Theme.short ? 270 : 320) * win.u
-            spacing: 60 * win.u
+            height: Theme.upright ? Math.min(Math.ceil(count / 2) * rowH, parent.height - 640 * win.u) : rowH
+            clip: Theme.upright && contentHeight > height + 1
             model: win.profiles.concat([{ id: -1 }])
             keyNavigationEnabled: true
             // the one just picked: it stays ringed (pressed in, for a finger) until the picker goes
@@ -1364,11 +1463,11 @@ Window {
             delegate: Column {
                 required property var modelData
                 required property int index
-                readonly property bool foc: profList.chosen === index || (profList.chosen < 0 && ListView.isCurrentItem && Theme.lit(profList.activeFocus, profPt))
+                readonly property bool foc: profList.chosen === index || (profList.chosen < 0 && GridView.isCurrentItem && Theme.lit(profList.activeFocus, profPt))
                 readonly property bool pressed: Theme.touch && (profList.chosen === index || profPt.down)
                 readonly property bool adder: modelData.id === -1
                 readonly property bool current: !!win.profile && win.profile.id === modelData.id
-                width: 240 * win.u
+                width: profList.cellWidth
                 spacing: 24 * win.u
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -1435,7 +1534,7 @@ Window {
                     win.profile = p
                     profilePicker.close()
                     win.detailStack = []
-                    nav.forceActiveFocus()
+                    win.focusBar()
                 })
             }
             Keys.onEscapePressed: win.back()
@@ -1449,8 +1548,8 @@ Window {
         Toggle {
             id: autoLoginLine
             anchors { horizontalCenter: parent.horizontalCenter; top: profList.bottom; topMargin: (Theme.short ? 24 : 64) * win.u }
-            u: win.u * 1.25
-            width: 800 * win.u
+            u: Theme.upright ? win.u : win.u * 1.25
+            width: Theme.fit(800)
             label: qsTr("Sign in automatically")
             detail: qsTr("Open on the last profile without asking")
             checked: win.autoLogin
@@ -1500,18 +1599,18 @@ Window {
     }
     ShaderEffect {
         id: pickerBlurH
-        width: 240; height: 135; visible: false
+        width: Theme.frostSize.width; height: Theme.frostSize.height; visible: false
         property variant source: pickerTex
-        property vector2d dir: Qt.vector2d(1 / 240, 0)
+        property vector2d dir: Qt.vector2d(1 / Theme.frostSize.width, 0)
         property real sigma: 2.8
         fragmentShader: "qrc:/shaders/blur.frag.qsb"
     }
     ShaderEffectSource { id: pickerBlurHTex; sourceItem: pickerBlurH; hideSource: true; live: win.pickerGlass; smooth: true; textureSize: Theme.frostSize; visible: false }
     ShaderEffect {
         id: pickerBlurV
-        width: 240; height: 135; visible: false
+        width: Theme.frostSize.width; height: Theme.frostSize.height; visible: false
         property variant source: pickerBlurHTex
-        property vector2d dir: Qt.vector2d(0, 1 / 135)
+        property vector2d dir: Qt.vector2d(0, 1 / Theme.frostSize.height)
         property real sigma: 2.8
         fragmentShader: "qrc:/shaders/blur.frag.qsb"
     }
@@ -1683,7 +1782,7 @@ Window {
         id: exitPrompt
         anchors.fill: parent
         z: 9
-        onStay: { close(); nav.forceActiveFocus() }
+        onStay: { close(); win.focusBar() }
         onLeave: Qt.quit()
     }
     // holding back (keyboard, pad) leaves from anywhere
@@ -1773,7 +1872,7 @@ Window {
         z: 10
         held: !win.watching
         // under the bar, or under the player's clock and end time
-        atY: (win.videoUp ? 168 : 140) * u
+        atY: Theme.upright ? Theme.headH + 10 * Theme.pt : (win.videoUp ? 168 : 140) * u
     }
     // someone is watching: setup is done, the splash and "who's watching?" are gone. from then on
     // news can show; a profile chosen with a trakt login to redo hears about it (that one only)

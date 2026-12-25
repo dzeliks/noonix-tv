@@ -1108,6 +1108,30 @@
             <source>Noonix TV %1 is out  ·  Settings › About</source>
             <translation>Stigao je Noonix TV %1  ·  Podešavanja › O aplikaciji</translation>
         </message>
+        <message>
+            <source>Home</source>
+            <translation>Početna</translation>
+        </message>
+        <message>
+            <source>Movies</source>
+            <translation>Filmovi</translation>
+        </message>
+        <message>
+            <source>Search</source>
+            <translation>Pretraga</translation>
+        </message>
+        <message>
+            <source>Shows</source>
+            <translation>Serije</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>Podešavanja</translation>
+        </message>
+        <message>
+            <source>Library</source>
+            <translation>Biblioteka</translation>
+        </message>
     </context>
     <context>
         <name>Match</name>
@@ -2637,10 +2661,6 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Merim…</translation>
         </message>
         <message>
-            <source>Your own movies and shows, and the sources you add, on this phone. A few steps and you're watching.</source>
-            <translation>Tvoji filmovi i serije, i izvori koje dodaš, na ovom telefonu. Par koraka i gledaš.</translation>
-        </message>
-        <message>
             <source>Optional: Trakt keeps what you watched in sync. Tap a profile to sign it in or out, or skip it for now.</source>
             <translation>Opciono: Trakt drži odgledano u sinhronizaciji. Dodirni profil da ga prijaviš ili odjaviš, a možeš i da preskočiš za sad.</translation>
         </message>
@@ -2823,6 +2843,10 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Back</source>
             <translation>Nazad</translation>
+        </message>
+        <message>
+            <source>Your own movies and shows, and the sources you add, on this device. A few steps and you're watching.</source>
+            <translation>Tvoji filmovi i serije, i izvori koje dodaš, na ovom uređaju. Par koraka i gledaš.</translation>
         </message>
     </context>
     <context>
@@ -4721,6 +4745,55 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Port 11470 is in use: Stremio Service may already be running here</source>
             <translation>Port 11470 je zauzet: Stremio Service možda već radi ovde</translation>
+        </message>
+    </context>
+    <context>
+        <name>UprightBar</name>
+        <message>
+            <source>Shows</source>
+            <translation>Serije</translation>
+        </message>
+        <message>
+            <source>Movies</source>
+            <translation>Filmovi</translation>
+        </message>
+        <message>
+            <source>Home</source>
+            <translation>Početna</translation>
+        </message>
+        <message>
+            <source>Library</source>
+            <translation>Biblioteka</translation>
+        </message>
+    </context>
+    <context>
+        <name>UprightHero</name>
+        <message>
+            <source>Play</source>
+            <translation>Pusti</translation>
+        </message>
+        <message>
+            <source>Details</source>
+            <translation>Detalji</translation>
+        </message>
+    </context>
+    <context>
+        <name>UprightDetails</name>
+        <message>
+            <source>Cast</source>
+            <translation>Glumci</translation>
+        </message>
+        <message>
+            <source>Season %1</source>
+            <translation>Sezona %1</translation>
+        </message>
+        <message>
+            <source>Episode %1</source>
+            <translation>Epizoda %1</translation>
+        </message>
+        <message>
+            <source>More Like This</source>
+            <translation>Slično ovome</translation>
         </message>
     </context>
 </TS>
