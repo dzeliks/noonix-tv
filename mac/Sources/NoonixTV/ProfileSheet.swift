@@ -201,7 +201,7 @@ struct ProfileSheetView: View {
                 }
                 .padding(.top, 4 * u)
             }
-            .frame(width: 1240 * u, alignment: .leading)
+            .frame(width: app.fit(1240), alignment: .leading)
             .scaleEffect(shown ? 1 : 0.96)
         }
         .onAppear { withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.22)) { shown = true } }

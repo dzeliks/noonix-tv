@@ -46,7 +46,17 @@ final class UILang: @unchecked Sendable {
         Self.named(code == "sr" ? sr[s] ?? s : s)
     }
 
+    /// "this device" by its name, in both languages (qml Theme.dev)
+    private static func ours(_ s: String) -> String {
+        guard s.contains("his device") || s.contains("his Device") || s.contains("uređaj") else { return s }
+        var o = s
+        for (a, b) in [("this device", "this Mac"), ("This device", "This Mac"), ("This Device", "This Mac"), ("vom uređaju", "vom Mac-u"),
+                       ("vog uređaja", "vog Mac-a"), ("vaj uređaj", "vaj Mac")] { o = o.replacingOccurrences(of: a, with: b) }
+        return o
+    }
+
     static func named(_ s: String) -> String {
+        let s = ours(s)
         guard deviceWord != "Mac", s.contains("Mac") else { return s }
         return macWord.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: deviceWord)
     }

@@ -36,6 +36,13 @@ struct RootView: View {
                     Theme.safeTop = w.safeAreaInsets.top
                 }
                 #endif
+                #if os(iOS)
+                if Upright.on, app.size.height > app.size.width, g.size.width > g.size.height { Turn.shared.begin(app.size) }
+                else if Upright.on, app.size.width > app.size.height, g.size.height > g.size.width { Turn.shared.begin(app.size) }
+                #endif
+                #if os(iOS)
+                Theme.textLift = !Platform.phone || min(g.size.width, g.size.height) >= 600 ? 0 : Upright.on && g.size.height > g.size.width ? 0.25 : 0.14
+                #endif
                 app.size = g.size
                 #if os(iOS)
                 Launch.turn(playing: app.playing, turned: app.turned, big: min(g.size.width, g.size.height) >= 600)

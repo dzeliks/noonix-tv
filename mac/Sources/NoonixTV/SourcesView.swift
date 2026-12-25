@@ -204,18 +204,21 @@ struct SourcesView: View {
 
     var body: some View {
         let u = app.u, W = app.size.width, H = app.size.height
-        ZStack(alignment: .trailing) {
+        let up = app.upright
+        ZStack(alignment: up ? .bottom : .trailing) {
             // a click beside the panel closes it
-            Color.black.opacity(0.001)
+            Color.black.opacity(up ? 0.5 : 0.001)
                 .onTapGesture { app.sources = nil }
             VStack(alignment: .leading, spacing: 24 * u) {
                 head(u: u)
-                    .padding([.horizontal, .top], 56 * u)
+                    .padding([.horizontal, .top], (up ? 48 : 56) * u)
                 list(u: u)
             }
-            .frame(width: W * 0.5, height: H - 80 * u, alignment: .top)
+            // upright: a sheet from the bottom, most of the screen
+            .frame(width: up ? W - 16 : W * 0.5, height: up ? H * 0.8 : H - 80 * u, alignment: .top)
             .panelGlass(56 * u, u: u)
-            .padding(40 * u)
+            .padding(up ? 8 : 40 * u)
+            .transition(up ? .move(edge: .bottom) : .opacity)
         }
         .frame(width: W, height: H)
     }
@@ -304,7 +307,7 @@ struct SourcesView: View {
             // nothing in yet: the rows' places (qml Sources)
             GeometryReader { g in
                 VStack(alignment: .leading, spacing: 10 * u) {
-                    ForEach(0..<max(1, min(6, Int(g.size.height / (126 * u)))), id: \.self) { i in
+                    ForEach(0..<max(1, min(6, Int(g.size.height / ((app.upright ? 178 : 126) * u)))), id: \.self) { i in
                         HStack(spacing: 26 * u) {
                             RoundedRectangle(cornerRadius: 10 * u).fill(Theme.skeleton).frame(width: 78 * u, height: 34 * u).skeletonWait()
                                 .frame(width: 104 * u, alignment: .leading)
@@ -314,7 +317,7 @@ struct SourcesView: View {
                             }
                         }
                         .padding(.leading, 54 * u)
-                        .frame(height: 116 * u)
+                        .frame(height: (app.upright ? 168 : 116) * u)
                         .opacity(1 - Double(i) * 0.14)
                     }
                 }
@@ -327,7 +330,7 @@ struct SourcesView: View {
             ScrollView(.vertical) {
                 LazyVStack(spacing: 10 * u) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
-                        SourceRow(s: s, focused: model.zone == .list && model.index == i, u: u)
+                        SourceRow(s: s, focused: model.zone == .list && model.index == i, u: u, up: app.upright)
                             .contentShape(.rect)
                             .onContinuousHover { phase in
                                 if case .active = phase, Input.hoverLive { if model.zone != .list { model.zone = .list }; if model.index != i { model.index = i } }
@@ -452,17 +455,55 @@ struct SourceRow: View {
     /// a finger sees no focus, only the press (qml foc); the mouse only while it's on it
     private var lit: Bool { Theme.touch ? down : Theme.lit(focused, over) }
     let u: CGFloat
+    var up = false
+
+    private var hdr: [String] { s.hdr.filter { $0 != "SDR" } }
+    private var badges: some View {
+        HStack(spacing: 8 * u) {
+            Badge(text: s.label, strong: true, onLight: false, tint: .white, u: u)
+            ForEach(hdr, id: \.self) { Badge(text: $0, strong: false, onLight: false, tint: .white, u: u) }
+        }
+        .fixedSize()
+    }
 
     var body: some View {
-        let hdr = s.hdr.filter { $0 != "SDR" }
-        HStack(spacing: 16 * u) {
-            HStack(spacing: 8 * u) {
-                Badge(text: s.label, strong: true, onLight: false, tint: .white, u: u)
-                ForEach(hdr, id: \.self) { Badge(text: $0, strong: false, onLight: false, tint: .white, u: u) }
+        Group {
+            if up {
+                // upright: what it is and where from on one line, its name under it
+                VStack(alignment: .leading, spacing: 10 * u) {
+                    HStack(spacing: 12 * u) { badges; Spacer(minLength: 8 * u); marks }
+                    names
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                wide
             }
-            .fixedSize()
+        }
+        .padding(.horizontal, 26 * u)
+        .frame(height: (up ? 168 : 116) * u)
+        .rowGlass(lit, radius: 28 * u)   // + 28 = the panel's 56
+        .scaleEffect(lit ? (Theme.touch ? 0.98 : 1.02) : 1)
+        .animation(Theme.lift, value: lit)
+        .contentShape(.rect)
+        .hover { over = $0 }
+        .padding(.horizontal, (up ? 20 : 28) * u)
+        #if !os(macOS)
+        .pressBox(box)
+        #endif
+    }
+
+    private var wide: some View {
+        HStack(spacing: 16 * u) {
+            badges
             // three marks keep the column, fewer leave their room to the title
             .frame(minWidth: (hdr.count >= 2 ? 210 : 104) * u, alignment: .leading)
+            names
+            Spacer(minLength: 16 * u)
+            marks
+        }
+    }
+
+    private var names: some View {
             VStack(alignment: .leading, spacing: 6 * u) {
                 Text(s.filename ?? s.title)
                     .font(Theme.text(23 * u, .medium))
@@ -473,7 +514,9 @@ struct SourceRow: View {
                 Marquee(text: s.detailLine, font: Theme.text(20 * u), active: lit, u: u)
                     .foregroundStyle(lit ? Theme.fg2 : Theme.fg3)
             }
-            Spacer(minLength: 16 * u)
+    }
+
+    private var marks: some View {
             HStack(spacing: 8 * u) {
                 // may stutter here (above the picture quality level, few people sharing)
                 if let w = s.warn {
@@ -499,18 +542,6 @@ struct SourceRow: View {
                         .frame(width: 30 * u, height: 30 * u)
                 }
             }
-        }
-        .padding(.horizontal, 26 * u)
-        .frame(height: 116 * u)
-        .rowGlass(lit, radius: 28 * u)   // + 28 = the panel's 56
-        .scaleEffect(lit ? (Theme.touch ? 0.98 : 1.02) : 1)
-        .animation(Theme.lift, value: lit)
-        .contentShape(.rect)
-        .hover { over = $0 }
-        .padding(.horizontal, 28 * u)
-        #if !os(macOS)
-        .pressBox(box)
-        #endif
     }
 }
 
@@ -587,7 +618,7 @@ struct FinderView: View {
             VStack(spacing: 18 * u) {
                 LogoBox(url: model.details?.item.logo, title: model.details?.item.title ?? t.title,
                         loading: model.details == nil, titleSize: 52 * u)
-                    .frame(width: 440 * u, height: 120 * u)
+                    .frame(width: min(440 * u, app.fit(760) - 128 * u), height: 120 * u)
                 if t.kind != "movie", let s = t.season, let e = t.episode {
                     Text("S\(s) · E\(e)" + (t.episodeTitle.map { "  " + $0 } ?? ""))
                         .font(Theme.display(26 * u, .semibold)).foregroundStyle(Theme.fg2).lineLimit(1)
@@ -601,7 +632,7 @@ struct FinderView: View {
             }
             .padding(.horizontal, 64 * u)
             .padding(.vertical, 56 * u)
-            .frame(width: 760 * u)
+            .frame(width: app.fit(760))
             .panelGlass(56 * u, u: u)
             .scaleEffect(shown ? 1 : 0.94)
         }

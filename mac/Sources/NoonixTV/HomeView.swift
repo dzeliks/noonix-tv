@@ -207,6 +207,7 @@ struct Hero: View {
                     LogoBox(url: details?.item.logo, title: (episode ? cur.showTitle : cur.title) ?? "",
                             loading: details == nil, titleSize: 64 * u)
                         .frame(width: min(560 * u, col), height: logoH)
+                        .turnMark("herologo")
                         // room under the logo: a tall one doesn't sit on the line below
                         .padding(.bottom, 16 * u)
                     if episode, let s = cur.season, let e = cur.episode {

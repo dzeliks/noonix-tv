@@ -10,10 +10,13 @@ import SwiftUI
 /// what shows where there's no picture (qml WallGlass): a quiet purple dusk, never flat black
 struct Dusk: View {
     /// where the covers' shading ends: the dusk's own purple, so a cover fades into the page, not into black
+    static let top = Color(red: 0x1f / 255, green: 0x19 / 255, blue: 0x38 / 255)
     static let deep = Color(red: 0x12 / 255, green: 0x0f / 255, blue: 0x21 / 255)
+    @Environment(AppModel.self) private var app
     var body: some View {
-        LinearGradient(colors: [Color(red: 0x1b / 255, green: 0x16 / 255, blue: 0x30 / 255),
-                                Color(red: 0x05 / 255, green: 0x05 / 255, blue: 0x08 / 255)],
+        // an upright phone: down to the purple (qml Theme.duskEnd), its pages have no picture behind the rows
+        LinearGradient(colors: app.upright ? [Self.top, Self.deep]
+                       : [Color(red: 0x1b / 255, green: 0x16 / 255, blue: 0x30 / 255), Color(red: 0x05 / 255, green: 0x05 / 255, blue: 0x08 / 255)],
                        startPoint: .top, endPoint: .bottom)
     }
 }
@@ -193,6 +196,7 @@ struct PosterGrid: View {
                 let it = model.items[i]
                 Card(media: it, style: style, focused: active && model.index == i, u: u, posterW: posterW,
                      removal: model.counts && model === app.library ? app.removal(it) : nil)
+                    .turnMark("card:" + it.id)
                     .contentShape(.rect)
                     .onContinuousHover { phase in
                         if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if model.head { model.head = false }; if model.index != i { model.index = i }; if app.page == .search, app.search.zone != "grid" { app.search.zone = "grid" } }

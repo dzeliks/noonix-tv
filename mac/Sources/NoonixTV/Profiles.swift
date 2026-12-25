@@ -65,8 +65,9 @@ struct ProfilePicker: View {
             Rectangle().fill(.ultraThinMaterial)
             // a click in the empty space beside the profiles goes back
             Color.black.opacity(0.74).contentShape(.rect).onTapGesture { if !editing { app.closePicker() } }
-            // the line of profiles sits in the middle, the title above it, the switch below
-            HStack(alignment: .top, spacing: 60 * u) {
+            // the line of profiles sits in the middle, the title above it, the switch below. upright: two across
+            let line = app.upright ? AnyLayout(PairsLayout(gap: 60 * u, down: 44 * u)) : AnyLayout(HStackLayout(alignment: .top, spacing: 60 * u))
+            line {
                 ForEach(0...list.count, id: \.self) { i in
                     let p = list[safe: i]
                     // a finger sees no focus, only the press (held in until it acts)
@@ -124,7 +125,7 @@ struct ProfilePicker: View {
             // back from adding or editing one: nothing stays picked
             .onChange(of: editing) { if !editing { chosen = nil } }
             // short screens: no slack under the names, so the gaps above and below match
-            .frame(height: (app.short ? 270 : 320) * u, alignment: .top)
+            .frame(height: app.upright ? nil : (app.short ? 270 : 320) * u, alignment: .top)
             .overlay(alignment: .top) {
                 Text(L("Who's watching?")).font(Theme.display(56 * u, .bold)).foregroundStyle(Theme.fg)
                     .fixedSize()
@@ -134,12 +135,34 @@ struct ProfilePicker: View {
                 SettingsRow(line: .init(label: L("Sign in automatically"), detail: L("Open on the last profile without asking"),
                                         checkable: true, checked: app.autoLogin),
                             focused: model.onAuto && !editing, u: u * 1.25)
-                    .frame(width: 800 * u)
+                    .frame(width: app.fit(800))
                     .fixedSize(horizontal: false, vertical: true)
                     .alignmentGuide(.bottom) { $0[.top] - (app.short ? 24 : 64) * u }
                     .onContinuousHover { phase in if case .active = phase, Input.hoverLive, !editing { if !model.onAuto { model.onAuto = true } } }
                     .onTap(.select) { app.setAutoLogin(!app.autoLogin) }
             }
+        }
+    }
+}
+
+/// two across, down the page; one alone at the end sits on the left
+private struct PairsLayout: Layout {
+    let gap: CGFloat
+    let down: CGFloat
+
+    private func cell(_ s: Subviews) -> CGSize {
+        s.reduce(CGSize.zero) { let z = $1.sizeThatFits(.unspecified); return CGSize(width: max($0.width, z.width), height: max($0.height, z.height)) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let c = cell(subviews), rows = CGFloat((subviews.count + 1) / 2)
+        return CGSize(width: 2 * c.width + gap, height: rows * c.height + max(0, rows - 1) * down)
+    }
+
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let c = cell(subviews)
+        for (i, v) in subviews.enumerated() {
+            v.place(at: CGPoint(x: b.minX + CGFloat(i % 2) * (c.width + gap), y: b.minY + CGFloat(i / 2) * (c.height + down)), proposal: ProposedViewSize(c))
         }
     }
 }
@@ -521,7 +544,7 @@ struct TraktChoiceView: View {
                     .frame(maxWidth: .infinity).padding(.top, 8 * u)
             }
             .padding(52 * u)
-            .frame(width: 1040 * u)
+            .frame(width: app.fit(1040))
             .panelGlass(52 * u, u: u)
         }
     }
@@ -549,7 +572,7 @@ struct TraktCodeView: View {
                 Text(L("Back cancels")).font(Theme.text(22 * u)).foregroundStyle(Theme.fg3)
             }
             .padding(.vertical, 60 * u)
-            .frame(width: 980 * u - 120 * u)
+            .frame(width: app.fit(980) - 120 * u)
             .padding(.horizontal, 60 * u)
             .panelGlass(52 * u, u: u)
         }

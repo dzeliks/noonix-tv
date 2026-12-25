@@ -308,6 +308,7 @@ struct CardStrip: View {
                 Card(media: it, style: style, focused: focused && i == index, u: u, label: l?.0, sublabel: l?.1,
                      posterW: posterW, removal: undoable ? AppModel.current?.removal(it) : nil,
                      outlined: snaps && !moving && i == index)
+                    .turnMark("card:" + it.id)
                     .overlay(alignment: .topTrailing) {
                         if badge?(it) == true {
                             Circle().fill(Color.black.opacity(0.55))

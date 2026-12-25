@@ -206,8 +206,10 @@ final class AppModel {
     }
     /// a tablet upright: grid units across (before the tablet's own boost)
     static let uprightGrid: CGFloat = 1400
-    /// playing or on the way to it, and settings (no upright form yet): an upright phone turns to landscape for these
-    var turned: Bool { playing || finder != nil || sources != nil || page == .settings }
+    /// a video: an upright phone turns to landscape for it
+    var turned: Bool { playing }
+    /// a sheet's width: what it asks for, or what an upright phone has
+    func fit(_ w: CGFloat) -> CGFloat { upright ? min(w * u, size.width - 32) : w * u }
     /// a phone held upright: its own layouts (Upright), not the tv-like pages
     var upright: Bool { Upright.on && size.height > size.width && min(size.width, size.height) < 600 }
     /// a phone in landscape: the layouts that run short of room (qml Theme.short)
@@ -931,6 +933,8 @@ final class AppModel {
         if let d = detailStack.last, d.trailerOn { d.closeTrailer(); return }
         if let d = detailStack.last, d.infoOpen { d.closeInfo(); return }
         finishPop()
+        // upright: a settings section goes back to the list
+        if detailStack.isEmpty, upright, page == .settings, settings.opened { withAnimation(.smooth(duration: 0.3)) { settings.opened = false }; return }
         guard !detailStack.isEmpty else { navFocused = true; return }
         guard AppModel.slides, !entering else { pop(); return }
         // out it slides first, then it goes (taking it apart costs frames too, off screen they don't show)

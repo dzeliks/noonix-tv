@@ -513,11 +513,12 @@ struct SetupView: View {
         let u = app.u
         let lines = model.lines(app: app)
         // the page's own margins either side when the screen is narrower (an ipad held upright)
-        let paneW = min(1100 * u, app.size.width - Theme.plainMargin(u) - Theme.rightMargin(u))
+        let paneW = app.upright ? app.size.width - 40 : min(1100 * u, app.size.width - Theme.plainMargin(u) - Theme.rightMargin(u))
         let bottomPad = max(40 * u, Theme.safeBottom + 28 * u)
         // a step taller than the screen: it scrolls, the buttons stay at the bottom. a
         // phone always: switching layouts by the measured height jumped the box for a frame
-        let scrolls = app.short && (Platform.ios || headH + 22 * u + buttonsH + 80 * u > app.size.height)
+        let up = app.upright
+        let scrolls = up || app.short && (Platform.ios || headH + 22 * u + buttonsH + 80 * u > app.size.height)
         let under = buttonsH + 64 * u + bottomPad
         Group {
             if scrolls {
@@ -527,8 +528,8 @@ struct SetupView: View {
                             head(lines, u)
                                 .frame(width: paneW, alignment: .leading)
                                 // a short step sits in the middle, like the window it is elsewhere
-                                .frame(minHeight: max(0, app.size.height - 40 * u - under), alignment: .center)
-                                .padding(.top, 40 * u)
+                                .frame(minHeight: max(0, app.size.height - 40 * u - under), alignment: up ? .top : .center)
+                                .padding(.top, up ? max(Theme.safeTop, 20) + 28 : 40 * u)
                                 .padding(.bottom, under)
                                 .frame(maxWidth: .infinity)
                         }
@@ -595,9 +596,36 @@ struct SetupView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headH = $0 }
     }
 
-    private func buttons(_ u: CGFloat) -> some View {
+    private var nextLabel: String {
+        model.name == "done" ? L("Start Watching") : model.name == "welcome" ? L("Get Started") : model.name == "terms" ? L("I Agree") : model.skippable ? L("Skip for Now") : L("Continue")
+    }
+
+    /// upright: back as a circle, the way on as wide as the page
+    private func uprightButtons() -> some View {
+        HStack(spacing: 10) {
+            if model.step > 0 {
+                Button { model.back(app: app) } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.fg).frame(width: 50, height: 50)
+                }
+                .nxGlass(.tinted(.white.opacity(0.12)), in: .circle, interactive: true)
+            }
+            Button { Haptics.soft(0.6); model.next(app: app) } label: {
+                Text(nextLabel).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.focusFg)
+                    .frame(maxWidth: .infinity).frame(height: 50)
+                    .background(Capsule().fill(.white))
+            }
+        }
+        .buttonStyle(.plain)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsH = $0 }
+    }
+
+    @ViewBuilder private func buttons(_ u: CGFloat) -> some View {
+        if app.upright { uprightButtons() } else { sideButtons(u) }
+    }
+
+    private func sideButtons(_ u: CGFloat) -> some View {
         HStack(spacing: 24 * u) {
-            GlassButton(text: model.name == "done" ? L("Start Watching") : model.name == "welcome" ? L("Get Started") : model.name == "terms" ? L("I Agree") : model.skippable ? L("Skip for Now") : L("Continue"),
+            GlassButton(text: nextLabel,
                         primary: true, focused: model.onButtons && model.button == 0, u: u, flat: true)
                 .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if !model.onButtons { model.onButtons = true }; if model.button != 0 { model.button = 0 } } }
                 .onTap { model.next(app: app) }
@@ -629,7 +657,7 @@ struct SetupView: View {
 
     @ViewBuilder
     private func list(_ lines: [SettingsModel.Line], _ u: CGFloat) -> some View {
-        if app.short && Platform.ios {
+        if app.upright || app.short && Platform.ios {
             // a phone: the page scrolls (a list in a scrolling page traps the swipe). lazy: the
             // subtitles step has a switch per language, all of them at once made it stutter in
             LazyVStack(spacing: 0) { rows(lines, u) }

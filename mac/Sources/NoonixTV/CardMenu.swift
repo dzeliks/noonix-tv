@@ -232,7 +232,7 @@ struct ToastView: View {
     var body: some View {
         let u = app.u
         HStack(spacing: 26 * u) {
-            Text(text).font(Theme.display(28 * u, .medium)).foregroundStyle(Theme.fg)
+            Text(text).font(Theme.display(28 * u, .medium)).foregroundStyle(Theme.fg).lineLimit(1).minimumScaleFactor(0.7)
             if !app.toastAction.isEmpty {
                 KeyHint(key: "MENU", label: app.toastAction, u: u * 0.9, labelSize: 28 / 0.9, pointLabel: app.toastAction)
             }
@@ -247,8 +247,8 @@ struct ToastView: View {
         .allowsHitTesting(!app.toastAction.isEmpty)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         // under the bar, or under the player's clock and end time
-        .padding(.top, (app.playing ? 168 : 140) * u)
-        .padding(.trailing, Theme.rightMargin(u))
+        .padding(.top, app.upright && !app.playing ? max(Theme.safeTop, 20) + 60 : (app.playing ? 168 : 140) * u)
+        .padding(.trailing, app.upright ? 16 : Theme.rightMargin(u))
     }
 }
 

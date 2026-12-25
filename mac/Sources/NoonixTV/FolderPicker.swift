@@ -237,7 +237,7 @@ struct FolderPickerView: View {
                     .font(Theme.text(24 * u)).foregroundStyle(Theme.fg3)
                     .opacity(model.adding || PointerMode.shared.on ? 0 : 1)
             }
-            .frame(width: 1240 * u, alignment: .leading)
+            .frame(width: app.fit(1240), alignment: .leading)
             .scaleEffect(shown ? 1 : 0.96)
         }
         .onAppear { withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.22)) { shown = true } }

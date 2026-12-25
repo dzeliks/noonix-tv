@@ -4,6 +4,8 @@ import SwiftUI
 /// keeps the tv-like pages and the rail. a build has it when its Info.plist says NXUpright
 /// (NOONIX_UPRIGHT=1 mac/ios.sh ...); the release builds don't. dev: the same variable at launch
 enum Upright {
+    /// the pages' side margin
+    static let margin: CGFloat = 20
     #if os(iOS)
     private static let env = ProcessInfo.processInfo.environment["NOONIX_UPRIGHT"]
     static let on = Platform.phone && (env.map { $0 != "0" } ?? (Bundle.main.object(forInfoDictionaryKey: "NXUpright") as? Bool ?? false))
@@ -31,30 +33,47 @@ struct UprightShell: View {
                     if let r = app.rails[app.page] { UprightRails(rails: r).id(ObjectIdentifier(r)) }
                 case .library: UprightLibrary()
                 case .search: UprightSearch()
-                case .settings: SettingsPage()
+                case .settings: UprightSettings()
                 }
             }
             .safeAreaPadding(.top, top + 52)
             .safeAreaPadding(.bottom, 64 + max(Theme.safeBottom, 12))
             .animation(.easeInOut(duration: AppModel.pageFade), value: app.page)
 
+            // a row's name passing under the page's never reads through it
+            LinearGradient(stops: [.init(color: Dusk.top, location: 0), .init(color: Dusk.top.opacity(0.93), location: 0.78), .init(color: Dusk.top.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: top + 52 + 8)
+                .allowsHitTesting(false)
             header.padding(.top, top)
         }
         .overlay(alignment: .bottom) { bar.padding(.bottom, max(Theme.safeBottom - 6, 10)) }
     }
 
+    /// a settings section is open: its name, and the way back to the list
+    private var inside: Bool { app.page == .settings && app.settings.opened }
+
     private var title: String {
         switch app.page {
         case .search: L("Search")
-        case .settings: L("Settings")
+        case .settings: inside ? SettingsModel.sections[safe: app.settings.section]?.name ?? L("Settings") : L("Settings")
         default: L(app.page.title)
         }
     }
 
     /// the page's name large on the left, the face on the right: who's watching, or settings
     private var header: some View {
-        HStack {
-            Text(title).font(.system(size: 32, weight: .bold)).foregroundStyle(Theme.fg)
+        HStack(spacing: 12) {
+            if inside {
+                Button { app.back() } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.fg)
+                        .frame(width: 40, height: 40)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .nxGlass(.tinted(.black.opacity(0.2)), in: .circle, interactive: true)
+            }
+            Text(title).font(.system(size: inside ? 24 : 32, weight: .bold)).foregroundStyle(Theme.fg).lineLimit(1)
                 .textShade(.clock(u: 0.6))
             Spacer()
             if let p = app.currentProfile {
@@ -97,7 +116,7 @@ struct UprightShell: View {
         return Button { go(p) } label: {
             VStack(spacing: 2) {
                 Image(systemName: icon).font(.system(size: 18, weight: on ? .semibold : .medium)).symbolVariant(on ? .fill : .none)
-                Text(L(p.title)).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(L(p.title)).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(on ? Theme.fg : Theme.fg2)
             .frame(maxWidth: .infinity)
@@ -127,8 +146,8 @@ struct UprightRails: View {
         let lead = shown.first?.items.first
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 26) {
-                UprightHero(item: lead, row: shown.first, width: W - 32, height: min(app.size.height * 0.5, (W - 32) * 1.25))
-                    .padding(.horizontal, 16)
+                UprightHero(item: lead, row: shown.first, width: W - 2 * Upright.margin, height: min(app.size.height * 0.5, (W - 2 * Upright.margin) * 1.25))
+                    .padding(.horizontal, Upright.margin)
                 ForEach(shown) { row in
                     UprightRow(row: row, width: W)
                 }
@@ -161,6 +180,7 @@ struct UprightHero: View {
                 VStack(alignment: .leading, spacing: 10) {
                     LogoBox(url: details?.item.logo, title: (episode ? item.showTitle : item.title) ?? "", titleSize: 30, leading: true, bottom: true)
                         .frame(width: width * 0.7, height: 84, alignment: .bottomLeading)
+                        .turnMark("herologo")
                     if episode, let code = item.episodeCode {
                         Text(code + (item.episodeTitle.map { "  " + $0 } ?? ""))
                             .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
@@ -195,32 +215,32 @@ struct UprightHero: View {
     }
 }
 
-/// one row sideways: its name, then posters about 2.3 across (wide cards about 1.2)
+/// one row sideways: its name, then covers about 2.3 across
 struct UprightRow: View {
     @Environment(AppModel.self) private var app
     let row: RowModel
     let width: CGFloat
 
     var body: some View {
-        let wide = row.row.style != "poster"
-        let cw = wide ? (width - 32 - 12) / 1.2 : (width - 32 - 2 * 12) / 2.3
+        // held upright every row is covers: stills are for the wide screen
+        let cw = (width - 2 * Upright.margin - 2 * 12) / 2.3
         VStack(alignment: .leading, spacing: 10) {
             Text(Lc(row.row.title)).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.fg)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Upright.margin)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     if !row.loaded {
                         ForEach(0..<4, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.08))
-                                .frame(width: cw, height: wide ? cw * 9 / 16 : cw * 1.5)
+                                .frame(width: cw, height: cw * 1.5)
                         }
                     }
                     ForEach(Array(row.items.enumerated()), id: \.element.id) { i, it in
-                        UprightTile(item: it, wide: wide, width: cw) { app.activate(row, it) }
+                        UprightTile(item: it, row: row, width: cw) { app.activate(row, it) }
                             .onAppear { if i >= row.items.count - 4 { row.loadMore() } }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Upright.margin)
             }
             .scrollIndicators(.hidden)
             .task { await row.load() }
@@ -228,34 +248,46 @@ struct UprightRow: View {
     }
 }
 
-/// a cover with its name under it (and the episode line on a wide card)
+/// a cover with its name under it, and the episode's line where there is one. held: its options
 struct UprightTile: View {
+    @Environment(AppModel.self) private var app
     let item: Item
-    let wide: Bool
+    var row: RowModel?
     let width: CGFloat
+    var options = true
     let tap: () -> Void
+    @State private var place = CGRect.zero
+    @State private var down = false
 
     var body: some View {
         let title = item.kind == "episode" ? item.showTitle ?? item.title ?? "" : item.title ?? ""
-        Button(action: tap) {
             VStack(alignment: .leading, spacing: 5) {
                 ZStack(alignment: .bottom) {
-                    Art(url: wide ? (item.still ?? item.backdrop) : item.poster, radius: 14, px: wide ? 700 : 400, placeholder: title, u: 0.5)
-                        .frame(width: width, height: wide ? width * 9 / 16 : width * 1.5)
+                    // as large as on its side: nothing decodes again as the phone turns
+                    Art(url: item.poster, radius: 14, px: 700, placeholder: title, u: 0.5)
+                        .frame(width: width, height: width * 1.5)
                     if let p = item.progress, p > 0.01, p < 0.97 {
                         Capsule().fill(.white.opacity(0.28)).frame(height: 4)
                             .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * p) } }
                             .padding(10)
                     }
                 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("root")) } action: { place = $0 }
                 Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
-                if wide, let code = item.episodeCode {
-                    Text(code + (item.episodeTitle.map { "  " + $0 } ?? "")).font(.system(size: 12)).foregroundStyle(Theme.fg2).lineLimit(1)
+                if item.kind == "episode", let code = item.episodeCode {
+                    Text(code + (item.episodeTitle.map { "  " + $0 } ?? "")).font(.system(size: 13)).foregroundStyle(Theme.fg2).lineLimit(1)
                 }
             }
             .frame(width: width, alignment: .leading)
-        }
-        .buttonStyle(.plain)
+            .scaleEffect(down ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.14), value: down)
+            .contentShape(.rect)
+            .onTapGesture { Haptics.soft(0.5); tap() }
+            .onLongPressGesture(minimumDuration: 0.45) {
+                if options { app.menu = CardMenu(item: item, row: row, at: place) }
+            } onPressingChanged: { down = $0 }
+            .turnMark("card:" + item.id)
+            .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -263,16 +295,17 @@ struct UprightTile: View {
 struct UprightGrid: View {
     let items: [Item]
     let width: CGFloat
+    var options = true
     let tap: (Int) -> Void
 
     var body: some View {
-        let cw = (width - 32 - 2 * 10) / 3
+        let cw = (width - 2 * Upright.margin - 2 * 10) / 3
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(cw), spacing: 10), count: 3), alignment: .leading, spacing: 16) {
             ForEach(Array(items.enumerated()), id: \.element.id) { i, it in
-                UprightTile(item: it, wide: false, width: cw) { tap(i) }
+                UprightTile(item: it, width: cw, options: options) { tap(i) }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Upright.margin)
     }
 }
 
@@ -290,12 +323,14 @@ struct UprightLibrary: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
+                .controlSize(.large)
+                .padding(.horizontal, Upright.margin)
                 if m.items.isEmpty && !m.loading {
                     Text(L("Nothing here yet")).font(.system(size: 15)).foregroundStyle(Theme.fg2)
                         .frame(maxWidth: .infinity).padding(.top, 60)
                 }
-                UprightGrid(items: m.items, width: app.size.width) { i in m.activate(i, app: app) }
+                // files have no card options
+                UprightGrid(items: m.items, width: app.size.width, options: m.section != "files") { i in m.activate(i, app: app) }
             }
             .padding(.vertical, 8)
         }
@@ -328,16 +363,16 @@ struct UprightSearch: View {
                 .padding(.horizontal, 14)
                 .frame(height: 46)
                 .nxGlass(.tinted(.black.opacity(0.2)), in: .capsule, interactive: true)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Upright.margin)
                 // still coming: the tiles' places
                 if s.busy && s.grid.items.isEmpty {
-                    let cw = (app.size.width - 32 - 2 * 10) / 3
+                    let cw = (app.size.width - 2 * Upright.margin - 2 * 10) / 3
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(cw), spacing: 10), count: 3), alignment: .leading, spacing: 16) {
                         ForEach(0..<9, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: cw, height: cw * 1.5).skeletonWait()
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Upright.margin)
                     .allowsHitTesting(false)
                 }
                 UprightGrid(items: s.grid.items, width: app.size.width) { i in
@@ -358,6 +393,78 @@ struct UprightSearch: View {
         .task { await s.popular() }
     }
 }
+
+/// settings upright: the sections as a list, each one its own page (the header has the way back)
+struct UprightSettings: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let u = app.u, m = app.settings
+        ZStack {
+            Wallpaper().ignoresSafeArea()
+            if m.opened { section(m, u).transition(.move(edge: .trailing).combined(with: .opacity)) }
+            else { list(m, u).transition(.move(edge: .leading).combined(with: .opacity)) }
+        }
+        .task { await m.load(app: app) }
+        .onDisappear { if app.page != .settings { m.reset() } }
+    }
+
+    private func list(_ m: SettingsModel, _ u: CGFloat) -> some View {
+        ScrollView(.vertical) {
+            VStack(spacing: 6 * u) {
+                ForEach(Array(SettingsModel.sections.enumerated()), id: \.offset) { i, s in
+                    SettingsRow(line: .init(label: s.name, value: "›"), focused: false, u: u)
+                        .onTap(.select) {
+                            m.section = i
+                            m.showNow()
+                            m.inPage = true
+                            withAnimation(.smooth(duration: 0.3)) { m.opened = true }
+                            if s.id == "search" { m.openSearch(app: app) }
+                        }
+                }
+            }
+            .padding(.horizontal, Upright.margin - 10)
+            .padding(.vertical, 12)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func section(_ m: SettingsModel, _ u: CGFloat) -> some View {
+        let lines = m.lines(app: app)
+        return ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(spacing: 6 * u) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+                        Group {
+                            if l.header {
+                                SettingsHeader(text: l.label, height: (i == 0 ? 52 : 90) * u, u: u).padding(.horizontal, 30 * u)
+                            } else if l.kind == "brand" {
+                                BrandRow(version: l.value, focused: false, u: u)
+                                    .onTap(l.act.isEmpty ? nil : .soft) { m.index = i; m.run(l, app: app) }
+                            } else {
+                                SettingsRow(line: l, focused: false, u: u, inert: l.act.isEmpty && !l.checkable, slid: { m.index = i; m.slide(l, $0, app: app) })
+                                    .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.index = i; m.run(l, app: app) }
+                            }
+                        }
+                        .id(i)
+                    }
+                }
+                .padding(.horizontal, Upright.margin - 10)
+                .padding(.vertical, 12)
+            }
+            .scrollIndicators(.hidden)
+            // something just added: into view
+            .onChange(of: lines.count) {
+                if !app.flow.focusAct.isEmpty, let i = lines.firstIndex(where: { $0.act == app.flow.focusAct }) {
+                    m.index = i
+                    app.flow.focusAct = ""
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(i, anchor: .center) }
+                }
+            }
+        }
+    }
+}
+
 /// a title upright: the backdrop on top (it stretches when pulled down), the logo and meta line, a
 /// full-width play with round buttons beside it, the story (three lines, a tap shows all), seasons as
 /// pills over a list of episodes, the cast and more like this
@@ -372,7 +479,7 @@ struct UprightDetails: View {
         let it = d?.item ?? model.item
         let episode = model.item.kind == "episode"
         ZStack(alignment: .topLeading) {
-            Dusk()
+            Dusk.deep
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 18) {
                     // the picture: taller as the page is pulled past its top
@@ -391,6 +498,7 @@ struct UprightDetails: View {
                     VStack(alignment: .leading, spacing: 12) {
                         LogoBox(url: d?.item.logo, title: (episode ? model.item.showTitle : model.item.title) ?? "", titleSize: 30, leading: true, bottom: true)
                             .frame(width: W * 0.72, height: 80, alignment: .bottomLeading)
+                            .turnMark("logo")
                         MetaLine(item: it, details: d, u: 0.5, maxWidth: W - 40)
                         buttons
                         if let o = it.overview, !o.isEmpty {
@@ -411,7 +519,7 @@ struct UprightDetails: View {
                             ScrollView(.horizontal) {
                                 LazyHStack(spacing: 12) {
                                     ForEach(model.more.items) { m in
-                                        UprightTile(item: m, wide: false, width: (W - 32 - 24) / 2.6) { app.open(m) }
+                                        UprightTile(item: m, width: (W - 2 * Upright.margin - 2 * 12) / 2.3) { app.open(m) }
                                     }
                                 }
                                 .padding(.horizontal, 20)
@@ -516,6 +624,7 @@ struct UprightDetails: View {
                                     .padding(6)
                             }
                         }
+                        .turnMark("card:" + e.id)
                         .overlay(alignment: .topTrailing) {
                             if e.watched == true {
                                 Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(.white, .black.opacity(0.5)).padding(5)
@@ -524,9 +633,9 @@ struct UprightDetails: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("\(e.episode ?? i + 1). " + (e.episodeTitle ?? e.title ?? "")).font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.fg).lineLimit(1)
-                            if let r = e.runtime, r > 0 { Text("\(r)m").font(.system(size: 12)).foregroundStyle(Theme.fg3) }
+                            if let r = e.runtime, r > 0 { Text("\(r)m").font(.system(size: 13)).foregroundStyle(Theme.fg3) }
                             if let o = e.overview, !o.isEmpty {
-                                Text(o).font(.system(size: 12)).foregroundStyle(Theme.fg2).lineLimit(2)
+                                Text(o).font(.system(size: 13)).foregroundStyle(Theme.fg2).lineLimit(2)
                             }
                         }
                         Spacer(minLength: 0)
@@ -547,8 +656,8 @@ struct UprightDetails: View {
                     ForEach(Array(cast.prefix(15).enumerated()), id: \.offset) { _, p in
                         VStack(spacing: 6) {
                             Art(url: p.photo, radius: 36, px: 200, placeholder: "", u: 0.5).frame(width: 72, height: 72)
-                            Text(p.name ?? "").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
-                            Text(p.role ?? "").font(.system(size: 11)).foregroundStyle(Theme.fg3).lineLimit(1)
+                            Text(p.name ?? "").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
+                            Text(p.role ?? "").font(.system(size: 12)).foregroundStyle(Theme.fg3).lineLimit(1)
                         }
                         .frame(width: 84)
                     }

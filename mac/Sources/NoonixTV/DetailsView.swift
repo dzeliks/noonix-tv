@@ -545,6 +545,7 @@ struct DetailsView: View {
                 LogoBox(url: d?.item.logo, title: d?.item.title ?? model.item.showTitle ?? model.item.title ?? "",
                         loading: d == nil, titleSize: (tight ? 56 : 72) * u)
                     .frame(width: min((tight ? 460 : 600) * u, idW - (backOver ? (72 + 20) * u : 0)), height: logoH - logoPad)
+                    .turnMark("logo")
                     // room under the logo: a tall one doesn't sit on the line below
                     .padding(.bottom, logoPad)
                     .padding(.leading, backOver ? (72 + 20) * u : 0)

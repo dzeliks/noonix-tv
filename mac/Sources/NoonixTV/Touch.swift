@@ -236,7 +236,7 @@ struct ImeField: UIViewRepresentable {
         f.tintColor = shown ? .white : .clear
         f.textColor = shown ? .white : .clear
         if shown {
-            f.font = .systemFont(ofSize: size, weight: .medium)
+            f.font = .systemFont(ofSize: Theme.fs(size), weight: .medium)
             f.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [.foregroundColor: UIColor.white.withAlphaComponent(0.42)])
         }
         f.setContentHuggingPriority(.defaultLow, for: .horizontal)

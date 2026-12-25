@@ -201,7 +201,7 @@ struct ChoicesView: View {
             .padding(.horizontal, 28 * u)
             .padding(.top, 48 * u)
             .padding(.bottom, 28 * u)
-            .frame(width: 860 * u, alignment: .leading)
+            .frame(width: app.fit(860), alignment: .leading)
             .panelGlass(60 * u, u: u)
             .scaleEffect(shown ? 1 : 0.96)
         }
@@ -300,7 +300,7 @@ struct BindSheetView: View {
                 .padding(.top, 30 * u)
             }
             .padding(48 * u)
-            .frame(width: 1040 * u, alignment: .leading)
+            .frame(width: app.fit(1040), alignment: .leading)
             .panelGlass(60 * u, u: u)
             .scaleEffect(shown ? 1 : 0.96)
         }
@@ -581,7 +581,7 @@ struct SpeedCheckView: View {
 
     var body: some View {
         let u = app.u
-        let gaugeW = (880 * u - 116 * u - 24 * u) / 2
+        let gaugeW = (app.fit(880) - 116 * u - 24 * u) / 2
         let live = model.net == .running, liveDev = model.dev == .running
         ZStack {
             SheetFloor { app.speed = nil }
@@ -634,7 +634,7 @@ struct SpeedCheckView: View {
             }
             .padding(.horizontal, 58 * u)
             .padding(.vertical, 44 * u)
-            .frame(width: 880 * u, alignment: .leading)
+            .frame(width: app.fit(880), alignment: .leading)
             .panelGlass(52 * u, u: u)
             .scaleEffect(shown ? 1 : 0.96)
         }

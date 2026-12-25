@@ -472,7 +472,7 @@ final class Osd {
         let byId = Dictionary(subs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         out.append(TrackLine(kind: "", id: 0, label: L("Subtitles"), header: true))
         out.append(TrackLine(kind: "sub", id: 0, label: L("Off"), selected: !subs.contains(where: \.selected)))
-        func trackLine(_ t: MPVPlayer.Track) -> TrackLine {
+        func trackLine(_ t: MPVPlayer.Track, timed: Bool = false) -> TrackLine {
             let label = Lang.name(t.lang) + (t.forced ? " · " + L("Forced") : t.sdh ? " · SDH" : "")
             // the same language twice without a title: number them
             seen[label, default: 0] += 1
@@ -480,7 +480,7 @@ final class Osd {
             // an added one: where it's from and the release it was made for, not its file name
             let mine = t.external && (t.file ?? "").firstMatch(of: #/[\\\/]import-[^\\\/]+$/#) != nil
             let made = t.external && !mine ? Self.groupOf(t.title) : ""
-            let detail = (mine ? [t.title ?? ""] : t.external ? [MatchModel.siteOf(t.file), made.isEmpty ? "" : L("made for %1", made)]
+            let detail = (mine ? [t.title ?? ""] : t.external ? [MatchModel.siteOf(t.file), timed ? L("Fits this video") : made.isEmpty ? "" : L("made for %1", made)]
                           : [t.title ?? "", Self.subKind(t.codec), L("In the video")])
                 .filter { !$0.isEmpty }.joined(separator: "  ·  ")
             return TrackLine(kind: "sub", id: t.id, label: n > 1 && (t.title ?? "").isEmpty ? "\(label) \(n)" : label,
@@ -511,7 +511,7 @@ final class Osd {
                 for x in g["items"] as? [[String: Any]] ?? [] {
                     let t = (x["track"] as? NSNumber).flatMap { byId[$0.intValue] }
                     if let t { shown.insert(t.id) }    // listed here, in the main list or under All Subtitles
-                    let line = t.map(trackLine) ?? foundLine(x)
+                    let line = t.map { trackLine($0, timed: x["timed"] as? Bool == true) } ?? foundLine(x)
                     var keep = false
                     if isMine {
                         if x["own"] as? Bool == true || x["auto"] as? Bool == true { keep = true } else { keep = online < 2; online += 1 }

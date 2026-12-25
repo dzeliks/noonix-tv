@@ -145,7 +145,7 @@ struct SiteCardView: View {
             }
             .padding(.horizontal, model.ytdlp ? 60 * u : 0)
             .padding(.vertical, 60 * u)
-            .frame(width: (model.ytdlp ? 900 : 760) * u)
+            .frame(width: app.fit(model.ytdlp ? 900 : 760))
             .panelGlass(52 * u, u: u)
             .contentShape(.rect)
             .onTapGesture {}

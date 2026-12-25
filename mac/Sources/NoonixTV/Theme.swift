@@ -78,17 +78,21 @@ enum Theme {
     static func top(_ y: CGFloat, _ u: CGFloat) -> CGFloat { rail ? max(44 * u, (y - 126) * u) : y * u }
 
     // sf pro is the system face: display/text by size, rounded for the clock
-    static func display(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight) }
-    static func text(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight) }
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: fs(size), weight: weight) }
+    static func text(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: fs(size), weight: weight) }
+    /// a phone's text (qml Theme.fs): the tv's sizes come out too small to read in the hand, so the small
+    /// ones grow towards 20 points (more held upright), never under 11. RootView sets it with the size
+    nonisolated(unsafe) static var textLift: CGFloat = 0
+    static func fs(_ s: CGFloat) -> CGFloat { textLift == 0 || s >= 20 ? s : max(11, s + (20 - s) * textLift) }
     /// one line of `text(size)`, top to bottom (what a line of it takes before any extra spacing)
     static func lineHeight(_ size: CGFloat) -> CGFloat {
         #if canImport(UIKit)
-        return UIFont.systemFont(ofSize: size).lineHeight
+        return UIFont.systemFont(ofSize: fs(size)).lineHeight
         #else
         let f = NSFont.systemFont(ofSize: size); return ceil(f.ascender - f.descender + f.leading)
         #endif
     }
-    static func rounded(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font { .system(size: size, weight: weight, design: .rounded) }
+    static func rounded(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font { .system(size: fs(size), weight: weight, design: .rounded) }
 
     /// the focus lift every card and button shares (qml SpringAnimation spring 4.2, damping 0.62):
     /// a touch of give, no wobble
