@@ -248,7 +248,7 @@ struct ToastView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         // under the bar, or under the player's clock and end time
         .padding(.top, app.upright && !app.playing ? max(Theme.safeTop, 20) + 60 : (app.playing ? 168 : 140) * u)
-        .padding(.trailing, app.upright ? 16 : Theme.rightMargin(u))
+        .padding(.trailing, app.upright ? 16 + Upright.strip : Theme.rightMargin(u))
     }
 }
 

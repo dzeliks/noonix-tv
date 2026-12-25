@@ -6,6 +6,8 @@ import SwiftUI
 enum Upright {
     /// the pages' side margin
     static let margin: CGFloat = 20
+    /// iphone duo closed: the clock and the signal are a column down the right, what's beside it stays clear
+    static var strip: CGFloat { max(0, Theme.safeRight - 12) }
     #if os(iOS)
     private static let env = ProcessInfo.processInfo.environment["NOONIX_UPRIGHT"]
     static let on = Platform.phone && (env.map { $0 != "0" } ?? (Bundle.main.object(forInfoDictionaryKey: "NXUpright") as? Bool ?? false))
@@ -31,9 +33,9 @@ struct UprightShell: View {
                 switch app.page {
                 case .home, .movies, .shows:
                     if let r = app.rails[app.page] { UprightRails(rails: r).id(ObjectIdentifier(r)) }
-                case .library: UprightLibrary()
-                case .search: UprightSearch()
-                case .settings: UprightSettings()
+                case .library: UprightLibrary().padding(.trailing, Upright.strip)
+                case .search: UprightSearch().padding(.trailing, Upright.strip)
+                case .settings: UprightSettings().padding(.trailing, Upright.strip)
                 }
             }
             .safeAreaPadding(.top, top + 52)
@@ -97,6 +99,7 @@ struct UprightShell: View {
             }
         }
         .padding(.horizontal, 20)
+        .padding(.trailing, Upright.strip)
         .frame(height: 52)
     }
 
@@ -340,7 +343,7 @@ struct UprightLibrary: View {
                         .frame(maxWidth: .infinity).padding(.top, 60)
                 }
                 // files have no card options
-                UprightGrid(items: m.items, width: app.size.width, options: m.section != "files") { i in m.activate(i, app: app) }
+                UprightGrid(items: m.items, width: app.size.width - Upright.strip, options: m.section != "files") { i in m.activate(i, app: app) }
             }
             .padding(.vertical, 8)
         }
@@ -376,7 +379,7 @@ struct UprightSearch: View {
                 .padding(.horizontal, Upright.margin)
                 // still coming: the tiles' places
                 if s.busy && s.grid.items.isEmpty {
-                    let cw = (app.size.width - 2 * Upright.margin - 2 * 10) / 3
+                    let cw = (app.size.width - Upright.strip - 2 * Upright.margin - 2 * 10) / 3
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(cw), spacing: 10), count: 3), alignment: .leading, spacing: 16) {
                         ForEach(0..<9, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: cw, height: cw * 1.5).skeletonWait()
@@ -385,7 +388,7 @@ struct UprightSearch: View {
                     .padding(.horizontal, Upright.margin)
                     .allowsHitTesting(false)
                 }
-                UprightGrid(items: s.grid.items, width: app.size.width) { i in
+                UprightGrid(items: s.grid.items, width: app.size.width - Upright.strip) { i in
                     if let it = s.grid.items[safe: i] { field = false; app.open(it) }
                 }
             }
