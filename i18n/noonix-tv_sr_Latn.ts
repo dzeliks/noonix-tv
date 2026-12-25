@@ -328,6 +328,10 @@
             <source>Starting the trailer</source>
             <translation>Pokrećem trejler</translation>
         </message>
+        <message>
+            <source>Trying another source…</source>
+            <translation>Probam drugi izvor…</translation>
+        </message>
     </context>
     <context>
         <name>FolderPicker</name>
@@ -1128,10 +1132,6 @@
             <translation>Titlovi kasne ili žure</translation>
         </message>
         <message>
-            <source>Other subtitles, by ear or by hand</source>
-            <translation>Drugi titlovi, po sluhu ili ručno</translation>
-        </message>
-        <message>
             <source>Wrong subtitles</source>
             <translation>Pogrešni titlovi</translation>
         </message>
@@ -1178,6 +1178,10 @@
         <message>
             <source>made for %1</source>
             <translation>za verziju %1</translation>
+        </message>
+        <message>
+            <source>Move them earlier or later</source>
+            <translation>Pomeri ih ranije ili kasnije</translation>
         </message>
     </context>
     <context>
@@ -3498,10 +3502,6 @@ Ono što ne valja sređuje se automatski.</translation>
     <context>
         <name>Timing</name>
         <message>
-            <source>Worse as it goes on: other subtitles. Off by the same amount all through: by ear or by hand.</source>
-            <translation>Postaje gore tokom videa: drugi titlovi. Ceo film isto kasne ili žure: po sluhu ili ručno.</translation>
-        </message>
-        <message>
             <source>Subtitles come %1 s later</source>
             <translation>Titlovi dolaze %1 s kasnije</translation>
         </message>
@@ -3518,96 +3518,12 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>◀ ▶  biraj     OK  pritisni     ▲  vreme</translation>
         </message>
         <message>
-            <source>Other Subtitles  %1/%2</source>
-            <translation>Drugi titlovi  %1/%2</translation>
-        </message>
-        <message>
-            <source>Finding other subtitles…</source>
-            <translation>Tražim druge titlove…</translation>
-        </message>
-        <message>
-            <source>Switched, see if these fit</source>
-            <translation>Zamenjeni, vidi da li ovi odgovaraju</translation>
-        </message>
-        <message numerus="yes">
-            <source>%n more to try</source>
-            <translation>
-                <numerusform>još %n opcija</numerusform>
-                <numerusform>još %n opcije</numerusform>
-                <numerusform>još %n opcija</numerusform>
-            </translation>
-        </message>
-        <message>
-            <source>No other subtitles fit, so set the timing by ear or by hand</source>
-            <translation>Drugi titlovi ne odgovaraju, pa ih pomeri po sluhu ili ručno</translation>
-        </message>
-        <message>
-            <source>Couldn't look for other subtitles</source>
-            <translation>Pretraga titlova nije uspela</translation>
-        </message>
-        <message>
-            <source>Subtitles out of sync</source>
-            <translation>Titlovi kasne ili žure</translation>
-        </message>
-        <message>
-            <source>Listen for this line</source>
-            <translation>Slušaj ovu rečenicu</translation>
-        </message>
-        <message>
-            <source>Do they match now?</source>
-            <translation>Da li se sad poklapaju?</translation>
-        </message>
-        <message>
-            <source>Press OK the moment it starts</source>
-            <translation>Pritisni OK čim počne</translation>
-        </message>
-        <message>
-            <source>Tap Heard It the moment it starts</source>
-            <translation>Dodirni Čujem čim počne</translation>
-        </message>
-        <message>
-            <source>Click Heard It the moment it starts</source>
-            <translation>Klikni Čujem čim počne</translation>
-        </message>
-        <message>
-            <source>◀ ▶  choose     OK  pick     ▼  playback     Back  close</source>
-            <translation>◀ ▶  biraj     OK  izaberi     ▼  reprodukcija     Nazad  zatvori</translation>
-        </message>
-        <message>
-            <source>OK  heard it     ◀  missed it, 10 s back     Back  cancel</source>
-            <translation>OK  čujem     ◀  ponovo, 10 s nazad     Nazad  otkaži</translation>
-        </message>
-        <message>
-            <source>◀ ▶  choose     OK  pick     Back  cancel</source>
-            <translation>◀ ▶  biraj     OK  izaberi     Nazad  otkaži</translation>
-        </message>
-        <message>
-            <source>◀ ▶  0.1 s (hold: faster)     OK  save     Back  cancel</source>
-            <translation>◀ ▶  0,1 s (drži: brže)     OK  sačuvaj     Nazad  otkaži</translation>
-        </message>
-        <message>
-            <source>Yes, Save</source>
-            <translation>Da, sačuvaj</translation>
-        </message>
-        <message>
-            <source>No, Adjust</source>
-            <translation>Ne, podesi</translation>
-        </message>
-        <message>
             <source>Save</source>
             <translation>Sačuvaj</translation>
         </message>
         <message>
             <source>Cancel</source>
             <translation>Otkaži</translation>
-        </message>
-        <message>
-            <source>Other Subtitles</source>
-            <translation>Drugi titlovi</translation>
-        </message>
-        <message>
-            <source>By Hand</source>
-            <translation>Ručno</translation>
         </message>
         <message>
             <source>Heard It</source>
@@ -3618,8 +3534,36 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Po sluhu</translation>
         </message>
         <message>
-            <source>Close</source>
-            <translation>Zatvori</translation>
+            <source>Nobody speaks from here on</source>
+            <translation>Odavde više niko ne govori</translation>
+        </message>
+        <message>
+            <source>Set by ear. Watch a line or two, then save</source>
+            <translation>Podešeno po sluhu. Pogledaj rečenicu-dve, pa sačuvaj</translation>
+        </message>
+        <message>
+            <source>Finding a line…</source>
+            <translation>Tražim rečenicu…</translation>
+        </message>
+        <message>
+            <source>When you hear them say the highlighted line, press OK</source>
+            <translation>Kad čuješ da izgovaraju istaknutu rečenicu, pritisni OK</translation>
+        </message>
+        <message>
+            <source>When you hear them say the highlighted line, tap Heard It</source>
+            <translation>Kad čuješ da izgovaraju istaknutu rečenicu, dodirni Čujem</translation>
+        </message>
+        <message>
+            <source>When you hear them say the highlighted line, click Heard It</source>
+            <translation>Kad čuješ da izgovaraju istaknutu rečenicu, klikni Čujem</translation>
+        </message>
+        <message>
+            <source>OK  heard it     Back  cancel</source>
+            <translation>OK  čujem     Nazad  otkaži</translation>
+        </message>
+        <message>
+            <source>◀ ▶  0.1 s (hold: faster)     OK  save     ▼  more</source>
+            <translation>◀ ▶  0,1 s (drži: brže)     OK  sačuvaj     ▼  još</translation>
         </message>
     </context>
     <context>
@@ -3682,10 +3626,6 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>made for %1</source>
             <translation>za verziju %1</translation>
-        </message>
-        <message>
-            <source>Other subtitles, by ear or by hand</source>
-            <translation>Drugi titlovi, po sluhu ili ručno</translation>
         </message>
         <message numerus="yes">
             <source>%n more, by language</source>
@@ -3790,6 +3730,10 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>An .srt or .ass file of your own</source>
             <translation>Tvoj .srt ili .ass fajl</translation>
+        </message>
+        <message>
+            <source>Move them earlier or later</source>
+            <translation>Pomeri ih ranije ili kasnije</translation>
         </message>
     </context>
     <context>

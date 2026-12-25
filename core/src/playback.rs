@@ -85,6 +85,8 @@ struct Session {
     /// every external subtitle handed to the player, by path
     ext: Vec<subtitles::Found>,
     tried_subs: HashSet<String>,
+    /// the subtitles menu's order, kept once shown: a line never moves while this plays
+    sub_order: Vec<String>,
     /// "other subtitles" switched by hand: the next one the player puts on is the viewer's pick
     sub_by_hand: bool,
     reported: bool,
@@ -251,6 +253,7 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         sub: None,
         ext: Vec::new(),
         tried_subs: HashSet::new(),
+        sub_order: Vec::new(),
         sub_by_hand: false,
         reported: false,
         dud: false,
@@ -1255,9 +1258,10 @@ pub async fn all_subs(args: &Value) -> Result<Value> {
         None => Vec::new(),
     };
     let lang_of = |l: &str| subtitles::two_letter(l).unwrap_or_default();
-    // the player's tracks first in their language, the found ones after (one already loaded = its track)
+    // the video's own and the viewer's file first in their language, the found ones after by how well they
+    // fit (one already loaded = its track, in the same place)
     let mut lines: Vec<Value> = Vec::new();
-    for (id, on, sub) in &rows {
+    let track_line = |id: &i64, on: &bool, sub: &Sub| {
         let provider = match sub.provider.as_str() {
             "embedded" => "In the video",
             "file" => "Your file",
@@ -1268,21 +1272,34 @@ pub async fn all_subs(args: &Value) -> Result<Value> {
             // a subtitle addon: its own name
             other => other,
         };
-        lines.push(json!({
-            "key": sub.key, "track": id, "lang": lang_of(&sub.lang), "title": sub.name, "provider": provider,
-            "made": if sub.is_embedded() || sub.provider == "file" { None } else { matches::sub_group_name(&sub.name) },
+        let own = sub.is_embedded() || sub.provider == "file";
+        json!({
+            "key": sub.key, "track": id, "own": own, "lang": lang_of(&sub.lang), "title": sub.name, "provider": provider,
+            "made": if own { None } else { matches::sub_group_name(&sub.name) },
             "fit": false, "hi": false, "downloads": Value::Null, "translated": false,
             "auto": auto.contains(&sub.key), "on": *on,
-        }));
+        })
+    };
+    for (id, on, sub) in rows.iter().filter(|(_, _, s)| !found.iter().any(|f| f.key == s.key)) {
+        lines.push(track_line(id, on, sub));
     }
     for f in found {
-        if rows.iter().any(|(_, _, s)| s.key == f.key) {
+        if let Some((id, on, sub)) = rows.iter().find(|(_, _, s)| s.key == f.key) {
+            let mut v = track_line(id, on, sub);
+            v["fit"] = json!(f.fit);
+            v["hi"] = json!(f.hi);
+            v["downloads"] = json!(f.downloads);
+            v["translated"] = json!(f.translated);
+            lines.push(v);
             continue;
         }
         let mut v = serde_json::to_value(&f)?;
         v["auto"] = json!(auto.contains(&f.key));
         v["on"] = json!(cur.as_deref() == Some(f.key.as_str()));
         lines.push(v);
+    }
+    if let Some(s) = SESSION.lock().await.as_mut() {
+        keep_order(&mut s.sub_order, &mut lines);
     }
     // groups: the viewer's languages in their order, then the rest by code, unknown last
     let mut order: Vec<String> = mine.clone();
@@ -1302,6 +1319,17 @@ pub async fn all_subs(args: &Value) -> Result<Value> {
         })
         .collect();
     Ok(json!({ "groups": groups }))
+}
+
+/// lines shown before stay where they were, new ones go after them
+fn keep_order(order: &mut Vec<String>, lines: &mut [Value]) {
+    let key = |l: &Value| l["key"].as_str().unwrap_or("").to_owned();
+    lines.sort_by_cached_key(|l| order.iter().position(|k| *k == key(l)).unwrap_or(usize::MAX));
+    for l in lines.iter() {
+        if !order.contains(&key(l)) {
+            order.push(key(l));
+        }
+    }
 }
 
 /// a pick from that list: on at once, and kept as a good match for this release.
@@ -1340,6 +1368,37 @@ pub async fn pick_sub(args: &Value) -> Result<Value> {
     Ok(out)
 }
 
+/// timing by ear: {time, audio, probe?} -> {ear: false}, or the line to listen for and the one before it.
+/// only where it can work: lines in the spoken language, in letters to follow, that the subtitle on screen
+/// is on the same times as
+pub async fn timing_ear(args: &Value) -> Result<Value> {
+    use crate::ear;
+    let time = args.get("time").and_then(Value::as_f64).unwrap_or(0.0);
+    let (clock, sub, file, original) = {
+        let g = SESSION.lock().await;
+        let s = g.as_ref().context("nothing is playing")?;
+        let Some(sub) = s.sub.clone() else { return Ok(json!({ "ear": false })) };
+        let file = s.ext.iter().find(|f| f.key == sub.key).cloned();
+        (s.release.clock.clone(), sub, file, s.item.original_language.clone())
+    };
+    let spoken = args.get("audio").and_then(Value::as_str).and_then(subtitles::two_letter).or_else(|| original.as_deref().and_then(subtitles::two_letter));
+    let Some(spoken) = spoken.filter(|l| ear::readable(l)) else { return Ok(json!({ "ear": false })) };
+    let same_times = sub.is_embedded() || file.as_ref().is_some_and(|f| f.src.get("timed").is_some());
+    let mut lines = if same_times { ear::track(&clock, &spoken).await } else { None };
+    if lines.is_none() && subtitles::two_letter(&sub.lang).as_deref() == Some(spoken.as_str()) {
+        lines = file.as_ref().and_then(|f| ear::own(&f.path));
+    }
+    let Some(lines) = lines else { return Ok(json!({ "ear": false })) };
+    if args.get("probe") == Some(&json!(true)) {
+        return Ok(json!({ "ear": true }));
+    }
+    Ok(match lines.next(time).await {
+        Some((line, before)) => json!({ "ear": true, "line": line.text, "start": line.start, "before": before.map(|b| b.text) }),
+        // nothing more is said
+        None => json!({ "ear": true, "line": Value::Null }),
+    })
+}
+
 /// timing set by hand for the subtitle on screen
 pub async fn match_offset(args: &Value) -> Result<Value> {
     let ms = args.get("ms").and_then(Value::as_i64).context("missing ms")?;
@@ -1356,6 +1415,19 @@ pub async fn match_offset(args: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_subtitles_menu_stays_put() {
+        let l = |k: &[&str]| k.iter().map(|k| json!({ "key": k })).collect::<Vec<_>>();
+        let mut order = Vec::new();
+        let mut a = l(&["emb", "x", "y", "z"]);
+        keep_order(&mut order, &mut a);
+        assert_eq!(a, l(&["emb", "x", "y", "z"]));
+        // z picked: it's a track now and fits best, a new one came too
+        let mut b = l(&["z", "new", "emb", "y", "x"]);
+        keep_order(&mut order, &mut b);
+        assert_eq!(b, l(&["emb", "x", "y", "z", "new"]));
+    }
 
     #[test]
     fn smooth_or_not() {

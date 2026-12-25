@@ -8,6 +8,7 @@ Item {
     property string value: ""
     property bool checkable: true
     property bool checked: false
+    property bool dot: false             // the one that's on, in a list to pick from
     property string badge: ""            // a rank number for ordered choices
     property url icon: ""                // a wide logo before the label (credits)
     property string symbol: ""           // a line icon before the label: what the line does at a glance
@@ -171,7 +172,7 @@ Item {
         anchors { right: parent.right; rightMargin: 30 * t.u; verticalCenter: parent.verticalCenter }
         // a short value keeps some room: copy turning into copied can't push the detail onto a new line
         width: t.slider && !t.wideSlider ? track.width + 24 * t.u + Math.max(val.implicitWidth, 150 * t.u)
-                        : Math.max(sw.visible ? sw.width : 0, val.visible ? Math.max(val.implicitWidth, 100 * t.u) : 0, rank.visible ? rank.width : 0)
+                        : Math.max(sw.visible ? sw.width : 0, dt.visible && !val.visible ? dt.width + 4 * t.u : 0, val.visible ? Math.max(val.implicitWidth, 100 * t.u) + (dt.visible ? 28 * t.u : 0) : 0, rank.visible ? rank.width : 0)
         height: parent.height
         opacity: t.dim && !t.lit ? 0.45 : 1
         Text {
@@ -182,6 +183,13 @@ Item {
             text: t.value
             color: t.lit ? Theme.fg : Theme.fg2
             font { family: Theme.text; pixelSize: 24 * t.u }
+        }
+        Rectangle {
+            id: dt
+            visible: t.dot
+            anchors { right: parent.right; rightMargin: val.visible ? val.implicitWidth + 14 * t.u : 4 * t.u; verticalCenter: parent.verticalCenter }
+            width: 14 * t.u; height: width; radius: width / 2
+            color: Theme.accent
         }
         Track {
             id: track

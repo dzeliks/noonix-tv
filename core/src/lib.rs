@@ -16,6 +16,7 @@ pub mod home;
 pub mod http;
 pub mod clock;
 pub mod cues;
+pub mod ear;
 pub mod ident;
 pub mod mkv;
 pub mod keepalive;

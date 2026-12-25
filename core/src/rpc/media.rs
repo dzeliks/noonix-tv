@@ -110,6 +110,7 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
         "match.nextSub" => playback::match_next_sub(args).await,
         "match.nextSource" => playback::match_next_source(args).await,
         "match.offset" => playback::match_offset(args).await,
+        "match.ear" => playback::timing_ear(args).await,
         "playback.next" => Ok(playback::next().await.unwrap_or(Value::Null)),
         _ => bail!("unknown method {method}"),
     }

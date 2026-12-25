@@ -50,8 +50,6 @@ class Player : public QObject
     Q_PROPERTY(double subLiftPos READ subLiftPos NOTIFY subTextChanged)
     // subtitle size in percent (80 / 100 / 125 / 150): the title's own, else the default from settings
     Q_PROPERTY(int subSize READ subSize NOTIFY subSizeChanged)
-    // when the line on screen came up (seconds, timing included; -1 none): only while watchSubLine is on
-    Q_PROPERTY(double subStart READ subStart NOTIFY subTextChanged)
     // android: the picture is in its small window (picture in picture), the controls stay away
     Q_PROPERTY(bool pip READ pip NOTIFY pipChanged)
 
@@ -71,7 +69,6 @@ public:
     bool subLifted() const { return m_subLifted; }
     double subLiftPos() const { return m_subLiftPos; }
     int subSize() const { return m_subSize; }
-    double subStart() const { return m_subStart; }
     void setVideo(VideoSurface *v) { m_video = v; }
     void setWindow(QQuickWindow *w) { m_window = w; }
     // what the screen can show, for the source ranking
@@ -100,13 +97,8 @@ public:
     double volume() const { return m_volume; }
     bool muted() const { return m_muted; }
     Q_INVOKABLE void setSubDelay(double secs);
-    // the timing bar: the subtitle line on screen, live (off again when it closes)
-    Q_INVOKABLE void watchSubLine(bool on);
     // where the picture is right now (position is only sent a few times a second)
     Q_INVOKABLE double exactPosition() const;
-    // timing by ear: the first line at least `ahead` s from now as it shows now, {text, start} (start in
-    // the file's own time), empty when there's none. steps mpv's timing to it and puts it back
-    Q_INVOKABLE QVariantMap peekSubLine(double ahead);
     // the subtitles on screen off and on again (by ear shows the line to listen for in its own box)
     Q_INVOKABLE void setSubVisible(bool on);
     Q_INVOKABLE void setRefreshMatch(bool on);
@@ -202,8 +194,6 @@ private:
     bool m_ending = false;
     bool m_native = false;
     QString m_subText;
-    bool m_watchLine = false;   // sub-text observed for the timing bar
-    double m_subStart = -1;
     double m_subLiftPos = 77;
     int m_subSize = 100;
     bool m_subLifted = false;   // the video has its own surface (windows hdr, android)

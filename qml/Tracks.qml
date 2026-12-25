@@ -61,6 +61,8 @@ FocusScope {
         if (x !== undefined) anchorX = x
         if (w !== undefined && w > 0) anchorW = w
         visible = true
+        // the one on is under All Subtitles: open at it
+        if (kind === "sub" && lines.some(function (l) { return l.kind === "more" && l.on })) expanded = true
         list.currentIndex = firstSelected()
         list.remember()
         list.forceActiveFocus()
@@ -132,7 +134,8 @@ FocusScope {
             tracks.forEach(function (t) { out.push(trackLine(t)) })
             out.push({ kind: "wait", id: -5, label: qsTr("Looking for subtitles…"), dim: true })
         } else {
-            // your languages first: the video's own tracks in them and the best two found online each
+            // your languages first: the video's own tracks in them, what the app put on, and the best two
+            // found online each. a pick from the rest stays there, so no line ever moves
             var shown = {}
             all.groups.forEach(function (g) {
                 var more = []
@@ -141,24 +144,28 @@ FocusScope {
                     var t = x.track !== undefined && x.track !== null ? byId[x.track] : null
                     if (t) shown["sub:" + t.id] = true    // listed here, in the main list or under All Subtitles
                     var line = t ? trackLine(t) : foundLine(x, i)
-                    if ((g.mine && (t || online++ < 2)) || (t && t.selected)) out.push(line)
+                    if (g.mine && (x.own || x.auto || online++ < 2)) out.push(line)
                     else more.push(line)
                 })
                 if (more.length) rest.push({ lang: g.lang, lines: more })
             })
             // a track the list didn't cover (a file without a language, say)
-            tracks.forEach(function (t) { if (!shown["sub:" + t.id]) { var l = trackLine(t); if (t.selected) out.push(l); else rest.push({ lang: "", lines: [l] }) } })
+            tracks.forEach(function (t) { if (!shown["sub:" + t.id] && !t.external) rest.push({ lang: "", lines: [trackLine(t)] }) })
             if (!all.groups.some(function (g) { return g.mine }) && !tracks.length)
                 out.push({ kind: "wait", id: -5, label: tr.allFailed ? qsTr("Couldn't look for subtitles") : qsTr("No subtitles in your languages"), dim: true })
         }
         if (tracks.some(function (t) { return t.selected }))
             out.push({ kind: "timing", id: -3, label: qsTr("Subtitle Timing"),
-                       detail: Player.subDelay ? Theme.signedSecs(Player.subDelay) : qsTr("Other subtitles, by ear or by hand") })
+                       detail: Player.subDelay ? Theme.signedSecs(Player.subDelay) : qsTr("Move them earlier or later") })
         out.push({ kind: "size", id: -6, label: qsTr("Subtitle Size"), detail: qsTr("For this title"), valueText: tr.sizeName(Player.subSize) })
         out.push({ kind: "file", id: -2, label: qsTr("Add Subtitle File"), detail: qsTr("An .srt or .ass file of your own") })
         var n = rest.reduce(function (a, g) { return a + g.lines.length }, 0)
         if (n > 0) {
-            out.push({ kind: "more", id: -4, label: qsTr("All Subtitles"), detail: qsTr("%n more, by language", "", n) })
+            // the one on is in there: the dot says so from outside too
+            var on = null
+            rest.forEach(function (g) { g.lines.forEach(function (l) { if (l.selected) on = l }) })
+            out.push({ kind: "more", id: -4, label: qsTr("All Subtitles"), on: !!on,
+                       detail: on ? [on.label, on.detail].filter(function (x) { return x }).join("  ·  ") : qsTr("%n more, by language", "", n) })
             if (expanded) rest.forEach(function (g) {
                 out.push({ header: true, label: g.lang ? Theme.langName(g.lang) : qsTr("Other") })
                 g.lines.forEach(function (l) { out.push(l) })
@@ -269,7 +276,8 @@ FocusScope {
                     grow: 1                     // a lift would eat the inset and crowd the corners
                     dim: !!modelData.dim
                     value: modelData.kind === "more" ? (tr.expanded ? "⌃" : "⌄") : modelData.kind === "size" ? modelData.valueText
-                           : modelData.kind === "file" || modelData.kind === "timing" ? "›" : modelData.selected ? "✓" : ""
+                           : modelData.kind === "file" || modelData.kind === "timing" ? "›" : ""
+                    dot: modelData.selected === true || (modelData.kind === "more" && modelData.on && !tr.expanded)
                     focused: list.currentIndex === index && list.activeFocus
                 }
             }

@@ -2,7 +2,7 @@ import QtQuick
 
 // "how's this match?" during playback: a small glass popover above the button that opened it.
 // good remembers the source + subtitles; the three problems each come with their own fix
-// (other subtitles, the timing, another source at the same spot)
+// (the timing, other subtitles, another source at the same spot)
 FocusScope {
     id: sheet
     readonly property real u: Theme.u
@@ -35,10 +35,9 @@ FocusScope {
                      detail: subOn ? qsTr("Remember this source and subtitles") : qsTr("Remember this source") }]
         // the subtitle fixes together, then the release
         if (subOn) {
-            // one line for timing: the panel leads with other subtitles, then by ear, by hand
             out.push({ id: "sync", icon: "sync", label: qsTr("Subtitles out of sync"),
                        detail: Player.subDelay !== 0 ? Theme.signedSecs(Player.subDelay) + "  ·  " + (Player.subDelay > 0 ? qsTr("later") : qsTr("earlier"))
-                                                     : qsTr("Other subtitles, by ear or by hand") })
+                                                     : qsTr("Move them earlier or later") })
             out.push({ id: "wrong", icon: "subtitles", label: qsTr("Wrong subtitles"), detail: qsTr("Another episode, language or cut") })
         }
         // only when another source is left to move to

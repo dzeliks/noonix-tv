@@ -706,12 +706,11 @@ Window {
     }
 
     // ---- the match sheet's answers: remember a good one, fix a bad one
-    function openTiming(why) {
+    function openTiming() {
         osd.hide()
-        timing.open(why)
+        timing.open()
     }
     function matchAction(what) {
-        // out of sync: the timing panel, which leads with other subtitles
         if (what === "sync") { openTiming(); return }
         if (what === "good") {
             Api.call("match.rate", { verdict: "good" }, function (ok) {
@@ -724,29 +723,17 @@ Window {
             if (what === "av") nextSource(); else nextSubs(what)
         })
     }
-    // done(ok, switched, left): the timing panel tells it in place, else a toast does
-    function nextSubs(why, done) {
-        if (!done) switching.start(qsTr("Finding other subtitles…"))
+    function nextSubs(why) {
+        switching.start(qsTr("Finding other subtitles…"))
         Api.call("match.nextSub", { tracks: Player.subtitleTracks }, function (ok, d) {
-            if (!done) switching.stop()
+            switching.stop()
             var left = ok && d && d.left > 0 ? d.left : 0
             var switched = ok && !!d && (!!d.select || !!d.added)
             if (ok && d.select) Player.setSubtitleTrack(d.select)
-            if (done) { done(ok, switched, left); return }
             var more = left > 0 ? "  ·  " + qsTr("%n more to try", "", left) : ""
             if (!ok) toast.show(qsTr("Couldn't look for other subtitles"))
             else if (switched) toast.show(qsTr("Subtitles switched") + more)
             else toast.show(qsTr("No other subtitles in your languages"))
-        })
-    }
-    // the timing panel's other subtitles: these are reported out of sync, then the next ones come
-    function timingOther() {
-        Api.call("match.rate", { verdict: "bad", reason: "sync" }, function (ok) {
-            if (!ok) { timing.otherDone(false, false, 0); return }
-            nextSubs("sync", function (ok2, switched, left) {
-                // the new file's timing shows a moment later: undo goes back to that
-                Qt.callLater(function () { timing.otherDone(ok2, switched, left) })
-            })
         })
     }
     // kind: offline | nosources | failed | noneleft. raw: the player's own words (failed), known: a sources
@@ -1038,7 +1025,7 @@ Window {
     // the glass can't frost this picture: a sheet over it would show the line through it
     SubText {
         anchors.fill: parent
-        covered: timing.visible || tracks.visible || subPick.visible || sources.visible || matchSheet.visible || matchTip.visible || switching.visible || problem.visible
+        covered: (timing.visible && timing.ear) || tracks.visible || subPick.visible || sources.visible || matchSheet.visible || matchTip.visible || switching.visible || problem.visible
     }
 
     Osd {
@@ -1114,7 +1101,6 @@ Window {
     Timing {
         id: timing
         anchors.fill: parent
-        onWantOther: win.timingOther()
         onClosed: function (saved) {
             osd.forceActiveFocus()
             // an episode: the same subtitles' timing carries on to the next ones (core set_offset)
