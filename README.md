@@ -48,6 +48,9 @@
   buffering, Noonix TV says whether it's the network or the device and offers a lower quality for
   now. Low memory mode keeps phones and older PCs smooth, and turns itself on for small Android
   phones.
+- **Phones both ways**: held upright, iPhone and Android get a layout of their own with tabs at the
+  bottom; on its side a phone looks like the TV. Leave the app during a video and it carries on in a
+  small window.
 - **Easy to set up**: a guided first run that works with just the remote, sensible defaults, and
   every setting open to fine-tuning and searchable.
 - **A real player**: mpv with HDR, refresh rate matching, intro and credits skipping and a
@@ -60,9 +63,9 @@
   Noonix TV finds a better one at the same spot, remembered for the next episodes.
 - **Subtitles that just work**: your languages always on top, from the video itself and from
   every source at once (OpenSubtitles, Titlovi.com with your account, subtitle addons, or a file
-  of your own). The first good match shows in a moment and a better one replaces it if it turns
-  up. Set the size once or per show, fix the timing by ear, and treat Serbian, Croatian and
-  Bosnian as one language if you like.
+  of your own), checked against the video's own subtitle times where it has some. The first good
+  match shows in a moment and a better one replaces it if it turns up. Set the size once or per
+  show, fix the timing by ear, and treat Serbian, Croatian and Bosnian as one language if you like.
 - **Any input**: remotes, PlayStation, Xbox and Nintendo controllers with matching button glyphs,
   mouse and keyboard, and touch, all remappable. Typing follows what you hold: the on-screen
   keyboard for a remote or a controller, a real text field for a keyboard, the device's own

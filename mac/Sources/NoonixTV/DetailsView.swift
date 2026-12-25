@@ -865,7 +865,8 @@ struct PlotBox: View {
             hand.y = nil
             guard over > 1 else { return }
             let down = Double(over / u) * 0.055
-            while !Task.isCancelled {
+            // twice, then the screen rests (qml Details plot)
+            for _ in 0..<2 {
                 guard (try? await Task.sleep(for: .seconds(4.5))) != nil else { return }
                 guard await go(to: -over, down) else { return }
                 guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }

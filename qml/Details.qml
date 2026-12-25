@@ -495,7 +495,8 @@ FocusScope {
                                 wrapMode: Text.WordWrap
                             }
                         }
-                        // read, roll down, wait, come back: one animator at a time, the timer in between idles
+                        // read, roll down, wait, come back, twice: then the screen rests (a page left open drew for ever)
+                        property int rolls: 0
                         readonly property bool rolling: on && over > 1 && page.visible && !page.up && !hand
                         // the wheel or a finger moves the story itself (not the page); it stays where it was put
                         property bool hand: false
@@ -538,7 +539,7 @@ FocusScope {
                             id: rollAnim
                             target: plotRoll
                             easing.type: Easing.InOutSine
-                            onFinished: if (plot.rolling) rollWait.restart()
+                            onFinished: if (plot.rolling && ++plot.rolls < 4) rollWait.restart()
                         }
                         Timer {
                             id: rollWait
@@ -555,6 +556,7 @@ FocusScope {
                             rollAnim.stop()
                             rollWait.stop()
                             atEnd = false
+                            rolls = 0
                             plotRoll.y = 0
                             if (rolling) rollWait.start()
                         }
