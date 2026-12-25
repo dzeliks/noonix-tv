@@ -929,6 +929,8 @@ struct SettingsRow: View {
     let u: CGFloat
     /// the focus lift; 1 inside tight panels (the setup list)
     var grow: CGFloat = 1.02
+    /// the one that's on, in a list to pick from
+    var dot = false
     /// nothing to do on it: lit for keys only, never under a finger or the mouse
     var inert = false
     /// a slider line's new value (a drag)
@@ -980,6 +982,7 @@ struct SettingsRow: View {
                 Circle().fill(Theme.accent).frame(width: 40 * u, height: 40 * u)
                     .overlay { Text(line.badge).font(Theme.rounded(22 * u, .bold)).foregroundStyle(.white) }
             }
+            if dot { Circle().fill(Theme.accent).frame(width: 14 * u, height: 14 * u).padding(.trailing, 4 * u) }
             if line.checkable {
                 #if os(tvOS)
                 // apple tv has no switch of its own: the tv ui's

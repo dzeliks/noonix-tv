@@ -1,6 +1,7 @@
 // line icons on the 24 grid (qml Symbol): drawn in the text colour
 const paths: { [name: string]: string } = {
     check: "M5.5 12.5 L10 17 L18.5 7.5",
+    dot: "M9 12 A3 3 0 1 0 15 12 A3 3 0 1 0 9 12 Z",
     play: "M8 5.5 V18.5 L18.5 12 Z",
     back10: "M4.5 12 A7.5 7.5 0 1 0 7 6.4 M7 2.8 V6.6 H10.8",
     plus: "M12 5 V19 M5 12 H19",
@@ -31,7 +32,7 @@ const paths: { [name: string]: string } = {
     books: "M4 4.5 H8 V19.5 H4 Z M9.5 4.5 H13.5 V19.5 H9.5 Z M15 5.8 L18.6 4.8 L21 18.6 L17.4 19.6 Z",
     eye: "M2.5 12 C5 7 8.5 5 12 5 C15.5 5 19 7 21.5 12 C19 17 15.5 19 12 19 C8.5 19 5 17 2.5 12 Z M12 9.5 A2.5 2.5 0 1 0 12 14.5 A2.5 2.5 0 1 0 12 9.5",
 }
-const filled: { [name: string]: boolean } = { play: true, next: true }
+const filled: { [name: string]: boolean } = { play: true, next: true, dot: true }
 
 export function icon(name: string, size: number): HTMLElement {
     const el = document.createElement("span")

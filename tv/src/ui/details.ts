@@ -22,6 +22,8 @@ type Part = "actions" | "seasons" | "episodes" | "more"
 // the episode row's two text lines end this far above the screen edge; what sits under the story
 const edge = 44
 const underInfo = 90 + 60 + 225 + 92 + 4 * 34
+// a line of the story (style.css .details .plot)
+const plotLine = 34.1
 
 export function detailsScreen(item: tmdb.Item, app: App): Screen {
     const isMovie = item.kind === "movie"
@@ -358,7 +360,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         // the story gets the lines that fit above the episodes: one more would push the row down for that story only
         let lines = 7
         if (shows) {
-            const rest = story.offsetHeight - plot.offsetHeight
+            const rest = info.offsetHeight - plot.offsetHeight
             lines = Math.max(2, Math.min(7, Math.floor((1080 - edge - underInfo - 60 - rest) / plotLine)))
         }
         ;(plot.style as any).webkitLineClamp = plot.classList.contains("open") ? "" : String(lines)

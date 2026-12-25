@@ -753,62 +753,50 @@ i.frostline { box-shadow: inherit; }
 canvas.tshade { position: absolute; z-index: -1; pointer-events: none; transition: opacity 0.16s ease; }
 .player .osd.picking canvas.ologoshade, .player .osd.tipleft canvas.ologoshade { visibility: hidden; }
 
-/* ---- subtitle timing (qml Timing): a capsule at the top, the line on screen live in it */
+/* ---- subtitle timing (qml Timing): the value between its arrows, or the line to listen for */
 .timing { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .timing .tbox {
-    position: absolute; left: 580px; width: 760px; top: 64px; padding: 24px 40px; box-sizing: border-box; border-radius: 44px;
+    position: absolute; left: 600px; width: 720px; top: 56px; padding: 26px 40px; box-sizing: border-box; border-radius: 44px;
     text-align: center; background: rgba(28, 28, 34, 0.62); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
 }
-.timing .twhy { font-size: 21px; font-weight: 600; color: #ef6f9b; }
-.timing .ttitle { font-size: 40px; font-weight: 700; color: #fff; }
-.timing .ttitle.big { font-size: 50px; }
+.timing .tbox.ear { left: 460px; width: 1000px; }
+.timing .tsteps { height: 68px; }
+.timing .tbox.ear .tsteps, .timing .tbefore, .timing .tline { display: none; }
+.timing .tbox.ear .tbefore, .timing .tbox.ear .tline { display: block; }
+.timing .tstep {
+    display: inline-block; position: relative; vertical-align: middle; width: 64px; height: 64px; border-radius: 32px;
+    color: #fff; background: rgba(255, 255, 255, 0.16);
+}
+.timing .tstep .ico { position: absolute; left: 15px; top: 15px; line-height: 0; }
+.timing .tvalue { display: inline-block; vertical-align: middle; width: 250px; font-size: 52px; line-height: 64px; font-weight: 700; color: #fff; }
+.timing .tvalue.dim { color: rgba(255, 255, 255, 0.72); }
+.timing .tbefore { height: 32px; line-height: 32px; font-size: 24px; font-weight: 500; color: rgba(255, 255, 255, 0.4); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.timing .tline { margin-top: 6px; max-height: 96px; overflow: hidden; font-size: 39px; line-height: 48px; font-weight: 700; color: #fff; }
 .timing .tdetail { margin-top: 8px; font-size: 23px; font-weight: 500; color: rgba(255, 255, 255, 0.72); }
-.timing .tline { margin-top: 14px; height: 68px; overflow: hidden; font-size: 27px; line-height: 34px; font-style: italic; color: #fff; }
-.timing .tline.none { font-style: normal; color: rgba(255, 255, 255, 0.4); }
-.timing .tchoices { margin-top: 12px; }
+.timing .tbox.note .tdetail { color: #ef6f9b; }
+.timing .tchoices { margin-top: 18px; }
+.timing .tchoices + .tchoices, .timing .tbox.ear .tchoices { display: none; }
+.timing .tbox.ear .tchoices + .tchoices { display: block; }
 .timing .tchoice {
-    display: inline-block; margin: 0 10px; padding: 0 30px; height: 60px; line-height: 60px; border-radius: 30px;
+    display: inline-block; vertical-align: middle; margin: 0 8px; padding: 0 30px; height: 60px; line-height: 60px; border-radius: 30px;
     font-size: 24px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, 0.16);
 }
-/* icon centred on the text, not on the baseline */
-.timing .tchoice .ico { display: inline-block; vertical-align: middle; margin: -4px 10px 0 -4px; line-height: 0; }
-.timing .tchoice .ico svg { display: block; }
-.timing .tchoice span { vertical-align: middle; }
-.timing .tchoice.lit { background: #fff; color: #1c1c1e; }
+.timing .tchoice.round { position: relative; width: 60px; padding: 0; }
+.timing .tchoice.round .ico { position: absolute; left: 17px; top: 17px; line-height: 0; }
+.timing .tchoice.lit, .timing .tstep.lit { background: #fff; color: #1c1c1e; }
 .timing .thint { margin-top: 14px; font-size: 19px; font-weight: 500; color: rgba(255, 255, 255, 0.4); white-space: pre; }
-.timing .tbar {
-    position: absolute; left: 340px; width: 1240px; bottom: 56px; height: 116px; padding: 0 22px; box-sizing: border-box;
-    border-radius: 58px; display: -webkit-box; display: flex; -webkit-box-align: center; align-items: center;
-    background: rgba(28, 28, 34, 0.62); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14); opacity: 0.82;
-}
-.timing .tbar.on { opacity: 1; }
-.timing .tbar .tbtn {
-    height: 72px; line-height: 72px; padding: 0 28px; margin-right: 14px; border-radius: 36px; font-size: 22px; font-weight: 600;
-    color: #fff; background: rgba(255, 255, 255, 0.16); white-space: nowrap;
-}
-.timing .tbar .tbtn.round { position: relative; width: 72px; padding: 0; }
-.timing .tbar .tbtn.round .ico { position: absolute; left: 19px; top: 19px; margin: 0; }
-.timing .tbar .tbtn .ico svg { display: block; }
-.timing .tbar .tbtn .ico { vertical-align: middle; }
-.timing .tbar .tbtn span { margin-left: 8px; }
-.timing .tbar .tbtn.lit { background: #fff; color: #1c1c1e; }
-.timing .tclock { margin: 0 24px 0 8px; font-size: 22px; font-weight: 500; color: rgba(255, 255, 255, 0.72); white-space: nowrap; }
-.timing .ttrack { -webkit-box-flex: 1; flex: 1; height: 8px; margin-right: 24px; border-radius: 4px; background: rgba(255, 255, 255, 0.22); }
-.timing .tfill { height: 8px; border-radius: 4px; background: #fff; }
-/* the line's foot above the timing's playback row */
 .player.timed .skipbtn { visibility: hidden; }
-.player.timed .subs { -webkit-transform: translate3d(0, -130px, 0); transform: translate3d(0, -130px, 0); }
 
 /* ---- the browser version (body.web): what a mouse can press shows it, a back button on the pages */
 body.web .card, body.web .mrow, body.web .lrow, body.web .srcrow, body.web .button, body.web .gbutton, body.web .season,
 body.web .tab, body.web .key:not(.gap), body.web .suggestion, body.web .pcard, body.web .ochip, body.web .oround,
-body.web .tbtn, body.web .oback, body.web .skipbtn.on, body.web .nextcard, body.web .tchoice, body.web .webback,
+body.web .tbtn, body.web .oback, body.web .skipbtn.on, body.web .nextcard, body.web .tchoice, body.web .tstep, body.web .webback,
 body.web .turl, body.web .player .bar, body.web .nav .avatar, body.web .setup .sline { cursor: pointer; }
 body.web .lrow.inert { cursor: default; }
 body.web .mrow:not(.lit):hover, body.web .lrow:not(.lit):not(.inert):hover, body.web .srcrow:not(.lit):hover,
 body.web .suggestion:not(.lit):hover, body.web .key:not(.lit):not(.gap):hover, body.web .season:not(.lit):hover,
 body.web .tab:not(.lit):hover { background-color: rgba(255, 255, 255, 0.1); }
-body.web .button:not(.lit):hover, body.web .gbutton:not(.lit):hover, body.web .tchoice:not(.lit):hover,
+body.web .button:not(.lit):hover, body.web .gbutton:not(.lit):hover, body.web .tchoice:not(.lit):hover, body.web .tstep:not(.lit):hover,
 body.web .ochip:not(.lit):hover, body.web .oround:not(.lit):hover, body.web .tbtn:not(.lit):hover { background-color: rgba(255, 255, 255, 0.26); }
 body.web .card:hover .art { -webkit-filter: brightness(1.15); filter: brightness(1.15); }
 body.web .turl { text-decoration: underline; }
