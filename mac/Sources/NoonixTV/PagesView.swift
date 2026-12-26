@@ -72,7 +72,7 @@ struct LibraryPage: View {
                     ForEach(Array(GridModel.librarySections.enumerated()), id: \.offset) { i, s in
                         GlassButton(text: s == "history" ? L("History") : s == "files" ? L("On This Mac") : L("Watchlist"), primary: m.section == s,
                                     focused: active && m.head && m.headIndex == i, u: u)
-                            .onContinuousHover { phase in
+                            .mouseMoves { phase in
                                 if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.head { m.head = true }; if m.headIndex != i { m.headIndex = i } }
                             }
                             .onTap(.select) { m.pickSection(s) }
@@ -198,7 +198,7 @@ struct PosterGrid: View {
                      removal: model.counts && model === app.library ? app.removal(it) : nil)
                     .turnMark("card:" + it.id)
                     .contentShape(.rect)
-                    .onContinuousHover { phase in
+                    .mouseMoves { phase in
                         if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if model.head { model.head = false }; if model.index != i { model.index = i }; if app.page == .search, app.search.zone != "grid" { app.search.zone = "grid" } }
                     }
                     .onTapGesture { if !PageScroll.caught { model.index = i; model.activate(i, app: app) } }
@@ -513,7 +513,7 @@ struct SearchPage: View {
                             ForEach(Array(sugs.enumerated()), id: \.offset) { i, t in
                                 SearchChip(text: t, focused: !ime && active && s.zone == "chips" && s.chip == i, u: u, height: chipsH)
                                     .id(i)
-                                    .onContinuousHover { phase in
+                                    .mouseMoves { phase in
                                         if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if s.zone != "chips" { s.zone = "chips" }; if s.chip != i { s.chip = i } }
                                     }
                                     .onTapGesture { s.query = t; Platform.hideKeyboard() }
@@ -546,7 +546,7 @@ struct SearchPage: View {
                         SuggestionChip(text: t, focused: active && s.zone == "suggestions" && s.suggestion == i, u: u)
                             .frame(width: columnW, height: chipH)
                             .offset(x: columnX, y: sugY + titleH + 12 * u + CGFloat(i) * (chipH + 8 * u))
-                            .onContinuousHover { phase in
+                            .mouseMoves { phase in
                                 if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if s.zone != "suggestions" { s.zone = "suggestions" }; if s.suggestion != i { s.suggestion = i } }
                             }
                             .onTapGesture { s.query = t }
@@ -554,7 +554,7 @@ struct SearchPage: View {
                 }
                 KeyboardView(model: s.kb, u: ku, width: columnW, active: active && s.zone == "keys")
                     .offset(x: columnX, y: bottomY - kbH)
-                    .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if s.zone != "keys" { s.zone = "keys" } } }
+                    .mouseMoves { phase in if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if s.zone != "keys" { s.zone = "keys" } } }
             }
         }
         .frame(width: W, height: H, alignment: .topLeading)

@@ -35,6 +35,9 @@ enum Touch {
         pan.delaysTouchesBegan = false
         pan.delegate = handler
         w.addGestureRecognizer(pan)
+        let back = BackPan(target: handler, action: #selector(Handler.back(_:)))
+        back.delegate = handler
+        w.addGestureRecognizer(back)
         let pinch = UIPinchGestureRecognizer(target: handler, action: #selector(Handler.pinch(_:)))
         pinch.cancelsTouchesInView = false
         pinch.delaysTouchesBegan = false
@@ -58,19 +61,51 @@ enum Touch {
         w.addGestureRecognizer(down)
     }
 
-    enum Axis { case none, vertical, horizontal, back }
+    enum Axis { case none, vertical, horizontal }
 
     final class Handler: NSObject, UIGestureRecognizerDelegate {
         private var axis = Axis.none
         private var row: PageScroll?
         private var box: PageScroll?
         private var last = CGPoint.zero
-        private var fromEdge = false
         private var multi = false
         /// went down on the side rail: its own drag picks the tab, the page stays put
         private var onRail = false
 
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
+        // a swipe back is alone: what else had the finger lets go of it
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { !(g is BackPan) }
+        /// the rows and lists wait the few points it takes to tell (BackPan says no at once anywhere it can't start)
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy o: UIGestureRecognizer) -> Bool {
+            g is BackPan && o is UIPanGestureRecognizer && o.view is UIScrollView
+        }
+
+        /// a page over another follows the finger out (a title, a settings section, a row's list);
+        /// anything else with a back (sources, sheets) goes back once the swipe is long or quick enough
+        private var pulling = false
+        @objc func back(_ g: BackPan) {
+            MainActor.assumeIsolated {
+                let x = max(0, g.moved.x)
+                switch g.state {
+                case .began:
+                    TouchLog.note("back began at \(Int(g.from.x)),\(Int(g.from.y))")
+                    FingerDown.shared.at = nil
+                    pulling = AppModel.slides && (AppModel.current?.canPullBack == true || AppModel.current?.canPullLayer == true)
+                    if pulling { AppModel.current?.pull(x) }
+                case .changed:
+                    if pulling { AppModel.current?.pull(x) }
+                case .ended:
+                    if pulling, let app = AppModel.current {
+                        let go = (x > app.size.width * 0.35 && g.speed > -200) || g.speed > 600
+                        if go { Haptics.soft(0.45) }
+                        app.endPull(commit: go)
+                    } else if x > 80 || g.speed > 600 { Touch.back?() }
+                    pulling = false
+                default:
+                    if pulling { AppModel.current?.endPull(commit: false) }
+                    pulling = false
+                }
+            }
+        }
 
         @objc func pinch(_ g: UIPinchGestureRecognizer) {
             MainActor.assumeIsolated {
@@ -88,30 +123,19 @@ enum Touch {
                 switch g.state {
                 case .began:
                     axis = .none; row = nil; box = nil; last = .zero
-                    // the left edge (landscape too: the window's own pan, not a screen edge recognizer)
-                    fromEdge = g.location(in: v).x - t.x < 28
-                    onRail = RailState.shared.holds(CGPoint(x: g.location(in: v).x - t.x, y: g.location(in: v).y - t.y))
-                    TouchLog.note("pan began at \(Int(g.location(in: v).x - t.x)) fromEdge=\(fromEdge)")
+                    let from = CGPoint(x: g.location(in: v).x - t.x, y: g.location(in: v).y - t.y)
+                    onRail = RailState.shared.holds(from) || RailState.bar.holds(from)
+                    TouchLog.note("pan began at \(Int(from.x))")
                     Input.touched()
                 case .changed:
                     // two fingers are a pinch (the player), never a scroll
                     if g.numberOfTouches > 1 { multi = true }
-                    if multi || onRail { return }
-                    if axis == .back {
-                        if pulling { AppModel.current?.backDrag = max(0, t.x) }
-                        return
-                    }
+                    if multi || onRail || BackPan.busy { return }
                     if axis == .none {
                         guard hypot(t.x, t.y) > 10 else { return }
                         let start = CGPoint(x: g.location(in: v).x - t.x, y: g.location(in: v).y - t.y)
                         // the slop before deciding isn't a step: the page starts moving from here, no jump
                         last = t
-                        if fromEdge, t.x > abs(t.y) {
-                            axis = .back
-                            pulling = AppModel.slides && AppModel.current?.canPullBack == true
-                            if pulling { AppModel.current?.backDrag = max(0, t.x) }
-                            return
-                        }
                         if abs(t.x) > abs(t.y) {
                             axis = .horizontal
                             row = Touch.claimed
@@ -128,32 +152,85 @@ enum Touch {
                     case .vertical:
                         if let box, let u = AppModel.current?.u { box.wheel(d.y, precise: true, u: u) } else { _ = Input.wheel?(d.y) }
                     case .horizontal: if let row, let u = AppModel.current?.u { row.wheel(d.x, precise: true, u: u) }
-                    case .back, .none: break
+                    case .none: break
                     }
                 case .ended:
                     let vel = g.velocity(in: v)
                     switch multi || onRail ? Axis.none : axis {
                     case .vertical: if let box { box.fling(vel.y) } else { AppModel.current?.fling(vel.y) }
                     case .horizontal: row?.fling(vel.x)
-                    case .back:
-                        if pulling, let app = AppModel.current {
-                            let go = (t.x > app.size.width * 0.35 && vel.x > -200) || vel.x > 600
-                            if go { Haptics.soft(0.45) }
-                            app.endPull(commit: go)
-                        } else if t.x > 80 || vel.x > 600 { Touch.back?() }
                     case .none: break
                     }
-                    axis = .none; row = nil; box = nil; pulling = false; multi = false; onRail = false; Touch.claimed = nil; Touch.claimedV = nil
+                    axis = .none; row = nil; box = nil; multi = false; onRail = false; Touch.claimed = nil; Touch.claimedV = nil
                 default:
-                    if pulling { AppModel.current?.endPull(commit: false) }
-                    axis = .none; row = nil; box = nil; pulling = false; multi = false; onRail = false; Touch.claimed = nil; Touch.claimedV = nil
+                    axis = .none; row = nil; box = nil; multi = false; onRail = false; Touch.claimed = nil; Touch.claimedV = nil
                 }
             }
         }
+    }
 
-        /// a title page follows the finger from the left edge and the one under it slides back in;
-        /// anything else with a back (sources, sheets) goes back once the swipe is long or quick enough
-        private var pulling = false
+    /// the swipe back: a finger going right, from a strip along the left edge, or from anywhere on an upright
+    /// page over another where nothing under it can scroll back to the left. decided in a few points: a finger
+    /// going any other way ends it at once and the rows and lists have it
+    final class BackPan: UIGestureRecognizer {
+        /// one is still being told, or going
+        static var busy = false
+        private(set) var from = CGPoint.zero
+        private(set) var moved = CGPoint.zero
+        private(set) var speed: CGFloat = 0
+        private var edge = false
+        private var at: TimeInterval = 0
+        private weak var finger: UITouch?
+
+        private func fail() { state = .failed; Self.busy = false }
+
+        /// under the finger: a row scrolled away from its start (its own then), or a slider or a switch
+        private func taken(_ p: CGPoint) -> Bool {
+            var v = view?.hitTest(p, with: nil)
+            while let x = v {
+                if x is UIControl { return true }
+                if let s = x as? UIScrollView, s.contentSize.width > s.bounds.width + 1, s.contentOffset.x > 1 - s.adjustedContentInset.left { return true }
+                v = x.superview
+            }
+            return false
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard finger == nil, let t = touches.first, (event.allTouches?.count ?? 1) == 1 else {
+                if state == .possible { fail() }
+                return
+            }
+            let p = t.location(in: nil)
+            let app = AppModel.current
+            let free = app.map { $0.upright && ($0.canPullBack || $0.canPullLayer) } ?? false
+            // sideways the side rail starts right there: a narrow strip
+            edge = p.x < (app?.upright == true ? 44 : 28)
+            guard !RailState.shared.holds(p), !RailState.bar.holds(p), edge || free && !taken(p) else { fail(); return }
+            finger = t; from = p; moved = .zero; speed = 0; at = t.timestamp
+            Self.busy = true
+        }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard let t = finger, touches.contains(t) else { return }
+            let p = t.location(in: nil), was = moved
+            moved = CGPoint(x: p.x - from.x, y: p.y - from.y)
+            let dt = max(0.001, t.timestamp - at)
+            at = t.timestamp
+            speed = speed * 0.4 + (moved.x - was.x) / dt * 0.6
+            if state != .possible { state = .changed; return }
+            guard hypot(moved.x, moved.y) >= 8 else { return }
+            // from the edge half sideways will do, elsewhere it has to mean it
+            if moved.x > abs(moved.y) * (edge ? 1 : 1.7) { state = .began } else { fail() }
+        }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard let t = finger, touches.contains(t) else { return }
+            // held still before the lift: no throw
+            if t.timestamp - at > 0.08 { speed = 0 }
+            if state == .possible { fail() } else { state = .ended }
+        }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+            if state == .possible { fail() } else { state = .cancelled }
+        }
+        override func reset() { super.reset(); finger = nil; Self.busy = false }
     }
 
     /// any finger down: the pointer takes over (before a tap lands); where it rests is pressed

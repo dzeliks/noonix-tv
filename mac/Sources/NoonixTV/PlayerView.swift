@@ -1310,7 +1310,7 @@ struct MatchSheet: View {
                 .frame(maxWidth: .infinity, minHeight: (Theme.touch ? 90 : 108) * u, alignment: .leading)
                 .rowGlass(foc, radius: 24 * u)
                 .contentShape(.rect)
-                .onContinuousHover { phase in if case .active = phase, Input.hoverLive, model.index != i { model.index = i } }
+                .mouseMoves { phase in if case .active = phase, Input.hoverLive, model.index != i { model.index = i } }
                 .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
                 .onTapGesture { osd.choose(l.id) }
                 #if os(iOS)
@@ -1863,7 +1863,7 @@ struct OsdView: View {
     private func rowButton(_ b: Osd.Button, text: String, icon: String, focused: Bool) -> some View {
         GlassButton(text: text, icon: icon, focused: focused, u: u)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("osd")) } action: { osd.buttonFrames[b] = $0 }
-            .onContinuousHover { phase in
+            .mouseMoves { phase in
                 if case .active = phase {
                     if osd.hover != b { osd.hover = b }
                     if Input.pointerLive { osd.point(b) }
@@ -1932,7 +1932,7 @@ private struct TransportKey: View {
     var small = false
     let u: CGFloat
     @State private var box = PressRect()
-    private var down: Bool { FingerDown.on(box.r) }
+    private var down: Bool { box.down }
 
     var body: some View {
         // touch: play is the white one, the others light while pressed
@@ -1946,7 +1946,7 @@ private struct TransportKey: View {
             .background { Circle().fill(foc ? Color.white : .clear).scaleEffect(foc ? 1.1 : 1) }
             .animation(Theme.lift, value: foc)
             .contentShape(.circle)
-            .onContinuousHover { phase in
+            .mouseMoves { phase in
                 if case .active = phase {
                     if osd.hover != b { osd.hover = b }
                     if Input.pointerLive { osd.point(b) }
@@ -2140,7 +2140,7 @@ struct SeekBar: View {
             }
             .contentShape(.rect.inset(by: -24 * u))
             #if !os(tvOS)
-            .onContinuousHover { phase in
+            .mouseMoves { phase in
                 if case .active(let at) = phase { hoverX = at.x } else { hoverX = nil }
                 let left = Theme.mouse && hoverX.map { $0 < 520 * u } == true
                 if osd.tipLeft != left { osd.tipLeft = left }
@@ -2252,7 +2252,8 @@ struct TrackPicker: View {
             : min(size.width - m - Theme.rightMargin(u), max(g.w > 0 ? g.w : 470 * u, osd.picker == "sub" ? 760 * u : 0))
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                VStack(spacing: 0) {
+                // lazy: every subtitle found is a line, in every language
+                LazyVStack(spacing: 0) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
                         if l.header {
                             Text(l.label)
@@ -2266,7 +2267,7 @@ struct TrackPicker: View {
                             SettingsRow(line: SettingsModel.Line(label: l.label, detail: l.detail, value: value, dim: l.dim),
                                         focused: osd.pickerIndex == i, u: u, grow: 1, dot: l.selected)
                                 .id(i)
-                                .onContinuousHover { phase in if case .active = phase, Input.hoverLive, osd.pickerIndex != i { osd.pickerIndex = i } }
+                                .mouseMoves { phase in if case .active = phase, Input.hoverLive, osd.pickerIndex != i { osd.pickerIndex = i } }
                                 .onTap(.select) { osd.pickerIndex = i; osd.pick(i) }
                         }
                     }

@@ -185,14 +185,29 @@ final class DetailsModel: Identifiable {
         // no web view on apple tv: a qr code, the phone plays it
         app?.site = SiteCardModel(url: s, title: details?.item.title ?? item.title ?? L("Trailer"))
         #else
+        #if os(iOS)
+        // youtube's own app where there is one (then nothing here hears it end), else the player here
+        if let id = URLComponents(string: s)?.queryItems?.first(where: { $0.name == "v" })?.value,
+           let yt = URL(string: "youtube://www.youtube.com/watch?v=" + id) {
+            UIApplication.shared.open(yt) { [weak self] ok in
+                MainActor.assumeIsolated { if !ok { self?.embedHere(s) } }
+            }
+            return
+        }
+        #endif
+        embedHere(s)
+        #endif
+    }
+    #if !os(tvOS)
+    private func embedHere(_ s: String) {
         if TrailerEmbed.on, TrailerEmbed.url(s) != nil {
             thenFirst = trailerFirst && !infoOpen
             withAnimation(.easeOut(duration: 0.2)) { trailerOn = true }
             return
         }
         if let url = URL(string: s) { Platform.open(url) }
-        #endif
     }
+    #endif
     /// back ends it, the rest goes to its player
     func trailerKey(_ k: Key) {
         if k == .back || k == .stop { closeTrailer(); return }
@@ -624,7 +639,7 @@ struct DetailsView: View {
                     // tight: smaller buttons rather than the story moving up; a finger: play is the white one
                     GlassButton(text: a == .info && !infoWord ? "" : label(a), icon: icon(a), primary: a == .play && Theme.touch, focused: focused, u: u * (tight ? 0.85 : 1))
                         .opacity(a == .library && (!model.libraryReady || model.libraryBusy) ? 0.5 : 1)
-                        .onContinuousHover { phase in
+                        .mouseMoves { phase in
                             if case .active = phase, Input.hoverLive { if model.zone != .actions { model.zone = .actions }; if model.action != i { model.action = i } }
                         }
                         .onTap { model.zone = .actions; model.action = i; model.act(a) }
@@ -688,7 +703,7 @@ struct DetailsView: View {
                     .nxGlass(sel ? .tinted(.white.opacity(0.2)) : .regular, in: Capsule(), interactive: true)
                     #endif
                     .contentShape(.capsule)
-                    .onContinuousHover { phase in
+                    .mouseMoves { phase in
                         if case .active = phase, Input.hoverLive { if model.zone != .seasons { model.zone = .seasons }; if model.seasonIndex != i { model.seasonIndex = i } }
                     }
                     .hover { inside in overSeason = inside ? i : overSeason == i ? nil : overSeason }
@@ -891,7 +906,7 @@ struct GlassButton: View {
 
     /// a finger down on it (reset when a scroll takes the touch)
     @State private var box = PressRect()
-    private var down: Bool { FingerDown.on(box.r) }
+    private var down: Bool { box.down }
 
     @State private var over = false
     /// a finger: the main button is the white one, the rest light while pressed; the mouse: the one under it,
@@ -981,7 +996,7 @@ struct RoundButton: View {
 
     var body: some View {
         // under the mouse while it's the one in use (a key leaves it unlit, qml Theme.hover); a finger: while down
-        let down = Theme.touch && FingerDown.on(box.r)
+        let down = Theme.touch && box.down
         let white = (hover && Theme.mouse) || lit || down
         let glyph = 26 * size / 64 * u
         Image(systemName: icon)
@@ -1002,7 +1017,7 @@ struct RoundButton: View {
             .contentShape(.circle)
             .shadow(color: .black.opacity(white ? 0.5 : 0), radius: 18 * size / 76 * u, y: 14 * size / 76 * u)
             .animation(Theme.hoverEase, value: white)
-            .onContinuousHover { phase in
+            .mouseMoves { phase in
                 if case .active = phase { hover = true } else { hover = false }
             }
             .onTap(perform: action)

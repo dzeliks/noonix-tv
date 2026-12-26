@@ -540,7 +540,7 @@ struct ExtensionSheetView: View {
                                     focused: model.button == i, u: u, flat: true)
                             .opacity(model.busy ? 0.5 : 1)
                             .contentShape(.capsule)
-                            .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.button != i { model.button = i } } }
+                            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.button != i { model.button = i } } }
                             .onTap { model.act(b.act, app: app) }
                     }
                 }

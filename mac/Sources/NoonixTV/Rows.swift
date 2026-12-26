@@ -19,7 +19,7 @@ struct Card: View {
     private var lifted: Bool { focused && (!PointerMode.shared.on || PointerMode.shared.onCard) }
     /// a finger resting on the cover: it sinks in a little, like a pressed button
     @State private var box = PressRect()
-    private var pressed: Bool { Theme.touch && FingerDown.on(box.r) }
+    private var pressed: Bool { Theme.touch && box.down }
 
     var wide: Bool { style != "poster" }
     var artW: CGFloat { wide ? 400 * u : posterW ?? 214 * u }
@@ -320,10 +320,17 @@ struct CardStrip: View {
                     }
                     .contentShape(.rect)
                     // one faded out at the edge doesn't take the pointer
-                    .onContinuousHover { phase in
+                    .mouseMoves { phase in
                         if case .active = phase, Input.hoverLive, i >= shownFrom { point(i) }
                     }
-                    .onTapGesture { if !PageScroll.caught { Dev.mark("tap"); point(i); activate(i) } }
+                    .onTapGesture {
+                        if PageScroll.caught { return }
+                        Dev.mark("tap")
+                        // a phone's episodes: a tap brings one to the left (the lit one), that one plays
+                        if snaps, Theme.touch, i != index { Haptics.select(); side.go(to: CGFloat(i) * step); return }
+                        point(i)
+                        activate(i)
+                    }
                     #if os(iOS)
                     // held: its options (android's long press)
                     .onLongPressGesture(minimumDuration: 0.45) {
@@ -502,7 +509,7 @@ private struct StripBar: View {
             }
             .frame(height: g.size.height)
             .contentShape(.rect)
-            .onContinuousHover { phase in
+            .mouseMoves { phase in
                 if case .active(let p) = phase { overThumb = p.x >= x && p.x <= x + thumbW } else { overThumb = false }
             }
             .gesture(DragGesture(minimumDistance: 0)

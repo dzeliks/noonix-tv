@@ -178,11 +178,25 @@ final class Launch: NSObject, UIApplicationDelegate {
         let m: UIInterfaceOrientationMask = free ? Launch.free : .landscape
         guard m != mask else { return }
         mask = m
-        for s in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+        for s in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) where s.session.role == .windowApplication {
             s.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-            if !free { s.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) }
-            else if Upright.start, !turned { s.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
+            if !free {
+                cameUp = s.effectiveGeometry.interfaceOrientation.isPortrait
+                s.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))
+            } else if !big, !turned { stand(s) }
         }
+    }
+    /// the phone was upright when the video turned it
+    private static var cameUp = false
+    /// after a video: upright again when the phone is (lying flat it says neither: the way it was before).
+    /// the wider mask alone doesn't turn it back, and a turn asked for while another is still going is
+    /// dropped by the system: asked again until it stands
+    private static func stand(_ s: UIWindowScene, tries: Int = 8) {
+        let d = UIDevice.current.orientation
+        guard mask == free, Upright.start || (d.isPortrait || !d.isLandscape && cameUp), !s.effectiveGeometry.interfaceOrientation.isPortrait || tries == 8 else { return }
+        s.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+        guard tries > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { stand(s, tries: tries - 1) }
     }
     #endif
 }

@@ -191,7 +191,7 @@ struct ChoicesView: View {
                     // 32 + 28 = the panel's 60: the corners round each other
                     .rowGlass(foc, radius: 32 * u)
                     .contentShape(.rect)
-                    .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
+                    .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
                     .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
                     .onTapGesture { model.choose(i, app: app) }
                     .id(i)
@@ -289,12 +289,12 @@ struct BindSheetView: View {
                 HStack(spacing: 20 * u) {
                     GlassButton(text: L("Back"), icon: "arrow.left", focused: model.zone == 1 && model.choice == 0, u: u, flat: true)
                         .contentShape(.capsule)
-                        .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.zone != 1 { model.zone = 1 }; if model.choice != 0 { model.choice = 0 } } }
+                        .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.zone != 1 { model.zone = 1 }; if model.choice != 0 { model.choice = 0 } } }
                         .onTap { model.close(app: app) }
                     GlassButton(text: L("Clear Slot %1", model.slot + 1), focused: model.zone == 1 && model.choice == 1, u: u, flat: true)
                         .contentShape(.capsule)
                         .opacity(model.bound.indices.contains(model.slot) ? 1 : 0.45)
-                        .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.zone != 1 { model.zone = 1 }; if model.choice != 1 { model.choice = 1 } } }
+                        .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.zone != 1 { model.zone = 1 }; if model.choice != 1 { model.choice = 1 } } }
                         .onTap { model.clearSlot(app: app) }
                 }
                 .padding(.top, 30 * u)
@@ -324,7 +324,7 @@ struct BindSheetView: View {
             if wait { RoundedRectangle(cornerRadius: 28 * u).stroke(Theme.cached, lineWidth: 4 * u) }
         }
         .contentShape(.rect)
-        .onContinuousHover { phase in
+        .mouseMoves { phase in
             if case .active = phase, Input.hoverLive, model.waiting < 0 { if model.zone != 0 { model.zone = 0 }; if model.slot != i { model.slot = i } }
         }
         .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
@@ -623,11 +623,11 @@ struct SpeedCheckView: View {
                     GlassButton(text: live ? L("Skip") : L("Run Again"), focused: model.choice == 0, u: u, flat: true)
                         .contentShape(.capsule)
                         .opacity(model.running && !live ? 0.45 : 1)
-                        .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.choice != 0 { model.choice = 0 } } }
+                        .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.choice != 0 { model.choice = 0 } } }
                         .onTap { model.left(app: app) }
                     GlassButton(text: L("Done"), primary: true, focused: model.choice == 1, u: u, flat: true)
                         .contentShape(.capsule)
-                        .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.choice != 1 { model.choice = 1 } } }
+                        .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.choice != 1 { model.choice = 1 } } }
                         .onTap { app.speed = nil }
                 }
                 .padding(.top, 44 * u)

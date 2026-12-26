@@ -79,6 +79,9 @@ final class RowModel: Identifiable {
     var fetching = false
     @ObservationIgnored private var page = 1
     @ObservationIgnored var pages = false
+    /// upright: where its covers and its name are on screen (they fly to the list from there, UprightList)
+    @ObservationIgnored var places: [String: CGRect] = [:]
+    @ObservationIgnored var titlePlace = CGRect.zero
 
     func load(force: Bool = false) async {
         guard !loaded || force else { return }
@@ -260,6 +263,9 @@ final class AppModel {
     let flow = SourcesFlow()
     /// the launch splash until it has played (off with NOONIX_SPLASH=0)
     var splash: SplashModel? = SplashModel.enabled ? SplashModel() : nil
+    /// no splash (fast intro on an iphone or ipad): the launch screen's black stays until it's known whether
+    /// home or who's watching comes first
+    var waiting = Platform.ios && !Platform.tv && !SplashModel.enabled
     /// the match tip's focused button while it's up (0 ok, 1 don't show again)
     var tipChoice: Int?
     var matchTipOff = true
@@ -301,12 +307,54 @@ final class AppModel {
     static let slides = !Platform.tv
     /// a title page can be pulled back now: on top, nothing over it
     var canPullBack: Bool {
-        !detailStack.isEmpty && sources == nil && !playing && finder == nil && menu == nil && picker == nil
+        guard let d = detailStack.last, !d.trailerOn, !d.infoOpen else { return false }
+        return sources == nil && !playing && finder == nil && menu == nil && picker == nil
             && setup == nil && choices == nil && confirm == nil
+    }
+    /// upright: a page over the tab's own (a settings section, a row opened as a list)
+    var layerUp: Bool { upright && detailStack.isEmpty && (listed.map { !$0.closing } ?? false || page == .settings && settings.opened) }
+    var canPullLayer: Bool { layerUp && !pageCovered && !entry.isOpen && splash == nil }
+    /// how far it's pulled out to the right
+    var layerDrag: CGFloat = 0
+    /// a row opened as a list (UprightList)
+    var listed: ListedModel?
+    /// a finger pulls whichever is on top
+    func pull(_ x: CGFloat) { if canPullLayer { layerDrag = x } else { backDrag = x } }
+    /// a row as a list: made with its covers where they are in the row, then they go to their places
+    func openList(_ r: RowModel) {
+        guard listed == nil else { return }
+        Haptics.select()
+        let l = ListedModel(r)
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { layerDrag = 0; listed = l }
+        Task { @MainActor in
+            // after the frame that made it
+            try? await Task.sleep(for: .milliseconds(1))
+            withAnimation(ListedModel.spring) { l.out = 1 }
+        }
+    }
+    func closeLayer() {
+        if let l = listed { l.close(app: self); return }
+        withAnimation(.smooth(duration: 0.32)) { settings.opened = false }
     }
     /// the pull let go: far or fast enough finishes the slide out and goes back, else it springs home
     func endPull(commit: Bool) {
         let W = size.width
+        if layerUp {
+            guard commit else {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { layerDrag = 0 }
+                return
+            }
+            // the row's covers go back to their places, a settings section goes out to the right
+            if let l = listed { l.close(app: self); return }
+            withAnimation(.easeOut(duration: 0.2)) { layerDrag = W } completion: { [weak self] in
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { self?.settings.opened = false; self?.settings.inPage = false; self?.layerDrag = 0 }
+            }
+            return
+        }
         guard commit else {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { backDrag = 0 }
             return
@@ -405,6 +453,7 @@ final class AppModel {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             self?.splash?.play()
+            self?.waiting = false
         }
         // the private build's own sources (nothing in this one), and new files in the library folders
         Task {
@@ -521,7 +570,14 @@ final class AppModel {
         }
         await loadProfiles()
         // set up before, and not signing in on its own: who's watching first (qml prepareLaunch)
-        if setup == nil, !autoLogin || profiles?.profiles.isEmpty != false { openPicker() }
+        let asks = setup == nil && (!autoLogin || profiles?.profiles.isEmpty != false)
+        if waiting {
+            // who's watching (or setup, or a word on what's wrong) is just there; home fades in
+            var t = Transaction()
+            t.disablesAnimations = asks || setup != nil || dataError != nil
+            t.animation = t.disablesAnimations ? nil : .easeOut(duration: 0.2)
+            withTransaction(t) { if asks { openPicker() }; waiting = false }
+        } else if asks { openPicker() }
         if setup != nil || picker != nil { splash?.play() }
         await rails[.home]?.load()
         splash?.play()
@@ -890,6 +946,7 @@ final class AppModel {
 
     func choose(_ p: Page) {
         built.insert(p)
+        if p != page { listed = nil; layerDrag = 0 }
         page = p
         navIndex = Page.allCases.firstIndex(of: p) ?? 1
         switch p {
@@ -933,8 +990,8 @@ final class AppModel {
         if let d = detailStack.last, d.trailerOn { d.closeTrailer(); return }
         if let d = detailStack.last, d.infoOpen { d.closeInfo(); return }
         finishPop()
-        // upright: a settings section goes back to the list
-        if detailStack.isEmpty, upright, page == .settings, settings.opened { withAnimation(.smooth(duration: 0.3)) { settings.opened = false }; return }
+        // upright: a settings section goes back to the list, a row's list to its row
+        if layerUp { closeLayer(); return }
         guard !detailStack.isEmpty else { navFocused = true; return }
         guard AppModel.slides, !entering else { pop(); return }
         // out it slides first, then it goes (taking it apart costs frames too, off screen they don't show)
@@ -1349,6 +1406,7 @@ final class AppModel {
             d.key(k)
             return true
         }
+        if k == .back, layerUp { back(); return true }
         if navFocused { return navKey(k) }
         return pageKey(k)
     }

@@ -627,11 +627,11 @@ struct SetupView: View {
         HStack(spacing: 24 * u) {
             GlassButton(text: nextLabel,
                         primary: true, focused: model.onButtons && model.button == 0, u: u, flat: true)
-                .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if !model.onButtons { model.onButtons = true }; if model.button != 0 { model.button = 0 } } }
+                .mouseMoves { phase in if case .active = phase, Input.hoverLive { if !model.onButtons { model.onButtons = true }; if model.button != 0 { model.button = 0 } } }
                 .onTap { model.next(app: app) }
             if model.step > 0 {
                 GlassButton(text: L("Back"), focused: model.onButtons && model.button == 1, u: u, flat: true)
-                    .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if !model.onButtons { model.onButtons = true }; if model.button != 1 { model.button = 1 } } }
+                    .mouseMoves { phase in if case .active = phase, Input.hoverLive { if !model.onButtons { model.onButtons = true }; if model.button != 1 { model.button = 1 } } }
                     .onTap { model.back(app: app) }
             }
         }
@@ -647,7 +647,7 @@ struct SetupView: View {
                         .frame(maxWidth: .infinity, minHeight: 76 * u, alignment: .bottomLeading)
                 } else {
                     SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1, inert: l.act.isEmpty && !l.checkable)
-                        .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.onButtons { model.onButtons = false }; if model.index != i { model.index = i } } }
+                        .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.onButtons { model.onButtons = false }; if model.index != i { model.index = i } } }
                         .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { model.onButtons = false; model.index = i; model.run(l, app: app) }
                 }
             }

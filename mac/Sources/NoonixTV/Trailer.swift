@@ -128,13 +128,16 @@ struct TrailerLayer: View {
     /// played to its end
     var ended: () -> Void = {}
     var body: some View {
+        // upright the clock and the camera are over it
+        let upright = AppModel.current?.upright == true
+        let top = upright ? max(Theme.safeTop, 20) : WindowState.shared.belowLights(40 * u)
         ZStack(alignment: .topLeading) {
             Color.black
             TrailerWeb(embed: embed, ended: ended)
-                .padding(.top, 140 * u)
-                .padding(.bottom, 40 * u)
-            RoundButton(icon: "chevron.left", u: u, size: 72, lit: false) { close() }
-                .offset(x: margin, y: WindowState.shared.belowLights(40 * u))
+                .padding(.top, upright ? top + 56 : 140 * u)
+                .padding(.bottom, upright ? max(Theme.safeBottom, 16) : 40 * u)
+            RoundButton(icon: "chevron.left", u: u, size: upright ? 88 : 72, lit: false) { close() }
+                .offset(x: margin, y: top)
         }
         .ignoresSafeArea()
     }

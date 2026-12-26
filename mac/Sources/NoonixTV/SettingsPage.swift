@@ -110,8 +110,10 @@ final class SettingsModel {
         return langSnap!
     }
     var shown = SettingsModel.first
-    /// what search looks for; while its card is up the typed text filters live
+    /// what search looks for (SettingsField); a remote's card filters live too
     var query = ""
+    /// the mac's field: bumped, it takes the keys
+    var fieldFocus = 0
     var searching = false
     @ObservationIgnored private var swapTask: Task<Void, Never>?
     var inPage = false
@@ -239,9 +241,8 @@ final class SettingsModel {
     /// every section's lines whose words hold all the typed ones, under their section's name
     func searchLines(app: AppModel) -> [Line] {
         let q = (searching && app.entry.isOpen ? app.entry.text : query).trimmingCharacters(in: .whitespaces)
-        var out = [Line(label: q.isEmpty ? L("Search settings") : "“\(q)”", detail: L("Find a setting by its name or what it does"),
-                        value: q.isEmpty ? "›" : L("Change"), act: "search")]
-        guard !q.isEmpty else { return out }
+        guard !q.isEmpty else { return [Line(label: L("Find a setting by its name or what it does"), header: true)] }
+        var out: [Line] = []
         let words = Self.fold(q).split(separator: " ").map(String.init)
         var found = 0
         for sec in Self.sections where sec.id != "search" {
@@ -260,16 +261,22 @@ final class SettingsModel {
         return out
     }
 
+    /// typed and entered: the focus on the first thing found
+    func enterResults(app: AppModel) {
+        let ls = lines(app: app)
+        guard let i = ls.firstIndex(where: { !$0.header && !$0.act.isEmpty }) else { return }
+        index = i
+        inPage = true
+    }
+
+    /// a remote or a pad: the glass keyboard's card (anything else types into the field itself)
     func openSearch(app: AppModel) {
         searching = true
         app.entry.open(title: L("Search settings"), placeholder: L("A setting"), text: query, allowEmpty: true, after: { [weak self] v in
             guard let self else { return }
             query = v
             searching = false
-            // the focus on the first thing found
-            let ls = lines(app: app)
-            index = ls.indices.dropFirst().first { !ls[$0].header && !ls[$0].act.isEmpty } ?? 0
-            inPage = true
+            enterResults(app: app)
         })
         app.entry.cancelled = { [weak self] in self?.searching = false }
     }
@@ -451,6 +458,7 @@ final class SettingsModel {
                 out.append(Line(label: L("Updates"), detail: det, value: u["available"] as? Bool == true ? L("Open") : L("Check"), act: "update"))
             }
             out.append(Line(label: L("What's new"), detail: L("The release notes for %1", version), value: "›", act: "whatsnew"))
+            out.append(Line(label: L("Show what's new after an update"), checkable: true, checked: on("notes_auto"), act: "app:notes_auto"))
             out.append(Line(label: L("Run setup again"), detail: L("Language, profiles, Trakt, sources, picture quality, subtitles"), value: "›", act: "setup-again"))
             out.append(Line(label: L("License"), detail: L("Free software under the GNU GPL 3.0 or later. Source: github.com/dzeliks/noonix-tv")))
             out.append(Line(label: L("Terms"), detail: L("A player for your own videos and the sources you add; you answer for what you watch. github.com/dzeliks/noonix-tv › TERMS.md")))
@@ -470,7 +478,6 @@ final class SettingsModel {
 
     func run(_ l: Line, app: AppModel) {
         let a = l.act
-        if a == "search" { openSearch(app: app); return }
         if app.flow.run(a, app: app) { return }
         if a.hasPrefix("patterns:") {
             let which = String(a.dropFirst(9))
@@ -706,7 +713,10 @@ final class SettingsModel {
                 swapTask?.cancel()
                 showNow()
                 // search: straight to typing
-                if k == .ok, Self.sections[section].id == "search" { openSearch(app: app); return true }
+                if k == .ok, Self.sections[section].id == "search" {
+                    if InputMode.pick() == "osk" { openSearch(app: app) } else { fieldFocus += 1 }
+                    return true
+                }
                 if let i = lines(app: app).firstIndex(where: { !$0.header }) { index = i; inPage = true }
             case .back: return false
             default: break
@@ -752,33 +762,38 @@ struct SettingsPage: View {
         let rightM = Theme.rightMargin(u), avail = W - margin - rightM
         let listW = min(420 * u, max(170, avail * 0.38)), gap = min(80 * u, avail * 0.06)
         let pageX = margin + listW + gap
+        // the search field: over the sections, on a phone under them (over its keyboard while it's up)
+        let below = Platform.phone, fieldH = below ? 42 : 68 * u
+        let kb = min(H, app.keyboardTop), top = Theme.top(200, u)
+        let fieldY = below ? kb - fieldH - (kb < H ? 8 : max(Theme.safeBottom, 14)) : top
+        let listY = below ? top : top + fieldH + 18 * u
         ZStack(alignment: .topLeading) {
             Wallpaper()
             // a short screen (a phone): the sections scroll too
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     VStack(spacing: 8 * u) {
-                        ForEach(Array(SettingsModel.sections.enumerated()), id: \.offset) { i, s in
+                        ForEach(Array(SettingsModel.sections.enumerated().dropFirst()), id: \.offset) { i, s in
                             SettingsRow(line: .init(label: s.name, value: "›"), focused: active && !m.inPage && m.section == i && (!Theme.mouse || overMenu), u: u)
                                 // the open section keeps a quiet fill under the white (an ipad sidebar's): a finger
                                 // sees no focus, and the mouse off the list still sees which one is open
                                 .background {
-                                    if Theme.touch || Theme.mouse, m.section == i, s.id != "search" {
+                                    if Theme.touch || Theme.mouse, m.section == i {
                                         RoundedRectangle(cornerRadius: 24 * u).fill(Color.white.opacity(0.12))
                                     }
                                 }
                                 .opacity(Theme.touch || m.section == i || (Theme.mouse ? overMenu : active && !m.inPage) ? 1 : 0.5)
                                 .animation(Theme.hoverEase, value: overMenu)
-                                .onContinuousHover { phase in
+                                .mouseMoves { phase in
                                     if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if m.inPage { m.inPage = false }; if m.section != i { m.section = i } }
                                 }
                                 .contentShape(.rect)
-                                .onTap(m.section != i || s.id == "search" ? .select : nil) {
+                                .onTap(m.section != i ? .select : nil) {
+                                    Platform.hideKeyboard()
                                     if app.navFocused { app.navFocused = false }
                                     m.inPage = false
                                     m.section = i
                                     m.showNow()
-                                    if s.id == "search" { m.openSearch(app: app) }
                                 }
                                 .id(i)
                         }
@@ -793,12 +808,17 @@ struct SettingsPage: View {
                 .onChange(of: m.section) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(m.section, anchor: .center) } } }
                 .hover { overMenu = $0 }
             }
-            .frame(width: listW + 48 * u, height: H - Theme.top(200, u))
-            .offset(x: margin - 24 * u, y: Theme.top(200, u))
+            .frame(width: listW + 48 * u, height: max(0, (below ? fieldY - 8 : H) - listY))
+            .offset(x: margin - 24 * u, y: listY)
+
+            SettingsField(u: u, height: fieldH, size: below ? 16 : 26 * u, lit: active && !m.inPage && m.section == 0)
+                .frame(width: listW)
+                .offset(x: margin, y: fieldY)
 
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    VStack(spacing: 6 * u) {
+                    // lazy: each line in view costs a finger landing anywhere a little time (the hit test walks them all)
+                    LazyVStack(spacing: 6 * u) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
                             Group {
                                 if l.header {
@@ -806,14 +826,14 @@ struct SettingsPage: View {
                                     SettingsHeader(text: l.label, height: (i == 0 ? 52 : 90) * u, u: u)
                                 } else if l.kind == "brand" {
                                     BrandRow(version: l.value, focused: active && m.inPage && m.index == i, u: u)
-                                        .onContinuousHover { phase in
+                                        .mouseMoves { phase in
                                             if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.inPage { m.inPage = true }; if m.index != i { m.index = i } }
                                         }
                                         .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.inPage = true; m.index = i; m.run(l, app: app) }
                                 } else {
                                     SettingsRow(line: l, focused: active && m.inPage && m.index == i, u: u, inert: l.act.isEmpty && !l.checkable,
                                                 slid: { m.inPage = true; m.index = i; m.slide(l, $0, app: app) })
-                                        .onContinuousHover { phase in
+                                        .mouseMoves { phase in
                                             if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.inPage { m.inPage = true }; if m.index != i { m.index = i } }
                                         }
                                         .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.inPage = true; m.index = i; m.run(l, app: app) }
@@ -830,7 +850,7 @@ struct SettingsPage: View {
                 .onChange(of: m.index) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(m.index, anchor: .center) } } }
                 .onChange(of: m.shown) { proxy.scrollTo(0, anchor: .top) }
             }
-            .frame(width: W - pageX - rightM + 48 * u, height: H - Theme.top(200, u))
+            .frame(width: W - pageX - rightM + 48 * u, height: kb - top)
             .offset(x: pageX - 24 * u, y: Theme.top(200, u))
             .opacity(m.pageOpacity)
         }
@@ -847,6 +867,72 @@ struct SettingsPage: View {
         }
         // the next visit starts at the top, like a fresh page
         .onDisappear { if app.page != .settings { m.reset() } }
+    }
+}
+
+/// settings' search field: typed in place, its finds are the page beside it (upright: under the header).
+/// a remote or a pad presses it for the glass keyboard's card
+struct SettingsField: View {
+    @Environment(AppModel.self) private var app
+    let u: CGFloat
+    let height: CGFloat
+    let size: CGFloat
+    /// the keys are on it
+    var lit = false
+    #if os(iOS)
+    @FocusState private var on: Bool
+    #else
+    private let on = false
+    #endif
+
+    var body: some View {
+        @Bindable var m = app.settings
+        HStack(spacing: size * 0.5) {
+            Image(systemName: "magnifyingglass").font(.system(size: size * 0.9, weight: .semibold)).foregroundStyle(Theme.fg2)
+            #if os(iOS)
+            TextField(L("Search settings"), text: $m.query)
+                .focused($on)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .font(.system(size: size))
+                .foregroundStyle(Theme.fg)
+                .onChange(of: on) {
+                    app.navFocused = false
+                    m.inPage = false
+                    if on { m.section = 0; m.showNow() } else if m.query.isEmpty, m.section == 0 { m.section = SettingsModel.first; m.showNow() }
+                }
+            #elseif os(macOS)
+            EditLine(text: m.query, placeholder: L("Search settings"), size: size, focus: m.fieldFocus, holds: lit && app.menu == nil,
+                     edited: { m.query = $0 },
+                     done: { m.enterResults(app: app) },
+                     focused: { on in if on { app.navFocused = false; m.inPage = false; if m.section != 0 { m.section = 0 }; m.showNow() } })
+            #else
+            Text(m.query.isEmpty ? L("Search settings") : m.query).font(.system(size: size, weight: .medium)).lineLimit(1)
+                .foregroundStyle(m.query.isEmpty ? Theme.fg2 : Theme.fg)
+            #endif
+            Spacer(minLength: 0)
+            if !m.query.isEmpty, !Platform.tv {
+                Image(systemName: "xmark.circle.fill").font(.system(size: size * 0.95)).foregroundStyle(Theme.fg2)
+                    .frame(width: height * 0.8, height: height)
+                    .contentShape(.rect)
+                    .onTap { m.query = ""; m.inPage = false }
+            }
+        }
+        .padding(.leading, height * 0.36)
+        .padding(.trailing, m.query.isEmpty ? height * 0.36 : height * 0.08)
+        .frame(height: height)
+        .background {
+            let hot = lit || on
+            Capsule().fill(Color.white.opacity(hot ? 0.15 : 0.1))
+                .overlay { Capsule().stroke(Color.white.opacity(hot ? 0.32 : 0.14), lineWidth: max(1, 1.5 * u)) }
+        }
+        .contentShape(.capsule)
+        #if os(iOS)
+        .onTapGesture { on = true }
+        #elseif os(macOS)
+        .onTapGesture { app.navFocused = false; m.inPage = false; m.section = 0; m.showNow(); m.fieldFocus += 1 }
+        #endif
     }
 }
 
@@ -869,7 +955,7 @@ struct BrandRow: View {
     let focused: Bool
     /// a finger down on it (reset when a scroll takes the touch)
     @State private var box = PressRect()
-    private var down: Bool { FingerDown.on(box.r) }
+    private var down: Bool { box.down }
     @State private var over = false
     /// a finger sees no focus, only the press (qml foc); the mouse only while it's on it
     private var lit: Bool { Theme.touch ? down : Theme.lit(focused, over) }
@@ -926,7 +1012,7 @@ struct SettingsRow: View {
     let focused: Bool
     /// a finger down on it (reset when a scroll takes the touch)
     @State private var box = PressRect()
-    private var down: Bool { FingerDown.on(box.r) }
+    private var down: Bool { box.down }
     @State private var over = false
     /// a finger sees no focus, only the press (qml foc); the mouse only while it's on it
     private var lit: Bool { inert && PointerMode.shared.on ? false : Theme.touch ? down : Theme.lit(focused, over) }

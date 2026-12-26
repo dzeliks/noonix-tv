@@ -23,16 +23,32 @@ enum Typed { case text(String), erase, submit }
 /// the mouse is what's in use (observed: the rows' page arrows come and go with it)
 /// a finger resting on the screen (ios): what's under it shows pressed. no gesture, so the views'
 /// own taps stay free; a finger that moves (a scroll) presses nothing
-@MainActor @Observable
+@MainActor
 final class FingerDown {
     static let shared = FingerDown()
-    var at: CGPoint?
-    static func on(_ r: CGRect) -> Bool { shared.at.map { r.contains($0) } ?? false }
+    private let boxes = NSHashTable<PressRect>.weakObjects()
+    /// each view hears only of its own press: read by all of them, one finger drew every line of a list and
+    /// every card of the pages behind it again as it landed, moved and lifted, before a scroll could start
+    var at: CGPoint? {
+        didSet {
+            guard at != oldValue else { return }
+            for b in boxes.allObjects {
+                let on = at.map { b.r.contains($0) } ?? false
+                if b.down != on { b.down = on }
+            }
+        }
+    }
+    fileprivate func add(_ b: PressRect) { boxes.add(b) }
 }
 
-/// where a pressable view is on screen. not view state: it moves with every frame of a slide or a
-/// scroll, and as state it made every card on the page draw again each frame (it's only read when a finger lands)
-final class PressRect { var r = CGRect.zero }
+/// where a pressable view is on screen, and whether a finger rests on it. the place isn't view state: it moves
+/// with every frame of a slide or a scroll, and as state it made every card on the page draw again each frame
+@MainActor @Observable
+final class PressRect {
+    @ObservationIgnored var r = CGRect.zero { didSet { if !known { known = true; FingerDown.shared.add(self) } } }
+    @ObservationIgnored private var known = false
+    fileprivate(set) var down = false
+}
 
 /// dev (NOONIX_TOUCHLOG=1, set by a devicectl launch): what fingers did, into Documents/touch.log, to find
 /// out on a real phone what a simulator can't tap
@@ -127,7 +143,7 @@ extension View {
         }
     }
 
-    /// keeps `box` on the view's place on screen (FingerDown.on(box.r) = pressed)
+    /// keeps `box` on the view's place on screen (box.down = pressed)
     func pressBox(_ box: PressRect) -> some View {
         #if os(iOS)
         onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.r = $0 }
@@ -355,6 +371,11 @@ final class PageScroll {
     func settle() {
         guard snap > 0, let now = y else { return }
         spring(to: max(0, min(end, (now / snap).rounded() * snap)), from: 0)
+    }
+    /// a tapped card comes to the row's start, then landed
+    func go(to: CGFloat) {
+        if y == nil { y = start }
+        spring(to: max(0, min(end, to)), from: 0)
     }
     /// critically damped onto a card from speed v (no bounce, ~0.35 s whatever the way), then landed
     private func spring(to: CGFloat, from v: CGFloat) {

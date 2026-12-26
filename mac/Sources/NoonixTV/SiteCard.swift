@@ -137,7 +137,7 @@ struct SiteCardView: View {
                 HStack(spacing: 20 * u) {
                     ForEach(Array(model.buttons.enumerated()), id: \.offset) { i, b in
                         GlassButton(text: label(b), primary: i == 0, focused: model.index == i, u: u)
-                            .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
+                            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
                             .onTap { model.activate(i, app: app) }
                     }
                 }

@@ -231,7 +231,7 @@ struct SourcesView: View {
                 ForEach(Array(model.tabs.enumerated()), id: \.offset) { i, a in
                     AddonChip(addon: a, count: model.count(a), spin: model.addons.count > 1, on: model.only == a.name && model.addons.count > 1,
                               focused: model.zone == .chips && model.chip == i && (!PointerMode.shared.on || model.hoverChip == i), u: u)
-                        .onContinuousHover { phase in
+                        .mouseMoves { phase in
                             if case .active = phase, Input.hoverLive { if model.zone != .chips { model.zone = .chips }; if model.chip != i { model.chip = i }; if model.hoverChip != i { model.hoverChip = i } }
                             else if case .ended = phase, model.hoverChip == i { model.hoverChip = nil }
                         }
@@ -251,7 +251,7 @@ struct SourcesView: View {
                 .font(Theme.text(23 * u, .semibold)).foregroundStyle(Theme.fg2).lineLimit(1)
             Spacer()
             GlassButton(text: L("Torrents?"), focused: model.zone == .torrents, u: u, height: 60 * u, flat: true)
-                .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.zone != .torrents { model.zone = .torrents } } }
+                .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.zone != .torrents { model.zone = .torrents } } }
                 .onTap { model.zone = .torrents; model.askTorrentsNow(app: app) }
         }
         .frame(height: 64 * u)
@@ -264,7 +264,7 @@ struct SourcesView: View {
                 .font(Theme.text(23 * u, .semibold)).foregroundStyle(Theme.cached).lineLimit(1)
             Spacer()
             GlassButton(text: L("Advanced"), focused: model.zone == .advanced, u: u, height: 60 * u, flat: true)
-                .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.zone != .advanced { model.zone = .advanced } } }
+                .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.zone != .advanced { model.zone = .advanced } } }
                 .onTap { model.zone = .advanced; model.toggleTemplate() }
         }
         .frame(height: 64 * u)
@@ -289,7 +289,7 @@ struct SourcesView: View {
             if !Platform.tv {
                 GlassButton(text: model.copied ? L("Copied") : L("Copy"), icon: "doc.on.doc", focused: model.zone == .copy, u: u, height: 56 * u, flat: true)
                     .padding(18 * u)
-                    .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.zone != .copy { model.zone = .copy } } }
+                    .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.zone != .copy { model.zone = .copy } } }
                     .onTap { model.zone = .copy; model.copyTemplate() }
             }
         }
@@ -332,7 +332,7 @@ struct SourcesView: View {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
                         SourceRow(s: s, focused: model.zone == .list && model.index == i, u: u, up: app.upright)
                             .contentShape(.rect)
-                            .onContinuousHover { phase in
+                            .mouseMoves { phase in
                                 if case .active = phase, Input.hoverLive { if model.zone != .list { model.zone = .list }; if model.index != i { model.index = i } }
                             }
                             .onTap {
@@ -450,7 +450,7 @@ struct SourceRow: View {
     let focused: Bool
     /// a finger down on it (reset when a scroll takes the touch)
     @State private var box = PressRect()
-    private var down: Bool { FingerDown.on(box.r) }
+    private var down: Bool { box.down }
     @State private var over = false
     /// a finger sees no focus, only the press (qml foc); the mouse only while it's on it
     private var lit: Bool { Theme.touch ? down : Theme.lit(focused, over) }

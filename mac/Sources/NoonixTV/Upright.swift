@@ -42,109 +42,17 @@ struct UprightShell: View {
             .safeAreaPadding(.bottom, 64 + max(Theme.safeBottom, 12))
             .animation(.easeInOut(duration: AppModel.pageFade), value: app.page)
 
+            // a row opened as a list, over the page and under the header
+            if let l = app.listed { UprightList(model: l).id(ObjectIdentifier(l)) }
+
             // a row's name passing under the page's never reads through it
             LinearGradient(stops: [.init(color: Dusk.top, location: 0), .init(color: Dusk.top.opacity(0.93), location: 0.78), .init(color: Dusk.top.opacity(0), location: 1)],
                            startPoint: .top, endPoint: .bottom)
                 .frame(height: top + 52 + 8)
                 .allowsHitTesting(false)
-            header.padding(.top, top)
+            UprightHeader().padding(.top, top)
         }
-        .overlay(alignment: .bottom) { bar.padding(.bottom, max(Theme.safeBottom - 6, 10)) }
-    }
-
-    /// a settings section is open: its name, and the way back to the list
-    private var inside: Bool { app.page == .settings && app.settings.opened }
-
-    private var title: String {
-        switch app.page {
-        case .search: L("Search")
-        case .settings: inside ? SettingsModel.sections[safe: app.settings.section]?.name ?? L("Settings") : L("Settings")
-        default: L(app.page.title)
-        }
-    }
-
-    /// the page's name large on the left, settings and the face (who's watching) on the right
-    private var header: some View {
-        HStack(spacing: 12) {
-            if inside {
-                Button { app.back() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.fg)
-                        .frame(width: 40, height: 40)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .nxGlass(.tinted(.black.opacity(0.2)), in: .circle, interactive: true)
-            }
-            Text(title).font(.system(size: inside ? 24 : 32, weight: .bold)).foregroundStyle(Theme.fg).lineLimit(1)
-                .textShade(.clock(u: 0.6))
-            Spacer()
-            if app.page != .settings {
-                Button { go(.settings) } label: {
-                    Image(systemName: "gearshape").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.fg)
-                        .frame(width: 40, height: 40)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .nxGlass(.tinted(.black.opacity(0.2)), in: .circle, interactive: true)
-                .accessibilityLabel(L("Settings"))
-            }
-            if let p = app.currentProfile {
-                Button { app.openPicker() } label: {
-                    Avatar(colour: p.color, letter: String(p.name.prefix(1)).uppercased(), size: 38, image: p.avatar)
-                        .frame(width: 44, height: 44)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("Who's watching?"))
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.trailing, Upright.strip)
-        .frame(height: 52)
-    }
-
-    private var bar: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 0) {
-                ForEach(Self.tabs) { p in tab(p) }
-            }
-            .padding(4)
-            .nxGlass(.tinted(.black.opacity(0.25)), in: .capsule, interactive: true)
-            Button { go(.search) } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 20, weight: app.page == .search ? .semibold : .medium))
-                    .foregroundStyle(app.page == .search ? Theme.fg : Theme.fg2)
-                    .frame(width: 56, height: 56)
-                    .background { if app.page == .search { Circle().fill(.white.opacity(0.16)).padding(4) } }
-            }
-            .buttonStyle(.plain)
-            .nxGlass(.tinted(.black.opacity(0.25)), in: .circle, interactive: true)
-        }
-        .padding(.horizontal, 16)
-    }
-
-    private func tab(_ p: Page) -> some View {
-        let on = app.page == p
-        let icon = switch p { case .home: "house"; case .movies: "film"; case .shows: "tv"; default: "books.vertical" }
-        return Button { go(p) } label: {
-            VStack(spacing: 2) {
-                Image(systemName: icon).font(.system(size: 18, weight: on ? .semibold : .medium)).symbolVariant(on ? .fill : .none)
-                Text(L(p.title)).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(on ? Theme.fg : Theme.fg2)
-            .frame(maxWidth: .infinity)
-            .frame(height: 48)
-            .background { if on { Capsule().fill(.white.opacity(0.16)) } }
-            .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func go(_ p: Page) {
-        if app.page == p { Haptics.soft(0.5); return }
-        Haptics.select()
-        withAnimation(RailState.spring) { app.choose(p) }
-        app.navFocused = false
+        .overlay(alignment: .bottom) { UprightBar().padding(.bottom, max(Theme.safeBottom - 6, 10)) }
     }
 }
 
@@ -238,8 +146,25 @@ struct UprightRow: View {
         // held upright every row is covers: stills are for the wide screen
         let cw = (width - 2 * Upright.margin - 2 * 12) / 2.3
         VStack(alignment: .leading, spacing: 10) {
-            Text(Lc(row.row.title)).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.fg)
-                .padding(.horizontal, Upright.margin)
+            HStack(spacing: 10) {
+                Text(Lc(row.row.title)).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.fg).lineLimit(1)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { row.titlePlace = $0 }
+                // all of them in a list, the room of the whole screen
+                if row.items.count > 2 {
+                    Button { app.openList(row) } label: {
+                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.fg)
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(.white.opacity(0.12)))
+                            .frame(width: 44, height: 28)
+                            .contentShape(.rect.inset(by: -8))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, -8)
+                    .accessibilityLabel(L("Show as a list"))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Upright.margin)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     if !row.loaded {
@@ -258,6 +183,9 @@ struct UprightRow: View {
             .scrollIndicators(.hidden)
             .task { await row.load() }
         }
+        // its covers are on their way to the list (or back): those are them
+        .opacity(app.listed.map { $0.row === row && $0.flies } == true ? 0 : 1)
+        .animation(nil, value: app.listed?.flies)
     }
 }
 
@@ -269,7 +197,8 @@ struct UprightTile: View {
     let width: CGFloat
     var options = true
     let tap: () -> Void
-    @State private var place = CGRect.zero
+    // not view state: it moves with every frame of a scroll
+    @State private var place = PressRect()
     @State private var down = false
 
     var body: some View {
@@ -285,7 +214,8 @@ struct UprightTile: View {
                             .padding(10)
                     }
                 }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("root")) } action: { place = $0 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("root")) } action: { place.r = $0; row?.places[item.id] = $0 }
+                .onDisappear { row?.places[item.id] = nil }
                 Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
                 if item.kind == "episode", let code = item.episodeCode {
                     Text(code + (item.episodeTitle.map { "  " + $0 } ?? "")).font(.system(size: 13)).foregroundStyle(Theme.fg2).lineLimit(1)
@@ -297,7 +227,7 @@ struct UprightTile: View {
             .contentShape(.rect)
             .onTapGesture { Haptics.soft(0.5); tap() }
             .onLongPressGesture(minimumDuration: 0.45) {
-                if options { app.menu = CardMenu(item: item, row: row, at: place) }
+                if options { app.menu = CardMenu(item: item, row: row, at: place.r) }
             } onPressingChanged: { down = $0 }
             .turnMark("card:" + item.id)
             .accessibilityAddTraits(.isButton)
@@ -377,6 +307,15 @@ struct UprightSearch: View {
                 .frame(height: 46)
                 .nxGlass(.tinted(.black.opacity(0.2)), in: .capsule, interactive: true)
                 .padding(.horizontal, Upright.margin)
+                .onTapGesture { field = true }
+                Picker("", selection: Binding(get: { s.kind }, set: { s.kind = $0; field = false })) {
+                    Text(L("All")).tag("all")
+                    Text(L("Shows")).tag("show")
+                    Text(L("Movies")).tag("movie")
+                }
+                .pickerStyle(.segmented)
+                .controlSize(.large)
+                .padding(.horizontal, Upright.margin)
                 // still coming: the tiles' places
                 if s.busy && s.grid.items.isEmpty {
                     let cw = (app.size.width - Upright.strip - 2 * Upright.margin - 2 * 10) / 3
@@ -404,6 +343,8 @@ struct UprightSearch: View {
             }
         }
         .task { await s.popular() }
+        // the search button again: typing
+        .onChange(of: s.fieldFocus) { field = true }
     }
 }
 
@@ -415,53 +356,80 @@ struct UprightSettings: View {
         let u = app.u, m = app.settings
         ZStack {
             Wallpaper().ignoresSafeArea()
-            if m.opened { section(m, u).transition(.move(edge: .trailing).combined(with: .opacity)) }
-            else { list(m, u).transition(.move(edge: .leading).combined(with: .opacity)) }
+            list(m, u)
+                .modifier(PullShift(under: true))
+            if m.opened {
+                section(m, u)
+                    .background { Wallpaper().ignoresSafeArea() }
+                    .modifier(PullShift(under: false))
+                    .transition(.move(edge: .trailing))
+            }
         }
         .task { await m.load(app: app) }
         .onDisappear { if app.page != .settings { m.reset() } }
     }
 
     private func list(_ m: SettingsModel, _ u: CGFloat) -> some View {
-        ScrollView(.vertical) {
-            VStack(spacing: 6 * u) {
-                ForEach(Array(SettingsModel.sections.enumerated()), id: \.offset) { i, s in
-                    SettingsRow(line: .init(label: s.name, value: "›"), focused: false, u: u)
-                        .onTap(.select) {
-                            m.section = i
-                            m.showNow()
-                            m.inPage = true
-                            withAnimation(.smooth(duration: 0.3)) { m.opened = true }
-                            if s.id == "search" { m.openSearch(app: app) }
+        let found = !m.query.trimmingCharacters(in: .whitespaces).isEmpty
+        return ScrollView(.vertical) {
+            Group {
+                if found { rows(m.searchLines(app: app), m, u) }
+                else {
+                    VStack(spacing: 6 * u) {
+                        ForEach(Array(SettingsModel.sections.enumerated().dropFirst()), id: \.offset) { i, s in
+                            SettingsRow(line: .init(label: s.name, value: "›"), focused: false, u: u)
+                                .onTap(.select) {
+                                    Platform.hideKeyboard()
+                                    m.section = i
+                                    m.showNow()
+                                    m.inPage = true
+                                    withAnimation(.smooth(duration: 0.32)) { m.opened = true }
+                                }
                         }
+                    }
                 }
             }
             .padding(.horizontal, Upright.margin - 10)
             .padding(.vertical, 12)
+            .padding(.bottom, 60)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        // the field at the thumb: over the tab bar, over the keyboard while it's up
+        .overlay(alignment: .bottom) {
+            let bar = 64 + max(Theme.safeBottom, 12)
+            SettingsField(u: u, height: 46, size: 16)
+                .nxGlass(.tinted(.black.opacity(0.35)), in: .capsule)
+                .padding(.horizontal, Upright.margin)
+                .padding(.bottom, 8)
+                .offset(y: -max(0, app.size.height - min(app.size.height, app.keyboardTop) - bar))
+        }
+    }
+
+    private func rows(_ lines: [SettingsModel.Line], _ m: SettingsModel, _ u: CGFloat) -> some View {
+        LazyVStack(spacing: 6 * u) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+                Group {
+                    if l.header {
+                        SettingsHeader(text: l.label, height: (i == 0 ? 52 : 90) * u, u: u).padding(.horizontal, 30 * u)
+                    } else if l.kind == "brand" {
+                        BrandRow(version: l.value, focused: false, u: u)
+                            .onTap(l.act.isEmpty ? nil : .soft) { m.index = i; m.run(l, app: app) }
+                    } else {
+                        SettingsRow(line: l, focused: false, u: u, inert: l.act.isEmpty && !l.checkable, slid: { m.index = i; m.slide(l, $0, app: app) })
+                            .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { Platform.hideKeyboard(); m.index = i; m.run(l, app: app) }
+                    }
+                }
+                .id(i)
+            }
+        }
     }
 
     private func section(_ m: SettingsModel, _ u: CGFloat) -> some View {
         let lines = m.lines(app: app)
         return ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                VStack(spacing: 6 * u) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
-                        Group {
-                            if l.header {
-                                SettingsHeader(text: l.label, height: (i == 0 ? 52 : 90) * u, u: u).padding(.horizontal, 30 * u)
-                            } else if l.kind == "brand" {
-                                BrandRow(version: l.value, focused: false, u: u)
-                                    .onTap(l.act.isEmpty ? nil : .soft) { m.index = i; m.run(l, app: app) }
-                            } else {
-                                SettingsRow(line: l, focused: false, u: u, inert: l.act.isEmpty && !l.checkable, slid: { m.index = i; m.slide(l, $0, app: app) })
-                                    .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.index = i; m.run(l, app: app) }
-                            }
-                        }
-                        .id(i)
-                    }
-                }
+                rows(lines, m, u)
                 .padding(.horizontal, Upright.margin - 10)
                 .padding(.vertical, 12)
             }
@@ -655,36 +623,38 @@ struct UprightDetails: View {
                 }
             }
             ForEach(Array(eps.enumerated()), id: \.element.id) { i, e in
-                Button { Haptics.soft(0.6); model.playEpisode(i) } label: {
-                    HStack(alignment: .top, spacing: 12) {
-                        ZStack(alignment: .bottom) {
-                            Art(url: e.still, radius: 10, px: 400, placeholder: "", u: 0.5)
-                                .frame(width: W * 0.36, height: W * 0.36 * 9 / 16)
-                            if let p = e.progress, p > 0.01, p < 0.97 {
-                                Capsule().fill(.white.opacity(0.28)).frame(height: 3)
-                                    .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * p) } }
-                                    .padding(6)
-                            }
+                HStack(alignment: .top, spacing: 12) {
+                    ZStack(alignment: .bottom) {
+                        Art(url: e.still, radius: 10, px: 400, placeholder: "", u: 0.5)
+                            .frame(width: W * 0.36, height: W * 0.36 * 9 / 16)
+                        if let p = e.progress, p > 0.01, p < 0.97 {
+                            Capsule().fill(.white.opacity(0.28)).frame(height: 3)
+                                .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * p) } }
+                                .padding(6)
                         }
-                        .turnMark("card:" + e.id)
-                        .overlay(alignment: .topTrailing) {
-                            if e.watched == true {
-                                Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(.white, .black.opacity(0.5)).padding(5)
-                            }
-                        }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("\(e.episode ?? i + 1). " + (e.episodeTitle ?? e.title ?? "")).font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.fg).lineLimit(1)
-                            if let r = e.runtime, r > 0 { Text("\(r)m").font(.system(size: 13)).foregroundStyle(Theme.fg3) }
-                            if let o = e.overview, !o.isEmpty {
-                                Text(o).font(.system(size: 13)).foregroundStyle(Theme.fg2).lineLimit(2)
-                            }
-                        }
-                        Spacer(minLength: 0)
                     }
-                    .contentShape(.rect)
+                    .frame(width: W * 0.36, height: W * 0.36 * 9 / 16)
+                    .turnMark("card:" + e.id)
+                    .overlay(alignment: .topTrailing) {
+                        if e.watched == true {
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(.white, .black.opacity(0.5)).padding(5)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(e.episode ?? i + 1). " + (e.episodeTitle ?? e.title ?? "")).font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.fg).lineLimit(1)
+                        if let r = e.runtime, r > 0 { Text("\(r)m").font(.system(size: 13)).foregroundStyle(Theme.fg3) }
+                        if let o = e.overview, !o.isEmpty {
+                            Text(o).font(.system(size: 13)).foregroundStyle(Theme.fg2).lineLimit(2)
+                        }
+                    }
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
+                // not a button: one fires as long as the finger lifts on the row, however far it slid
+                .contentShape(.rect)
+                .modifier(RowPress())
+                .onTap(nil) { Haptics.soft(0.6); model.playEpisode(i) }
+                .accessibilityAddTraits(.isButton)
             }
         }
         .padding(.horizontal, 20)
@@ -734,3 +704,12 @@ struct UprightDetails: View {
     }
 }
 #endif
+
+/// a whole row gives under the finger
+struct RowPress: ViewModifier {
+    @State private var box = PressRect()
+    private var down: Bool { box.down }
+    func body(content: Content) -> some View {
+        content.pressBox(box).scaleEffect(down ? 0.98 : 1).opacity(down ? 0.8 : 1).animation(.easeOut(duration: 0.14), value: down)
+    }
+}

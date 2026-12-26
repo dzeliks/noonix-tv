@@ -185,12 +185,20 @@ extension View {
 }
 
 extension View {
-    /// the mouse over it (apple tv has none)
+    /// the mouse over it (the mac's)
     @ViewBuilder func hover(_ f: @escaping (Bool) -> Void) -> some View {
-        #if os(tvOS)
-        self
-        #else
+        #if os(macOS)
         onHover(perform: f)
+        #else
+        self
+        #endif
+    }
+    /// the mouse moving over it (the mac's)
+    @ViewBuilder func mouseMoves(_ f: @escaping (HoverPhase) -> Void) -> some View {
+        #if os(macOS)
+        onContinuousHover(perform: f)
+        #else
+        self
         #endif
     }
 }

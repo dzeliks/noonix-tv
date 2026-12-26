@@ -133,7 +133,7 @@ struct InfoView: View {
         .scaleEffect(lit ? 1.03 : 1)
         .animation(Theme.lift, value: lit)
         .contentShape(.rect)
-        .onContinuousHover { phase in
+        .mouseMoves { phase in
             if case .active = phase { overTrailer = true; if can, Input.hoverLive { model.infoZone = .trailer } } else { overTrailer = false }
         }
         .onTap { if can { model.infoZone = .trailer; model.playTrailer() } }

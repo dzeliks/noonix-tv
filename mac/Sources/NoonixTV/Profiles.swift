@@ -102,7 +102,7 @@ struct ProfilePicker: View {
                     }
                     .frame(width: 240 * u)
                     .contentShape(.rect)
-                    .onContinuousHover { phase in if case .active = phase, Input.hoverLive, !editing { if model.onAuto { model.onAuto = false }; if model.index != i { model.index = i } } }
+                    .mouseMoves { phase in if case .active = phase, Input.hoverLive, !editing { if model.onAuto { model.onAuto = false }; if model.index != i { model.index = i } } }
                     .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
                     .onTapGesture {
                         guard chosen == nil else { return }
@@ -138,7 +138,7 @@ struct ProfilePicker: View {
                     .frame(width: app.fit(800))
                     .fixedSize(horizontal: false, vertical: true)
                     .alignmentGuide(.bottom) { $0[.top] - (app.short ? 24 : 64) * u }
-                    .onContinuousHover { phase in if case .active = phase, Input.hoverLive, !editing { if !model.onAuto { model.onAuto = true } } }
+                    .mouseMoves { phase in if case .active = phase, Input.hoverLive, !editing { if !model.onAuto { model.onAuto = true } } }
                     .onTap(.select) { app.setAutoLogin(!app.autoLogin) }
             }
         }
@@ -535,7 +535,7 @@ struct TraktChoiceView: View {
                     ForEach(Array(model.lines.enumerated()), id: \.offset) { i, l in
                         SettingsRow(line: l, focused: model.index == i, u: u, grow: 1)
                             .opacity(model.busy ? 0.5 : 1)
-                            .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
+                            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
                             .onTap { model.index = i; model.pick(i, app: app) }
                     }
                 }

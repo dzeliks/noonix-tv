@@ -25,7 +25,7 @@ struct ExitPromptView: View {
                 HStack(spacing: 28 * u) {
                     ForEach(Array([L("Exit"), L("Stay")].enumerated()), id: \.offset) { i, t in
                         GlassButton(text: t, focused: choice == i, u: u, flat: true, width: 300 * u)
-                            .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if app.exitChoice != i { app.exitChoice = i } } }
+                            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if app.exitChoice != i { app.exitChoice = i } } }
                             .onTap { i == 0 ? Platform.quit() : (app.exitChoice = nil) }
                     }
                 }
@@ -148,7 +148,7 @@ struct ConfirmView: View {
                     // no ok text: a notice with one button
                     ForEach(Array([model.ok, model.cancel].enumerated()).filter { !$0.element.isEmpty }, id: \.offset) { i, t in
                         GlassButton(text: t, focused: model.choice == i, u: u, flat: true, width: bw)
-                            .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.choice != i { model.choice = i } } }
+                            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.choice != i { model.choice = i } } }
                             .onTap { i == 0 ? app.confirmYes() : (app.confirm = nil) }
                     }
                 }

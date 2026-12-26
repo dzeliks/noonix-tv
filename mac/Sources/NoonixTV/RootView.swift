@@ -182,6 +182,7 @@ struct RootView: View {
             // always there, off the right edge until a toast slides it in: an inserted glass capsule
             // popped instead of travelling (its own glass transition, and three animations on one value)
             ToastSlot().zIndex(7)
+            if app.waiting { Color.black.transition(.opacity).zIndex(20) }
             if let p = app.picker {
                 ProfilePicker(model: p).transition(.opacity).zIndex(5)
             }
@@ -495,6 +496,10 @@ struct ToastSlot: View {
 @MainActor @Observable
 final class RailState {
     static let shared = RailState()
+    /// the upright tab bar's own: the same drop, held and slid sideways (lensY is the finger's x there)
+    static let bar = RailState(across: true)
+    let across: Bool
+    init(across: Bool = false) { self.across = across }
     var open = false
     /// the camera's strip is on the right (the phone turned the other way): the rail goes there with it
     var right = false
@@ -644,6 +649,8 @@ final class RailState {
         settle()
         if p == app.page {
             Haptics.soft(0.5)
+            // search again: typing
+            if p == .search { close(); app.search.focusField(); return }
             if open { close() } else { show() }
             return
         }
@@ -668,7 +675,8 @@ final class RailState {
 
     /// a drag that starts here is the rail's (Touch: the page under it doesn't scroll along)
     func holds(_ p: CGPoint) -> Bool {
-        Theme.rail && !frame.isEmpty && AppModel.current?.playing != true && frame.insetBy(dx: -6, dy: -6).contains(p)
+        (across ? AppModel.current?.upright == true && AppModel.current?.detailStack.isEmpty == true : Theme.rail)
+            && !frame.isEmpty && AppModel.current?.playing != true && frame.insetBy(dx: -6, dy: -6).contains(p)
     }
 }
 
@@ -765,6 +773,9 @@ struct SideRail: View {
     /// a tab's pill size (the drop's size at rest)
     private func f0(_ i: Int) -> CGSize { tabs[i]?.size ?? CGSize(width: Theme.railW - 8, height: tabH) }
 
+    private func box(_ w: CGFloat) -> CGSize { CGSize(width: w, height: rail.frame.height) }
+    private func full(_ w: CGFloat) -> CGSize { CGSize(width: w + 18, height: tabH + 12) }
+
     /// the selected tab's middle (where the pill rests)
     private var restY: CGFloat { tabs[Page.allCases.firstIndex(of: app.page) ?? 1]?.midY ?? rail.lensY }
 
@@ -827,7 +838,7 @@ struct SideRail: View {
         let sel = rail.lens ?? Page.allCases.firstIndex(of: app.page) ?? 1
         column(wide: wide, w: w, sel: sel, measure: true)
             // under the lens the tabs give way to its larger copy (no double image)
-            .mask { if rail.dropUp, !RailState.flat, tabs[0] != nil { LensHole(rail: rail, lo: tabs[0]?.midY ?? 0, hi: tabs[Page.allCases.count - 1]?.midY ?? 0, w: w, h: tabH, pill: tabs[sel]?.size ?? .zero) } else { Rectangle() } }
+            .mask { if rail.dropUp, !RailState.flat, tabs[0] != nil { LensHole(rail: rail, lo: tabs[0]?.midY ?? 0, hi: tabs[Page.allCases.count - 1]?.midY ?? 0, box: box(w), full: full(w), pill: tabs[sel]?.size ?? .zero) } else { Rectangle() } }
         .contentShape(.rect)
         // (no drags on apple tv, which never shows the rail)
         #if !os(tvOS)
@@ -879,7 +890,7 @@ struct SideRail: View {
             if let f = tabs[sel] { pill(f) }
             // ios 18: the drop is a flat pill under the labels (no lens to show them larger)
             if RailState.flat, rail.dropUp, let lo = tabs[0]?.midY, let hi = tabs[Page.allCases.count - 1]?.midY {
-                FlatDrop(rail: rail, lo: lo, hi: hi, w: w, h: tabH, pill: f0(sel))
+                FlatDrop(rail: rail, lo: lo, hi: hi, box: box(w), full: full(w), pill: f0(sel))
             }
         }
         .nxGlass(.tinted(.black.opacity(0.25)), in: RoundedRectangle(cornerRadius: Theme.railW / 2, style: .continuous), interactive: true)
@@ -887,7 +898,7 @@ struct SideRail: View {
         // over the rail's glass: our own drop of glass while a finger holds it (RailDrop)
         .overlay(alignment: .topLeading) {
             if rail.dropUp, !RailState.flat, let lo = tabs[0]?.midY, let hi = tabs[Page.allCases.count - 1]?.midY {
-                RailDrop(rail: rail, lo: lo, hi: hi, w: w, h: tabH, pill: f0(sel),
+                RailDrop(rail: rail, lo: lo, hi: hi, box: box(w), full: full(w), pill: f0(sel),
                          copy: column(wide: wide, w: w, sel: sel, measure: false))
                     .transition(.identity)
                     .allowsHitTesting(false)
@@ -912,13 +923,16 @@ struct SideRail: View {
     }
 }
 
-/// where the held drop sits on the rail: the finger's y, kept between the first and the last tab
-@MainActor private func dropY(_ rail: RailState, lo: CGFloat, hi: CGFloat) -> CGFloat { min(max(rail.lensY, lo - 6), hi + 6) }
+/// where the held drop sits on the rail (box: its size): the finger's place along it, kept between the first and the last tab
+@MainActor private func dropAt(_ rail: RailState, lo: CGFloat, hi: CGFloat, box: CGSize) -> CGPoint {
+    let p = min(max(rail.lensY, lo - 6), hi + 6)
+    return rail.across ? CGPoint(x: p, y: box.height / 2) : CGPoint(x: box.width / 2, y: p)
+}
 
-/// the drop's size: the pill's at rest (lift 0), larger than the rail as it lifts (lift 1)
-@MainActor private func dropSize(_ rail: RailState, w: CGFloat, h: CGFloat, pill: CGSize) -> CGSize {
+/// the drop's size: the pill's at rest (lift 0), larger than the rail as it lifts (lift 1: `full`)
+@MainActor private func dropSize(_ rail: RailState, full: CGSize, pill: CGSize) -> CGSize {
     let l = rail.lift
-    return CGSize(width: pill.width + (w + 18 - pill.width) * l, height: pill.height + (h + 12 - pill.height) * l)
+    return CGSize(width: pill.width + (full.width - pill.width) * l, height: pill.height + (full.height - pill.height) * l)
 }
 
 /// the drop follows a held finger with its own little spring; let go, the landing's spring carries it
@@ -933,17 +947,20 @@ private struct Follow: ViewModifier {
 
 /// the rail's own tabs with a hole where the drop is (its copy shows there instead: the same pixels at
 /// rest, larger as it lifts). reads the finger on its own: a frame of the drag lays out nothing else
-private struct LensHole: View {
+struct LensHole: View {
     let rail: RailState
-    let lo: CGFloat, hi: CGFloat, w: CGFloat, h: CGFloat
+    let lo: CGFloat, hi: CGFloat
+    /// the rail's size, the lifted drop's
+    let box: CGSize, full: CGSize
     let pill: CGSize
     var body: some View {
-        let size = dropSize(rail, w: w, h: h, pill: pill)
+        let size = dropSize(rail, full: full, pill: pill)
+        let c = dropAt(rail, lo: lo, hi: hi, box: box)
         ZStack(alignment: .topLeading) {
             Rectangle()
             Capsule()
                 .frame(width: size.width, height: size.height)
-                .position(x: w / 2, y: dropY(rail, lo: lo, hi: hi))
+                .position(c)
                 .blendMode(.destinationOut)
         }
         .compositingGroup()
@@ -956,18 +973,20 @@ private struct LensHole: View {
 /// under it come up larger (a copy of the column scaled around it), a bright rim lit from the top left,
 /// a glint along its top, a shadow: the glass gets thicker as it grows. let go, it lands back on the pill
 /// (lift 0: the pill's size and white, the copy at 1:1). only offsets, scales and a mask move per frame
-private struct RailDrop<Copy: View>: View {
+struct RailDrop<Copy: View>: View {
     let rail: RailState
-    let lo: CGFloat, hi: CGFloat, w: CGFloat, h: CGFloat
+    let lo: CGFloat, hi: CGFloat
+    /// the rail's size, the lifted drop's
+    let box: CGSize, full: CGSize
     let pill: CGSize
     let copy: Copy
     var body: some View {
-        let y = dropY(rail, lo: lo, hi: hi)
-        let size = dropSize(rail, w: w, h: h, pill: pill)
+        let c = dropAt(rail, lo: lo, hi: hi, box: box)
+        let size = dropSize(rail, full: full, pill: pill)
         let l = rail.lift, g = min(1, max(0, l))
         let k = min(1, abs(rail.lensV) / 1600)
-        let capsule = Capsule().size(size).offset(x: (w - size.width) / 2, y: y - size.height / 2)
-        let anchor = UnitPoint(x: 0.5, y: y / max(1, rail.frame.height))
+        let capsule = Capsule().size(size).offset(x: c.x - size.width / 2, y: c.y - size.height / 2)
+        let anchor = UnitPoint(x: c.x / max(1, box.width), y: c.y / max(1, box.height))
         ZStack(alignment: .topLeading) {
             // the glass body under the copy: from the pill's white to nearly clear (the system lens)
             capsule
@@ -986,7 +1005,7 @@ private struct RailDrop<Copy: View>: View {
                     .mask {
                         Capsule().strokeBorder(lineWidth: 7)
                             .frame(width: size.width, height: size.height)
-                            .position(x: w / 2, y: y)
+                            .position(c)
                             .blur(radius: 2.5)
                             .mask { capsule }
                     }
@@ -994,13 +1013,13 @@ private struct RailDrop<Copy: View>: View {
                 Capsule()
                     .strokeBorder(Color(red: 1, green: 0.35, blue: 0.55).opacity(0.16 * g), lineWidth: 2)
                     .frame(width: size.width, height: size.height)
-                    .position(x: w / 2 - 0.8, y: y - 0.6)
+                    .position(x: c.x - 0.8, y: c.y - 0.6)
                     .blur(radius: 1.4)
                     .blendMode(.plusLighter)
                 Capsule()
                     .strokeBorder(Color(red: 0.35, green: 0.8, blue: 1).opacity(0.16 * g), lineWidth: 2)
                     .frame(width: size.width, height: size.height)
-                    .position(x: w / 2 + 0.8, y: y + 0.6)
+                    .position(x: c.x + 0.8, y: c.y + 0.6)
                     .blur(radius: 1.4)
                     .blendMode(.plusLighter)
             }
@@ -1010,17 +1029,17 @@ private struct RailDrop<Copy: View>: View {
                                                      .init(color: .white.opacity(0.07), location: 0.6), .init(color: .white.opacity(0.3), location: 1)],
                                              startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
                 .frame(width: size.width, height: size.height)
-                .position(x: w / 2, y: y)
+                .position(c)
                 .opacity(g)
             Capsule()
                 .fill(LinearGradient(colors: [.white.opacity(0.1), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
                 .frame(width: max(0, size.width - 16), height: size.height * 0.46)
-                .position(x: w / 2, y: y - size.height * 0.2)
+                .position(x: c.x, y: c.y - size.height * 0.2)
                 .opacity(g)
         }
-        .frame(width: w, height: rail.frame.height, alignment: .topLeading)
+        .frame(width: box.width, height: box.height, alignment: .topLeading)
         // a liquid stretch along the way it moves
-        .modifier(DropStretch(k: k, y: y, h: rail.frame.height))
+        .modifier(DropStretch(k: k, across: rail.across, anchor: anchor))
         .modifier(Follow(rail: rail))
         .animation(.easeOut(duration: 0.16), value: k)
     }
@@ -1028,9 +1047,11 @@ private struct RailDrop<Copy: View>: View {
 
 /// ios 18's drop: the pill itself, a little larger and lighter with a rim while held (the flat look of
 /// the other glass there), under the labels
-private struct FlatDrop: View {
+struct FlatDrop: View {
     let rail: RailState
-    let lo: CGFloat, hi: CGFloat, w: CGFloat, h: CGFloat
+    let lo: CGFloat, hi: CGFloat
+    /// the rail's size, the lifted drop's
+    let box: CGSize, full: CGSize
     let pill: CGSize
     var body: some View {
         let l = rail.lift, g = min(1, max(0, l))
@@ -1039,18 +1060,18 @@ private struct FlatDrop: View {
             .fill(.white.opacity(0.16 + 0.08 * g))
             .overlay { GlassRim(shape: Capsule(), u: 1, glint: false).opacity(g) }
             .frame(width: size.width, height: size.height)
-            .position(x: w / 2, y: dropY(rail, lo: lo, hi: hi))
-            .frame(width: w, height: rail.frame.height, alignment: .topLeading)
+            .position(dropAt(rail, lo: lo, hi: hi, box: box))
+            .frame(width: box.width, height: box.height, alignment: .topLeading)
             .modifier(Follow(rail: rail))
             .allowsHitTesting(false)
     }
 }
 
-/// the drop's stretch: taller and a touch narrower with the finger's speed, around its own middle
+/// the drop's stretch: longer along its way and a touch narrower with the finger's speed, around its own middle
 private struct DropStretch: ViewModifier {
-    let k: CGFloat, y: CGFloat, h: CGFloat
+    let k: CGFloat, across: Bool, anchor: UnitPoint
     func body(content: Content) -> some View {
-        content.scaleEffect(x: 1 - 0.05 * k, y: 1 + 0.10 * k, anchor: UnitPoint(x: 0.5, y: y / max(1, h)))
+        content.scaleEffect(x: across ? 1 + 0.10 * k : 1 - 0.05 * k, y: across ? 1 - 0.05 * k : 1 + 0.10 * k, anchor: anchor)
     }
 }
 

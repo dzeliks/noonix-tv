@@ -204,7 +204,7 @@ struct CardMenuView: View {
                         .frame(maxWidth: .infinity, minHeight: (o.1 == .dismiss ? 108 : 84) * u, alignment: .leading)
                         .rowGlass(foc, radius: 24 * u)
                         .contentShape(.rect)
-                        .onContinuousHover { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
+                        .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
                         .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
                         .onTapGesture { model.run(o.1, app: app) }
                         .id(i)
