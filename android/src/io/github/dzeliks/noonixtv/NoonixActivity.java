@@ -109,6 +109,9 @@ public class NoonixActivity extends QtActivity {
             video.setVisibility(on ? View.VISIBLE : View.GONE);
             videoUp = on;
             applyBars();
+            // and once more when the turn is over
+            if (on && Build.VERSION.SDK_INT == 30)
+                getWindow().getDecorView().postDelayed(hideAgain, 1500);
             // off the player page: home leaves the app as usual
             if (playingNow != null)
                 pipParams();
@@ -564,11 +567,20 @@ public class NoonixActivity extends QtActivity {
                         // the app's own code isn't in yet
                     }
                 }
+                // android 11: bars swiped out over a video go away again on their own
+                if (Build.VERSION.SDK_INT == 30) {
+                    v.removeCallbacks(hideAgain);
+                    if (videoUp && in.isVisible(WindowInsets.Type.navigationBars()))
+                        v.postDelayed(hideAgain, 3000);
+                }
                 return v.onApplyWindowInsets(in);
             });
         }
-        // qt sets the bars on its own (full screen): put them back our way after it
-        getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(this::applyBars);
+        // qt hides the bars again on its own (full screen): put the gesture line back after it
+        getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            if (!videoUp || Build.VERSION.SDK_INT == 30 && barsTaken())
+                applyBars();
+        });
     }
 
     // a phone opens and turns the way it's held (the manifest says so already, nothing
@@ -599,8 +611,11 @@ public class NoonixActivity extends QtActivity {
     // neither and the system would leave it sideways: upright then, if that's how the video found it
     private OrientationEventListener tiltWatch;
     private int tilt = OrientationEventListener.ORIENTATION_UNKNOWN;
-    private boolean cameUp = false;
-    private final Runnable letTurn = () -> setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+    private boolean cameUp = false, sideways = false;
+    private final Runnable letTurn = () -> {
+        sideways = false;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+    };
     public void turnLandscape(boolean on) {
         if (!upright)
             return;
@@ -612,7 +627,9 @@ public class NoonixActivity extends QtActivity {
                     @Override public void onOrientationChanged(int deg) { tilt = deg; }
                 };
             if (on) {
-                cameUp = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+                if (!sideways)      // the next video before it stood up: still on its side because of us
+                    cameUp = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+                sideways = true;
                 tilt = OrientationEventListener.ORIENTATION_UNKNOWN;
                 if (tiltWatch.canDetectOrientation())
                     tiltWatch.enable();
@@ -672,11 +689,18 @@ public class NoonixActivity extends QtActivity {
         if (now != was)
             v.setSystemUiVisibility(now);
     }
+    // qt asks for its own way with the bars
+    private boolean barsTaken() {
+        WindowInsetsController c = getWindow().getInsetsController();
+        return c != null && c.getSystemBarsBehavior() != WindowInsetsController.BEHAVIOR_SHOW_BARS_BY_SWIPE;
+    }
+    private final Runnable hideAgain = () -> { if (videoUp) applyBars(); };
     private void applyBars() {
         WindowInsetsController c = Build.VERSION.SDK_INT < 30 ? null : getWindow().getInsetsController();
-        // android 11: hidden bars come back for good with any touch otherwise
-        if (c != null && c.getSystemBarsBehavior() != WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE)
-            c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        // android 11 alone: hidden bars come back with any touch otherwise (the transient ones there
+        // swallow the back swipe)
+        if (c != null && Build.VERSION.SDK_INT == 30 && c.getSystemBarsBehavior() != WindowInsetsController.BEHAVIOR_SHOW_BARS_BY_SWIPE)
+            c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_BARS_BY_SWIPE);
         statusBar();
         if (Build.VERSION.SDK_INT < 30 || !gestureNav())
             return;
