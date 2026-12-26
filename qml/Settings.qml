@@ -331,8 +331,8 @@ FocusScope {
                 var ytdl = settings.ytdlpTick >= 0 && Player.canTrailer()
                 out.push(ytdl ? { label: qsTr("Trailers"), detail: qsTr("Play here like an episode, with yt-dlp"), checkable: false, value: qsTr("In the player") }
                               : { label: qsTr("Trailers"), detail: qsTr("To play them here like an episode, install the free yt-dlp"), checkable: false,
-                                  // a remote or pad gets youtube's player in the app when this build has it
-                                  value: Input.mouseMode ? qsTr("In the browser") : WebTrailer.on ? qsTr("In the app") : qsTr("Phone or browser"), act: "ytdlp" })
+                                  // youtube's player in the app when this build has it
+                                  value: WebTrailer.on ? qsTr("In the app") : Input.mouseMode ? qsTr("In the browser") : qsTr("Phone or browser"), act: "ytdlp" })
             }
             out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("From OpenSubtitles, Titlovi.com and your subtitle addons, for your languages the file doesn't have"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
             if (!Theme.android)

@@ -1,9 +1,8 @@
 import QtQuick
 import QtWebEngine
 
-// a trailer in youtube's (or vimeo's) own player inside the app: a pc with a remote or pad and no
-// yt-dlp (a browser can't be closed from the couch). only with qt webengine (Main loads it when
-// WebTrailer.on). the keys stay here, never in the page: ok pauses, left / right jump 10 s, back closes
+// a trailer in youtube's (or vimeo's) own player inside the app: a pc without yt-dlp. only with qt
+// webengine (Main loads it when WebTrailer.on). the keys stay here, never in the page: ok pauses, left / right jump 10 s, back closes
 FocusScope {
     id: tw
     property string url: ""
@@ -53,6 +52,21 @@ FocusScope {
                 Qt.openUrlExternally(request.url)
             }
         }
+    }
+
+    // the mouse's way out, gone while it rests
+    HoverHandler { onPointChanged: if (Input.pointerLive()) rest.restart() }
+    Timer { id: rest; interval: 3000; running: true }
+    RoundButton {
+        id: out
+        x: Theme.margin
+        y: 40 * Theme.u
+        size: 72
+        icon: "chevronleft"
+        visible: opacity > 0
+        opacity: Theme.mouse && (rest.running || out.hovered) ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Theme.hoverMs } }
+        onClicked: tw.done(false)
     }
 
     Keys.onPressed: function (e) {

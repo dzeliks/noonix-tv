@@ -921,10 +921,9 @@ Window {
         }
         return win.embedTrailer(url) || win.trailerCard(d.title || d.trailer.name || "", url)
     }
-    // a pc with a remote or pad (no mouse) and no yt-dlp: youtube's player in the app, since a browser
-    // can't be closed from the couch. a mouse gets the browser (the user's own youtube there)
+    // a pc without yt-dlp: youtube's player in the app, with a mouse too
     function embedTrailer(url) {
-        if (Theme.android || !WebTrailer.on || Input.mouseMode) return false
+        if (Theme.android || !WebTrailer.on) return false
         webTrailer.url = url
         webTrailer.active = true
         if (webTrailer.status === Loader.Ready) return true
@@ -938,7 +937,7 @@ Window {
         trailerQr.open(url, title || qsTr("Trailer"))
         return true
     }
-    // yt-dlp found nothing: the in-app player for a remote (the first episode still follows), else the browser
+    // yt-dlp found nothing: the in-app player (the first episode still follows), else the browser
     function trailerProblem(url) {
         var title = Player.item ? Player.item.title || "" : ""
         win.stopPlayback()
@@ -1723,7 +1722,8 @@ Window {
             width: parent.width; height: Math.max(2, 3 / Theme.dpr)
             HoverHandler {
                 id: edgeHover
-                acceptedDevices: PointerDevice.Mouse
+                // wayland: qt can report the mouse as a touchpad
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 // a short dwell: aiming at the tabs and overshooting doesn't pull it. the bar sliding past a
                 // real pointer flips hovered off and on with the mouse still at the top: that's no leaving
                 function pull() {
