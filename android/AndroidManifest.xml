@@ -22,6 +22,7 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <!-- the system's pickers (a profile picture, an extension or subtitle file): else android 11+ hides them -->
     <queries>
+        <package android:name="com.google.android.youtube" />
         <intent>
             <action android:name="android.intent.action.GET_CONTENT" />
             <data android:mimeType="image/*" />

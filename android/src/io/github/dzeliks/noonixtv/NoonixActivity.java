@@ -25,6 +25,7 @@ import android.view.Display;
 import android.view.WindowManager;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.OrientationEventListener;
 import android.view.Surface;
 import android.view.InputDevice;
 import android.view.KeyCharacterMap;
@@ -200,6 +201,8 @@ public class NoonixActivity extends QtActivity {
     private static native void filePicked(String tag, String path);
     // a trailer played to its end (Trailer: Play Trailer goes on to the first episode)
     static native void trailerEnded();
+    private static native void keyboardUp(int px);
+    private int keyboard = 0;
     private static final int PICK_FILE = 8;
     private String pickTag = "";
     private long pickMax;
@@ -546,11 +549,26 @@ public class NoonixActivity extends QtActivity {
             if (r - l != or - ol || b - t != ob - ot)
                 videoFit(fitW, fitH);
         });
-        // qt hides the bars again on its own (full screen): put the gesture line back after it
-        getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-            if (!videoUp)
-                applyBars();
-        });
+        // where the keyboard starts: qt can't tell on its own upright (the window never resizes for it)
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().getDecorView().setOnApplyWindowInsetsListener((v, in) -> {
+                int h = in.isVisible(WindowInsets.Type.ime()) ? in.getInsets(WindowInsets.Type.ime()).bottom : 0;
+                // a floating one leaves only a strip
+                if (h < 120 * getResources().getDisplayMetrics().density)
+                    h = 0;
+                if (h != keyboard) {
+                    keyboard = h;
+                    try {
+                        keyboardUp(h);
+                    } catch (UnsatisfiedLinkError ignored) {
+                        // the app's own code isn't in yet
+                    }
+                }
+                return v.onApplyWindowInsets(in);
+            });
+        }
+        // qt sets the bars on its own (full screen): put them back our way after it
+        getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(this::applyBars);
     }
 
     // a phone opens and turns the way it's held (the manifest says so already, nothing
@@ -577,12 +595,41 @@ public class NoonixActivity extends QtActivity {
         }
     }
 
-    // a phone: landscape while a video is up, then the way the phone is held again
+    // a phone: landscape while a video is up, then the way the phone is held again. lying flat it says
+    // neither and the system would leave it sideways: upright then, if that's how the video found it
+    private OrientationEventListener tiltWatch;
+    private int tilt = OrientationEventListener.ORIENTATION_UNKNOWN;
+    private boolean cameUp = false;
+    private final Runnable letTurn = () -> setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
     public void turnLandscape(boolean on) {
         if (!upright)
             return;
-        runOnUiThread(() -> setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                                       : ActivityInfo.SCREEN_ORIENTATION_FULL_USER));
+        runOnUiThread(() -> {
+            View v = getWindow().getDecorView();
+            v.removeCallbacks(letTurn);
+            if (tiltWatch == null)
+                tiltWatch = new OrientationEventListener(this) {
+                    @Override public void onOrientationChanged(int deg) { tilt = deg; }
+                };
+            if (on) {
+                cameUp = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+                tilt = OrientationEventListener.ORIENTATION_UNKNOWN;
+                if (tiltWatch.canDetectOrientation())
+                    tiltWatch.enable();
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                return;
+            }
+            tiltWatch.disable();
+            boolean auto = android.provider.Settings.System.getInt(getContentResolver(), "accelerometer_rotation", 0) == 1;
+            boolean side = tilt > 45 && tilt < 135 || tilt > 225 && tilt < 315;
+            boolean up = tilt >= 0 && (tilt <= 45 || tilt >= 315);
+            if (auto && (up || !side && cameUp)) {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                v.postDelayed(letTurn, 1000);
+            } else {
+                letTurn.run();
+            }
+        });
     }
 
     // qt's full screen hides every bar: with gesture navigation the first edge swipe then only
@@ -626,10 +673,13 @@ public class NoonixActivity extends QtActivity {
             v.setSystemUiVisibility(now);
     }
     private void applyBars() {
+        WindowInsetsController c = Build.VERSION.SDK_INT < 30 ? null : getWindow().getInsetsController();
+        // android 11: hidden bars come back for good with any touch otherwise
+        if (c != null && c.getSystemBarsBehavior() != WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE)
+            c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         statusBar();
         if (Build.VERSION.SDK_INT < 30 || !gestureNav())
             return;
-        WindowInsetsController c = getWindow().getInsetsController();
         WindowInsets in = getWindow().getDecorView().getRootWindowInsets();
         if (c == null || in == null)
             return;

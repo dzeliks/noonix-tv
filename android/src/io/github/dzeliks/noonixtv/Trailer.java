@@ -43,6 +43,8 @@ final class Trailer {
             return false;
         a.runOnUiThread(() -> {
             try {
+                if (youtubeApp(a, link))
+                    return;
                 open(a, src);
             } catch (Exception e) {
                 // no web view (missing, or updating: some tv boxes): the link opens elsewhere
@@ -52,6 +54,18 @@ final class Trailer {
             }
         });
         return true;
+    }
+
+    // a phone or tablet: the youtube app itself, where it's installed (a tv keeps the player in here)
+    private static boolean youtubeApp(Activity a, String link) {
+        if (!link.contains("youtube.com") || (a instanceof NoonixActivity && ((NoonixActivity) a).leanback()))
+            return false;
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage("com.google.android.youtube"));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // youtube through its iframe api: the page hears when the trailer ends (Play Trailer goes on to the

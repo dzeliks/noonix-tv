@@ -29,6 +29,8 @@ class Input : public QObject
     Q_PROPERTY(bool mouseMode READ mouseMode NOTIFY mouseModeChanged)
     // the system says there's no network at all (no way to tell = online)
     Q_PROPERTY(bool online READ online NOTIFY onlineChanged)
+    // android: how much of the window's bottom the phone's docked keyboard covers, device pixels (0: none)
+    Q_PROPERTY(int keyboardHeight READ keyboardHeight NOTIFY keyboardHeightChanged)
 public:
     explicit Input(Remote *remote, QObject *parent = nullptr);
     ~Input() override;
@@ -46,6 +48,14 @@ public:
     bool okHeld() const { return m_okHeld; }
     bool mouseMode() const { return m_mouseMode; }
     bool online() const { return m_online; }
+    int keyboardHeight() const { return m_keyboardHeight; }
+    void setKeyboardHeight(int px)
+    {
+        if (px == m_keyboardHeight)
+            return;
+        m_keyboardHeight = px;
+        emit keyboardHeightChanged();
+    }
     void setMouseMode(bool on) { if (m_mouseMode != on) { m_mouseMode = on; emit mouseModeChanged(); } }
     // the wheel moves a page: from now on the mouse is in charge, even if it hasn't moved yet
     Q_INVOKABLE void setPointing(bool on);
@@ -81,6 +91,7 @@ signals:
     void okHeldChanged();
     void mouseModeChanged();
     void onlineChanged();
+    void keyboardHeightChanged();
     void captured(const QString &what, const QString &name);
     void picturePicked(const QString &path);
     void filePicked(const QString &tag, const QString &path);
@@ -113,6 +124,7 @@ private:
     bool m_pointing = false;
     bool m_mouseMode = false;
     bool m_online = true;
+    int m_keyboardHeight = 0;
     int m_keyboardPosted = 0;         // keys a keyboard's binding posted (they keep the mouse's mode)
     bool m_holdKey = false;
 

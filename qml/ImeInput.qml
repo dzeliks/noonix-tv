@@ -12,7 +12,9 @@ TextInput {
     // where a docked phone keyboard starts, in scene y (android hands it over in device pixels);
     // the window's bottom while there's none (or it floats)
     readonly property rect kbr: Qt.inputMethod.keyboardRectangle
-    readonly property real keyboardTop: on && Qt.inputMethod.visible && kbr.height > 0
+    readonly property real keyboardTop: on && Input.keyboardHeight > 0 && Window.window
+        ? Window.window.height - Input.keyboardHeight / Screen.devicePixelRatio
+        : on && Qt.inputMethod.visible && kbr.height > 0
         ? kbr.y / Screen.devicePixelRatio : (Window.window ? Window.window.height : 100000)
     // real keyboards type here too: the input bindings leave it alone
     readonly property bool typing: true
