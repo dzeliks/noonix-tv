@@ -12,6 +12,8 @@ FocusScope {
     property bool opened: false
     readonly property string openTitle: opened ? sections[section] || "" : ""
     function leaveSection() { opened = false }
+    // upright: what the search found stands where the sections are
+    readonly property bool finding: up && !opened && liveQuery !== ""
     property bool copied: false
     Timer { id: copiedTimer; interval: 2200; onTriggered: settings.copied = false }
     // a phone or tablet with nothing but a finger: no buttons to set up (a controller, remote or keyboard brings them)
@@ -21,7 +23,7 @@ FocusScope {
     readonly property var sectionNames: ({ search: qsTr("Search"), sources: qsTr("Sources"), quality: qsTr("Quality"), accounts: qsTr("Accounts"), profiles: qsTr("Profiles"), audio: qsTr("Audio"),
                                            subtitles: qsTr("Subtitles"), playback: qsTr("Playback"), controls: qsTr("Controls"), system: qsTr("System"), about: qsTr("About") })
     readonly property var sections: sectionIds.map(function (s) { return sectionNames[s] })
-    // what search looks for; while its sheet is up the typed text filters live
+    // what search looks for, typed in its field (a remote or pad: on the glass keyboard's card, live too)
     property string query: ""
     property bool searching: false
     readonly property string liveQuery: (searching ? entry.text : query).trim()
@@ -86,9 +88,8 @@ FocusScope {
         swap.stop()
         opened = false
         page.opacity = 1
-        section = 1
-        menu.currentIndex = 1
         query = ""
+        showSection(1)
         page.toTop()
     }
 
@@ -142,17 +143,17 @@ FocusScope {
     ListView {
         id: menu
         x: Theme.margin
-        y: Theme.top(200)
+        y: Theme.top(200) + (field.below ? 0 : field.height + 10 * settings.u)
         width: settings.up ? settings.width - 2 * x : 420 * settings.u
-        clip: settings.up
+        clip: field.below
         // the sections go left as one opens over them
-        opacity: settings.up && settings.opened ? 0 : 1
+        opacity: settings.up && (settings.opened || settings.finding) ? 0 : 1
         visible: opacity > 0
         transform: Translate { x: settings.up ? (menu.opacity - 1) * 60 * Theme.pt : 0 }
         Behavior on opacity { enabled: settings.up; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-        height: parent.height - y
+        height: (field.below && !settings.up ? field.y - 8 * Theme.pt : parent.height) - y
         // the last section keeps room under it (it sat on the window's edge)
-        bottomMargin: settings.up ? Theme.barH + 8 * Theme.pt : Math.max(48 * settings.u, Theme.safeBottom + 24 * settings.u)
+        bottomMargin: settings.up ? field.room : field.below ? 0 : Math.max(48 * settings.u, Theme.safeBottom + 24 * settings.u)
         focus: true
         model: settings.sections
         spacing: 8 * settings.u
@@ -168,18 +169,28 @@ FocusScope {
         // under the mouse it waits for the click
         onCurrentIndexChanged: if (!Input.pointing) sectionLater.restart()
         Timer { id: sectionLater; interval: 140; onTriggered: if (settings.section !== menu.currentIndex) swap.restart() }
-        Keys.onUpPressed: function (e) { if (currentIndex === 0) settings.upFromTop(); else decrementCurrentIndex() }
+        // the first one is the search field over them
+        Keys.onUpPressed: function (e) { if (currentIndex === 0) settings.upFromTop(); else if (currentIndex === 1) settings.toField(); else decrementCurrentIndex() }
         Keys.onRightPressed: page.forceActiveFocus()
+        Keys.onPressed: function (e) {
+            if (currentIndex !== 0 || e.text.length !== 1 || e.text <= " " || (e.modifiers & Qt.ControlModifier)) return
+            settings.query += e.text
+            settings.toField()
+            e.accepted = true
+        }
         Keys.onReturnPressed: {
-            if (settings.up) settings.opened = true
             // search: straight to typing
-            if (settings.sectionIds[currentIndex] === "search") { if (settings.section !== currentIndex) swap.restart(); settings.openSearch(); return }
+            if (currentIndex === 0) { settings.showSection(0); settings.openSearch(); return }
+            if (settings.up) settings.opened = true
             if (settings.section !== currentIndex) swap.restart(); else page.forceActiveFocus()
         }
         delegate: Toggle {
             required property var modelData
             required property int index
             width: menu.width
+            // search has its own field, not a line
+            gone: index === 0
+            visible: index > 0
             label: modelData
             checkable: false
             value: "›"
@@ -194,6 +205,132 @@ FocusScope {
     }
     HoverHandler { id: menuHover; parent: menu }
 
+    // a section at once, without the fade (typing, a fresh visit)
+    function showSection(i) {
+        swap.stop()
+        page.opacity = 1
+        section = i
+        menu.currentIndex = i
+    }
+    // the keys go up from the sections
+    function toField() {
+        menu.currentIndex = 0
+        if (field.by === "keys") edit.forceActiveFocus(); else menu.forceActiveFocus()
+    }
+    function dropIme() { (finding || !up ? page : menu).forceActiveFocus() }
+    function toMenu() { if (menu.currentIndex === 0) toField(); else menu.forceActiveFocus() }
+    // back with something typed (or the page of search open): the sections again
+    function leaveSearch() {
+        if (!query) return false
+        query = ""
+        ime.text = ""
+        page.toTop()
+        if (up || Theme.touch) { showSection(1); menu.forceActiveFocus() } else toField()
+        return true
+    }
+    onQueryChanged: if (query && visible) { opened = false; showSection(0); page.toTop() }
+                    else if (visible && up && section === 0) showSection(1)
+
+    // the search field: over the sections; on a phone at the thumb, over the tab bar or the phone's keyboard
+    FocusScope {
+        id: field
+        // how it's typed: "ime" the phone's keyboard, "keys" a real one, "osk" the glass keyboard's card
+        // it stays while it's typed into (a key from the phone's keyboard isn't a real one); only a remote takes over
+        readonly property string now: Theme.touch ? "ime" : InputMode.remote || InputMode.pcFinger ? "osk" : "keys"
+        property string by: now
+        onNowChanged: {
+            if (on && now !== "osk") return
+            if (on) menu.forceActiveFocus()
+            by = now
+        }
+        readonly property bool below: settings.up || Desktop.phone
+        readonly property real kbTop: Math.min(settings.height, settings.mapFromItem(null, 0, ime.keyboardTop).y)
+        readonly property bool kbUp: kbTop < settings.height - 1
+        readonly property real room: Theme.barH + height + 20 * Theme.pt
+        readonly property real textSize: below ? 16 * Theme.pt : 26 * settings.u
+        readonly property bool on: edit.activeFocus || ime.activeFocus
+        readonly property bool lit: on || (menu.activeFocus && menu.currentIndex === 0 && !Theme.pointing)
+        z: 3
+        visible: !settings.opened
+        x: menu.x
+        width: menu.width
+        height: settings.up ? 46 * Theme.pt : below ? 42 * Theme.pt : 68 * settings.u
+        y: !below ? Theme.top(200)
+           : kbUp ? kbTop - height - 8 * Theme.pt
+           : settings.height - height - (settings.up ? Theme.barH + 8 * Theme.pt : Math.max(Theme.safeBottom, 14 * Theme.pt))
+        onOnChanged: {
+            if (!on) by = now
+            if (on) { if (!settings.up && settings.section !== 0) settings.showSection(0) }
+            else if (!settings.query && settings.section === 0 && menu.currentIndex === 0 && !menu.activeFocus && !settings.searching) settings.showSection(1)
+        }
+        // the lines pass under it
+        Rectangle {
+            anchors.fill: parent
+            visible: settings.up
+            radius: height / 2
+            color: Qt.lighter(Theme.duskTop, 1.25)
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: Qt.rgba(1, 1, 1, field.lit ? 0.15 : 0.1)
+            border.width: Math.max(1, 1.5 * settings.u)
+            border.color: Qt.rgba(1, 1, 1, field.lit ? 0.32 : 0.14)
+        }
+        Symbol {
+            id: lens
+            anchors { left: parent.left; leftMargin: field.height * 0.36; verticalCenter: parent.verticalCenter }
+            width: field.textSize; height: width
+            name: "search"; weight: 2.2; color: Theme.fg2
+        }
+        EditLine {
+            id: edit
+            visible: field.by === "keys"
+            enabled: visible
+            anchors { left: lens.right; leftMargin: field.textSize * 0.6; right: clear.visible ? clear.left : parent.right; rightMargin: clear.visible ? 0 : field.height * 0.36; verticalCenter: parent.verticalCenter }
+            size: field.textSize
+            value: settings.query
+            placeholder: qsTr("Search settings")
+            onEdited: function (t) { settings.query = t }
+            onDone: settings.firstHit()
+            Keys.onUpPressed: settings.upFromTop()
+            Keys.onDownPressed: { if (settings.finding) settings.firstHit(); else { menu.currentIndex = 1; menu.forceActiveFocus() } }
+        }
+        FieldText {
+            visible: !edit.visible
+            anchors { left: lens.right; leftMargin: field.textSize * 0.6 - 9 * u; right: clear.visible ? clear.left : parent.right; rightMargin: clear.visible ? 0 : field.height * 0.36; verticalCenter: parent.verticalCenter }
+            size: field.textSize
+            text: settings.searching ? entry.text : field.by === "ime" ? ime.displayText : settings.query
+            placeholder: qsTr("Search settings")
+            active: ime.activeFocus
+        }
+        ImeInput {
+            id: ime
+            on: field.by === "ime"
+            value: settings.query
+            EnterKey.type: Qt.EnterKeySearch
+            onEdited: function (t) { settings.query = t }
+            // the keyboard goes, what it found stays
+            onDone: settings.dropIme()
+        }
+        Pointer {
+            visible: field.by !== "keys"
+            okKey: false
+            takesFocus: false
+            cursorShape: Qt.IBeamCursor
+            onTapped: if (field.by === "ime") ime.open(); else { settings.showSection(0); settings.openSearch() }
+        }
+        Item {
+            id: clear
+            visible: settings.query !== "" && Theme.pointing
+            anchors { right: parent.right; rightMargin: field.height * 0.1; verticalCenter: parent.verticalCenter }
+            width: field.height * 0.8; height: field.height
+            Rectangle { anchors.centerIn: parent; width: field.textSize * 1.15; height: width; radius: width / 2; color: Qt.rgba(1, 1, 1, 0.22) }
+            Symbol { anchors.centerIn: parent; width: field.textSize * 0.62; height: width; name: "xmark"; weight: 3; color: Theme.fg }
+            Pointer { okKey: false; takesFocus: false; onTapped: { settings.query = ""; if (ime.activeFocus) ime.text = "" } }
+        }
+    }
+
     // the section's lines, one list model per section: {label, detail, value, checkable, checked, badge, act}
     // the trailers row looks for yt-dlp again (after its card closes: maybe installed meanwhile)
     property int ytdlpTick: 0
@@ -202,9 +339,8 @@ FocusScope {
     function fold(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "dj") }
     function searchLines() {
         var q = liveQuery
-        var out = [{ label: q ? "“" + q + "”" : qsTr("Search settings"), detail: qsTr("Find a setting by its name or what it does"),
-                     checkable: false, value: q ? qsTr("Change") : "›", act: "search" }]
-        if (!q) return out
+        if (!q) return [{ header: true, label: qsTr("Find a setting by its name or what it does") }]
+        var out = []
         var words = fold(q).split(/\s+/), found = 0
         for (var i = 0; i < sectionIds.length; ++i) {
             if (sectionIds[i] === "search") continue
@@ -225,12 +361,11 @@ FocusScope {
     function openSearch() {
         searching = true
         entry.open({ title: qsTr("Search settings"), placeholder: qsTr("A setting"), text: query, allowEmpty: true, phone: false })
-        entry.after = function (v) { settings.query = v; settings.searching = false; Qt.callLater(settings.firstHit) }
+        entry.after = function (v) { settings.query = v; settings.searching = false; if (v.trim()) Qt.callLater(settings.firstHit) }
     }
     // the focus on the first thing found
     function firstHit() {
-        for (var i = 1; i < lines.length; ++i) if (!lines[i].header && lines[i].act) { page.currentIndex = i; return }
-        page.currentIndex = 0
+        for (var i = 0; i < lines.length; ++i) if (!lines[i].header && lines[i].act) { page.currentIndex = i; page.forceActiveFocus(); return }
     }
     function linesFor(sid) {
         var out = []
@@ -392,6 +527,7 @@ FocusScope {
             else { det = u && u.latest ? qsTr("Up to date") : qsTr("Looks for a new version once a day"); val = qsTr("Check") }
             out.push({ label: qsTr("Updates"), detail: det, checkable: false, value: val, act: "update" })
             out.push({ label: qsTr("What's new"), detail: qsTr("The release notes for %1").arg(version), checkable: false, value: "›", act: "whatsnew" })
+            out.push({ label: qsTr("Show what's new after an update"), checkable: true, checked: appOn("notes_auto"), act: "app:notes_auto" })
             out.push({ label: qsTr("Run setup again"), detail: qsTr("Language, profiles, Trakt, sources, picture quality, subtitles"), checkable: false, value: "›", act: "setup" })
             // tmdb's terms: their logo and this exact notice
             out.push({ label: qsTr("License"), detail: qsTr("Free software under the GNU GPL 3.0 or later. Source: github.com/dzeliks/noonix-tv"), checkable: false })
@@ -414,9 +550,7 @@ FocusScope {
     function run(line) {
         var a = line.act || ""
         if (flow.run(a)) return
-        if (a === "search") {
-            openSearch()
-        } else if (a.indexOf("patterns:") === 0) {
+        if (a.indexOf("patterns:") === 0) {
             var which = a.slice(9), pt = patterns || { preferred: [], excluded: [] }
             entry.open({ title: which === "preferred" ? qsTr("Preferred release patterns") : qsTr("Hidden release patterns"),
                          placeholder: "REMUX, HDR10+, /\\bITA\\b/",
@@ -652,16 +786,18 @@ FocusScope {
     ListWheel { view: page }
     ListView {
         id: page
-        visible: settings.ready && (!settings.up || settings.opened)
+        visible: settings.ready && (!settings.up || settings.opened || settings.finding)
         // the clip is wider than the rows: a lifted row keeps its rounded corners
         readonly property real pad: 24 * settings.u
         x: settings.up ? Theme.margin - pad : menu.x + menu.width + 80 * settings.u - pad
-        y: menu.y
+        y: Theme.top(200)
         width: settings.width - x - (Theme.sideMargin - pad)
-        height: settings.height - y
-        enabled: !settings.up || settings.opened
+        height: (field.kbUp ? (field.below && settings.up ? field.y - 8 * Theme.pt : field.kbTop) : settings.height) - y
+        enabled: !settings.up || settings.opened || settings.finding
         topMargin: 12 * settings.u
-        bottomMargin: settings.up ? Theme.barH + 8 * Theme.pt : 40 * settings.u
+        bottomMargin: settings.finding && !field.kbUp ? field.room : settings.up && settings.opened ? Theme.barH + 8 * Theme.pt : 40 * settings.u
+        // a scroll through what it found puts the phone's keyboard away
+        onMovementStarted: if (ime.activeFocus) settings.dropIme()
         clip: true
         model: rows
         spacing: 6 * settings.u
@@ -681,7 +817,7 @@ FocusScope {
             contentY = originY - topMargin
         }
         // on a slider left and right move it (back still leaves)
-        Keys.onLeftPressed: { var l = settings.lines[currentIndex]; if (l && l.slider) settings.slide(l, l.num - l.stepBy); else menu.forceActiveFocus() }
+        Keys.onLeftPressed: { var l = settings.lines[currentIndex]; if (l && l.slider) settings.slide(l, l.num - l.stepBy); else settings.toMenu() }
         Keys.onRightPressed: { var l = settings.lines[currentIndex]; if (l && l.slider) settings.slide(l, l.num + l.stepBy) }
         Keys.onReturnPressed: if (settings.lines[currentIndex] && !settings.lines[currentIndex].header && !settings.lines[currentIndex].slider) settings.run(settings.lines[currentIndex])
         // headers are only titles: the focus steps over them
@@ -692,7 +828,7 @@ FocusScope {
             currentIndex = i
             return true
         }
-        Keys.onUpPressed: if (!step(-1)) settings.upFromTop()
+        Keys.onUpPressed: if (!step(-1)) { if (settings.finding) settings.toField(); else settings.upFromTop() }
         Keys.onDownPressed: step(1)
         onActiveFocusChanged: if (activeFocus && settings.lines[currentIndex] && settings.lines[currentIndex].header) step(1)
         // the view puts its delegates at x 0: the inset (room for the lift) goes on the line inside
@@ -880,7 +1016,7 @@ FocusScope {
         parent: win.sheetLayer
         anchors.fill: parent
         property var after: null
-        onCancel: { close(); after = null; settings.searching = false; page.forceActiveFocus() }
+        onCancel: { close(); after = null; if (settings.searching) { settings.searching = false; menu.forceActiveFocus() } else page.forceActiveFocus() }
         onDone: function (v) {
             close()
             var f = after; after = null

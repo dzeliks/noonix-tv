@@ -77,7 +77,8 @@ Item {
         v = Math.round(v / stepBy) * stepBy
         if (v !== num) slid(v)
     }
-    height: Math.max((detail ? 108 : 84) * u, texts.implicitHeight + 40 * u)
+    property bool gone: false             // takes no room (its place in the list is kept)
+    height: gone ? 0 : Math.max((detail ? 108 : 84) * u, texts.implicitHeight + 40 * u)
     // a long detail opens up while the row has the focus. never on the way in: a new row only
     // gets its width after it exists, and would grow into place
     property bool settled: false
