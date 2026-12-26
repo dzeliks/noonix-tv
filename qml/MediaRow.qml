@@ -14,6 +14,20 @@ FocusScope {
     // a row that loads on (catalog rows, a page at a time): a spinner after the last card while there's more
     property bool more: false
     signal needMore()
+    // upright: the whole row as a list, from the button by its name
+    property bool expands: false
+    signal expand()
+    // where its covers are in `to`, by title (the list grows out of them)
+    function places(to) {
+        var out = {}
+        for (var i = 0; i < cards.count; ++i) {
+            var c = list.itemAtIndex(i)
+            if (!c) continue
+            var p = c.mapToItem(to, 0, 0)
+            if (p.x < row.width && p.x + c.width > 0) out[keyOf(c.media)] = Qt.rect(p.x, p.y, c.width, c.artH)
+        }
+        return out
+    }
     readonly property bool nearEnd: more && items.length > 0 && (list.currentIndex >= items.length - 4
         || list.contentX + list.width >= list.originX + list.contentWidth - 3 * (cardW + list.spacing))
     onNearEndChanged: if (nearEnd) needMore()
@@ -152,6 +166,21 @@ FocusScope {
         color: row.activeFocus || row.up ? Theme.fg : Theme.fg2
         font { family: Theme.display; pixelSize: row.up ? 20 * Theme.pt : 31 * row.u; weight: row.up ? Font.Bold : Font.DemiBold }
         Behavior on color { ColorAnimation { duration: 180 } }
+    }
+    Item {
+        visible: row.up && row.expands && row.items.length > 2
+        x: header.x + header.width
+        anchors.verticalCenter: header.verticalCenter
+        width: 48 * Theme.pt; height: 44 * Theme.pt
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Show as a list")
+        Rectangle {
+            anchors.centerIn: parent
+            width: 28 * Theme.pt; height: width; radius: width / 2
+            color: Qt.rgba(1, 1, 1, 0.12)
+            Symbol { anchors.centerIn: parent; width: 16 * Theme.pt; height: width; name: "chevronright"; rotation: 90; weight: 2.8; color: Theme.fg }
+        }
+        Pointer { okKey: false; takesFocus: false; tick: "soft"; onTapped: row.expand() }
     }
     // a placeholder row (no title yet) has a placeholder title
     SkeletonBar {

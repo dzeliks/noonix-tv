@@ -52,8 +52,10 @@ FocusScope {
         phase = "playing"
         Desktop.mark("splash play")
         starting()
-        if (skipped) { out.start(); return }
+        if (skipped) { out.start(); end.restart(); return }
         show.start()
+        end.interval = 3160 * slow + 350
+        end.restart()
         antL.swing.start()
         antR.swing.start()
     }
@@ -69,10 +71,16 @@ FocusScope {
         if (phase !== "playing" || out.running) return
         show.stop()
         out.start()
+        end.interval = 650
+        end.restart()
     }
+    // animators end with a frame: none drawn (nothing moves any more, a slow first start) and the splash
+    // stayed up unseen, the first tap went to it
+    Timer { id: end; interval: 650; onTriggered: splash.finish() }
     function finish() {
         if (phase === "done") return
         phase = "done"
+        end.stop()
         visible = false
         if (ui) ui.scale = 1
         finished()

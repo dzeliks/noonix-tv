@@ -18,6 +18,7 @@ FocusScope {
     ]
     property int index: 1
     signal chosen(string page)
+    signal again(string page)           // a finger on the rail's tab that's on
     signal profileRequested()
     height: 150 * u
 
@@ -400,7 +401,7 @@ FocusScope {
                 if (nav.profile && m.y < nav.railTop) { Desktop.haptic("soft"); nav.railClose(); nav.profileRequested(); return }
                 var t = nav.railTabAt(m.y, false)
                 if (t < 0) return
-                if (t === nav.index) { Desktop.haptic("soft"); if (nav.railOpen) nav.railClose(); else nav.railShow() }
+                if (t === nav.index) { Desktop.haptic("soft"); if (nav.tabs[t].id === "search") { nav.railClose(); nav.again("search") } else if (nav.railOpen) nav.railClose(); else nav.railShow() }
                 // search: the field and the keyboard come up, the words stay in (they'd cover it)
                 else { Desktop.haptic("select"); nav.railGo(t); if (nav.tabs[t].id === "search") nav.railClose(); else nav.railShow() }
             }

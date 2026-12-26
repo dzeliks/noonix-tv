@@ -73,7 +73,7 @@ FocusScope {
     readonly property real bottomY: Math.min(height, imeTop) - 44 * u
     readonly property real gridGap: up ? Math.floor((width - 28 * Theme.pt) / 3) - posterW : 40 * u
     readonly property real fullW: width - Theme.margin - Theme.sideMargin
-    readonly property real listTop: (chips.visible ? chips.y + chips.height : field.y + field.height) + 26 * u
+    readonly property real listTop: (chips.visible ? chips.y + chips.height : kinds.visible && up ? kinds.y + kinds.height : field.y + field.height) + 26 * u
     // the results' box: left of the column with the keyboard, under the field without it
     readonly property real areaTop: osk ? topY : listTop
     readonly property real areaRight: osk ? columnX - 56 * u : width
@@ -144,6 +144,11 @@ FocusScope {
         if (editable) { editLine.forceActiveFocus(); editLine.cursorPosition = editLine.text.length }
         else if (ime) imeOpen()
         else keys.forceActiveFocus()
+    }
+    // search tapped once more: back to typing
+    function typeAgain() {
+        if (Theme.touch && !ime) { ime = true; setOsk(false) }
+        focusField()
     }
     // a real keyboard's first letter, typed while the bar still has the focus
     function typeFromBar(t) {
@@ -433,7 +438,7 @@ FocusScope {
         id: field
         x: search.flat ? Theme.margin : search.columnX
         y: search.topY - 8 * search.u
-        width: search.flat ? search.fullW - (kinds.visible ? kinds.width + 16 * search.u : 0) : search.columnW
+        width: search.flat ? search.fullW - (kinds.visible && !search.up ? kinds.width + 16 * search.u : 0) : search.columnW
         height: search.up ? 44 * Theme.pt : 64 * search.u
         radius: height / 2
         color: Qt.rgba(1, 1, 1, editLine.activeFocus ? 0.14 : 0.1)
@@ -496,14 +501,16 @@ FocusScope {
     }
 
     // ---- small screens: all | shows | movies beside the field, same height, a white capsule on the pick
+    // (upright: its own line under the field, as wide)
     FocusScope {
         id: kinds
-        visible: search.squeezed && !search.up
-        x: field.x + field.width + 16 * search.u
-        y: field.y
-        width: kindRow.width + 2 * inset
-        height: field.height
-        readonly property real inset: 6 * search.u
+        visible: search.squeezed
+        x: search.up ? field.x : field.x + field.width + 16 * search.u
+        y: search.up ? field.y + field.height + 10 * Theme.pt : field.y
+        width: search.up ? field.width : kindRow.width + 2 * inset
+        height: search.up ? 36 * Theme.pt : field.height
+        readonly property real inset: search.up ? 3 * Theme.pt : 6 * search.u
+        readonly property real textSize: search.up ? 14 * Theme.pt : Theme.fs(24 * search.u)
         readonly property var order: ["all", "show", "movie"]
         readonly property int at: order.indexOf(search.kind)
         onActiveFocusChanged: if (activeFocus) search.zone = "kinds"
@@ -548,8 +555,8 @@ FocusScope {
                     required property int index
                     readonly property bool picked: kinds.at === index
                     // sized for the bold pick: nothing shifts when the pick moves
-                    TextMetrics { id: segBold; text: seg.modelData; font { family: Theme.display; pixelSize: Theme.fs(24 * search.u); weight: Font.DemiBold } }
-                    width: Math.ceil(segBold.advanceWidth) + 2 * 26 * search.u
+                    TextMetrics { id: segBold; text: seg.modelData; font { family: Theme.display; pixelSize: kinds.textSize; weight: Font.DemiBold } }
+                    width: search.up ? (kinds.width - 2 * kinds.inset) / 3 : Math.ceil(segBold.advanceWidth) + 2 * 26 * search.u
                     height: kindRow.height
                     Binding { target: kinds; property: "pickX"; value: seg.x; when: seg.picked; restoreMode: Binding.RestoreNone }
                     Binding { target: kinds; property: "pickW"; value: seg.width; when: seg.picked; restoreMode: Binding.RestoreNone }
@@ -558,7 +565,7 @@ FocusScope {
                         anchors.centerIn: parent
                         text: seg.modelData
                         color: seg.picked ? Theme.focusFg : Theme.hover(segPt) ? Theme.fg : Theme.fg2
-                        font { family: Theme.display; pixelSize: Theme.fs(24 * search.u); weight: seg.picked ? Font.DemiBold : Font.Medium }
+                        font { family: Theme.display; pixelSize: kinds.textSize; weight: seg.picked ? Font.DemiBold : Font.Medium }
                         Behavior on color { ColorAnimation { duration: 160 } }
                     }
                     Pointer {
@@ -580,7 +587,7 @@ FocusScope {
     ListView {
         id: chips
         visible: search.flat && (search.suggestions.length > 0 || search.suggestionsLoading)
-        y: field.y + field.height + 18 * search.u
+        y: search.up ? kinds.y + kinds.height + 12 * Theme.pt : field.y + field.height + 18 * search.u
         width: search.width
         leftMargin: Theme.margin
         rightMargin: Theme.sideMargin

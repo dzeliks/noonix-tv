@@ -778,6 +778,25 @@ FocusScope {
                     snapAnim.easing.type = Easing.OutCubic
                     snapAnim.restart()
                 }
+                // a tap on another card brings it to the left, lit
+                function goTo(i) {
+                    forceActiveFocus()
+                    resting = false
+                    snapAnim.stop()
+                    snapAnim.to = Math.min(xFor(i), originX + contentWidth + rightMargin - width)
+                    snapAnim.lit = i
+                    snapAnim.duration = 340
+                    snapAnim.easing.type = Easing.OutCubic
+                    snapAnim.restart()
+                }
+                function playAt(i) {
+                    var e = eps[i]
+                    if (e) page.play({ kind: "show", tmdb: page.tmdbId, season: e.season, episode: e.episode }, null)
+                }
+                function sourcesAt(i) {
+                    var e = eps[i]
+                    if (e) page.sources({ kind: "show", tmdb: page.tmdbId, season: e.season, episode: e.episode })
+                }
                 NumberAnimation {
                     id: snapAnim
                     property int lit: 0
@@ -848,6 +867,10 @@ FocusScope {
                         })
                         focused: parent.ListView.isCurrentItem && episodes.activeFocus
                         outlined: episodes.snaps && episodes.resting && parent.ListView.isCurrentItem
+                        // phones: only the lit one plays, any other is picked first
+                        ownTap: episodes.snaps && Theme.touch
+                        onTapped: if (parent.index === episodes.currentIndex) { Desktop.haptic("soft"); episodes.playAt(parent.index) } else { Desktop.haptic("select"); episodes.goTo(parent.index) }
+                        onHeld: if (!toast.trigger()) episodes.sourcesAt(parent.index)
                     }
                     Rectangle {
                         visible: modelData.watched === true
@@ -858,15 +881,8 @@ FocusScope {
                         Symbol { anchors.centerIn: parent; width: 26 * page.u; height: width; name: "check"; weight: 2.6; color: "white" }
                     }
                 }
-                Keys.onReturnPressed: {
-                    var e = eps[currentIndex]
-                    page.play({ kind: "show", tmdb: page.tmdbId, season: e.season, episode: e.episode }, null)
-                }
-                Keys.onMenuPressed: {
-                    if (toast.trigger()) return     // menu = the toast's undo first
-                    var e = eps[currentIndex]
-                    page.sources({ kind: "show", tmdb: page.tmdbId, season: e.season, episode: e.episode })
-                }
+                Keys.onReturnPressed: playAt(currentIndex)
+                Keys.onMenuPressed: if (!toast.trigger()) sourcesAt(currentIndex)     // menu = the toast's undo first
                 Keys.onUpPressed: seasonsRow.forceActiveFocus()
                 Keys.onDownPressed: more.forceActiveFocus()
                 Keys.onRightPressed: function (e) { e.accepted = currentIndex === count - 1 && page.stepSeason(1) }

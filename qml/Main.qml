@@ -470,6 +470,7 @@ Window {
             Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             // the page behind changes, focus stays in the bar until down
             onChosen: function (p) { Desktop.mark("page " + p); win.page = p; nav.forceActiveFocus() }
+            onAgain: function (p) { if (p === "search" && searchL.item) searchL.item.typeAgain() }
             onProfileRequested: profilePicker.open()
             onEntered: win.focusPage()
             Keys.onDownPressed: if (Theme.rail) nav.step(1); else win.focusPage()
@@ -500,7 +501,7 @@ Window {
             sourceComponent: UprightBar {
                 page: win.page
                 profile: win.profile
-                readonly property var open: win.page === "settings" && settingsL.item ? settingsL.item.openTitle : ""
+                readonly property var open: { var o = win.currentPage(); return o && o.item && (win.page === "settings" ? o.item.openTitle : o.item.listTitle) || "" }
                 canBack: open !== ""
                 title: open || ({ home: qsTr("Home"), movies: qsTr("Movies"), shows: qsTr("Shows"), library: qsTr("Library"), search: qsTr("Search"), settings: qsTr("Settings") })[win.page] || ""
                 scrolled: { var l = win.currentPage(); return l && l.item && l.item.upScroll || 0 }
@@ -509,6 +510,7 @@ Window {
                 onSettings: win.page = "settings"
                 onChosen: function (p) {
                     if (win.page !== p) { Desktop.mark("page " + p); win.page = p; return }
+                    if (p === "search") { if (searchL.item) searchL.item.typeAgain(); return }
                     // the tab that's on: back to its top
                     var l = win.currentPage()
                     if (l && l.item && l.item.toTop) l.item.toTop()
@@ -522,6 +524,7 @@ Window {
             id: whatsNew
             parent: sheetLayer
             anchors.fill: parent
+            onAutoSet: if (settingsL.item) settingsL.item.load()
             onClosed: win.focusPage()
         }
         SiteCard {
@@ -569,8 +572,10 @@ Window {
             return
         }
         if (page === "search" && !nav.activeFocus && searchL.item && searchL.item.backToTyping()) return
+        if (Theme.pagesUp && ["home", "movies", "shows"].indexOf(page) >= 0) { var ho = currentPage().item; if (ho && ho.closeList()) return }
         // a finger never sees the focus: back goes straight on
         if (page === "settings" && Theme.pagesUp && settingsL.item && settingsL.item.opened) { settingsL.item.leaveSection(); return }
+        if (page === "settings" && !nav.activeFocus && settingsL.item && settingsL.item.leaveSearch()) return
         if (!nav.activeFocus && !Theme.touch && !Theme.pagesUp) { win.focusBar(); return }
         if (page !== "home") { page = "home"; win.focusBar(); return }
         // a phone or tablet leaves like any app (no asking); a tv or a computer asks first
@@ -1420,7 +1425,8 @@ Window {
             pickerFade.stop()
             pickerFade.to = 1
             visible = true
-            pickerFade.start()
+            // under the splash it's just there: fading in, home showed through it as a fast intro lifted
+            if (noFocus) opacity = 1; else pickerFade.start()
             if (!noFocus) profList.forceActiveFocus()
         }
         function close() {
@@ -1946,7 +1952,8 @@ Window {
         fast: Core.appFlag("fast_intro")
         Component.onCompleted: Desktop.setHaptics(!Core.appFlag("haptics_off"))
         ui: win.launchPicker ? profilePicker : browse
-        ready: win.homeReady || setupView.visible
+        // never before it's known what it opens on: home flashed by under the picker
+        ready: win.launchKnown && (win.homeReady || win.homeLate) || setupView.visible || win.launchLate
         onFinished: {
             if (setupView.visible) return
             if (win.launchPicker && profilePicker.visible) profList.forceActiveFocus()
@@ -1965,6 +1972,9 @@ Window {
     property bool launchPicker: false
     property bool setupKnown: false
     property bool settingsKnown: false
+    readonly property bool launchKnown: setupKnown && settingsKnown && profiles.length > 0
+    property bool homeLate: false
+    property bool launchLate: false
     function prepareLaunch() {
         if (!splash.visible || splash.phase !== "waiting" || launchPicker) return
         if (!setupKnown || !settingsKnown || !profiles.length) return
@@ -2013,5 +2023,6 @@ Window {
     // overlay says when its card is gone, else (started some other way) go anyway
     onVisibleChanged: if (visible && splash.visible) revealLater.start()
     Timer { id: revealLater; interval: win.onTv && Desktop.splashFast ? 2000 : 0; onTriggered: { splash.revealed = true; readyLater.start() } }
-    Timer { id: readyLater; interval: 3000; onTriggered: splash.ready = true }
+    Timer { id: readyLater; interval: 3000; onTriggered: { win.homeLate = true; launchGiveUp.start() } }
+    Timer { id: launchGiveUp; interval: 5000; onTriggered: win.launchLate = true }
 }

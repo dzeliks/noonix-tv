@@ -6,7 +6,27 @@ Item {
     id: uh
     property var host
     readonly property real pt: Theme.pt
-    readonly property real scrolled: (list.contentY - list.originY) / pt
+    readonly property real scrolled: opened.item && !opened.item.closing ? opened.item.scrolled : (list.contentY - list.originY) / pt
+    // a row opened as a list
+    readonly property string listTitle: opened.item && !opened.item.closing ? opened.item.title : ""
+    property Item listed: null
+    function openList(id, title, row) {
+        if (opened.active) return
+        wheel.stop(); glide.stop(); list.cancelFlick()
+        var places = row.places(uh)
+        opened.setSource("UprightList.qml", { host: uh.host, rowId: id, title: title, from: places, rowW: row.cardW })
+        opened.active = true
+        listed = row
+    }
+    // back closes it (true: it was open)
+    function closeList() {
+        if (!opened.item || opened.item.closing) return false
+        opened.item.close()
+        return true
+    }
+    function dropList() { opened.active = false; listed = null }
+    // another tab: the page comes back as it was
+    Connections { target: win; function onPageChanged() { uh.dropList() } }
     readonly property var leadRow: host.shown.length ? host.shown[0] : null
     readonly property var lead: (host.version, leadRow && host.cache[leadRow.id] ? host.cache[leadRow.id][0] || null : null)
     onLeadChanged: if (lead) host.prefetch(lead)
@@ -16,8 +36,8 @@ Item {
         return null
     }
     PageWheel { id: wheel; view: list }
-    function wheelScroll(w) { wheel.scroll(w) }
-    function toTop() { wheel.stop();  glide.restart() }
+    function wheelScroll(w) { if (opened.item) opened.item.wheelScroll(w); else wheel.scroll(w) }
+    function toTop() { if (closeList()) return; wheel.stop(); glide.restart() }
     NumberAnimation { id: glide; target: list; property: "contentY"; to: list.originY; duration: 380; easing.type: Easing.OutCubic }
 
     Rectangle {
@@ -78,6 +98,17 @@ Item {
             Component.onCompleted: if (uh.host.cache[modelData.id] === undefined) uh.host.loadRow(modelData.id)
             onActivated: function (item) { if (modelData.id === "upnext") uh.host.play(item); else uh.host.open(item) }
             onMenu: function (item, index, at) { uh.host.menu(item, modelData.id, at) }
+            expands: true
+            onExpand: uh.openList(modelData.id, title, this)
+            // its covers are on their way to the list (or back): those are them
+            readonly property bool away: uh.listed === this && opened.item !== null && opened.item.flies
+            opacity: away ? 0 : 1
         }
+    }
+    Loader {
+        id: opened
+        anchors.fill: parent
+        active: false
+        Connections { target: opened.item; ignoreUnknownSignals: true; function onGone() { uh.dropList() } }
     }
 }

@@ -10,6 +10,10 @@ Item {
     property bool focused: false
     // phones' episodes: the one whose story shows, a ring with no lift
     property bool outlined: false
+    // phones' episodes: a tap or a hold is told to the page (tapped, held), nothing takes the focus
+    property bool ownTap: false
+    signal tapped()
+    signal held()
     // a poster with its name under it (upright: no hero says it)
     property bool named: false
     property bool up: false
@@ -196,6 +200,11 @@ Item {
     Pointer {
         id: point
         menuOnHold: true
+        okKey: !card.ownTap
+        takesFocus: !card.ownTap
+        holdMenuKey: !card.ownTap
+        onTapped: card.tapped()
+        onHeld: card.held()
         onContainsMouseChanged: {
             if (containsMouse) win.pointedCard = point
             else if (win.pointedCard === point) win.pointedCard = null

@@ -180,6 +180,9 @@ FocusScope {
     }
     readonly property real upScroll: upright.item ? upright.item.scrolled : 0
     function toTop() { if (upright.item) upright.item.toTop() }
+    // upright: a row open as a list
+    readonly property string listTitle: upright.item ? upright.item.listTitle : ""
+    function closeList() { return upright.item ? upright.item.closeList() : false }
     function removeLocal(rowId, item) {
         // by what it is: the item came through a signal, it isn't the same object any more
         var c = cache, key = rowId.indexOf("library") === 0 ? null : win.itemKey(item), same = [item.kind, item.id, item.show, item.season, item.episode].join(":")
