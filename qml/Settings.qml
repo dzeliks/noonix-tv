@@ -171,7 +171,7 @@ FocusScope {
         Timer { id: sectionLater; interval: 140; onTriggered: if (settings.section !== menu.currentIndex) swap.restart() }
         // the first one is the search field over them
         Keys.onUpPressed: function (e) { if (currentIndex === 0) settings.upFromTop(); else if (currentIndex === 1) settings.toField(); else decrementCurrentIndex() }
-        Keys.onRightPressed: page.forceActiveFocus()
+        Keys.onRightPressed: if (settings.lines.some(function (l) { return !l.header })) page.forceActiveFocus()   // a search with nothing found: nowhere to go
         Keys.onPressed: function (e) {
             if (currentIndex !== 0 || e.text.length !== 1 || e.text <= " " || (e.modifiers & Qt.ControlModifier)) return
             settings.query += e.text

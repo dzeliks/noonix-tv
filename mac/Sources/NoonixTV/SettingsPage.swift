@@ -708,7 +708,10 @@ final class SettingsModel {
         if !inPage {
             switch k {
             case .up: if section == 0 { return false } else { section -= 1 }
-            case .down: section = min(Self.sections.count - 1, section + 1)
+            case .down:
+                // typed into with real keys: on to what it found (qml)
+                if section == 0, !query.isEmpty, InputMode.pick() != "osk" { enterResults(app: app); if inPage { return true } }
+                section = min(Self.sections.count - 1, section + 1)
             case .right, .ok:
                 swapTask?.cancel()
                 showNow()
@@ -718,7 +721,10 @@ final class SettingsModel {
                     return true
                 }
                 if let i = lines(app: app).firstIndex(where: { !$0.header }) { index = i; inPage = true }
-            case .back: return false
+            case .back:
+                // the search clears first (qml leaveSearch)
+                guard section == 0, !query.isEmpty else { return false }
+                query = ""
             default: break
             }
             return true
