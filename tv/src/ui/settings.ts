@@ -291,6 +291,8 @@ export function settingsScreen(app: App): Screen {
                 ok: function () { /* nothing to run on a tv */ }, inert: true },
             { label: tr("What's new"), value: function () { return "" }, hint: tr("The release notes for %1", __VERSION__),
                 ok: function () { app.push(whatsNewScreen(app), false) } },
+            { label: tr("Show what's new after an update"), value: function () { return settings.all().notesAuto ? tr("On") : tr("Off") },
+                ok: function () { settings.put("notesAuto", !settings.all().notesAuto) } },
             { label: tr("About"), value: function () { return "Noonix TV " + __VERSION__ + "  ·  " + platform.label + "  ·  Chromium " + platform.chrome },
                 ok: function () { /* nothing */ }, inert: true },
             { label: tr("License"), value: function () { return "GPL 3.0" },

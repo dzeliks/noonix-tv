@@ -1275,6 +1275,10 @@ Ono što ne valja sređuje se automatski.</translation>
             <source>Nothing here yet</source>
             <translation>Ovde još ništa nema</translation>
         </message>
+        <message>
+            <source>Show as a list</source>
+            <translation>Prikaži kao listu</translation>
+        </message>
     </context>
     <context>
         <name>MetaLine</name>
@@ -2432,6 +2436,10 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>opensubtitles.com › Consumers › New consumer › API key</source>
             <translation>opensubtitles.com › Consumers › New consumer › API key</translation>
+        </message>
+        <message>
+            <source>Show what's new after an update</source>
+            <translation>Prikaži šta je novo posle ažuriranja</translation>
         </message>
     </context>
     <context>
@@ -3867,6 +3875,14 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Close</source>
             <translation>Zatvori</translation>
+        </message>
+        <message>
+            <source>Never show</source>
+            <translation>Nikad ne prikazuj</translation>
+        </message>
+        <message>
+            <source>Show after updates</source>
+            <translation>Prikazuj posle ažuriranja</translation>
         </message>
     </context>
     <context>

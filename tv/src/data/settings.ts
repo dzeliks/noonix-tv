@@ -16,6 +16,8 @@ export interface Settings {
     askProfile: boolean
     /** the launch lockup only flashes */
     fastIntro: boolean
+    /** what's new shows once after an update */
+    notesAuto: boolean
     /** how long a skip button stays up unpressed, seconds (0: until its part ends) */
     skipSecs: number
     /** the next episode card comes this long after the credits start (< 0: before), seconds */
@@ -32,7 +34,7 @@ export interface Settings {
 }
 
 const defaults: Settings = {
-    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, skipSecs: 10, nextSecs: 10, nextEndSecs: 50, subSize: 100, torrents: null, server: "",
+    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, notesAuto: true, skipSecs: 10, nextSecs: 10, nextEndSecs: 50, subSize: 100, torrents: null, server: "",
 }
 
 /** what the user typed, as a base url: "192.168.1.5" -> "http://192.168.1.5:11470" (stremio's port) */

@@ -902,7 +902,8 @@ body.finger .card:active { -webkit-transform: scale(0.97); transform: scale(0.97
 .infopage .itrailer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #000; z-index: 5; }
 .infopage .itrailer iframe { width: 1920px; height: 1080px; border: 0; }
 /* what's new (ui/whatsnew.ts) */
-.list.notes .nbox { position: absolute; left: 96px; top: 190px; width: 1500px; height: 830px; overflow: hidden; }
+.list.notes .nbox { position: absolute; left: 96px; top: 190px; width: 1500px; height: 730px; overflow: hidden; }
+.list.notes .nbtns { position: absolute; left: 96px; top: 950px; }
 .list.notes .ntrack { position: absolute; left: 0; top: 0; right: 0; transition: -webkit-transform 0.2s ease-out, transform 0.2s ease-out; }
 .list.notes .nmore, .infopage .imore { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; opacity: 0; transition: opacity 0.18s ease-out; pointer-events: none;
     background: -webkit-linear-gradient(top, rgba(7, 6, 12, 0), rgba(7, 6, 12, 0.66) 60%, rgba(7, 6, 12, 0.94)); background: linear-gradient(to bottom, rgba(7, 6, 12, 0), rgba(7, 6, 12, 0.66) 60%, rgba(7, 6, 12, 0.94)); }

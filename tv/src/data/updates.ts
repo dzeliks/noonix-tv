@@ -1,6 +1,7 @@
 // a new version (qml Settings › Updates): a tv can't install it itself, so it only says so
 import { json } from "./http"
 import * as store from "./store"
+import * as settings from "./settings"
 
 declare const __VERSION__: string
 
@@ -64,6 +65,8 @@ export function notes(): Promise<NoteBlock[]> {
 
 /** updated since the notes were last shown (a new install isn't). read at start, before latest() runs */
 export function notesFresh(): boolean {
+    // never show: this one counts as seen (turned on again, the next version's come)
+    if (!settings.all().notesAuto) { notesSeen(); return false }
     const seen = store.get<string>("notesSeen", "")
     if (seen) return seen !== __VERSION__ && newer(__VERSION__, seen)
     // from before the notes: a run that looked for updates was there before this version

@@ -5,6 +5,7 @@
 use crate::app;
 use crate::config::{self, PATHS};
 use crate::http::CLIENT;
+use crate::store;
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -239,11 +240,17 @@ pub async fn notes() -> Result<Value> {
     let mut st: Value = std::fs::read(notes_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({}));
     let seen = st["seen"].as_str().map(str::to_owned);
     // an install from before the notes: one that has looked for updates was there before this version
-    let fresh = match &seen {
+    let mut fresh = match &seen {
         Some(v) => v != VERSION && newer(VERSION, v),
         None => state_path().is_file(),
     };
-    if seen.is_none() && !fresh {
+    // never show: this one counts as seen (turned on again, the next version's come)
+    let auto = store::with(|c| store::get_setting(c, "app", "notes_auto")).await.ok().flatten();
+    let off = auto.and_then(|v| v.as_bool()) == Some(false);
+    if off {
+        fresh = false;
+    }
+    if (seen.is_none() || off) && !fresh {
         st["seen"] = json!(VERSION);
         let _ = std::fs::create_dir_all(&PATHS.state);
         let _ = std::fs::write(notes_path(), st.to_string());
