@@ -63,6 +63,7 @@ FocusScope {
         visible = true
         // the one on is under All Subtitles: open at it
         if (kind === "sub" && lines.some(function (l) { return l.kind === "more" && l.on })) expanded = true
+        list.was = -1
         list.currentIndex = firstSelected()
         list.remember()
         list.forceActiveFocus()
@@ -215,15 +216,21 @@ FocusScope {
         layer.enabled: contentHeight > height + 1
         layer.effect: MultiEffect { maskEnabled: true; maskSource: listMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
         model: tr.lines
-        // tracks arriving rebuild the list: stay on the same line
+        // tracks arriving rebuild the list: stay on the same line (a finger or mouse: where it was scrolled to)
         property var keep: null
+        property real was: -1
+        onContentYChanged: if (contentY > 0) was = contentY
         function remember() { var l = tr.lines[currentIndex]; keep = l && !l.header ? l.kind + ":" + l.id : null }
         onModelChanged: {
-            var k = keep
+            var k = keep, at = Input.pointing ? was : -1
             for (var i = 0; i < tr.lines.length; ++i)
                 if (!tr.lines[i].header && tr.lines[i].kind + ":" + tr.lines[i].id === k) {
                     currentIndex = i
-                    Qt.callLater(function () { list.positionViewAtIndex(list.currentIndex, ListView.Contain) })
+                    Qt.callLater(function () {
+                        if (at < 0) { list.positionViewAtIndex(list.currentIndex, ListView.Contain); return }
+                        list.contentY = at
+                        list.returnToBounds()
+                    })
                     keep = k
                     return
                 }
