@@ -30,6 +30,8 @@ public:
     // the pointer's fullscreen button / double click: fullscreen or a normal window, for now only
     // (the title bar setting stays what it is)
     Q_INVOKABLE void toggleFullScreen();
+    // the "exit full screen" bar: a window from now on, like the title bar setting
+    Q_INVOKABLE void exitFullScreen();
     // settings › playback › screen: the screens there are ({name, label, main}), and going to one
     // now ("" = the main screen); the choice itself is saved by the page
     Q_INVOKABLE QVariantList screens() const;

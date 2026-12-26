@@ -604,6 +604,14 @@ void Remote::toggleFullScreen()
     });
 }
 
+void Remote::exitFullScreen()
+{
+    if (fullScreen())
+        toggleFullScreen();
+    m_titleBar = true;
+    emit fullScreenChanged();
+}
+
 void Remote::Raise()
 {
     if (m_window) {

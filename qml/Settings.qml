@@ -346,7 +346,7 @@ FocusScope {
                                       : { label: qsTr("Add to the app menu"), detail: qsTr("Find Noonix TV with your other apps"), checkable: true, checked: !!dk.menu, act: "desk:menu" })
                 out.push({ label: qsTr("Open at login"), detail: qsTr("Starts Noonix TV when you sign in to this PC"), checkable: true, checked: !!dk.login, act: "desk:login" })
                 // off: full screen (a tv). the window always has its title bar
-                out.push({ label: qsTr("Open in a window"), detail: qsTr("A normal window with its title bar and buttons. Off: full screen"), checkable: true, checked: app.title_bar === true, act: "titlebar" })
+                out.push({ label: qsTr("Open in a window"), detail: qsTr("A normal window with its title bar and buttons. Off: full screen"), checkable: true, checked: Remote.titleBar, act: "titlebar" })
                 // more than one screen: which one it opens on
                 var outs = Remote.screens()
                 if (outs.length > 1 || app.screen) {
@@ -534,8 +534,9 @@ FocusScope {
         } else if (a === "fastintro") {
             setApp("fast_intro", app.fast_intro !== true)
         } else if (a === "titlebar") {
-            setApp("title_bar", app.title_bar !== true)
-            Remote.setTitleBar(app.title_bar === true)
+            var windowed = !Remote.titleBar
+            setApp("title_bar", windowed)
+            Remote.setTitleBar(windowed)
         } else if (a === "balkan") {
             var on = app.balkan_subs !== true
             Api.call("setup.setBalkan", { on: on }, function () { settings.load() })

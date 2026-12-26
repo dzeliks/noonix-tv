@@ -1785,7 +1785,12 @@ Window {
                 anchors.fill: parent
                 enabled: fullEdge.out
                 cursorShape: Qt.PointingHandCursor
-                onClicked: { fullEdge.out = false; Remote.toggleFullScreen() }
+                onClicked: {
+                    fullEdge.out = false
+                    Remote.exitFullScreen()
+                    // the same as settings › system › open in a window
+                    Api.call("settings.setApp", { key: "title_bar", value: true })
+                }
             }
         }
     }
