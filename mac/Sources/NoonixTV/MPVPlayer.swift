@@ -118,6 +118,8 @@ final class MPVPlayer {
     @ObservationIgnored let layer = VideoLayer()
     @ObservationIgnored private(set) var mpv: OpaquePointer?
     @ObservationIgnored private(set) var session: Int64 = 0
+    /// counts opens and stops: an answer to an older one is dropped
+    @ObservationIgnored private var opening = 0
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var addedSubs: Set<String> = []
     @ObservationIgnored private var subSig = ""
@@ -321,6 +323,8 @@ final class MPVPlayer {
         guard create() else { state = .failed(L("The player could not start.")); return }
         stopTicks()
         trailer = false
+        opening += 1
+        let mine = opening
         state = .opening
         title = target.title
         subtitle = target.season.map { "S\($0) · E\(target.episode ?? 0)" + (target.episodeTitle.map { "  " + $0 } ?? "") }
@@ -342,6 +346,13 @@ final class MPVPlayer {
             let data = try await Core.shared.raw("playback.open", args)
             guard let r = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let url = r["url"] as? String else { throw CoreError(message: "no address") }
+            // cancelled (or another one started) while it opened: it mustn't start playing now
+            guard mine == opening else {
+                if let id = r["session"] as? NSNumber {
+                    _ = try? await Core.shared.raw("playback.stop", ["session": id, "reason": "user"])
+                }
+                return
+            }
             session = (r["session"] as? NSNumber)?.int64Value ?? 0
             if let item = r["item"] as? [String: Any] {
                 if let t = item["title"] as? String { title = t }
@@ -365,7 +376,7 @@ final class MPVPlayer {
             firstReady = false
             command(["loadfile", url, "replace", "-1", start > 0 ? "start=\(Int(start))" : ""].filter { !$0.isEmpty })
         } catch {
-            state = .failed(error.localizedDescription)
+            if mine == opening { state = .failed(error.localizedDescription) }
         }
     }
 
@@ -485,6 +496,7 @@ final class MPVPlayer {
     /// leaves the video: saves the point (and scrobbles) like the tv app
     func stop(reason: String = "user") {
         stopTicks()
+        opening += 1
         #if os(iOS)
         hiddenVid = nil
         #endif

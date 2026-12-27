@@ -6,6 +6,8 @@ struct MatchTipView: View {
     @Environment(AppModel.self) private var app
     let choice: Int
     @State private var shown = false
+    /// how wide the chips would like to be
+    @State private var chipsW: CGFloat = 0
 
     var body: some View {
         let u = app.u
@@ -41,7 +43,7 @@ struct MatchTipView: View {
                              ("captions.bubble", L("Wrong subtitles")), ("film", L("Picture or sound"))], id: \.1) { icon, label in
                         HStack(spacing: 10 * u) {
                             Image(systemName: icon).font(.system(size: 20 * u, weight: .semibold)).frame(width: 26 * u, height: 26 * u)
-                            Text(label).font(Theme.text(21 * u, .medium))
+                            Text(label).font(Theme.text(21 * u, .medium)).lineLimit(1)
                         }
                         .foregroundStyle(Theme.fg)
                         .padding(.horizontal, 20 * u)
@@ -50,6 +52,11 @@ struct MatchTipView: View {
                         .overlay { Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1) }
                     }
                 }
+                // longer words (serbian) in one row all the same: all four a touch smaller
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chipsW = $0 }
+                .scaleEffect(chipsW > 0 ? min(1, 920 * u / chipsW) : 1)
+                .frame(width: 920 * u)
                 .padding(.top, 46 * u)
                 Text(L("What works is remembered for the next episodes.\nWhat doesn't gets fixed where you are."))
                     .font(Theme.text(22 * u)).foregroundStyle(Theme.fg3)

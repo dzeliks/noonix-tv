@@ -1013,7 +1013,8 @@ struct RoundButton: View {
             // the mouse: one ease for the white and the growth (two timings read as two steps)
             .animation(down ? Theme.press : Theme.mouse && !lit ? Theme.hoverEase : white ? Theme.lift : Theme.release, value: white)
             // the buttons' glass (GlassButton), not the bar's darker panel: it read greyer beside them
-            .nxGlass(.tinted(.white.opacity(0.12)), in: .circle, interactive: Theme.touch)
+            // not interactive: that stretches the circle toward the finger
+            .nxGlass(.tinted(.white.opacity(0.12)), in: .circle)
             .contentShape(.circle)
             .shadow(color: .black.opacity(white ? 0.5 : 0), radius: 18 * size / 76 * u, y: 14 * size / 76 * u)
             .animation(Theme.hoverEase, value: white)

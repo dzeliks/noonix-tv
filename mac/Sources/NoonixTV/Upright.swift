@@ -120,7 +120,7 @@ struct UprightHero: View {
                                 Image(systemName: "info.circle").font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.fg)
                                     .frame(width: 46, height: 46)
                             }
-                            .nxGlass(.regular, in: .circle, interactive: true)
+                            .buttonStyle(RoundGlass(look: .regular))
                         }
                     }
                     .buttonStyle(.plain)
@@ -148,6 +148,9 @@ struct UprightRow: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Text(Lc(row.row.title)).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.fg).lineLimit(1)
+                    // it's the one on its way to the header (or back). the button and the names stay, the list comes over them
+                    .opacity(app.listed.map { $0.row === row && $0.flies } == true ? 0 : 1)
+                    .animation(nil, value: app.listed?.flies)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { row.titlePlace = $0 }
                 // all of them in a list, the room of the whole screen
                 if row.items.count > 2 {
@@ -183,9 +186,6 @@ struct UprightRow: View {
             .scrollIndicators(.hidden)
             .task { await row.load() }
         }
-        // its covers are on their way to the list (or back): those are them
-        .opacity(app.listed.map { $0.row === row && $0.flies } == true ? 0 : 1)
-        .animation(nil, value: app.listed?.flies)
     }
 }
 
@@ -214,6 +214,9 @@ struct UprightTile: View {
                             .padding(10)
                     }
                 }
+                // on its way to the row's list (or back): that one is it
+                .opacity(app.listed.map { $0.row === row && $0.flies && $0.from[item.id] != nil } == true ? 0 : 1)
+                .animation(nil, value: app.listed?.flies)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("root")) } action: { place.r = $0; row?.places[item.id] = $0 }
                 .onDisappear { row?.places[item.id] = nil }
                 Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
@@ -547,8 +550,7 @@ struct UprightDetails: View {
                 Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.fg)
                     .frame(width: 44, height: 44)
             }
-            .buttonStyle(.plain)
-            .nxGlass(.tinted(.black.opacity(0.2)), in: .circle, interactive: true)
+            .buttonStyle(RoundGlass())
             .padding(.leading, 16)
             .padding(.top, max(Theme.safeTop, 20))
             #if !os(tvOS)
@@ -586,8 +588,7 @@ struct UprightDetails: View {
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 48, height: 48)
         }
-        .buttonStyle(.plain)
-        .nxGlass(.tinted(.white.opacity(0.12)), in: .circle, interactive: true)
+        .buttonStyle(RoundGlass(look: .tinted(.white.opacity(0.12))))
     }
 
     private var seasons: some View {

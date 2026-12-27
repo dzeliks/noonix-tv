@@ -580,9 +580,53 @@ final class FinderModel {
     /// held from the press on, drawn only once the search takes a moment:
     /// nothing found right away goes straight to the sources sheet without a flash
     var shown = false
+    /// it isn't starting (three timeouts, or half a minute gone): the card moves up for what might help
+    private(set) var slow = false
+    /// the level under what's loading (nil: none): one press plays in it
+    private(set) var lower: String?
+    /// a key went up to the back button
+    var onBack = false
+    @ObservationIgnored var trailer = false
+    @ObservationIgnored private var strikes = 0
+    @ObservationIgnored private var stream: [String: Any]?
+    @ObservationIgnored private var clock: Task<Void, Never>?
+
+    /// the clock from the top (another go in a lower quality)
+    func fresh() {
+        slow = false
+        lower = nil
+        strikes = 0
+        stream = nil
+        status = L("Finding the best source…")
+        detail = ""
+        clock?.cancel()
+        clock = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(35))
+            if !Task.isCancelled { self?.advise() }
+        }
+    }
+    func timedOut() {
+        strikes += 1
+        if strikes > 2 { advise() }
+    }
+    private func advise() {
+        guard !slow, !trailer, AppModel.current?.finder === self else { return }
+        withAnimation(.easeOut(duration: 0.42)) { slow = true }
+        askLower()
+    }
+    private func askLower() {
+        guard let s = stream else { return }
+        let res = (s["resolution"] as? NSNumber)?.intValue ?? 0
+        Task {
+            let d = try? await Core.shared.raw("quality.lower", ["resolution": res, "remux": s["source"] as? String == "Remux"])
+            let level = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["level"] as? String
+            if slow, level != lower { withAnimation(.easeOut(duration: 0.3)) { lower = level } }
+        }
+    }
 
     init(target: PlayTarget) {
         self.target = target
+        fresh()
         Task {
             details = try? await Core.shared.call("tmdb.details", ["kind": target.kind == "movie" ? "movie" : "show", "id": target.tmdb],
                                                   as: Details.self)
@@ -593,6 +637,8 @@ final class FinderModel {
     /// again: the one before it didn't play
     func starting(_ s: [String: Any], again: Bool = false) {
         shown = true
+        stream = s
+        if slow { askLower() }
         status = again ? L("Trying another source…") : L("Starting")
         var bits: [String] = []
         let res = (s["resolution"] as? Int) ?? 0
@@ -613,37 +659,86 @@ struct FinderView: View {
     var body: some View {
         let u = app.u
         let t = model.target
+        // a phone on its side has no room for both cards as they are: less air in them
+        let tight = model.slow && app.short && !app.upright
         ZStack {
             Rectangle().fill(.ultraThinMaterial).overlay { Color.black.opacity(0.5) }
-            VStack(spacing: 18 * u) {
+            VStack(spacing: (tight ? 14 : 24) * u) {
+            VStack(spacing: (tight ? 11 : 18) * u) {
                 LogoBox(url: model.details?.item.logo, title: model.details?.item.title ?? t.title,
                         loading: model.details == nil, titleSize: 52 * u)
-                    .frame(width: min(440 * u, app.fit(760) - 128 * u), height: 120 * u)
+                    .frame(width: min(440 * u, app.fit(760) - 128 * u), height: (tight ? 84 : 120) * u)
                 if t.kind != "movie", let s = t.season, let e = t.episode {
                     Text("S\(s) · E\(e)" + (t.episodeTitle.map { "  " + $0 } ?? ""))
                         .font(Theme.display(26 * u, .semibold)).foregroundStyle(Theme.fg2).lineLimit(1)
                 }
                 // qml: 14 and 6 spacer items around it, each with the column's 18 on both sides
-                Spinner(size: 60 * u).padding(.top, 32 * u).padding(.bottom, 24 * u)
+                Spinner(size: 60 * u).padding(.top, (tight ? 24 : 32) * u).padding(.bottom, (tight ? 16 : 24) * u)
                 Text(model.status).font(Theme.display(29 * u, .semibold)).foregroundStyle(Theme.fg)
                 if !model.detail.isEmpty {
                     Text(model.detail).font(Theme.text(23 * u, .medium)).foregroundStyle(Theme.fg2).lineLimit(1)
                 }
             }
             .padding(.horizontal, 64 * u)
-            .padding(.vertical, 56 * u)
+            .padding(.vertical, (tight ? 28 : 56) * u)
             .frame(width: app.fit(760))
             .panelGlass(56 * u, u: u)
+            if model.slow { advice(u, tight: tight).transition(.opacity.combined(with: .offset(y: 30 * u))) }
+            }
             .scaleEffect(shown ? 1 : 0.94)
         }
+        // played by accident, or it takes too long: the way back where every page has it
+        .overlay(alignment: .topLeading) {
+            if app.upright {
+                Button { app.cancelFind() } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.fg)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(RoundGlass(look: .tinted(.white.opacity(0.12))))
+                .accessibilityLabel(L("Back"))
+                .offset(x: 16, y: max(Theme.safeTop, 20))
+            } else {
+                RoundButton(icon: "chevron.left", u: u, size: 76, lit: model.onBack && !Input.pointing) { app.cancelFind() }
+                    .accessibilityLabel(L("Back"))
+                    .offset(x: Theme.plainMargin(u), y: WindowState.shared.belowLights(56 * u))
+            }
+        }
+        .ignoresSafeArea()
         .onAppear { withAnimation(Theme.lift) { shown = true } }
         // up until the first frame, or until it fails
         .onChange(of: app.player.state) {
             switch app.player.state {
-            case .playing, .failed: app.finder = nil
+            // failed: the next source is tried under it (playFailed), it goes with the last one
+            case .playing: app.finder = nil
             default: break
             }
         }
+    }
+
+    /// under the card once it's slow: what might help, and the one press that does
+    private func advice(_ u: CGFloat, tight: Bool) -> some View {
+        VStack(spacing: 12 * u) {
+            Text(L("Your connection might be the issue")).font(Theme.display(27 * u, .semibold)).foregroundStyle(Theme.fg)
+            Text(model.lower != nil ? L("Try another network, or a lower quality for now.") : L("Try another network if you have one."))
+                .font(Theme.text(23 * u)).foregroundStyle(Theme.fg2)
+            if let l = model.lower {
+                GlassButton(text: L("Play in %1", Quality.name(l)), primary: Theme.touch, focused: !model.onBack, u: u)
+                    .onTap { app.playLower() }
+                    .padding(.top, 16 * u)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 48 * u)
+        .padding(.vertical, (tight ? 24 : 40) * u)
+        .frame(width: app.fit(760))
+        .panelGlass(56 * u, u: u)
+    }
+}
+
+/// the picture quality levels' names
+enum Quality {
+    static func name(_ id: String) -> String {
+        ["light": L("Light"), "hd": L("Full HD"), "4k": L("4K"), "max": L("Maximum")][id] ?? id
     }
 }
 

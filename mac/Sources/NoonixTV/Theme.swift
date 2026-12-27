@@ -446,6 +446,21 @@ extension View {
     }
 }
 
+/// a small round glass button under a finger: it swells and lights up evenly. not the system's interactive
+/// glass, that one stretches toward the finger and a circle comes out an egg
+struct RoundGlass: ButtonStyle {
+    var look: GlassLook = .tinted(.black.opacity(0.2))
+    func makeBody(configuration: Configuration) -> some View {
+        let down = configuration.isPressed
+        configuration.label
+            .contentShape(.circle)
+            .background { Circle().fill(.white.opacity(down ? 0.2 : 0)) }
+            .nxGlass(look, in: .circle)
+            .scaleEffect(down ? 1.1 : 1)
+            .animation(down ? Theme.press : Theme.release, value: down)
+    }
+}
+
 /// GlassGroup as a modifier (a chain of modifiers keeps going)
 struct GlassGroupMod: ViewModifier {
     let spacing: CGFloat

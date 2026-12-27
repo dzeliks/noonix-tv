@@ -1004,7 +1004,7 @@ extension Osd {
     /// another source at the same spot; none left = the sources sheet
     /// keepIfNone: nothing else left keeps this one playing (dolby vision 5 still plays, the colours are off)
     func suggestLower(_ level: String, device: Bool) {
-        let name = ["light": L("Light"), "hd": L("Full HD"), "4k": L("4K"), "max": L("Maximum")][level] ?? level
+        let name = Quality.name(level)
         let why = device ? L("This device is struggling with this one") : L("Playback keeps stopping to load")
         app?.toast(L("%1 · try %2 for now?", why, name), action: L("Switch"), secs: 12, run: { [weak self] in
             Task {

@@ -417,6 +417,11 @@ struct CardStrip: View {
         .onDisappear { if Touch.testing { Touch.testRows[ObjectIdentifier(side)] = nil; side.touchDown = nil } }
         #endif
         .animation(!side.free ? Theme.slide : nil, value: first)
+        // cards of another size (the keys took over from a finger, the window): scrolled as far as before in cards,
+        // not in pixels, or the first one in view sits outside the left edge
+        .onChange(of: step) { old, new in
+            if let y = side.y, old > 0 { side.bucketH = new; side.y = y / old * new }
+        }
         // the end follows the cards: a row that fills in after it's built (more like this) scrolls all the way
         .onChange(of: [CGFloat(first), CGFloat(lastFirst), width, step], initial: true) {
             side.bucketH = step

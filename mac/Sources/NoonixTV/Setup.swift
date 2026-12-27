@@ -607,7 +607,7 @@ struct SetupView: View {
                 Button { model.back(app: app) } label: {
                     Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.fg).frame(width: 50, height: 50)
                 }
-                .nxGlass(.tinted(.white.opacity(0.12)), in: .circle, interactive: true)
+                .buttonStyle(RoundGlass(look: .tinted(.white.opacity(0.12))))
             }
             Button { Haptics.soft(0.6); model.next(app: app) } label: {
                 Text(nextLabel).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.focusFg)

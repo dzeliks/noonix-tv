@@ -37,29 +37,40 @@ struct UprightHeader: View {
         HStack(spacing: 12) {
             Names(root: root, inner: app.listed.map { Lc($0.row.row.title) } ?? (app.settings.opened && app.page == .settings ? SettingsModel.sections[safe: app.settings.section]?.name : nil))
             Spacer(minLength: 0)
-            if app.page != .settings {
-                Button { UprightBar.go(.settings, app) } label: {
-                    Image(systemName: "gearshape").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.fg)
-                        .frame(width: 40, height: 40)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .nxGlass(.tinted(.black.opacity(0.2)), in: .circle, interactive: true)
-                .accessibilityLabel(L("Settings"))
-            }
-            if let p = app.currentProfile {
-                Button { app.openPicker() } label: {
-                    Avatar(colour: p.color, letter: String(p.name.prefix(1)).uppercased(), size: 38, image: p.avatar)
-                        .frame(width: 44, height: 44)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("Who's watching?"))
-            }
+            Tools()
         }
         .padding(.horizontal, 20)
         .padding(.trailing, Upright.strip)
         .frame(height: 52)
+    }
+
+    /// settings and the face, gone while a row is open as a list. reads the pull on its own
+    private struct Tools: View {
+        @Environment(AppModel.self) private var app
+        var body: some View {
+            HStack(spacing: 12) {
+                if app.page != .settings {
+                    Button { UprightBar.go(.settings, app) } label: {
+                        Image(systemName: "gearshape").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.fg)
+                            .frame(width: 40, height: 40)
+                    }
+                    .buttonStyle(RoundGlass())
+                    .accessibilityLabel(L("Settings"))
+                }
+                if let p = app.currentProfile {
+                    Button { app.openPicker() } label: {
+                        Avatar(colour: p.color, letter: String(p.name.prefix(1)).uppercased(), size: 38, image: p.avatar)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("Who's watching?"))
+                }
+            }
+            .opacity(app.listed == nil ? 1 : 1 - layerK(app))
+            .allowsHitTesting(app.listed == nil)
+            .accessibilityHidden(app.listed != nil)
+        }
     }
 
     /// reads the pull on its own
@@ -79,10 +90,8 @@ struct UprightHeader: View {
                         Button { app.back() } label: {
                             Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.fg)
                                 .frame(width: 40, height: 40)
-                                .contentShape(.circle)
                         }
-                        .buttonStyle(.plain)
-                        .nxGlass(.tinted(.black.opacity(0.2)), in: .circle, interactive: true)
+                        .buttonStyle(RoundGlass())
                         .opacity(k)
                         // a row's name goes up here from its row and back
                         Text(inner).font(.system(size: 24, weight: .bold)).foregroundStyle(Theme.fg).lineLimit(1)
@@ -229,8 +238,7 @@ struct UprightBar: View {
                     .frame(width: 56, height: 56)
                     .background { if app.page == .search { Circle().fill(.white.opacity(0.16)).padding(4) } }
             }
-            .buttonStyle(.plain)
-            .nxGlass(.tinted(.black.opacity(0.25)), in: .circle, interactive: true)
+            .buttonStyle(RoundGlass(look: .tinted(.black.opacity(0.25))))
         }
         .padding(.horizontal, 16)
     }

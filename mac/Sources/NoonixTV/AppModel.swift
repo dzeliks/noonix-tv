@@ -319,11 +319,16 @@ final class AppModel {
     /// a row opened as a list (UprightList)
     var listed: ListedModel?
     /// a finger pulls whichever is on top
-    func pull(_ x: CGFloat) { if canPullLayer { layerDrag = x } else { backDrag = x } }
+    func pull(_ x: CGFloat) {
+        Frames.shared.boost()
+        if canPullLayer { layerDrag = x } else { backDrag = x }
+    }
     /// a row as a list: made with its covers where they are in the row, then they go to their places
     func openList(_ r: RowModel) {
         guard listed == nil else { return }
         Haptics.select()
+        // the screen at its fast rate before the covers set off
+        Frames.shared.boost()
         let l = ListedModel(r)
         var t = Transaction()
         t.disablesAnimations = true
@@ -1074,6 +1079,8 @@ final class AppModel {
             let list = ((o?["streams"] as? [[String: Any]]) ?? []).filter { $0["offTitle"] as? Bool != true && $0["broken"] as? Bool != true }
             guard let first = list.first else {
                 finder = nil
+                // asked again after a source that didn't play: the player is up under it
+                if playing, player.state != .playing { stopPlayback() }
                 problem(.noSources, known: (o?["done"] as? Bool) == true ? data : nil)
                 return
             }
@@ -1102,6 +1109,7 @@ final class AppModel {
         startWatch = Task { [weak self] in
             try? await Task.sleep(for: .seconds(secs))
             guard !Task.isCancelled, let self, self.player.state == .opening else { return }
+            self.finder?.timedOut()
             self.playFailed("no start", say: L("That source took too long, trying another"))
         }
     }
@@ -1120,7 +1128,26 @@ final class AppModel {
         Task { await player.play(t, stream: stream) }
     }
 
+    /// it wasn't starting: the same title in a lower quality until the app quits
+    func playLower() {
+        guard let t = playTarget, let f = finder, f.slow, let level = f.lower else { return }
+        startWatch?.cancel()
+        if playing { player.stop() }
+        fallbacks = []
+        retried = false
+        handPicked = false
+        autoTries = 0
+        withAnimation(.easeOut(duration: 0.3)) { f.fresh() }
+        Task {
+            let ok = (try? await Core.shared.raw("quality.session", ["id": level])) != nil
+            guard finder === f else { return }
+            if ok { toast(L("%1 until you quit · Settings › Quality changes it for good", Quality.name(level))) }
+            findBest(t, f)
+        }
+    }
+
     func cancelFind() {
+        startWatch?.cancel()
         finder = nil
         if playing { player.stop(); playing = false }
     }
@@ -1145,6 +1172,7 @@ final class AppModel {
         trailerThen = then
         trailerElse = otherwise
         let f = FinderModel(target: target)
+        f.trailer = true
         f.status = L("Starting the trailer")
         f.shown = true
         finder = f
@@ -1228,6 +1256,8 @@ final class AppModel {
                 ? L("This device couldn't play the picture or sound of this file. Another source usually works.")
                 : ["torrent", "peer"].contains(where: why.contains)
                 ? L("Nobody is sharing this torrent right now. Another source usually works.")
+                : why == "no start"
+                ? L("Nothing started in time. Your connection might be the issue: try another network, or a lower quality in Settings › Quality.")
                 : L("The source stopped answering or its link ran out. Another source usually works.")
             confirm = ConfirmModel(title: L("Couldn't play this"), detail: detail, ok: L("Pick another source"), cancel: L("Close"),
                                    yes: { [weak self] in if let t { self?.openSources(t) } })
@@ -1393,7 +1423,13 @@ final class AppModel {
             return true
         }
         if finder != nil {
-            if k == .back { cancelFind() }
+            switch k {
+            case .back: cancelFind()
+            case .up, .left: finder?.onBack = true
+            case .down, .right: finder?.onBack = false
+            case .ok: if finder?.onBack == true { cancelFind() } else { playLower() }
+            default: break
+            }
             return true
         }
         if let s = sources {
