@@ -408,7 +408,9 @@ struct SearchPage: View {
                         }
                         .padding(.leading, margin).padding(.trailing, Theme.rightMargin(u))
                         .padding(.vertical, 10 * u)
+                        .id("start")
                     }
+                    .onChange(of: [s.kind, s.query]) { proxy.scrollTo("start", anchor: .leading) }
                     .onChange(of: s.grid.index) { _, i in if !Input.pointerHolds { withAnimation(Theme.slide) { proxy.scrollTo(i, anchor: .center) } } }
                 }
                 .frame(width: W, height: posterW * 1.5 + 24 * u)
@@ -618,6 +620,7 @@ private struct TouchResults: View {
         // posters about 170 across on the grid (5-7 on a phone turned), never fewer than 3
         let cols = max(3, Int((width + gap) / (170 * u + gap)))
         let posterW = floor((width - CGFloat(cols - 1) * gap) / CGFloat(cols))
+        ScrollViewReader { proxy in
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 22 * u) {
                 if chips {
@@ -653,7 +656,10 @@ private struct TouchResults: View {
             .padding(.top, 6 * u)
             // the last line clear of the keyboard and the home bar
             .padding(.bottom, bottomRoom + 40 * u)
+            .id("top")
         }
+        // another list starts at its top, not as far down as the one before it was
+        .onChange(of: [s.kind, s.query]) { proxy.scrollTo("top", anchor: .top) }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         // under the field: a soft edge instead of a cut
@@ -662,6 +668,7 @@ private struct TouchResults: View {
                 LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14 * u)
                 Color.black
             }
+        }
         }
     }
 }

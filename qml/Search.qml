@@ -24,7 +24,9 @@ FocusScope {
     // beside the field picks all, shows or movies (all each time search opens)
     property string kind: "all"
     readonly property var shown: kind === "show" ? showList : kind === "movie" ? movieList : showList.concat(movieList)
-    onKindChanged: grid.positionViewAtBeginning()
+    // later: the new list is in by then
+    onKindChanged: Qt.callLater(grid.positionViewAtBeginning)
+    onResultsChanged: Qt.callLater(grid.positionViewAtBeginning)
     property var suggested: []
 
     // how search is typed is picked as the tab opens (InputMode): the glass keyboard for a remote or a
