@@ -135,7 +135,52 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     const nextCount = h("div.ncount")
     const nextCard = h("div.nextcard", null, h("div.nlabel", { text: tr("Up Next") }), nextTitle, nextCount,
         h("div.nhint", { text: tr("OK to play now, Back to stay") }))
-    const el = h("div.player", null, poster, spinner, status, osd, skipBtn, nextCard)
+    // while it loads: a way back in the controls' place, and once it's slow what might help (qml Finder)
+    const loadBack = h("div.oback.loadback", null, icon("chevronleft", 34))
+    const slowTitle = h("div.slowtitle", { text: tr("Your connection might be the issue") })
+    const slowText = h("div.slowtext")
+    const slowBtn = h("div.slowbtn")
+    const slowCard = h("div.slowcard", null, slowTitle, slowText, slowBtn)
+    const el = h("div.player", null, poster, spinner, status, loadBack, slowCard, osd, skipBtn, nextCard)
+
+    // ---- it isn't starting: three sources that timed out, or half a minute gone
+    let slow = false, strikes = 0, onBack = false, lower = -1, slowTimer = 0
+    function waitFresh(): void {
+        slow = false; strikes = 0; onBack = false; lower = -1
+        clearTimeout(slowTimer)
+        slowTimer = window.setTimeout(advise, 35000)
+        drawWait()
+    }
+    function advise(): void { if (!alive || started || slow) return; slow = true; drawWait() }
+    /** the next one down the list under this one's resolution (-1: none) */
+    function lighter(): number {
+        const cur = list[at]
+        if (cur && !cur.share) for (let i = at + 1; i < list.length; i++) if (list[i].resolution > 0 && list[i].resolution < cur.resolution) return i
+        return -1
+    }
+    function levelName(res: number): string { return res >= 1080 ? tr("Full HD") : tr("Light") }
+    /** nothing plays yet and no popup said why: the wait is on */
+    function waiting(): boolean { return !started && spinner.style.display !== "none" }
+    function drawWait(): void {
+        const on = waiting(), tips = on && slow
+        lower = tips ? lighter() : -1
+        loadBack.style.display = on ? "" : "none"
+        loadBack.className = "oback loadback" + (onBack ? " lit" : "")
+        el.classList.toggle("slow", tips)
+        slowText.textContent = lower >= 0 ? tr("Try another network, or a lower quality for now.") : tr("Try another network if you have one.")
+        slowBtn.style.display = lower >= 0 ? "" : "none"
+        if (lower >= 0) slowBtn.textContent = tr("Play in %1", levelName(list[lower].resolution))
+        slowBtn.className = "slowbtn" + (onBack ? "" : " lit")
+    }
+    function takeLower(): void {
+        if (lower < 0) return
+        const res = list[lower].resolution
+        sources.capForNow(res)
+        at = lower
+        app.toast(tr("%1 until you quit · Settings › Picture quality changes it for good", levelName(res)))
+        waitFresh()
+        start()
+    }
 
     // ---- what plays
 
@@ -175,6 +220,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         poster.style.display = ""
         say(tr("Looking for sources…"))
         spinner.style.display = ""
+        waitFresh()
         if (r.stream) {
             list = [r.stream].concat((r.list || []).filter(function (s) { return s !== r.stream && !memory.skipped(s) }))
             at = 0
@@ -191,6 +237,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 at = 0
                 if (!list.length) {
                     spinner.style.display = "none"
+                    drawWait()
                     if (!imdb) say(tr("This title has no imdb id: addons can't look it up"))
                     else { say(""); problem("nosources") }
                     return
@@ -200,6 +247,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         }).catch(function (e) {
             if (!alive) return
             spinner.style.display = "none"
+            drawWait()
             if (navigator.onLine === false) { say(""); problem("offline"); return }
             say(String(e.message || e))
         })
@@ -228,6 +276,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             p = askPrompt(tr("Couldn't play this"), [/format|nothing to play|no audio or video|decode|src_not_supported/.test(w)
                 ? tr("This file is in a format that can't be played here. Another source usually works.")
                 : /torrent|peer/.test(w) ? tr("Nobody is sharing this torrent right now. Another source usually works.")
+                : w === "no start" ? tr("Nothing started in time. Your connection might be the issue: try another network, or a lower quality in Settings › Picture quality.")
                 : tr("The source stopped answering or its link ran out. Another source usually works.")],
                 tr("Pick another source"), tr("Close"), toSources, done())
         app.push(p, true)
@@ -250,12 +299,14 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         const s = list[at]
         if (!s) {
             spinner.style.display = "none"
+            drawWait()
             say("")
             problem("failed", lastWhy)
             return
         }
         say(at ? tr("Trying another source…") : "")
         spinner.style.display = ""
+        drawWait()
         ended = false
         subs.textContent = ""
         dropExt()
@@ -267,7 +318,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         const open = function (url?: string) {
             video.open(url || s.url)
             // a torrent first finds people and its file list on the server
-            startTimer = window.setTimeout(function () { if (!started) fail("no start") }, s.torrent ? startWait * 3 : s.cached ? startWait * 0.6 : startWait)
+            startTimer = window.setTimeout(function () { if (started) return; if (++strikes > 2) slow = true; fail("no start") }, s.torrent ? startWait * 3 : s.cached ? startWait * 0.6 : startWait)
         }
         // a file on a network share: the engine opens it and hands a link
         if (s.share) {
@@ -342,11 +393,10 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         const cur = list[at]
         if (!cur || cur.share) return
         // the next one down the list under this one's resolution
-        let to = -1
-        for (let i = at + 1; i < list.length; i++) if (list[i].resolution > 0 && list[i].resolution < cur.resolution) { to = i; break }
+        const to = lighter()
         if (to < 0) return
         slowAsked = true
-        const res = list[to].resolution, name = res >= 1080 ? tr("Full HD") : tr("Light")
+        const res = list[to].resolution, name = levelName(res)
         app.push(askPrompt(tr("Playback keeps stopping to load"), [tr("%1 · try %2 for now?", cur.resolution >= 2160 ? tr("4K") : tr("Full HD"), name)],
             tr("Switch"), tr("Keep watching"), function () {
                 app.pop()
@@ -406,6 +456,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 started = true
                 startedAt = Date.now()
                 clearTimeout(startTimer)
+                clearTimeout(slowTimer)
+                drawWait()
                 if (list[at]) playedGroup = list[at].off ? null : list[at].bingeGroup
                 // picked by hand: this title's file from now on, not only after a good match (a resume after leaving early)
                 if (req.picked && at === 0 && list[0] && video.duration() >= 300) memory.pick(req.item.kind, req.item.id, req.season, req.episode, list[0])
@@ -449,7 +501,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             save(false)
             trakt.scrobble("pause", target(), share())
         },
-        subtitle(text: string): void { if (!ext) subs.textContent = text },
+        // paused: samsung's player hands over an empty line with the stop, the one on screen stays (a seek moves on)
+        subtitle(text: string): void { if (!ext && (text || !started || !video.paused() || seekTo >= 0)) subs.textContent = text },
     })
     el.insertBefore(video.el, poster.nextSibling)
     // after the osd: it moves up over the title while the osd shows
@@ -743,6 +796,14 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     // ---- keys
 
     function action(a: Action): boolean {
+        if (waiting()) {
+            if (a === "back" || a === "stop") app.pop()
+            else if (a === "up" || a === "left") { onBack = true; drawWait() }
+            else if (a === "down" || a === "right") { onBack = false; drawWait() }
+            else if (a === "ok") { if (onBack) app.pop(); else takeLower() }
+            else if (a === "menu") options()
+            return true
+        }
         if (nextReq && nextCard.className.indexOf("on") >= 0) {
             if (a === "ok" || a === "next") { playNext(); return true }
             if (a === "back") { hideNext(); nextReq = null; nextOff = true; return true }
@@ -1258,6 +1319,11 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     let lastTap = 0
     function point(t: HTMLElement, how: "click" | "menu"): boolean {
         if (how === "menu") { options(); return true }
+        if (waiting()) {
+            if (loadBack.contains(t)) app.pop()
+            else if (slowBtn.contains(t)) takeLower()
+            return true
+        }
         // the bar seeks on its own (mousedown / up)
         if (bar.contains(t)) return true
         if (nextReq && nextCard.className.indexOf("on") >= 0 && nextCard.contains(t)) { playNext(); return true }
@@ -1308,7 +1374,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 save(false)
                 trakt.scrobble(share() >= 0.92 ? "stop" : "pause", target(), share())
             }
-            clearTimeout(osdTimer); clearInterval(saveTimer); clearTimeout(startTimer); clearTimeout(seekTimer); clearTimeout(nextTimer); clearInterval(extTimer)
+            clearTimeout(osdTimer); clearInterval(saveTimer); clearTimeout(startTimer); clearTimeout(slowTimer); clearTimeout(seekTimer); clearTimeout(nextTimer); clearInterval(extTimer)
             document.removeEventListener("mousemove", onDrag)
             document.removeEventListener("mouseup", onDrop)
             // the decoder is let go now, not when the element is collected
