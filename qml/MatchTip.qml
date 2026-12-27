@@ -84,38 +84,45 @@ FocusScope {
                 labelColor: Theme.fg2
             }
             Item { width: 1; height: (tip.tight ? 26 : 46) * tip.u }
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 12 * tip.u
-                Repeater {
-                    model: [
-                        { icon: "checkcircle", label: qsTr("Good match") },
-                        { icon: "sync", label: qsTr("Out of sync") },
-                        { icon: "subtitles", label: qsTr("Wrong subtitles") },
-                        { icon: "film", label: qsTr("Picture or sound") }
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        height: 58 * tip.u
-                        width: chip.implicitWidth + 40 * tip.u
-                        radius: height / 2
-                        color: Qt.rgba(1, 1, 1, 0.08)
-                        border { width: 1; color: Qt.rgba(1, 1, 1, 0.10) }
-                        Row {
-                            id: chip
-                            anchors.centerIn: parent
-                            spacing: 10 * tip.u
-                            Symbol {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 26 * tip.u; height: width
-                                name: modelData.icon; weight: 1.8
-                                color: Theme.fg
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.label
-                                color: Theme.fg
-                                font { family: Theme.text; pixelSize: Theme.fs(21 * tip.u); weight: Font.Medium }
+            // one line in every language: longer words make all four a little smaller, never one of them
+            Item {
+                width: parent.width; height: chips.implicitHeight * chips.scale
+                Row {
+                    id: chips
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    transformOrigin: Item.Top
+                    scale: Math.min(1, parent.width / implicitWidth)
+                    spacing: 12 * tip.u
+                    Repeater {
+                        model: [
+                            { icon: "checkcircle", label: qsTr("Good match") },
+                            { icon: "sync", label: qsTr("Out of sync") },
+                            { icon: "subtitles", label: qsTr("Wrong subtitles") },
+                            { icon: "film", label: qsTr("Picture or sound") }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            height: 58 * tip.u
+                            width: chip.implicitWidth + 40 * tip.u
+                            radius: height / 2
+                            color: Qt.rgba(1, 1, 1, 0.08)
+                            border { width: 1; color: Qt.rgba(1, 1, 1, 0.10) }
+                            Row {
+                                id: chip
+                                anchors.centerIn: parent
+                                spacing: 10 * tip.u
+                                Symbol {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 26 * tip.u; height: width
+                                    name: modelData.icon; weight: 1.8
+                                    color: Theme.fg
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.label
+                                    color: Theme.fg
+                                    font { family: Theme.text; pixelSize: Theme.fs(21 * tip.u); weight: Font.Medium }
+                                }
                             }
                         }
                     }
