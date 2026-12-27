@@ -388,7 +388,15 @@ void Player::play(const QVariantMap &request)
     emit segmentsChanged();
     setState(QStringLiteral("opening"));
     Desktop::devMark(QStringLiteral("play: open"));
-    call(QStringLiteral("playback.open"), QJsonObject::fromVariantMap(request), [this](bool ok, const QJsonObject &r) {
+    const int mine = ++m_opening;
+    call(QStringLiteral("playback.open"), QJsonObject::fromVariantMap(request), [this, mine](bool ok, const QJsonObject &r) {
+        // cancelled (or another one started) while it opened: it mustn't start playing now
+        if (mine != m_opening) {
+            if (ok)
+                call(QStringLiteral("playback.stop"), QJsonObject{{QStringLiteral("session"), r.value(QLatin1String("session"))}, {QStringLiteral("reason"), QStringLiteral("user")}},
+                     [](bool, const QJsonObject &) {});
+            return;
+        }
         if (!ok) {
             setState(QStringLiteral("error"), r.value(QLatin1String("error")).toString());
             return;
@@ -417,6 +425,7 @@ void Player::play(const QVariantMap &request)
 void Player::playUrl(const QString &url)
 {
     dropYtdl();
+    ++m_opening;
     m_session = 0;
     m_request.clear();
     m_ending = false;
@@ -1149,6 +1158,7 @@ void Player::addSubtitle(const QString &url, const QString &title, const QString
 void Player::stop()
 {
     dropYtdl();
+    ++m_opening;
     if (m_state == QLatin1String("idle"))
         return;
     if (m_state == QLatin1String("ended") || m_state == QLatin1String("error")) {

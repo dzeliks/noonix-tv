@@ -12,6 +12,36 @@ FocusScope {
     property string detail: ""
     property bool active: false
     signal cancel()
+    // it isn't starting (three timeouts, or half a minute gone): the card moves up for what might help
+    property bool slow: false
+    property int strikes: 0
+    // the level under what's loading ("" none): one press plays in it
+    property string lower: ""
+    property var stream: null
+    signal playLower(string level)
+    onActiveChanged: { onBack = false; slow = false; strikes = 0; lower = ""; stream = null }
+    Timer { interval: 35000; running: f.active && !f.slow && f.target !== null && !f.isTrailer; onTriggered: f.advise() }
+    property bool isTrailer: false
+    function timedOut() { if (++strikes > 2) advise() }
+    function advise() {
+        if (!active || slow || isTrailer) return
+        slow = true
+        askLower()
+    }
+    function askLower() {
+        if (!stream) return
+        var s = stream
+        Api.call("quality.lower", { resolution: s.resolution || 0, remux: s.source === "Remux" }, function (ok, d) {
+            if (f.stream === s) f.lower = ok && d && d.level ? d.level : ""
+        })
+    }
+    // taken: the same title again from the top, the clock with it
+    function takeLower() {
+        var l = lower
+        if (!slow || !l) return
+        slow = false; strikes = 0; lower = ""; stream = null
+        playLower(l)
+    }
     // held from the press on (keys, back), drawn only once the search takes a moment:
     // nothing found right away goes straight to the sources sheet without a flash
     visible: opacity > 0 || active
@@ -21,6 +51,7 @@ FocusScope {
     Behavior on opacity { enabled: !win.videoUp; NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
 
     function open(t, from, quick) {
+        isTrailer = false
         target = t
         episodeTitle = from && from.episodeTitle ? from.episodeTitle : ""
         details = null
@@ -37,12 +68,15 @@ FocusScope {
     // a trailer: the title's art while yt-dlp looks it up
     function trailer(t) {
         open(t, null, false)
+        isTrailer = true
         status = qsTr("Starting the trailer")
     }
     // what was picked, while it opens
     // again: the one before it didn't play
     function starting(s, again) {
         grace.stop(); opacity = 1
+        stream = s
+        if (slow) askLower()
         status = again ? qsTr("Trying another source…") : qsTr("Starting")
         var bits = []
         if (s.resolution >= 2160) bits.push("4K")
@@ -58,6 +92,14 @@ FocusScope {
 
     Keys.onEscapePressed: cancel()
     Keys.onBackPressed: cancel()
+    // up reaches the back button, down the advice's
+    property bool onBack: false
+    Keys.onUpPressed: onBack = true
+    Keys.onLeftPressed: onBack = true
+    Keys.onDownPressed: onBack = false
+    Keys.onRightPressed: onBack = false
+    Keys.onReturnPressed: onBack ? cancel() : takeLower()
+    Keys.onEnterPressed: onBack ? cancel() : takeLower()
     Keys.onPressed: function (e) { e.accepted = true }   // nothing else while it searches
 
     // the page behind, frosted
@@ -66,9 +108,10 @@ FocusScope {
 
     Glass {
         id: card
-        anchors.centerIn: parent
+        anchors { centerIn: parent; verticalCenterOffset: f.slow ? -(advice.height + advice.gap) / 2 : 0 }
+        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
         width: Theme.fit(760)
-        height: col.height + 2 * 56 * f.u
+        height: col.height + 2 * f.pad(56, 28)
         Resize on height {}
         radius: 56 * f.u
         kind: "panel"
@@ -77,15 +120,15 @@ FocusScope {
     }
     Column {
         id: col
-        anchors { horizontalCenter: card.horizontalCenter; top: card.top; topMargin: 56 * f.u }
+        anchors { horizontalCenter: card.horizontalCenter; top: card.top; topMargin: f.pad(56, 28) }
         width: card.width - 2 * 64 * f.u
-        spacing: 18 * f.u
+        spacing: f.pad(18, 11)
         scale: card.scale
 
         Logo {
             anchors.horizontalCenter: parent.horizontalCenter
             width: 440 * f.u
-            height: 120 * f.u
+            height: f.pad(120, 84)
             titleSize: 52 * f.u
             source: f.details && f.details.logo ? f.details.logo : ""
             loading: !f.details
@@ -128,5 +171,67 @@ FocusScope {
             color: Theme.fg2
             font { family: Theme.text; pixelSize: Theme.fs(23 * f.u); weight: Font.Medium }
         }
+    }
+
+    // a phone on its side has no room for both as they are: less air in them
+    property real tight: slow && Theme.short && !Theme.upright ? 1 : 0
+    Behavior on tight { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+    function pad(wide, narrow) { return (wide + (narrow - wide) * tight) * f.u }
+    // under it, once it's slow
+    Glass {
+        id: advice
+        anchors { horizontalCenter: card.horizontalCenter; top: card.bottom; topMargin: gap }
+        readonly property real gap: f.pad(24, 14)
+        width: card.width
+        height: tips.height + 2 * f.pad(40, 24)
+        radius: 56 * f.u
+        kind: "panel"
+        visible: opacity > 0
+        opacity: f.slow ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+        transform: Translate { y: (1 - advice.opacity) * 30 * f.u }
+        // beside the button isn't outside
+        MouseArea { anchors.fill: parent }
+        Column {
+            id: tips
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: f.pad(40, 24) }
+            width: parent.width - 2 * 48 * f.u
+            spacing: 12 * f.u
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: qsTr("Your connection might be the issue")
+                color: Theme.fg
+                font { family: Theme.display; pixelSize: Theme.fs(27 * f.u); weight: Font.DemiBold }
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: f.lower ? qsTr("Try another network, or a lower quality for now.") : qsTr("Try another network if you have one.")
+                color: Theme.fg2
+                font { family: Theme.text; pixelSize: Theme.fs(23 * f.u) }
+            }
+            Item { visible: f.lower !== ""; width: 1; height: 8 * f.u }
+            GlassButton {
+                visible: f.lower !== ""
+                anchors.horizontalCenter: parent.horizontalCenter
+                u: f.u
+                text: qsTr("Play in %1").arg(Theme.qualityName(f.lower))
+                primary: Theme.touch
+                focused: f.activeFocus && !f.onBack
+                pointerFocus: false
+                onClicked: f.takeLower()
+            }
+        }
+    }
+    // played by accident, or it takes too long: the way back where every page has it
+    RoundButton {
+        x: Theme.upright ? 12 * Theme.pt : Theme.margin
+        y: Theme.upright ? Theme.headH - 48 * Theme.pt : 56 * f.u
+        size: Theme.upright ? 44 * Theme.pt / f.u : 76
+        lit: f.onBack && !Theme.pointing
+        onClicked: f.cancel()
     }
 }

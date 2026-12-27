@@ -112,6 +112,13 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
             let _ = store::with(|c| store::cache_drop_prefix(c, "streams:")).await;
             Ok(crate::quality::options().await)
         }
+        // one level under what doesn't start: {resolution, remux} -> {level}, null when there's none
+        "quality.lower" => {
+            let res = args.get("resolution").and_then(Value::as_u64).unwrap_or(0) as u32;
+            let remux = args.get("remux").and_then(Value::as_bool).unwrap_or(false);
+            let now = crate::quality::current().await;
+            Ok(json!({ "level": crate::quality::below(res, remux, now).map(|l| l.id) }))
+        }
         "quality.set" => {
             let id = arg_str(args, "id")?;
             if id != crate::quality::AUTO && !crate::quality::LEVELS.iter().any(|l| l.id == id) {

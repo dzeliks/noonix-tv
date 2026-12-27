@@ -190,6 +190,7 @@ private:
 
     QString m_state = QStringLiteral("idle");
     QString m_error;
+    int m_opening = 0;        // counts opens and stops: an answer to an older one is dropped
     qint64 m_session = 0;     // rust session id, 0 = no bookkeeping
     bool m_ending = false;
     bool m_native = false;

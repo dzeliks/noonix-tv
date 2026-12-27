@@ -214,12 +214,14 @@ QtObject {
         REALDEBRID_API_KEY: { title: qsTr("Real-Debrid API token"), hint: qsTr("real-debrid.com/apitoken, signed in"), placeholder: qsTr("API token") },
         ALLDEBRID_API_KEY: { title: qsTr("AllDebrid API key"), hint: qsTr("alldebrid.com › Account › API keys › Create"), placeholder: qsTr("API key") }
     })
+    readonly property var levelNames: ({ light: qsTr("Light"), hd: qsTr("Full HD"), "4k": qsTr("4K"), max: qsTr("Maximum") })
+    function qualityName(id) { return levelNames[id] || id }
     // picture quality levels (quality.options) as setup / settings lines: the recommended one says so,
     // the ones above it say why they may not play well here
     // (setup shows the recommended one checked until something is picked)
     function qualityLines(q, setup) {
         if (!q || !q.levels) return []
-        var names = { light: qsTr("Light"), hd: qsTr("Full HD"), "4k": qsTr("4K"), max: qsTr("Maximum") }
+        var names = levelNames
         var about = {
             light: qsTr("Up to 1080p in smaller files. Smooth even on slow internet"),
             hd: qsTr("1080p at full quality"),

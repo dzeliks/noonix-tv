@@ -332,6 +332,22 @@
             <source>Trying another source…</source>
             <translation>Probam drugi izvor…</translation>
         </message>
+        <message>
+            <source>Your connection might be the issue</source>
+            <translation>Možda je do interneta</translation>
+        </message>
+        <message>
+            <source>Try another network, or a lower quality for now.</source>
+            <translation>Probaj drugu mrežu ili za sada niži kvalitet.</translation>
+        </message>
+        <message>
+            <source>Try another network if you have one.</source>
+            <translation>Probaj drugu mrežu ako je imaš.</translation>
+        </message>
+        <message>
+            <source>Play in %1</source>
+            <translation>Pusti u kvalitetu %1</translation>
+        </message>
     </context>
     <context>
         <name>FolderPicker</name>
@@ -1131,6 +1147,10 @@
         <message>
             <source>Library</source>
             <translation>Biblioteka</translation>
+        </message>
+        <message>
+            <source>Nothing started in time. Your connection might be the issue: try another network, or a lower quality in Settings › Quality.</source>
+            <translation>Ništa nije krenulo na vreme. Možda je do interneta: probaj drugu mrežu ili niži kvalitet (Podešavanja › Kvalitet).</translation>
         </message>
     </context>
     <context>

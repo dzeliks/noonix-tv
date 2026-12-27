@@ -868,6 +868,7 @@ Window {
                   detail: /format|nothing to play|no audio or video/.test(why) ? qsTr("This file is in a format that can't be played here. Another source usually works.")
                         : /output|decod/.test(why) ? Theme.dev(qsTr("This device couldn't play the picture or sound of this file. Another source usually works."))
                         : /torrent|peer/.test(why) ? qsTr("Nobody is sharing this torrent right now. Another source usually works.")
+                        : why === "no start" ? qsTr("Nothing started in time. Your connection might be the issue: try another network, or a lower quality in Settings › Quality.")
                         : qsTr("The source stopped answering or its link ran out. Another source usually works."),
                   ok: qsTr("Pick another source"), cancel: qsTr("Close"), yes: function () { if (t) win.openSources(t) } }
         problem.back = win.activeFocusItem
@@ -875,7 +876,7 @@ Window {
     }
     // it keeps stopping to load (or drops frames): one level lower until the app quits, on a source that fits it
     function suggestLower(d) {
-        var name = ({ light: qsTr("Light"), hd: qsTr("Full HD"), "4k": qsTr("4K"), max: qsTr("Maximum") })[d.level] || d.level
+        var name = Theme.qualityName(d.level)
         var why = d.why === "device" ? Theme.dev(qsTr("This device is struggling with this one")) : qsTr("Playback keeps stopping to load")
         toast.show(qsTr("%1 · try %2 for now?").arg(why).arg(name), qsTr("Switch"), function () {
             Api.call("quality.session", { id: d.level }, function (ok) {
@@ -1021,7 +1022,10 @@ Window {
     }
     Timer {
         id: startTimer
-        onTriggered: if (Player.state === "opening" || Player.state === "loading") win.sourceFailed("no start", qsTr("That source took too long, trying another"))
+        onTriggered: if (Player.state === "opening" || Player.state === "loading") {
+            finder.timedOut()
+            win.sourceFailed("no start", qsTr("That source took too long, trying another"))
+        }
     }
     // the next ranked one, a fresh list when they ran out (what failed is marked by then), else the popup.
     // quiet while the finder is up: it says what it tries
@@ -1053,6 +1057,20 @@ Window {
         autoTries = 0
         watchStart(n.stream)
         Player.playNext()
+    }
+    // it wasn't starting: the same title in a lower quality until the app quits
+    function playLower(level) {
+        autoReq = ""
+        startTimer.stop()
+        if (Player.state !== "idle") Player.stop()
+        fallbacks = []
+        autoTries = 0
+        retried = false
+        Api.call("quality.session", { id: level }, function (ok) {
+            if (!finder.active || !win.playTarget) return
+            if (ok) toast.show(qsTr("%1 until you quit · Settings › Quality changes it for good").arg(Theme.qualityName(level)))
+            win.findBest(win.playTarget, win.playFrom)
+        })
     }
     function cancelFind() {
         autoReq = ""
@@ -1144,7 +1162,8 @@ Window {
         // the tip pauses the video: no controls behind it
         visible: win.videoUp && !matchTip.visible && !Player.pip
         quiet: timing.visible
-        focus: win.playing
+        // not while the loading card is up: its back and ok are the ones that count
+        focus: win.playing && !finder.active
         onExit: win.stopPlayback()
         // one picker at a time, its own button closes it
         onPickTracks: function (kind, x, w) {
@@ -1163,6 +1182,7 @@ Window {
         id: finder
         anchors.fill: parent
         onCancel: win.cancelFind()
+        onPlayLower: function (level) { win.playLower(level) }
     }
     // youtube's player in the app (embedTrailer): only while it's open, each one starts chromium
     Loader {
