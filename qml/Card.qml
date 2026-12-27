@@ -17,6 +17,8 @@ Item {
     // a poster with its name under it (upright: no hero says it)
     property bool named: false
     property bool up: false
+    // the cover is on its way to the row's list (or back): that one is it, only the lines stay here
+    property bool away: false
     // with the mouse in use only the card under it: moving off lets it down
     // a finger down on it: lit and sunk in (Pointer), not lifted
     readonly property bool lifted: focused && (Input.pointing !== true || Theme.hover(point)) && !(Theme.android && point.down)
@@ -76,7 +78,7 @@ Item {
     TurnMark { key: card.turnKey }
     Item {
         id: lift
-        opacity: 1 - card.leaveT
+        opacity: card.away ? 0 : 1 - card.leaveT
         width: card.artW; height: card.artH
         scale: card.lifted ? 1.1 : 1.0
         transformOrigin: Item.Center

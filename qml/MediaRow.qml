@@ -17,6 +17,8 @@ FocusScope {
     // upright: the whole row as a list, from the button by its name
     property bool expands: false
     signal expand()
+    // the covers on their way to the list or back (what places() gave), null: none
+    property var flown: null
     // where its covers are in `to`, by title (the list grows out of them)
     function places(to) {
         var out = {}
@@ -119,6 +121,25 @@ FocusScope {
         var step = cardW + list.spacing, start = list.originX - list.leftMargin
         var end = Math.max(start, list.originX + list.contentWidth + list.rightMargin - list.width)
         list.contentX = Math.max(start, Math.min(end, start + (list.currentIndex - restSlot) * step))
+    }
+    // covers of another size (search with and without its keyboard): the same one stays first, whole
+    property real hadStep: 0
+    readonly property real cardStep: cardW + list.spacing
+    onCardStepChanged: {
+        var was = hadStep
+        hadStep = cardStep
+        if (!was || !items.length || Desktop.upright) return
+        if (!Input.pointing) { Qt.callLater(settle); return }
+        firstWas = Math.round((list.contentX - list.originX + list.leftMargin) / was)
+        Qt.callLater(realign)
+    }
+    // by the card itself: the list guesses its origin anew while the covers change size
+    property int firstWas: 0
+    function realign() {
+        list.forceLayout()
+        list.positionViewAtIndex(Math.max(0, Math.min(items.length - 1, firstWas)), ListView.Beginning)
+        var start = list.originX - list.leftMargin
+        list.contentX = Math.max(start, Math.min(Math.max(start, list.originX + list.contentWidth + list.rightMargin - list.width), list.contentX - list.leftMargin))
     }
     // the next change is a removal: it animates (a refresh just changes)
     property bool sliding: false
@@ -262,6 +283,7 @@ FocusScope {
             linesAt: row.linesH
             named: row.named
             up: row.up
+            away: row.flown !== null && row.flown[row.keyOf(media)] !== undefined
             undoable: row.undoable
             ListView.onReused: leaveT = 0
             focused: ListView.isCurrentItem && (list.activeFocus || row.menuItem === media)

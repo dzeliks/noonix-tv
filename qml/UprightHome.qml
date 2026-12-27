@@ -100,9 +100,9 @@ Item {
             onMenu: function (item, index, at) { uh.host.menu(item, modelData.id, at) }
             expands: true
             onExpand: uh.openList(modelData.id, title, this)
-            // its covers are on their way to the list (or back): those are them
-            readonly property bool away: uh.listed === this && opened.item !== null && opened.item.flies
-            opacity: away ? 0 : 1
+            // its covers are on their way to the list (or back). the rest of the row stays under the list, so
+            // its name and button are there as it leaves
+            flown: uh.listed === this && opened.item !== null && opened.item.flies ? opened.item.from : null
         }
     }
     Loader {

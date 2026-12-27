@@ -10,6 +10,10 @@ Item {
     property bool canBack: false          // a step inside a page (a settings section)
     property var profile: null
     property real scrolled: 0             // how far the page under the header has gone, in points
+    // a row open as a list: only the way back and its name up here
+    readonly property bool bare: canBack && page !== "settings"
+    property real sideK: bare ? 0 : 1
+    Behavior on sideK { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
     signal chosen(string page)
     signal back()
     signal face()
@@ -57,7 +61,7 @@ Item {
             onClicked: bar.back()
         }
         Text {
-            anchors { left: bar.canBack ? backBtn.right : parent.left; leftMargin: (bar.canBack ? 12 : 20) * bar.pt; right: gearBtn.left; rightMargin: 12 * bar.pt; verticalCenter: parent.verticalCenter }
+            anchors { left: bar.canBack ? backBtn.right : parent.left; leftMargin: (bar.canBack ? 12 : 20) * bar.pt; right: bar.bare ? parent.right : gearBtn.left; rightMargin: (bar.bare ? 20 : 12) * bar.pt; verticalCenter: parent.verticalCenter }
             elide: Text.ElideRight
             text: bar.title
             color: Theme.fg
@@ -68,7 +72,9 @@ Item {
             id: gearBtn
             anchors { right: faceBtn.left; rightMargin: 8 * bar.pt; verticalCenter: parent.verticalCenter }
             width: 40 * bar.pt; height: width
-            visible: bar.page !== "settings"
+            visible: bar.page !== "settings" && opacity > 0
+            opacity: bar.sideK
+            enabled: !bar.bare
             icon: "gear"
             onClicked: bar.settings()
         }
@@ -76,7 +82,9 @@ Item {
             id: faceBtn
             anchors { right: parent.right; rightMargin: 17 * bar.pt; verticalCenter: parent.verticalCenter }
             width: 44 * bar.pt; height: width
-            visible: !!bar.profile
+            visible: !!bar.profile && opacity > 0
+            opacity: bar.sideK
+            enabled: !bar.bare
             Avatar {
                 anchors.centerIn: parent
                 size: 38 * bar.pt
