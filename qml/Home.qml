@@ -309,10 +309,13 @@ FocusScope {
         footer: Item { width: 1; height: Theme.short ? 56 * home.u + Theme.safeBottom : 0 }
         // a held key: the glide keeps up with the repeats instead of starting over a row behind each time
         property real lastStep: 0
+        Timer { id: stepRest; interval: 300; onTriggered: rows.highlightMoveDuration = 420 }
         onCurrentIndexChanged: {
             var now = Date.now()
             highlightMoveDuration = now - lastStep < 300 ? 140 : 420
             lastStep = now
+            // the move under way took the length set before it: back to the long one once the keys rest
+            stepRest.restart()
             if (!home.free) home.topRow = currentIndex
             else if (!Input.pointing) home.reveal(currentIndex)
         }
