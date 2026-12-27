@@ -140,67 +140,78 @@ FocusScope {
 
     // sections
     ListWheel { view: menu }
-    ListView {
-        id: menu
-        x: Theme.margin
-        y: Theme.top(200) + (field.below ? 0 : field.height + 10 * settings.u)
-        width: settings.up ? settings.width - 2 * x : 420 * settings.u
-        clip: field.below
-        // the sections go left as one opens over them
-        opacity: settings.up && (settings.opened || settings.finding) ? 0 : 1
-        visible: opacity > 0
-        transform: Translate { x: settings.up ? (menu.opacity - 1) * 60 * Theme.pt : 0 }
-        Behavior on opacity { enabled: settings.up; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-        height: (field.below && !settings.up ? field.y - 8 * Theme.pt : parent.height) - y
-        // the last section keeps room under it (it sat on the window's edge)
-        bottomMargin: settings.up ? field.room : field.below ? 0 : Math.max(48 * settings.u, Theme.safeBottom + 24 * settings.u)
-        focus: true
-        model: settings.sections
-        spacing: 8 * settings.u
-        keyNavigationEnabled: true
-        // keys keep the focused section well inside the screen and the list keeps up with them
-        // (the default 400 px/s glide fell behind and the last ones sat under the window's edge)
-        highlightRangeMode: Input.pointing ? ListView.NoHighlightRange : ListView.ApplyRange
-        preferredHighlightBegin: 80 * settings.u
-        preferredHighlightEnd: height - bottomMargin - 120 * settings.u
-        highlightMoveDuration: 180
-        highlightMoveVelocity: -1
-        // the page follows once the focus rests: running down the menu doesn't rebuild it per step.
-        // under the mouse it waits for the click
-        onCurrentIndexChanged: if (!Input.pointing) sectionLater.restart()
-        Timer { id: sectionLater; interval: 140; onTriggered: if (settings.section !== menu.currentIndex) swap.restart() }
-        // the first one is the search field over them
-        Keys.onUpPressed: function (e) { if (currentIndex === 0) settings.upFromTop(); else if (currentIndex === 1) settings.toField(); else decrementCurrentIndex() }
-        Keys.onRightPressed: if (settings.lines.some(function (l) { return !l.header })) page.forceActiveFocus()   // a search with nothing found: nowhere to go
-        Keys.onPressed: function (e) {
-            if (currentIndex !== 0 || e.text.length !== 1 || e.text <= " " || (e.modifiers & Qt.ControlModifier)) return
-            settings.query += e.text
-            settings.toField()
-            e.accepted = true
-        }
-        Keys.onReturnPressed: {
-            // search: straight to typing
-            if (currentIndex === 0) { settings.showSection(0); settings.openSearch(); return }
-            if (settings.up) settings.opened = true
-            if (settings.section !== currentIndex) swap.restart(); else page.forceActiveFocus()
-        }
-        delegate: Toggle {
-            required property var modelData
-            required property int index
-            width: menu.width
-            // search has its own field, not a line
-            gone: index === 0
-            visible: index > 0
-            label: modelData
-            checkable: false
-            value: "›"
-            focused: ListView.isCurrentItem && menu.activeFocus
-            source: win.wallSource
-            // the open section keeps a faint capsule; the mouse off the list (or the keys in the page): the
-            // others go grey, so the open one reads at a glance
-            selected: settings.section === index && !settings.up
-            opacity: selected || settings.up || (Theme.pointing ? menuHover.hovered : menu.activeFocus) ? 1 : 0.5
-            Behavior on opacity { NumberAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
+    // cut under the search field, wider than the lines: a lifted one keeps its rounded corners
+    Item {
+        id: menuBox
+        readonly property real pad: 24 * settings.u
+        readonly property real over: field.below ? 0 : 6 * settings.u
+        x: Theme.margin - pad
+        y: Theme.top(200) + (field.below ? 0 : field.height + 10 * settings.u) - over
+        width: (settings.up ? settings.width - 2 * Theme.margin : 420 * settings.u) + 2 * pad
+        height: (field.below && !settings.up ? field.y - 8 * Theme.pt : settings.height) - y
+        clip: true
+        ListView {
+            id: menu
+            x: menuBox.pad
+            y: menuBox.over
+            width: menuBox.width - 2 * menuBox.pad
+            // the sections go left as one opens over them
+            opacity: settings.up && (settings.opened || settings.finding) ? 0 : 1
+            visible: opacity > 0
+            transform: Translate { x: settings.up ? (menu.opacity - 1) * 60 * Theme.pt : 0 }
+            Behavior on opacity { enabled: settings.up; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+            height: menuBox.height - y
+            // the last section keeps room under it (it sat on the window's edge)
+            bottomMargin: settings.up ? field.room : field.below ? 0 : Math.max(48 * settings.u, Theme.safeBottom + 24 * settings.u)
+            focus: true
+            model: settings.sections
+            spacing: 8 * settings.u
+            keyNavigationEnabled: true
+            // keys keep the focused section well inside the screen and the list keeps up with them
+            // (the default 400 px/s glide fell behind and the last ones sat under the window's edge)
+            highlightRangeMode: Input.pointing ? ListView.NoHighlightRange : ListView.ApplyRange
+            preferredHighlightBegin: 80 * settings.u
+            preferredHighlightEnd: height - bottomMargin - 120 * settings.u
+            highlightMoveDuration: 180
+            highlightMoveVelocity: -1
+            // the page follows once the focus rests: running down the menu doesn't rebuild it per step.
+            // under the mouse it waits for the click
+            onCurrentIndexChanged: if (!Input.pointing) sectionLater.restart()
+            Timer { id: sectionLater; interval: 140; onTriggered: if (settings.section !== menu.currentIndex) swap.restart() }
+            // the first one is the search field over them
+            Keys.onUpPressed: function (e) { if (currentIndex === 0) settings.upFromTop(); else if (currentIndex === 1) settings.toField(); else decrementCurrentIndex() }
+            Keys.onRightPressed: if (settings.lines.some(function (l) { return !l.header })) page.forceActiveFocus()   // a search with nothing found: nowhere to go
+            Keys.onPressed: function (e) {
+                if (currentIndex !== 0 || e.text.length !== 1 || e.text <= " " || (e.modifiers & Qt.ControlModifier)) return
+                settings.query += e.text
+                settings.toField()
+                e.accepted = true
+            }
+            Keys.onReturnPressed: {
+                // search: straight to typing
+                if (currentIndex === 0) { settings.showSection(0); settings.openSearch(); return }
+                if (settings.up) settings.opened = true
+                if (settings.section !== currentIndex) swap.restart(); else page.forceActiveFocus()
+            }
+            delegate: Toggle {
+                required property var modelData
+                required property int index
+                width: menu.width
+                // search has its own field, not a line
+                gone: index === 0
+                visible: index > 0
+                label: modelData
+                checkable: false
+                value: "›"
+                focused: ListView.isCurrentItem && menu.activeFocus
+                source: win.wallSource
+                // the open section keeps a faint capsule; the mouse off the list (or the keys in the page): the
+                // others go grey, so the open one reads at a glance
+                // (the keys: the one they're on, the page behind follows a moment later)
+                selected: (Theme.pointing ? settings.section : menu.currentIndex) === index && !settings.up
+                opacity: selected || settings.up || (Theme.pointing ? menuHover.hovered : menu.activeFocus) ? 1 : 0.5
+                Behavior on opacity { NumberAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
+            }
         }
     }
     HoverHandler { id: menuHover; parent: menu }
@@ -252,7 +263,7 @@ FocusScope {
         readonly property bool lit: on || (menu.activeFocus && menu.currentIndex === 0 && !Theme.pointing)
         z: 3
         visible: !settings.opened
-        x: menu.x
+        x: Theme.margin
         width: menu.width
         height: settings.up ? 46 * Theme.pt : below ? 42 * Theme.pt : 68 * settings.u
         y: !below ? Theme.top(200)
@@ -789,7 +800,7 @@ FocusScope {
         visible: settings.ready && (!settings.up || settings.opened || settings.finding)
         // the clip is wider than the rows: a lifted row keeps its rounded corners
         readonly property real pad: 24 * settings.u
-        x: settings.up ? Theme.margin - pad : menu.x + menu.width + 80 * settings.u - pad
+        x: settings.up ? Theme.margin - pad : Theme.margin + menu.width + 80 * settings.u - pad
         y: Theme.top(200)
         width: settings.width - x - (Theme.sideMargin - pad)
         height: (field.kbUp ? (field.below && settings.up ? field.y - 8 * Theme.pt : field.kbTop) : settings.height) - y

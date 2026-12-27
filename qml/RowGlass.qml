@@ -12,7 +12,8 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: rg.radius
-        color: rg.lit && Theme.lowMemory ? Qt.rgba(1, 1, 1, rg.dim ? 0.12 : 0.2) : rg.lit ? "transparent" : rg.rest
+        // the faint fill stays under the glass: taken away as it came in, the row dipped darker first
+        color: rg.lit && Theme.lowMemory ? Qt.rgba(1, 1, 1, rg.dim ? 0.12 : 0.2) : rg.rest
         Behavior on color { ColorAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
     }
     // low memory: no shader at all
