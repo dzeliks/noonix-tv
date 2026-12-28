@@ -122,7 +122,7 @@ FocusScope {
         }
         Text {
             width: parent.width
-            text: sheet.info ? sheet.info.name || "" : ""
+            text: sheet.info ? Theme.dev(sheet.info.name || "") : ""
             elide: Text.ElideRight
             color: Theme.fg
             font { family: Theme.display; pixelSize: Theme.fs(60 * sheet.u); weight: Font.Bold }
@@ -153,8 +153,10 @@ FocusScope {
             font { family: Theme.text; pixelSize: Theme.fs(24 * sheet.u) }
         }
         Item { width: 1; height: 4 * sheet.u }
-        Row {
+        // wraps on a phone held upright
+        Flow {
             id: row
+            width: parent.width
             property int currentIndex: 0
             spacing: 24 * sheet.u
             Repeater {

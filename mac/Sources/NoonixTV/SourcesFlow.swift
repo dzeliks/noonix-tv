@@ -534,7 +534,8 @@ struct ExtensionSheetView: View {
                         .font(Theme.text(24 * u)).foregroundStyle(Theme.fg3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 24 * u) {
+                // wraps on a phone held upright
+                FlowLayout(spacing: 24 * u) {
                     ForEach(Array(model.buttons.enumerated()), id: \.offset) { i, b in
                         GlassButton(text: b.text, icon: b.act == "close" && model.mode != "preview" ? "arrow.left" : nil, primary: b.primary,
                                     focused: model.button == i, u: u, flat: true)

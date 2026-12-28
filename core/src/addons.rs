@@ -62,8 +62,9 @@ pub(crate) fn labelled(a: &Addon) -> Addon {
     let local = url::Url::parse(&a.manifest_url)
         .ok()
         .is_some_and(|u| matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")));
-    if local && !a.name.ends_with("(this PC)") {
-        a.name = format!("{} (this PC)", a.name);
+    if local && !a.name.ends_with("(this PC)") && !a.name.ends_with("(this device)") {
+        // the android app writes phone, tablet or tv for device
+        a.name = format!("{} {}", a.name, if cfg!(target_os = "android") { "(this device)" } else { "(this PC)" });
     }
     a
 }

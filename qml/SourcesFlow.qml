@@ -71,7 +71,7 @@ Item {
         })
         addons.forEach(function (a) {
             if (a.extension) return
-            mine.push({ label: a.name, symbol: "globe", mark: a.enabled ? "on" : "", dim: !a.enabled, value: a.enabled ? "›" : qsTr("Off"), act: "addon:" + a.id,
+            mine.push({ label: Theme.dev(a.name), symbol: "globe", mark: a.enabled ? "on" : "", dim: !a.enabled, value: a.enabled ? "›" : qsTr("Off"), act: "addon:" + a.id,
                         detail: a.address + (a.formatting === "unsupported" ? "  ·  " + qsTr("Unsupported formatting") : "") + (a.lastError ? "  ·  " + qsTr("Didn't answer last time") : "") })
         })
         if (mine.length) out = out.concat([{ header: true, label: qsTr("Your addons and extensions") }], mine)
@@ -172,7 +172,7 @@ Item {
     // what to ask after an install: torrents first, then a missing key
     property var keyAfter: null
     function installed(r) {
-        toast.show(qsTr("Added %1").arg(r.name || ""))
+        toast.show(qsTr("Added %1").arg(Theme.dev(r.name || "")))
         focusAct = r.kind === "addon" ? "addon:" + r.id : "ext:" + r.id
         load()
         changed()

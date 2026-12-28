@@ -34,10 +34,12 @@ struct UprightHeader: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        // a row's list has no buttons up here: its name gets their room too
+        let tools: CGFloat = app.listed != nil ? 0 : (app.page == .settings ? 0 : 52) + (app.currentProfile == nil ? 0 : 56)
+        ZStack(alignment: .leading) {
             Names(root: root, inner: app.listed.map { Lc($0.row.row.title) } ?? (app.settings.opened && app.page == .settings ? SettingsModel.sections[safe: app.settings.section]?.name : nil))
-            Spacer(minLength: 0)
-            Tools()
+                .padding(.trailing, tools)
+            HStack(spacing: 0) { Spacer(minLength: 0); Tools() }
         }
         .padding(.horizontal, 20)
         .padding(.trailing, Upright.strip)
