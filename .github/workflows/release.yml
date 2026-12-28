@@ -446,5 +446,30 @@ jobs:
     if: ${{ !cancelled() && needs.publish.result == 'success' && github.ref_type == 'tag' }}
     uses: ./.github/workflows/altstore.yml
 
+  # the readme's download buttons go to the files themselves, whose names hold the version: a commit on main after
+  # each release. until then they download the release before it
+  readme:
+    needs: [publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: download links
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # again on top of main if somebody pushed meanwhile
+          for _ in 1 2 3; do
+            tools/readme-links.sh
+            if git diff --quiet; then echo "nothing to change"; exit 0; fi
+            git commit -qam "readme: downloads of ${GITHUB_REF_NAME#v}"
+            git push -q origin HEAD:main && exit 0
+            git fetch -q origin main && git reset -q --hard origin/main
+          done
+          exit 1
+
   # aur: a job here (needs: publish, tags without '-') would run packaging/aur/bump.sh and publish.sh with an
   # AUR_SSH_KEY secret. paused: the aur isn't taking new accounts
