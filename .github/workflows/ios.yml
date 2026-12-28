@@ -14,6 +14,9 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ios-${{ inputs.tag || github.ref }}
+
 jobs:
   ipa:
     strategy:
@@ -23,6 +26,7 @@ jobs:
     # xcode 27 (ios.sh takes the newest there is): the 27.1+ sdk has iphone duo's fold, and an app
     # linked against an older sdk runs boxed in on the duo
     runs-on: xcode-27
+    timeout-minutes: 100
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -37,18 +41,25 @@ jobs:
       SIM: ${{ matrix.platform == 'tvos' && 'tv' || 'sim' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # the caches come from main (release.yml's note): a tag only reads them
+      - id: key
+        run: echo "cargo=cargo-${{ matrix.platform }}-$(tools/ci/cargo-key.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo
         with:
           path: mac/.build/cargo
-          key: cargo-${{ matrix.platform }}-${{ hashFiles('core/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: |
-            cargo-${{ matrix.platform }}-${{ hashFiles('core/Cargo.lock') }}-
-            cargo-${{ matrix.platform }}-
-      # mpvkit's prebuilt frameworks (~200 mb from github releases, which fail now and then)
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          key: ${{ steps.key.outputs.cargo }}
+          restore-keys: cargo-${{ matrix.platform }}-
+      # the same vendored crates as in the cache: a checkout's fresh file times would build them again
+      - if: steps.cargo.outputs.cache-hit == 'true'
+        run: find core/vendor -type f -exec touch -t 202001010000 {} +
+      # mpvkit's prebuilt frameworks (~500 mb from github releases, which fail now and then). one cache for
+      # every apple build: the same path everywhere, or they don't share it
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: swiftpm
         with:
           path: ~/Library/Caches/org.swift.swiftpm/artifacts
-          key: swiftpm-${{ matrix.platform }}-${{ hashFiles('mac/Package.swift') }}
+          key: swiftpm-${{ hashFiles('mac/Package.swift') }}
       - name: ipa
         run: mac/ios.sh "$IPA"
       - name: onto the draft
@@ -71,6 +82,10 @@ jobs:
       - name: simulator check
         # a good one takes 13-26 min; a hung simulator would hold the release for the 6 hour default
         timeout-minutes: 45
+        # never shipped: the core without the slow link time optimization
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
         run: |
           app="$(mac/ios.sh "$SIM" | tail -1)"
           mac/smoke-sim.sh "${SIM/sim/ios}" "$app" "$RUNNER_TEMP/${{ matrix.platform }}-simulator.png"
@@ -82,3 +97,16 @@ jobs:
           path: ${{ runner.temp }}/${{ matrix.platform }}-*simulator.png
           if-no-files-found: ignore
           retention-days: 7
+      - name: trim the cache
+        if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        run: tools/ci/cargo-trim.sh mac/.build/cargo
+      - if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: mac/.build/cargo
+          key: ${{ steps.key.outputs.cargo }}
+      - if: github.ref == 'refs/heads/main' && steps.swiftpm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm/artifacts
+          key: swiftpm-${{ hashFiles('mac/Package.swift') }}

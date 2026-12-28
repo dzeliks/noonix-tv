@@ -1,13 +1,12 @@
 name: caches
 
-# every build saves a new cache (keys end in the commit), so the 10 GB fill up and github starts
-# evicting the slow ones (deps, ~25 min cold). after each run only the newest cache of a kind
-# (per branch) stays, and only the newest release's: a tag's caches are read by that tag alone
-# (its reruns), the next release starts from main's
+# github keeps 10 GB and evicts what was used longest ago. only main's caches can be read by the next release
+# (a tag's are for that tag alone), so a tag's go, and of main's only the newest of a kind stays
 on:
   workflow_run:
-    workflows: [ci, release, mac]
+    workflows: [ci, release, mac, ios]
     types: [completed]
+  workflow_dispatch:
 
 permissions:
   actions: write
@@ -18,14 +17,16 @@ concurrency:
 jobs:
   prune:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - run: |
-          gh cache list --limit 200 --json id,key,ref,createdAt > caches.json
-          newest="$(jq -r '[.[] | select(.ref | test("refs/tags/"))] | sort_by(.createdAt) | last | .ref // ""' caches.json)"
-          { jq -r 'map(.kind = (.key | gsub("-[0-9a-f]{16,}"; "")) + " " + .ref)
-                   | group_by(.kind)[] | sort_by(.createdAt) | .[:-1][] | .id' caches.json
-            jq -r --arg n "$newest" '.[] | select((.ref | test("refs/tags/")) and .ref != $n) | .id' caches.json
-          } | sort -u | xargs -r -n1 gh cache delete
+          gh cache list --limit 200 --json id,key,ref,createdAt,sizeInBytes > caches.json
+          jq -r '(.[] | select(.ref | test("refs/tags/")) | .id),
+                 (map(select(.ref | test("refs/tags/") | not) | .kind = (.key | gsub("-[0-9a-f]{16,}"; "")) + " " + .ref)
+                  | group_by(.kind)[] | sort_by(.createdAt) | .[:-1][] | .id)' caches.json \
+            | sort -u | xargs -r -n1 gh cache delete
+          gh cache list --limit 200 --json key,ref,sizeInBytes \
+            -q '(.[] | "\(.sizeInBytes / 1048576 | floor) MB  \(.key)  \(.ref)"), "\([.[].sizeInBytes] | add // 0 | . / 1048576 | floor) MB of 10240"'

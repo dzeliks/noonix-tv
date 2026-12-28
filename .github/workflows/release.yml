@@ -4,7 +4,8 @@ name: release
 # apps, the iphone/ipad and apple tv ipas, the android apks (arm64, armv7, x86_64) and the lg/samsung packages, checks
 # them (each started: appimages, windows, mac, ipas in a simulator, tv app in chromium 53/56) and publishes them with SHA256SUMS (the in-app
 # updater reads it). the files travel between jobs on a draft release. workflow_dispatch builds the same things into a
-# draft "ci-<run>" release (only the newest one is kept), never published
+# draft "ci-<run>" release (only the newest one is kept), never published. twice a week that runs by itself on
+# main: a tag can only read main's caches, so this is what fills them, and it shows a broken build before a release does
 # the appimage's base is ubuntu 22.04 (glibc 2.35): it runs on ubuntu 22.04, debian 12 and newer.
 # windows is cross-built on linux (llvm-mingw, tools/windows). "[linux]" in the tagged commit's message
 # (tools/release.sh <version> --linux): a hotfix, only the appimages
@@ -12,9 +13,15 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+  schedule:
+    - cron: '23 2 * * 1,4'
 
 permissions:
   contents: write
+
+# one build of a tag at a time (a rerun waits for the one before it)
+concurrency:
+  group: release-${{ github.ref }}
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -26,6 +33,7 @@ env:
 jobs:
   draft:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       linux: ${{ steps.tag.outputs.linux }}
@@ -54,10 +62,10 @@ jobs:
             base: noble
             glibc: '2.39'
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
     container:
       image: ${{ matrix.base == 'noble' && 'ubuntu:24.04' || 'ubuntu:22.04' }}
-      # the runner's own toolkits, mounted only to delete them: the build, the sources and the
-      # smoke test don't fit in the free space otherwise
+      # the runner's own toolkits, mounted only to delete them when space is short
       volumes:
         - /usr/share/dotnet:/host/dotnet
         - /usr/local/lib/android:/host/android
@@ -65,8 +73,10 @@ jobs:
         - /opt/hostedtoolcache/CodeQL:/host/codeql
     steps:
       - name: disk space
+        # deleting takes up to 2 minutes, and there is usually room
         run: |
-          rm -rf /host/dotnet/* /host/android/* /host/ghc/* /host/codeql/*
+          free="$(df --output=avail -BG "$GITHUB_WORKSPACE" | tail -1 | tr -dc 0-9)"
+          [ "$free" -ge 40 ] || rm -rf /host/dotnet/* /host/android/* /host/ghc/* /host/codeql/*
           df -h / "$GITHUB_WORKSPACE"
       - name: git (for the checkout)
         run: apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates
@@ -76,10 +86,10 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: system packages
         run: tools/appimage/base.sh
-      # deps.sh's own stamp: a comment edit doesn't throw away a ~25 min build
+      # deps.sh's own stamp: a comment edit doesn't throw away a finished build
       - id: deps
         run: echo "hash=$(grep -Ev '^[[:space:]]*(#|$)' tools/appimage/deps.sh | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      # qt, ffmpeg, mpv & co from pinned sources: ~25 min cold. saved right away, so a later
+      # qt, ffmpeg, mpv & co from pinned sources: ~5 min cold. saved right away, so a later
       # failure doesn't throw it away
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: deps-cache
@@ -89,7 +99,7 @@ jobs:
       - name: bundled libraries
         run: tools/appimage/deps.sh /opt/noonix
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.deps-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.deps-cache.outputs.cache-hit != 'true'
         with:
           path: /opt/noonix
           key: deps-${{ matrix.base }}-${{ matrix.arch }}-${{ steps.deps.outputs.hash }}
@@ -98,15 +108,18 @@ jobs:
         run: |
           v="$(sed -n 's/^version = "\(.*\)"/\1/p' core/Cargo.toml | head -1)"
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but core/Cargo.toml says $v"; exit 1; }
-      # the release build of the rust core takes ~15 min cold
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # the core's dependencies, not the app itself (cargo-trim.sh)
+      - id: key
+        run: . /opt/noonix/env.sh && echo "cargo=cargo-appimage-${{ matrix.base }}-${{ matrix.arch }}-${{ steps.deps.outputs.hash }}-$(tools/ci/cargo-key.sh CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo
         with:
           path: build/out/work/cmake
-          key: appbuild-${{ matrix.base }}-${{ matrix.arch }}-${{ hashFiles('core/Cargo.lock', 'CMakeLists.txt') }}-${{ steps.deps.outputs.hash }}-${{ github.sha }}
-          # a new lock or deps still starts from the last build: cargo redoes only what changed
-          restore-keys: |
-            appbuild-${{ matrix.base }}-${{ matrix.arch }}-${{ hashFiles('core/Cargo.lock', 'CMakeLists.txt') }}-${{ steps.deps.outputs.hash }}-
-            appbuild-${{ matrix.base }}-${{ matrix.arch }}-
+          key: ${{ steps.key.outputs.cargo }}
+          restore-keys: cargo-appimage-${{ matrix.base }}-${{ matrix.arch }}-${{ steps.deps.outputs.hash }}-
+      # the same vendored crates as in the cache: a checkout's fresh file times would build them again
+      - if: steps.cargo.outputs.cache-hit == 'true'
+        run: find core/vendor -type f -exec touch -t 202001010000 {} +
       - name: appimage
         # noonix tv's own app keys (repo secrets), compiled in; NOONIX_RELEASE fails the build without them
         env:
@@ -126,11 +139,20 @@ jobs:
           curl -fsSL "https://github.com/cli/cli/releases/download/v$GH_VERSION/gh_${GH_VERSION}_linux_$(dpkg --print-architecture).tar.gz" \
             | tar -xz -C /usr/local --strip-components=1
           gh release upload "${{ needs.draft.outputs.tag }}" build/out/*.AppImage build/out/*.AppImage.sha256 --clobber
+      - name: trim the cache
+        if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        run: tools/ci/cargo-trim.sh build/out/work/cmake
+      - if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/out/work/cmake
+          key: ${{ steps.key.outputs.cargo }}
 
   windows:
     needs: draft
     if: needs.draft.outputs.linux != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     container: ubuntu:24.04
     outputs:
       sum: ${{ steps.upload.outputs.sum }}
@@ -157,17 +179,22 @@ jobs:
       - name: toolchain and libraries
         run: tools/windows/deps.sh /opt/noonix-win
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.deps-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.deps-cache.outputs.cache-hit != 'true'
         with:
           path: /opt/noonix-win
           key: deps-win-${{ hashFiles('tools/windows/deps.sh', 'tools/windows/qt-win.py', 'tools/windows/env.sh') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # the core's dependencies, not the app itself (cargo-trim.sh)
+      - id: key
+        run: . /opt/noonix-win/env.sh && echo "cargo=cargo-win-$(tools/ci/cargo-key.sh CMakeLists.txt tools/windows/deps.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo
         with:
           path: build/win/cmake
-          key: appbuild-win-${{ hashFiles('core/Cargo.lock', 'CMakeLists.txt', 'tools/windows/deps.sh') }}-${{ github.sha }}
-          restore-keys: |
-            appbuild-win-${{ hashFiles('core/Cargo.lock', 'CMakeLists.txt', 'tools/windows/deps.sh') }}-
-            appbuild-win-
+          key: ${{ steps.key.outputs.cargo }}
+          restore-keys: cargo-win-
+      # the same vendored crates as in the cache: a checkout's fresh file times would build them again
+      - if: steps.cargo.outputs.cache-hit == 'true'
+        run: find core/vendor -type f -exec touch -t 202001010000 {} +
       - name: build
         env:
           NOONIX_TMDB_API_KEY: ${{ secrets.NOONIX_TMDB_API_KEY }}
@@ -184,11 +211,20 @@ jobs:
           curl -fsSL "https://github.com/cli/cli/releases/download/v$GH_VERSION/gh_${GH_VERSION}_linux_amd64.tar.gz" \
             | tar -xz -C /usr/local --strip-components=1
           gh release upload "${{ needs.draft.outputs.tag }}" build/win/dist/*-setup.exe build/win/dist/*-windows-x64.zip --clobber
-          { echo 'sum<<SUMS'; (cd build/win/dist && sha256sum *-setup.exe *-windows-x64.zip); echo SUMS; } >> "$GITHUB_OUTPUT"
+          { echo 'sum<<SUMS'; (cd build/win/dist && sha256sum -- *-setup.exe *-windows-x64.zip); echo SUMS; } >> "$GITHUB_OUTPUT"
+      - name: trim the cache
+        if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        run: tools/ci/cargo-trim.sh build/win/cmake
+      - if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/win/cmake
+          key: ${{ steps.key.outputs.cargo }}
 
   windows-smoke:
     needs: [draft, windows]
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: smoke test
@@ -205,8 +241,7 @@ jobs:
       tag: ${{ needs.draft.outputs.tag }}
     secrets: inherit
 
-  # the iphone/ipad and apple tv apps: unsigned ipas onto the draft, each started in a simulator. like
-  # android they don't hold the release back
+  # the iphone/ipad and apple tv apps: unsigned ipas onto the draft, each started in a simulator
   ios:
     needs: draft
     if: needs.draft.outputs.linux != 'true'
@@ -237,6 +272,7 @@ jobs:
             qt: x86_64
             rust: x86_64-linux-android
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     env:
       QT_VERSION: 6.12.0
       NDK_VERSION: 27.2.12479018
@@ -253,17 +289,12 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ninja-build p7zip-full libegl1 libgl1 libopengl0 libxkbcommon0 libfontconfig1 libglib2.0-0t64 libdbus-1-3 libgssapi-krb5-2
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK_VERSION" > /dev/null
           rustup target add ${{ matrix.rust }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: qt-cache
-        with:
-          path: /opt/qt
-          key: qt-android-${{ matrix.qt }}-${{ env.QT_VERSION }}-${{ hashFiles('tools/android/qt-fetch.py') }}
       - name: qt for android
-        if: steps.qt-cache.outputs.cache-hit != 'true'
         run: |
           python3 tools/android/qt-fetch.py host "$QT_VERSION" /opt/qt/host qtshadertools
           python3 tools/android/qt-fetch.py android "$QT_VERSION" ${{ matrix.qt }} /opt/qt/android /opt/qt/host qtimageformats qtshadertools
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: libmpv
         with:
           path: build/android/libmpv
           key: libmpv-android-${{ matrix.abi }}-${{ hashFiles('tools/android/libmpv.sh') }}
@@ -283,7 +314,7 @@ jobs:
             export KEYSTORE="$RUNNER_TEMP/release.keystore" KEYSTORE_ALIAS=noonix
           fi
           ABI=${{ matrix.abi }} QT_ANDROID=/opt/qt/android QT_HOST=/opt/qt/host tools/android/build.sh build/android
-          cd build/android && sha256sum *.apk > "$(ls *.apk).sha256"
+          cd build/android && for f in *.apk; do sha256sum "$f" > "$f.sha256"; done
       - name: onto the draft
         if: env.HAS_KEY == 'true'
         run: gh release upload "${{ needs.draft.outputs.tag }}" build/android/*.apk build/android/*.apk.sha256 --clobber
@@ -293,6 +324,11 @@ jobs:
           name: noonix-tv-android-${{ matrix.abi }}-debug-signed
           path: build/android/*.apk
           retention-days: 7
+      - if: github.ref == 'refs/heads/main' && steps.libmpv.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/android/libmpv
+          key: libmpv-android-${{ matrix.abi }}-${{ hashFiles('tools/android/libmpv.sh') }}
 
   # the lg webOS .ipk, the samsung tizen .wgt and the browser version's zip (tv/): one web app, no toolchain past node. the .wgt is
   # unsigned: a samsung tv takes it once signed with the owner's own certificate (tv/README.md)
@@ -300,10 +336,12 @@ jobs:
     needs: draft
     if: needs.draft.outputs.linux != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: build
         env:
+          NOONIX_RELEASE: '1'
           NOONIX_TMDB_API_KEY: ${{ secrets.NOONIX_TMDB_API_KEY }}
           NOONIX_TMDB_READ_TOKEN: ${{ secrets.NOONIX_TMDB_READ_TOKEN }}
           NOONIX_TRAKT_CLIENT_ID: ${{ secrets.NOONIX_TRAKT_CLIENT_ID }}
@@ -320,12 +358,18 @@ jobs:
       - name: onto the draft
         run: gh release upload "${{ needs.draft.outputs.tag }}" tv/dist/*.ipk tv/dist/*.wgt tv/dist/*-web.zip tv/dist/*.sha256 --clobber
       # the app in the oldest engines tvs have (chromium 53 = webOS 4, 56 = tizen 4): first run, home, a title
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: engines
         with:
           path: ~/.cache/noonix-tv-engines
           key: tv-engines-403380-433017
       - name: old engines check
         run: tv/tools/smoke-engines.sh "$RUNNER_TEMP/tv-smoke"
+      - if: github.ref == 'refs/heads/main' && steps.engines.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/noonix-tv-engines
+          key: tv-engines-403380-433017
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -334,11 +378,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # waits for every build; the android and tv ones may fail without holding the release back
+  # only when every build and check passed. to ship without a broken iphone, android or tv build, name the
+  # tag and run the failed jobs again: gh variable set PUBLISH_PARTIAL -b v1.2.3
   publish:
     needs: [draft, appimage, windows, windows-smoke, macos, ios, android, tv]
-    if: ${{ !cancelled() && needs.appimage.result == 'success' && (needs.draft.outputs.linux == 'true' || (needs.windows-smoke.result == 'success' && needs.macos.result == 'success')) }}
+    if: >-
+      ${{ !cancelled() && needs.appimage.result == 'success' && (needs.draft.outputs.linux == 'true'
+      || (needs.windows-smoke.result == 'success' && needs.macos.result == 'success'
+      && ((needs.ios.result == 'success' && needs.android.result == 'success' && needs.tv.result == 'success')
+      || vars.PUBLISH_PARTIAL == needs.draft.outputs.tag))) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

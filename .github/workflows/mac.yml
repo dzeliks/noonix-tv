@@ -2,8 +2,8 @@ name: mac
 
 # the native mac client (mac/: swiftui over the core's c interface), one app per arch (apple
 # silicon, and intel for a release), ad-hoc signed.
-# by hand (or a push to the ci-windows test branch) it lands as a run artifact; the release
-# workflow calls it with its draft's tag
+# by hand or from a push to main it lands as a run artifact; the release workflow calls it with its
+# draft's tag
 on:
   workflow_dispatch:
   push:
@@ -18,34 +18,50 @@ on:
 permissions:
   contents: write
 
+# a newer push to main replaces the run before it; a release's builds are never cancelled
+concurrency:
+  group: mac-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ !inputs.tag }}
+
 jobs:
   app:
+    # the push of a release commit: its tag builds the same thing, and both would wait for the few mac
+    # runners github has. a [linux] hotfix has no mac build of its own, so there it runs
+    if: >-
+      inputs.tag || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release ')
+      || contains(github.event.head_commit.message, '[linux]')
     strategy:
       fail-fast: false
       # intel runners are slow: intel only for a release, apple silicon always
       matrix:
         arch: ${{ fromJSON(inputs.tag != '' && '["arm64", "x86_64"]' || '["arm64"]') }}
     runs-on: ${{ matrix.arch == 'x86_64' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NOONIX_UPDATE_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # the caches come from main (release.yml's note): a tag only reads them
+      - id: key
+        run: echo "cargo=cargo-mac-${{ matrix.arch }}-$(tools/ci/cargo-key.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo
         with:
           path: mac/.build/cargo
-          key: cargo-mac-${{ matrix.arch }}-${{ hashFiles('core/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: |
-            cargo-mac-${{ matrix.arch }}-${{ hashFiles('core/Cargo.lock') }}-
-            cargo-mac-${{ matrix.arch }}-
-      # mpvkit's prebuilt frameworks (~200 mb from github releases, which fail now and then)
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          key: ${{ steps.key.outputs.cargo }}
+          restore-keys: cargo-mac-${{ matrix.arch }}-
+      # the same vendored crates as in the cache: a checkout's fresh file times would build them again
+      - if: steps.cargo.outputs.cache-hit == 'true'
+        run: find core/vendor -type f -exec touch -t 202001010000 {} +
+      # mpvkit's prebuilt frameworks (~500 mb from github releases, which fail now and then). one cache for
+      # every apple build: the same path everywhere, or they don't share it
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: swiftpm
         with:
-          path: |
-            ~/Library/Caches/org.swift.swiftpm/artifacts
-            mac/.build/artifacts
-          key: swiftpm-mac-${{ matrix.arch }}-${{ hashFiles('mac/Package.swift') }}
+          path: ~/Library/Caches/org.swift.swiftpm/artifacts
+          key: swiftpm-${{ hashFiles('mac/Package.swift') }}
       - name: build
         env:
           ARCHS: ${{ matrix.arch }}
@@ -57,11 +73,10 @@ jobs:
         run: mac/build.sh
       # the speed check's cpu test on this architecture: same pixels as x86, and the fps it reads
       - name: device test
-        env:
-          CARGO_TARGET_DIR: mac/.build/cargo
         run: |
-          cargo test --release --no-default-features --manifest-path core/Cargo.toml --lib --locked -- bench::
-          cargo test --release --no-default-features --manifest-path core/Cargo.toml --lib --locked -- --ignored --nocapture calibrate
+          rustc --edition 2021 -C opt-level=3 --test core/src/bench/decoder.rs -o "$RUNNER_TEMP/decoder"
+          "$RUNNER_TEMP/decoder"
+          "$RUNNER_TEMP/decoder" --ignored --nocapture calibrate
       # the app itself: started, up for 25 s (a crash at launch fails the build)
       - name: launch check
         run: mac/smoke.sh "mac/dist/Noonix TV.app" "$RUNNER_TEMP/macos-${{ matrix.arch }}.png"
@@ -92,10 +107,23 @@ jobs:
       # with its .sha256: the release's publish job puts the line into SHA256SUMS
       - if: inputs.tag != ''
         run: |
-          (cd mac/dist && zip="$(ls *.zip)" && shasum -a 256 "$zip" > "$zip.sha256")
+          (cd mac/dist && zip="$(ls ./*.zip)" && zip="${zip#./}" && shasum -a 256 "$zip" > "$zip.sha256")
           # a network blip here would lose a finished build
           for try in 1 2 3 4 5; do
             gh release upload "${{ inputs.tag }}" mac/dist/*.zip mac/dist/*.zip.sha256 --clobber && break
             [ "$try" != 5 ] || exit 1
             sleep 30
           done
+      - name: trim the cache
+        if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        run: tools/ci/cargo-trim.sh mac/.build/cargo
+      - if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: mac/.build/cargo
+          key: ${{ steps.key.outputs.cargo }}
+      - if: github.ref == 'refs/heads/main' && steps.swiftpm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm/artifacts
+          key: swiftpm-${{ hashFiles('mac/Package.swift') }}

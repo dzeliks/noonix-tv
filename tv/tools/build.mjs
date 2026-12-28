@@ -18,6 +18,13 @@ const app = path.join(out, "app")
 const dev = process.argv.includes("--dev")
 const pack = process.argv.includes("--package")
 
+// as in the core's build.rs: a release without the built-in keys would open on an empty home
+if (process.env.NOONIX_RELEASE === "1") {
+    for (const key of ["NOONIX_TMDB_API_KEY", "NOONIX_TRAKT_CLIENT_ID"]) {
+        if (!process.env[key]?.trim()) throw new Error(`${key} is not set: a release must have the built-in app keys`)
+    }
+}
+
 const version = /^version = "(.*)"/m.exec(fs.readFileSync(path.join(repo, "core/Cargo.toml"), "utf8"))[1]
 const webosId = "io.github.dzeliks.noonixtv"
 const tizenPackage = "NoonixTVap"

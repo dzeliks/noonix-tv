@@ -11,8 +11,11 @@ version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/core/Cargo.toml" | head -1
 
 setup="$out/Noonix-TV-$version-windows-x64-setup.exe"
 # windows wants a plain a.b.c.d in the file version
-makensis -V2 -DVERSION="$version" -DVERSION_NUM="${version%%-*}" -DSRC="$app" -DOUT="$setup" "$here/installer.nsi"
+# both at once: each packs on one core
+makensis -V2 -DVERSION="$version" -DVERSION_NUM="${version%%-*}" -DSRC="$app" -DOUT="$setup" "$here/installer.nsi" &
+nsis=$!
 zip="$out/Noonix-TV-$version-windows-x64.zip"
 rm -f "$zip"
 (cd "$(dirname "$app")" && zip -qr -9 "$zip" "$(basename "$app")")
+wait "$nsis"
 ls -la "$setup" "$zip"

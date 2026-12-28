@@ -4,7 +4,7 @@
 # built-in app keys come from the NOONIX_TMDB_* / NOONIX_TRAKT_* environment, like the other builds
 #   mac/ios.sh            the simulator (apple silicon)
 #   mac/ios.sh device     an iphone / ipad (needs CODESIGN_ID and PROFILE, a .mobileprovision)
-#   mac/ios.sh ipa        an unsigned .ipa for sideloading (altstore, sideloadly sign it with your apple id)
+#   mac/ios.sh ipa        an unsigned .ipa for sideloading (altstore, sidestore, sideloadly sign it with your apple id)
 #   mac/ios.sh tv         apple tv: the simulator (tv-device, tv-ipa: the same for a real apple tv)
 #   CORE=0 mac/ios.sh     the app only (the core as last built)
 #   NOONIX_UPRIGHT=0      a phone stays on its side (no upright layouts)

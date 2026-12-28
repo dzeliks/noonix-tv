@@ -1,0 +1,25 @@
+name: rerun
+
+# a mac job no runner picked up, or whose runner died halfway, ends the run as failed, though nothing is
+# wrong with it: those go again (tools/ci/rerun-dropped.sh). a real failure stays failed, and so does a run
+# somebody cancelled
+on:
+  workflow_run:
+    workflows: [release, mac, ios]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dropped:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tools/ci/rerun-dropped.sh ${{ github.event.workflow_run.id }}

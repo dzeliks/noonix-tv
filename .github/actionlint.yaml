@@ -1,0 +1,4 @@
+self-hosted-runner:
+  labels:
+    # github's image with xcode 27, newer than actionlint's list
+    - xcode-27
