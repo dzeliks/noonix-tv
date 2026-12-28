@@ -240,8 +240,8 @@ function avplay(ev: Events): Backend {
             ev.time()
         }
         seeking = true
-        // no answer: it plays on from where it is
-        seekTimer = window.setTimeout(over, 10000)
+        // no answer: it plays on from where it is (sooner at the start, a source has 15 s to begin)
+        seekTimer = window.setTimeout(over, going ? 10000 : 4000)
         try { av.seekTo(Math.floor(secs * 1000), over, over) } catch (e) { over() }
     }
 
