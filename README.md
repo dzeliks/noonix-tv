@@ -122,7 +122,9 @@ with Python 3.8 or newer:
 python3 -c "import urllib.request,runpy; urllib.request.urlretrieve('https://github.com/dzeliks/noonix-tv/releases/latest/download/noonix-tv-installer.pyz','n.pyz'); runpy.run_path('n.pyz',run_name='__main__')"
 ```
 
-**Homebrew and other tools** ([how](tv/README.md#install)): LG's Homebrew Channel, webOS Dev Manager, Apps2Samsung and
+**[Every step with pictures](tv/README.md#step-by-step)**, for the TV and the phone.
+
+**Homebrew and other tools** ([how](tv/README.md#other-ways)): LG's Homebrew Channel, webOS Dev Manager, Apps2Samsung and
 TizenBrew Installer take these files:
 
 <a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.5/Noonix-TV-1.8.5-webos-preview.ipk"><img src="docs/badges/lg.svg" height="44" alt="Download for LG TVs"></a>

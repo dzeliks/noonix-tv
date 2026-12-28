@@ -113,7 +113,52 @@ Releases get both packages from the `tv` job in `.github/workflows/release.yml`.
 ## Install
 
 The easy way is the [Noonix TV Installer](../README.md#lg-and-samsung-tvs-preview) (`installer/`): Windows, macOS,
-Linux, or a phone's terminal. It does everything below by itself. The other ways:
+Linux, or a phone's terminal.
+
+### Step by step
+
+The phone or computer and the TV have to be on the same network. The TV part is needed once per TV, and the installer
+shows it too ("Get the TV ready").
+
+**1. Get the TV ready**
+
+LG:
+
+1. Open the LG app store (Apps) on the TV, search for **Developer Mode** and install it.
+2. Open it and sign in with a free LG developer account (make one at [webostv.developer.lge.com](https://webostv.developer.lge.com)).
+3. Turn **Dev Mode Status** on. The TV restarts by itself.
+4. Open the Developer Mode app again, turn **Key Server** on and leave the app open. Note the 6-character passphrase.
+
+Samsung:
+
+1. Open **Apps** from Home, then **App Settings** there.
+2. Press **1 2 3 4 5** on the remote. No number keys: hold the 123 button to get them on screen.
+3. Turn developer mode **On**, type the address of your phone or computer as **Host PC IP** (the installer shows it), and
+   press OK.
+4. Hold the power button for 2 seconds until the TV turns off, then turn it on again.
+
+<img src="../docs/screenshots/installer-tv-steps.png" width="640" alt="The same steps in the installer, for LG and for Samsung">
+
+**2. Start the installer**
+
+On a computer, [download it and open it](../README.md#lg-and-samsung-tvs-preview). On a phone, paste the line for
+[Termux or a-Shell mini](../README.md#lg-and-samsung-tvs-preview) and press Enter. If the iPhone asks to let a-Shell
+find devices on your local network, allow it.
+
+**3. Install**
+
+1. Pick your TV. If it isn't in the list, choose **Type the TV's address** (it's in the TV's network settings).
+2. Choose **Install or update**.
+3. LG asks for the passphrase from the Developer Mode app: big and small letters matter. Samsung TVs from about 2023 on
+   (Tizen 7+) and from 2018 (Tizen 4) ask you to sign in with a free Samsung account, on Samsung's own page.
+4. Wait for **Noonix TV is on your TV**. It opens by itself, and stays with your other apps.
+
+<img src="../docs/screenshots/installer-phone.png" width="840" alt="The installer on a phone: picking the TV, the passphrase, done">
+
+**Later:** run it again to update. LG removes the app when developer mode ends (about 41 days): choose
+**Restart the 1000-hour timer** before that. To take it off, choose **Remove Noonix TV**.
+
+### Other ways
 
 **LG, a rooted TV:** in Homebrew Channel, Settings › Add repository, type
 
