@@ -383,12 +383,49 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # puts the app on lg and samsung tvs, from a computer or a phone's terminal. it downloads the tv files from the
+  # latest release itself, so it only needs building, not the tv job. in a hotfix too: the one line people paste
+  # goes to the latest release
+  installer:
+    needs: draft
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, what: linux windows }
+          - { os: macos-26, what: macos }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq nsis
+      - name: test, build
+        run: |
+          cd installer
+          python3 -m unittest discover -s tests
+          python3 build.py ${{ matrix.what }}
+          # both runners pack the same .pyz, the linux one uploads it
+          [ "$RUNNER_OS" = Linux ] || rm dist/*.pyz dist/*.pyz.sha256
+      - name: starts
+        run: |
+          cd installer/dist
+          if [ "$RUNNER_OS" = Linux ]; then
+            APPIMAGE_EXTRACT_AND_RUN=1 ./Noonix-TV-Installer-linux-x64.AppImage --version
+            python3 noonix-tv-installer.pyz --version
+          else
+            ditto -x -k Noonix-TV-Installer-macos.zip "$RUNNER_TEMP/app"
+            r="$RUNNER_TEMP/app/Noonix TV Installer.app/Contents/Resources"
+            "$r/python-arm64/bin/python3.13" "$r/installer.pyz" --version
+          fi
+      - name: onto the draft
+        run: gh release upload "${{ needs.draft.outputs.tag }}" installer/dist/* --clobber
+
   # only when every build and check passed. to ship without a broken iphone, android or tv build, name the
   # tag and run the failed jobs again: gh variable set PUBLISH_PARTIAL -b v1.2.3
   publish:
-    needs: [draft, appimage, windows, windows-smoke, macos, ios, android, tv]
+    needs: [draft, appimage, windows, windows-smoke, macos, ios, android, tv, installer]
     if: >-
-      ${{ !cancelled() && needs.appimage.result == 'success' && (needs.draft.outputs.linux == 'true'
+      ${{ !cancelled() && needs.appimage.result == 'success' && needs.installer.result == 'success' && (needs.draft.outputs.linux == 'true'
       || (needs.windows-smoke.result == 'success' && needs.macos.result == 'success'
       && ((needs.ios.result == 'success' && needs.android.result == 'success' && needs.tv.result == 'success')
       || vars.PUBLISH_PARTIAL == needs.draft.outputs.tag))) }}
@@ -451,7 +488,7 @@ jobs:
     uses: ./.github/workflows/altstore.yml
 
   # the readme's download buttons go to the files themselves, whose names hold the version: a commit on main after
-  # each release. until then they download the release before it
+  # each release. until then they download the release before it. the same for lg's homebrew channel (tv/hb.json)
   readme:
     needs: [publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' && github.ref_type == 'tag' }}
@@ -466,8 +503,10 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           # again on top of main if somebody pushed meanwhile
+          gh release download "$GITHUB_REF_NAME" --pattern '*-webos-preview.ipk' --dir "$RUNNER_TEMP/ipk" || true
           for _ in 1 2 3; do
             tools/readme-links.sh
+            for f in "$RUNNER_TEMP"/ipk/*.ipk; do [ ! -f "$f" ] || python3 installer/homebrew.py "$f"; done
             if git diff --quiet; then echo "nothing to change"; exit 0; fi
             git commit -qam "readme: downloads of ${GITHUB_REF_NAME#v}"
             git push -q origin HEAD:main && exit 0

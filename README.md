@@ -98,11 +98,35 @@ For TVs, tablets and phones with Android 9 or newer.
 
 ### LG and Samsung TVs (preview)
 
+The **Noonix TV Installer** finds your TV, walks you through the TV's developer mode with pictures and puts the app on
+it. For webOS 4.0 and Tizen 4.0 or newer. Run it on a computer in the same network as the TV:
+
+**[Windows](https://github.com/dzeliks/noonix-tv/releases/latest/download/Noonix-TV-Installer-windows.exe)** ·
+**[macOS](https://github.com/dzeliks/noonix-tv/releases/latest/download/Noonix-TV-Installer-macos.zip)** ·
+**[Linux](https://github.com/dzeliks/noonix-tv/releases/latest/download/Noonix-TV-Installer-linux-x64.AppImage)** ·
+**[Linux on ARM](https://github.com/dzeliks/noonix-tv/releases/latest/download/Noonix-TV-Installer-linux-arm64.AppImage)**
+
+It isn't signed by Microsoft or Apple. Windows: More info › Run anyway. macOS: open it once, then System Settings ›
+Privacy & Security › Open Anyway.
+
+**No computer?** A phone does it too. On Android, in [Termux](https://termux.dev):
+
+```sh
+pkg install -y --no-install-recommends python && curl -L https://github.com/dzeliks/noonix-tv/releases/latest/download/noonix-tv-installer.pyz -o n.pyz && python3 n.pyz
+```
+
+On an iPhone or iPad, in [a-Shell mini](https://apps.apple.com/app/a-shell-mini/id1543537943) (and in any terminal with
+Python 3.8 or newer):
+
+```sh
+cd ~/Documents; curl -L https://github.com/dzeliks/noonix-tv/releases/latest/download/noonix-tv-installer.pyz -o n.pyz && python3 n.pyz
+```
+
+**Homebrew and other tools** ([how](tv/README.md#install)): LG's Homebrew Channel, webOS Dev Manager, Apps2Samsung and
+TizenBrew Installer take these files:
+
 <a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.5/Noonix-TV-1.8.5-webos-preview.ipk"><img src="docs/badges/lg.svg" height="44" alt="Download for LG TVs"></a>
 <a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.5/Noonix-TV-1.8.5-tizen-unsigned-preview.wgt"><img src="docs/badges/samsung.svg" height="44" alt="Download for Samsung TVs"></a>
-
-For webOS 4.0 and Tizen 4.0 or newer. Both go on through the TV's Developer Mode:
-[how to install them](tv/README.md#install).
 
 ### Browser
 

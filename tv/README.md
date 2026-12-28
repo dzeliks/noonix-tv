@@ -112,14 +112,32 @@ Releases get both packages from the `tv` job in `.github/workflows/release.yml`.
 
 ## Install
 
-**LG (webOS 4.0 or newer):** turn on Developer Mode on the TV (the Developer Mode app from the LG
-Content Store, signed in with an LG developer account), then install the `.ipk` with the webOS CLI
-(`ares-setup-device`, `ares-install`) or a tool such as webOS Dev Manager. Developer Mode lasts 50
-hours at a time: extend it in the Developer Mode app, or the TV removes the apps installed this way.
+The easy way is the [Noonix TV Installer](../README.md#lg-and-samsung-tvs-preview) (`installer/`): Windows, macOS,
+Linux, or a phone's terminal. It does everything below by itself. The other ways:
 
-**Samsung (Tizen 4.0 or newer):** a Tizen app has to be signed for the TV it goes on. Sign
-`dist/app` with your own Samsung certificate in Tizen Studio or the `tizen` CLI (`tizen package -t
-wgt -s <profile>`), with the TV in Developer Mode, then `tizen install`.
+**LG, a rooted TV:** in Homebrew Channel, Settings › Add repository, type
+
+```
+https://raw.githubusercontent.com/dzeliks/noonix-tv/main/tv/hb.json
+```
+
+Noonix TV is then in its list, updates too. An app installed this way stays when developer mode ends.
+
+**LG, not rooted:** turn on Developer Mode (the Developer Mode app from LG's store, signed in with a free LG developer
+account), then install the `.ipk` with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) or the webOS
+CLI (`ares-setup-device`, `ares-install`). Developer mode lasts 1000 hours (about 41 days; some TVs showed 50 before):
+restart the timer in the Developer Mode app or the installer, or the TV removes the apps installed this way.
+
+**Samsung:** an app has to be signed for the TV it goes on, so the `.wgt` can't be copied as it is. These sign it for you,
+with the TV in developer mode:
+
+- [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung): your own sources › add
+  `https://github.com/dzeliks/noonix-tv`
+- [TizenBrew Installer](https://github.com/reisxd/TizenBrewInstaller): install from GitHub,
+  `dzeliks/noonix-tv`
+- Tizen Studio: `tizen package -t wgt -s <profile>` on `dist/app` with your own Samsung certificate, then `tizen install`
+
+A Samsung TV that has the app from one tool only takes updates from the same tool: remove the app to switch.
 
 ## Develop
 

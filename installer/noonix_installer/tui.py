@@ -7,7 +7,7 @@ from .strings import error, guide, lang, set_lang, t
 
 COLOR = "NO_COLOR" not in os.environ and sys.stdout.isatty()
 PINK, SOFT, DIM, BOLD, GOOD, BAD, OFF = ("\033[38;5;205m", "\033[38;5;218m", "\033[2m", "\033[1m", "\033[38;5;120m", "\033[38;5;210m", "\033[0m") if COLOR else ("",) * 7
-CAT = ("  o     o", "   \\___/", "  /\\   /\\", " (  o.o  )", "  \\_ v _/")
+CAT = ("   o   o", "    \\ /", "   /\\_/\\", "  ( o.o )", "   > w <")
 
 
 class Quit(Exception): pass
@@ -242,7 +242,7 @@ def device(tv):
     if not tv["dev"]:
         prepare(tv)
     while True:
-        head(tv["name"], "%s  %s" % (tv["model"], tv["ip"]))
+        head(tv["name"], ("%s  %s" % (tv["model"], tv["ip"])).strip())
         opts = [("install", t("install"))]
         if tv["brand"] == "lg":
             opts.append(("renew", t("renew")))

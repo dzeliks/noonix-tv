@@ -1,34 +1,47 @@
 """the newest noonix tv from github, checked against the release's own checksums"""
-import hashlib, os, re, urllib.error
+import hashlib, json, os, re, urllib.error
 from .base import Fail, home, http, load, save
 
-LATEST = "https://github.com/dzeliks/noonix-tv/releases/latest/download/"
+REPO = "https://github.com/dzeliks/noonix-tv/releases/"
+LIST = "https://api.github.com/repos/dzeliks/noonix-tv/releases?per_page=20"
 KINDS = {"samsung": r"Noonix-TV-(\d[\d.]*)-tizen[\w-]*\.wgt", "lg": r"Noonix-TV-(\d[\d.]*)-webos[\w-]*\.ipk"}
-_sums = {}
+_found = {}
+
+
+def _look(base):
+    text = http(base + "SHA256SUMS", limit=1 << 20).decode("utf-8", "replace")
+    for h, n in re.findall(r"^([0-9a-f]{64})\s+\*?(\S+)$", text, re.M):
+        for brand, kind in KINDS.items():
+            m = re.fullmatch(kind, n)
+            if m:
+                _found.setdefault(brand, (m.group(1), n, h, base))
 
 
 def find(brand):
-    """(version, file name, sha256)"""
-    if not _sums:
-        try:
-            text = http(LATEST + "SHA256SUMS", limit=1 << 20).decode("utf-8", "replace")
-        except urllib.error.HTTPError as e:
-            raise Fail("no_release", why="HTTP %d" % e.code)
-        _sums.update((n.lstrip("*"), h) for h, n in re.findall(r"^([0-9a-f]{64})\s+(\S+)$", text, re.M))
-    for n, h in _sums.items():
-        m = re.fullmatch(KINDS[brand], n)
-        if m:
-            return m.group(1), n, h
-    raise Fail("no_release", why=brand)
+    """(version, file name, sha256, where it is)"""
+    try:
+        if brand not in _found:
+            _look(REPO + "latest/download/")
+        if brand not in _found:
+            # the latest one is a hotfix for computers only
+            for r in json.loads(http(LIST, limit=8 << 20)):
+                if not r["draft"] and not r["prerelease"] and any(re.fullmatch(KINDS[brand], a["name"]) for a in r["assets"]):
+                    _look(REPO + "download/%s/" % r["tag_name"])
+                    break
+    except urllib.error.HTTPError as e:
+        raise Fail("no_release", why="HTTP %d" % e.code)
+    if brand not in _found:
+        raise Fail("no_release", why=brand)
+    return _found[brand]
 
 
 def fetch(brand, progress=None):
     """(version, bytes)"""
-    ver, name, digest = find(brand)
+    ver, name, digest, base = find(brand)
     data = load("cache/" + name, True)
     if data is None or hashlib.sha256(data).hexdigest() != digest:
         try:
-            data = http(LATEST + name, timeout=60, progress=progress)
+            data = http(base + name, timeout=60, progress=progress)
         except urllib.error.HTTPError as e:
             raise Fail("no_release", why="HTTP %d" % e.code)
         if hashlib.sha256(data).hexdigest() != digest:
