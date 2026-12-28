@@ -1,0 +1,9 @@
+#!/bin/sh
+# MODE: old = 2016 tvs (sha1 only), gex = group exchange, new = current openssh, dropbear
+httpd -p 9991 -h /srv/www
+case "$MODE" in
+old) O="-o KexAlgorithms=diffie-hellman-group14-sha1,diffie-hellman-group1-sha1 -o HostKeyAlgorithms=ssh-rsa -o PubkeyAcceptedAlgorithms=ssh-rsa -o Ciphers=aes128-ctr -o MACs=hmac-sha1";;
+gex) O="-o KexAlgorithms=diffie-hellman-group-exchange-sha256 -o HostKeyAlgorithms=rsa-sha2-256 -o Ciphers=aes256-ctr -o MACs=hmac-sha2-512 -o RekeyLimit=300K";;
+dropbear) exec dropbear -R -F -E -p 9922;;
+esac
+exec /usr/sbin/sshd -D -e -p 9922 $O

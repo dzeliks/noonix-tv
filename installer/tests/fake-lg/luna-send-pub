@@ -1,0 +1,17 @@
+#!/bin/sh
+# the real one prints nothing when stdin is a closed pipe
+[ "$(readlink /proc/self/fd/0)" = /dev/null ] || exit 0
+A=/media/developer/app
+for x; do case "$x" in luna://*) U=$x;; \{*) J=$x;; esac; done
+case "$U" in
+*getSystemInfo) echo '{"returnValue":true,"modelName":"55TEST7100","sdkVersion":"4.5.0"}';;
+*listApps) [ -f $A ] && echo '{"returnValue":true,"apps":[{"id":"io.github.dzeliks.noonixtv","version":"1.8.5"}]}' || echo '{"returnValue":true,"apps":[]}';;
+*/install) F=$(echo "$J" | sed 's/.*"ipkUrl": *"\([^"]*\)".*/\1/')
+  echo '{"returnValue":true,"subscribed":true}'
+  echo '{"details":{"state":"ipk parsing","packageId":"io.github.dzeliks.noonixtv"}}'; sleep .3
+  if [ "$(head -c 7 $F)" = '!<arch>' ] && [ ! -f /tmp/full ]; then cp $F $A; echo '{"details":{"state":"installing : 50","packageId":"x"}}'; sleep .3; echo '{"details":{"state":"installed","packageId":"io.github.dzeliks.noonixtv"}}'
+  else echo '{"details":{"state":"install failed","errorCode":-5,"reason":"FAILED_IPKG_INSTALL: not enough storage"}}'; fi; sleep 60;;
+*/remove) rm -f $A; echo '{"details":{"state":"removed","packageId":"x"}}'; sleep 60;;
+*/launch) echo '{"returnValue":true}';;
+*) echo '{"returnValue":false,"errorText":"Unknown method"}';;
+esac
