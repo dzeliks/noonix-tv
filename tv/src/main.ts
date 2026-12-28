@@ -226,8 +226,9 @@ function boot(): void {
         push(exitPrompt(exitApp, pop), true)
     }
     listen(onAction)
+    // samsung's remote has no pointer in apps
+    if (platform.os !== "tizen") pointer.install(stage, function () { return screens[screens.length - 1] }, onAction)
     if (platform.os === "browser") {
-        pointer.install(stage, function () { return screens[screens.length - 1] }, onAction)
         // a back button for the mouse and a finger on the pages (the player and the panels have their own way out)
         const back = h("div.webback", null, icon("chevronleft", 34))
         back.addEventListener("click", function (e) { e.stopPropagation(); onAction("back") })

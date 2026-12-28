@@ -476,6 +476,12 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             // a wait for data once it's been playing a while (not the first fill, not a seek)
             if (Date.now() - startedAt > 4000 && seekTo < 0) { stallFrom = Date.now(); stalls++ }
         },
+        ready(): void {
+            if (!started) return
+            spinner.style.display = "none"
+            // the wait ends here, not when play is pressed
+            if (stallFrom) { stalled += Date.now() - stallFrom; stallFrom = 0 }
+        },
         error(why: string): void {
             platform.keepAwake(false)
             if (!started) fail(why)
@@ -993,8 +999,13 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         // turned off on the show's earlier episodes: off here too, nothing looked up
         if (kept().subsOff) { video.setText(-1); return }
         const order = subtitles.choices()
-        if (!order.length || ext) return
+        if (ext) return
         const own = video.textTracks()
+        // samsung shows the file's first track by itself: not with subtitles off, not in a language nobody asked
+        // for (one that doesn't say may be right: it stays until better ones are found)
+        const stray = own.some(function (t) { return t.on && (!order.length || !!t.lang && !order.some(function (c) { return subtitles.trackIn(c, t) })) })
+        if (stray) { video.setText(-1); own.forEach(function (t) { t.on = false }) }
+        if (!order.length) { light(); return }
         const ownFor = function (choice: string): number {
             for (let i = 0; i < own.length; i++) if (subtitles.trackIn(choice, own[i])) return i
             return -1
@@ -1314,8 +1325,14 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         findNext().then(function (n) { if (alive && n) { nextReq = n; playNext() } })
     }
 
+    // the tv's home over the app: the picture stops, and goes on when it's back. a browser's tab plays on
+    function onHidden(): void {
+        if (document.hidden) video.away(); else video.back()
+    }
+    if (platform.platform.os !== "browser") document.addEventListener("visibilitychange", onHidden)
+
     load(first)
-    /** the browser version: the buttons, the picture (play / pause, twice: full screen), skip and up next */
+    /** a mouse, a finger or lg's pointer remote: the buttons, the picture (play / pause, twice: full screen), skip and up next */
     let lastTap = 0
     function point(t: HTMLElement, how: "click" | "menu"): boolean {
         if (how === "menu") { options(); return true }
@@ -1340,7 +1357,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         }
         // the picture: a tap shows the controls first, then plays / pauses; two quick ones go full screen
         const now = Date.now()
-        if (now - lastTap < 300) { fullScreen(); lastTap = 0; return true }
+        if (platform.platform.os === "browser" && now - lastTap < 300) { fullScreen(); lastTap = 0; return true }
         lastTap = now
         if (!shown) show(3); else toggle()
         return true
@@ -1363,7 +1380,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     return {
         el,
         action,
-        point: platform.platform.os === "browser" ? point : undefined,
+        point: platform.platform.os === "tizen" ? undefined : point,
         text: platform.platform.os === "browser" ? typed : undefined,
         // a picker or a menu closed over it
         shown(): void { picking = false; show() },
@@ -1377,6 +1394,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             clearTimeout(osdTimer); clearInterval(saveTimer); clearTimeout(startTimer); clearTimeout(slowTimer); clearTimeout(seekTimer); clearTimeout(nextTimer); clearInterval(extTimer)
             document.removeEventListener("mousemove", onDrag)
             document.removeEventListener("mouseup", onDrop)
+            document.removeEventListener("visibilitychange", onHidden)
             // the decoder is let go now, not when the element is collected
             video.close()
         },

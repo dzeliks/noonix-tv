@@ -1,7 +1,9 @@
 // the browser version's mouse, touch and keyboard (the tv apps go by the remote): a click focuses what it's on
 // and presses ok there, a right click is ok held there (its menu), the wheel and swipes are the arrows, the
-// browser's back (and a phone's back gesture) is back, a real keyboard types where there's typing
-import { Action } from "../keys"
+// browser's back (and a phone's back gesture) is back, a real keyboard types where there's typing.
+// on lg the remote's pointer clicks and scrolls the same way, its keys stay the remote's
+import { Action, holdMs } from "../keys"
+import { platform } from "../platform"
 import { Screen } from "./app"
 import { byTrack, slide, Strip } from "./strip"
 
@@ -25,7 +27,21 @@ export function install(stage: HTMLElement, top: () => Screen | undefined, act: 
         if (r === "back") act("back")
         return r !== false
     }
+    // lg: ok held on the pointer is the menu, like on its arrows (a mouse has its right button)
+    let held = false
+    if (platform.os === "webos") {
+        let timer = 0
+        stage.addEventListener("mousedown", function (e: MouseEvent) {
+            held = false
+            clearTimeout(timer)
+            // the player's bar is dragged
+            if (e.target instanceof Element && e.target.closest(".bar")) return
+            timer = window.setTimeout(function () { held = true; ask(e, "menu") }, holdMs)
+        })
+        window.addEventListener("mouseup", function () { clearTimeout(timer) }, true)
+    }
     stage.addEventListener("click", function (e: MouseEvent) {
+        if (held) { held = false; return }
         // the tap that caught a coasting row only stops it
         if (Date.now() - caughtAt < 700) { caughtAt = 0; e.preventDefault(); return }
         if (ask(e, "click")) e.preventDefault()
@@ -141,6 +157,8 @@ export function install(stage: HTMLElement, top: () => Screen | undefined, act: 
         const a: Action = Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : (y > 0 ? "down" : "up")
         for (let i = 0; i < steps; i++) act(a)
     }, { passive: true } as any)
+
+    if (platform.os !== "browser") return
 
     // the browser's back: one entry of our own, used up by each back. chrome skips entries a page adds without the
     // user's touch, so it's put back on the next click or key (two backs with nothing between leave the page)
