@@ -6,7 +6,10 @@ Item {
     id: uh
     property var host
     readonly property real pt: Theme.pt
-    readonly property real scrolled: opened.item && !opened.item.closing ? opened.item.scrolled : (list.contentY - list.originY) / pt
+    // as the list opens the header keeps the page's shade until the list's own ground is solid
+    readonly property real paged: (list.contentY - list.originY) / pt
+    readonly property real scrolled: opened.item && !opened.item.closing
+        ? Math.max(opened.item.scrolled, paged * (1 - Math.min(1, opened.item.k * 1.25))) : paged
     // a row opened as a list
     readonly property string listTitle: opened.item && !opened.item.closing ? opened.item.title : ""
     property Item listed: null

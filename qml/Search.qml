@@ -63,7 +63,8 @@ FocusScope {
     }
 
     // terminal metrics on the 1080 grid
-    readonly property real columnW: Theme.keyboardW * u
+    // upright: the column is the page's width, over the tab bar
+    readonly property real columnW: up ? fullW : Theme.keyboardW * u
     readonly property real columnX: width - Theme.sideMargin - columnW
     readonly property real topY: Theme.top(150)
     // touch on android: the phone's own keyboard types, ours goes away. the layout ends where it starts
@@ -72,7 +73,7 @@ FocusScope {
     // a pc's own field (a finger types through the hidden ime one)
     readonly property bool editable: flat && !ime && !InputMode.pcFinger
     readonly property real imeTop: Math.min(height, mapFromItem(null, 0, imeIn.keyboardTop).y)
-    readonly property real bottomY: Math.min(height, imeTop) - 44 * u
+    readonly property real bottomY: up && osk ? height - Theme.barH - 12 * Theme.pt : Math.min(height, imeTop) - 44 * u
     readonly property real gridGap: up ? Math.floor((width - 28 * Theme.pt) / 3) - posterW : 40 * u
     readonly property real fullW: width - Theme.margin - Theme.sideMargin
     readonly property real listTop: (chips.visible ? chips.y + chips.height : kinds.visible && up ? kinds.y + kinds.height : field.y + field.height) + 26 * u
@@ -169,6 +170,12 @@ FocusScope {
     // the rows: the one the focus was in, or the first that has titles
     property int lastRow: 0
     function focusRows(which) {
+        // upright there's no room for both: the results take the keyboard's place
+        if (up) {
+            if (!shown.length) return false
+            zone = "grid"; setOsk(false); grid.forceActiveFocus()
+            return true
+        }
         var r = which !== undefined ? which : lastRow
         if (r === 1 && !movieList.length) r = 0
         if (r === 0 && !showList.length) r = 1
@@ -179,6 +186,7 @@ FocusScope {
     }
     // up out of the results: the chips, the field, or the bar (the keyboard column is to the right)
     function upFromRows() {
+        if (up && InputMode.remote) setOsk(true)
         // the glass keyboard: up goes back to typing (the bar is up from its top row)
         if (osk) { zone = "keys"; keys.forceActiveFocus() }
         else if (chips.visible && !ime) { zone = "chips"; chips.forceActiveFocus() }
