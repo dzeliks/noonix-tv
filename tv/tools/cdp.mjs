@@ -2,6 +2,8 @@
 //   node cdp.mjs <port> shot out.png | key left right ok back 461 ... | eval "js" | reload
 // keys: names or raw keyCodes; ok held = "hold:13"
 const [port, ...args] = process.argv.slice(2)
+// an engine that stopped answering: give up, or the caller waits for good
+setTimeout(() => { console.error("cdp: no answer in 20 s"); process.exit(1) }, 20000).unref()
 const list = await (await fetch(`http://localhost:${port}/json/list`)).json()
 const page = list.find((p) => p.type === "page" && !p.url.includes("app.asar") && !p.url.startsWith("devtools")) || list[0]
 const ws = new WebSocket(page.webSocketDebuggerUrl)

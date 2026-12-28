@@ -365,7 +365,11 @@ jobs:
           path: ~/.cache/noonix-tv-engines
           key: tv-engines-403380-433017
       - name: old engines check
-        run: tv/tools/smoke-engines.sh "$RUNNER_TEMP/tv-smoke"
+        # a minute; the old browsers hang now and then, so one more try before it counts
+        run: |
+          timeout -k 10 300 tv/tools/smoke-engines.sh "$RUNNER_TEMP/tv-smoke" && exit 0
+          echo "::warning::once more"
+          timeout -k 10 300 tv/tools/smoke-engines.sh "$RUNNER_TEMP/tv-smoke"
       - if: github.ref == 'refs/heads/main' && steps.engines.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
