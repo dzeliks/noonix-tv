@@ -112,14 +112,14 @@ Privacy & Security › Open Anyway.
 **No computer?** A phone does it too. On Android, in [Termux](https://termux.dev):
 
 ```sh
-pkg install -y --no-install-recommends python && curl -L https://github.com/dzeliks/noonix-tv/releases/latest/download/noonix-tv-installer.pyz -o n.pyz && python3 n.pyz
+pkg install -y --no-install-recommends python && curl -fL https://github.com/dzeliks/noonix-tv/releases/latest/download/noonix-tv-installer.pyz -o n.pyz && python3 n.pyz
 ```
 
-On an iPhone or iPad, in [a-Shell mini](https://apps.apple.com/app/a-shell-mini/id1543537943) (and in any terminal with
-Python 3.8 or newer):
+On an iPhone or iPad, in [a-Shell mini](https://apps.apple.com/app/a-shell-mini/id1543537943), and in any other terminal
+with Python 3.8 or newer:
 
 ```sh
-cd ~/Documents; curl -L https://github.com/dzeliks/noonix-tv/releases/latest/download/noonix-tv-installer.pyz -o n.pyz && python3 n.pyz
+python3 -c "import urllib.request,runpy; urllib.request.urlretrieve('https://github.com/dzeliks/noonix-tv/releases/latest/download/noonix-tv-installer.pyz','n.pyz'); runpy.run_path('n.pyz',run_name='__main__')"
 ```
 
 **Homebrew and other tools** ([how](tv/README.md#install)): LG's Homebrew Channel, webOS Dev Manager, Apps2Samsung and

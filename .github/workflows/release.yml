@@ -8,7 +8,7 @@ name: release
 # main: a tag can only read main's caches, so this is what fills them, and it shows a broken build before a release does
 # the appimage's base is ubuntu 22.04 (glibc 2.35): it runs on ubuntu 22.04, debian 12 and newer.
 # windows is cross-built on linux (llvm-mingw, tools/windows). "[linux]" in the tagged commit's message
-# (tools/release.sh <version> --linux): a hotfix, only the appimages
+# (tools/release.sh <version> --linux): a hotfix, only the appimages and the tv installer
 on:
   push:
     tags: ['v*']
@@ -402,7 +402,8 @@ jobs:
       - name: test, build
         run: |
           cd installer
-          python3 -m unittest discover -s tests
+          # not on the mac: its openssl lacks options the tests compare with
+          [ "$RUNNER_OS" != Linux ] || python3 -m unittest discover -s tests
           python3 build.py ${{ matrix.what }}
           # both runners pack the same .pyz, the linux one uploads it
           [ "$RUNNER_OS" = Linux ] || rm dist/*.pyz dist/*.pyz.sha256
@@ -420,12 +421,12 @@ jobs:
       - name: onto the draft
         run: gh release upload "${{ needs.draft.outputs.tag }}" installer/dist/* --clobber
 
-  # only when every build and check passed. to ship without a broken iphone, android or tv build, name the
+  # only when every build and check passed. to ship without a broken iphone, android, tv or installer build, name the
   # tag and run the failed jobs again: gh variable set PUBLISH_PARTIAL -b v1.2.3
   publish:
     needs: [draft, appimage, windows, windows-smoke, macos, ios, android, tv, installer]
     if: >-
-      ${{ !cancelled() && needs.appimage.result == 'success' && needs.installer.result == 'success' && (needs.draft.outputs.linux == 'true'
+      ${{ !cancelled() && needs.appimage.result == 'success' && (needs.installer.result == 'success' || vars.PUBLISH_PARTIAL == needs.draft.outputs.tag) && (needs.draft.outputs.linux == 'true'
       || (needs.windows-smoke.result == 'success' && needs.macos.result == 'success'
       && ((needs.ios.result == 'success' && needs.android.result == 'success' && needs.tv.result == 'success')
       || vars.PUBLISH_PARTIAL == needs.draft.outputs.tag))) }}
