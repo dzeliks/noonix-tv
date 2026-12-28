@@ -34,11 +34,84 @@
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/iphone/upright-1-home.png" width="24%" alt="Home on an iPhone held upright">
-  <img src="docs/screenshots/iphone/upright-2-title.png" width="24%" alt="A title's page on an iPhone">
-  <img src="docs/screenshots/iphone/upright-3-library.png" width="24%" alt="The library on an iPhone">
-  <img src="docs/screenshots/iphone/upright-4-search.png" width="24%" alt="Search on an iPhone">
+  <img src="docs/screenshots/iphone/upright-1-home.png" width="19%" alt="Home on an iPhone held upright">
+  <img src="docs/screenshots/iphone/upright-2-title.png" width="19%" alt="A title's page on an iPhone">
+  <img src="docs/screenshots/iphone/upright-3-library.png" width="19%" alt="The library on an iPhone">
+  <img src="docs/screenshots/iphone/upright-4-search.png" width="19%" alt="Search on an iPhone">
+  <img src="docs/screenshots/iphone/upright-5-list.png" width="19%" alt="A row opened as a list on an iPhone">
 </p>
+
+## Download
+
+The buttons open the [latest release](https://github.com/dzeliks/noonix-tv/releases/latest); the file to pick is named under each.
+
+### Linux
+
+<a href="https://github.com/dzeliks/noonix-tv/releases/latest"><img src="docs/badges/linux.svg" height="40" alt="Download for Linux"></a>
+
+`Noonix-TV-<version>-x86_64.AppImage` for Ubuntu 22.04, Debian 12, Fedora 36 or newer. On ARM, `-aarch64.AppImage`
+for Ubuntu 24.04, Debian 13 or newer. `chmod +x` it and run it.
+
+### Windows
+
+<a href="https://github.com/dzeliks/noonix-tv/releases/latest"><img src="docs/badges/windows.svg" height="40" alt="Download for Windows"></a>
+
+`-windows-x64-setup.exe` for Windows 10 and 11, installs per user without admin rights. `-windows-x64.zip` runs
+without installing.
+
+### macOS
+
+<a href="https://github.com/dzeliks/noonix-tv/releases/latest"><img src="docs/badges/macos.svg" height="40" alt="Download for macOS"></a>
+
+`-macos-arm64.zip` (Apple silicon) or `-macos-x86_64.zip` (Intel) for macOS 14 or newer. Not notarised yet: on the
+first launch click Done, then System Settings › Privacy & Security › Open Anyway.
+
+### iPhone and iPad
+
+<a href="https://altstore.io"><img src="docs/badges/altstore.svg" height="40" alt="Get AltStore"></a>
+<a href="https://sidestore.io"><img src="docs/badges/sidestore.svg" height="40" alt="Get SideStore"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/latest"><img src="docs/badges/ipa.svg" height="40" alt="Download the .ipa"></a>
+
+iOS or iPadOS 17 or newer. **AltStore** and **SideStore** install the app and offer every new version. Add this
+source in either one:
+
+```
+https://github.com/dzeliks/noonix-tv/releases/latest/download/altstore-source.json
+```
+
+**On its own**, `-ios.ipa` is unsigned: install it with a sideloading tool such as Sideloadly.
+
+### Apple TV
+
+<a href="https://github.com/dzeliks/noonix-tv/releases/latest"><img src="docs/badges/ipa.svg" height="40" alt="Download for Apple TV"></a>
+
+`-tvos.ipa` for tvOS 26 or newer, unsigned: install it with a sideloading tool such as Sideloadly.
+
+### Android
+
+<a href="https://github.com/dzeliks/noonix-tv/releases/latest"><img src="docs/badges/android.svg" height="40" alt="Download for Android"></a>
+
+`-android-arm64.apk` for TVs, tablets and phones with Android 9 or newer. `-android-armv7.apk` for 32-bit TV boxes,
+`-android-x86_64.apk` for Chromebooks.
+
+### LG and Samsung TVs (preview)
+
+<a href="https://github.com/dzeliks/noonix-tv/releases/latest"><img src="docs/badges/lg.svg" height="40" alt="Download for LG TVs"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/latest"><img src="docs/badges/samsung.svg" height="40" alt="Download for Samsung TVs"></a>
+
+`-webos-preview.ipk` for webOS 4.0 or newer, `-tizen-unsigned-preview.wgt` for Tizen 4.0 or newer. Both go on through
+the TV's Developer Mode: [how to install them](tv/README.md#install).
+
+### Browser
+
+<a href="https://github.com/dzeliks/noonix-tv/releases/latest"><img src="docs/badges/browser.svg" height="40" alt="Download the browser version"></a>
+
+`-web.zip` is the TV app as a page for any static https host. Or run it with Node.js: `cd tv && npm run web`
+([more](tv/README.md#in-a-browser)).
+
+Linux and Windows update themselves from Settings › About and only install updates signed by the project.
+Every download is listed in the release's signed `SHA256SUMS` (minisign key
+`RWTxrm/6vwTDc8vqK2CrSQ1YXbYOr8hE2Y6LBYJNkqZjWg0X5eC2l+59`).
 
 ## Features
 
@@ -51,37 +124,30 @@
   [extensions](docs/extensions.md) from an address or a file; each shows what it adds before you
   confirm. Torrents, direct links and usenet (with your own news server) all play.
 - **The best source, picked for you**: your own files first, then releases in your audio and
-  subtitle languages. Releases your setup can't play move down with a warning or are filtered out,
-  mismatched episodes rank lower, and your own release patterns sort the rest. The full list is
-  one press away.
+  subtitle languages. What your setup can't play moves down or is filtered out, and your own
+  release patterns sort the rest. The full list is one press away.
 - **Quality that fits**: a built-in check of your internet and your device's playback recommends
-  Light, Full HD, 4K or Maximum, and can run each time the app opens. When a video keeps
-  buffering, Noonix TV says whether it's the network or the device and offers a lower quality for
-  now. Low memory mode keeps phones and older PCs smooth, and turns itself on for small Android
-  phones.
+  Light, Full HD, 4K or Maximum. When a video keeps buffering, Noonix TV says whether it's the
+  network or the device and offers a lower quality for now. Low memory mode keeps phones and older
+  PCs smooth.
 - **Phones both ways**: held upright, iPhone and Android get a layout of their own with tabs at the
   bottom; on its side a phone looks like the TV. Leave the app during a video and it carries on in a
   small window.
 - **Easy to set up**: a guided first run that works with just the remote, sensible defaults, and
   every setting open to fine-tuning and searchable.
 - **A real player**: mpv with HDR, refresh rate matching, intro and credits skipping and a
-  next-episode prompt. Double-click for full screen; with more than one screen, Settings › System ›
-  Screen picks the one it opens on. With [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed
-  (not included: your package manager or Homebrew), Linux, Windows and macOS play trailers in this
-  player like an episode; without it they open in the browser, or with a remote or a controller
-  a QR code brings them to your phone (in the app on macOS).
+  next-episode prompt. With [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed (not included),
+  Linux, Windows and macOS play trailers in it too.
 - **Fixes in one step**: report a source as out of sync, wrong subtitles or a picture problem and
   Noonix TV finds a better one at the same spot, remembered for the next episodes.
 - **Subtitles that just work**: your languages always on top, from the video itself and from
   every source at once (OpenSubtitles, Titlovi.com with your account, subtitle addons, or a file
-  of your own), checked against the video's own subtitle times where it has some. The first good
-  match shows in a moment and a better one replaces it if it turns up. Set the size once or per
-  show, fix the timing by ear, and treat Serbian, Croatian and Bosnian as one language if you like.
+  of your own). The first good match shows in a moment and a better one replaces it if it turns
+  up. Set the size once or per show, fix the timing by ear, and treat Serbian, Croatian and
+  Bosnian as one language if you like.
 - **Any input**: remotes, PlayStation, Xbox and Nintendo controllers with matching button glyphs,
-  mouse and keyboard, and touch, all remappable. Typing follows what you hold: the on-screen
-  keyboard for a remote or a controller, a real text field for a keyboard, the device's own
-  keyboard for touch. Long keys and passwords can be typed on your phone instead (not yet on LG
-  and Samsung).
+  mouse and keyboard, and touch, all remappable. Long keys and passwords can be typed on your
+  phone instead (not yet on LG and Samsung).
 - **For the whole household**: profiles, each with its own Trakt account and history, in English
   and Serbian.
 
@@ -112,30 +178,6 @@ An extension is one small `.noonix` file that sets up Stremio addons, torrents a
 patterns in one step, to share a setup or move it to another device. The
 [extension guide](docs/extensions.md) has the format, a worked example, how to make any addon rank
 well, and how to write your own.
-
-## Download
-
-Get the latest build from [Releases](https://github.com/dzeliks/noonix-tv/releases/latest).
-
-- **Linux**: `Noonix-TV-<version>-x86_64.AppImage` (`-aarch64` for ARM), Ubuntu 22.04, Debian 12, Fedora 36
-  or newer. `chmod +x` it and run it.
-- **Windows** 10 and 11: `Noonix-TV-<version>-windows-x64-setup.exe`, installs per user without admin rights.
-- **macOS** 14 or newer: `noonix-tv-<version>-macos-arm64.zip` (Apple silicon) or `-macos-x86_64.zip` (Intel).
-  Not notarised yet: on the first launch click Done, then System Settings › Privacy & Security › Open Anyway.
-- **Android** 9 or newer: `Noonix-TV-<version>-android-arm64.apk` for TVs, tablets and phones;
-  `-armv7-` for 32-bit TV boxes, `-x86_64-` for Chromebooks.
-- **iPhone and iPad** 17 or newer, **Apple TV** 26 or newer: `-ios.ipa` and `-tvos.ipa`, unsigned: install
-  them with a sideloading tool such as AltStore or Sideloadly.
-  AltStore and SideStore can follow the releases: add the source
-  `https://github.com/dzeliks/noonix-tv/releases/latest/download/altstore-source.json` (iPhone and iPad).
-- **In a browser**: the TV app runs on any computer or phone. `-web.zip` is the page ready to put on any static
-  https host, or run it yourself with Node.js: `cd tv && npm run web`, see [tv/README.md](tv/README.md#in-a-browser).
-- **LG and Samsung TVs**, preview: `-webos-preview.ipk` (webOS 4.0 or newer) and `-tizen-unsigned-preview.wgt`
-  (Tizen 4.0 or newer), installed through the TV's Developer Mode: [tv/README.md](tv/README.md#install).
-
-Linux and Windows update themselves from Settings › About and only install updates signed by the project.
-Every download is listed in the release's signed `SHA256SUMS` (minisign key
-`RWTxrm/6vwTDc8vqK2CrSQ1YXbYOr8hE2Y6LBYJNkqZjWg0X5eC2l+59`).
 
 ## Build from source
 
