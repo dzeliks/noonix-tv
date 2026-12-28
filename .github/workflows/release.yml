@@ -42,7 +42,8 @@ jobs:
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then t="$GITHUB_REF_NAME"; else t="ci-$GITHUB_RUN_ID"; fi
           echo "tag=$t" >> "$GITHUB_OUTPUT"
-          if gh api "repos/$GH_REPO/commits/$GITHUB_SHA" -q .commit.message | grep -qF '[linux]'; then echo "linux=true" >> "$GITHUB_OUTPUT"; fi
+          msg="$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" -q .commit.message)"
+          if grep -qF '[linux]' <<< "$msg"; then echo "linux=true" >> "$GITHUB_OUTPUT"; fi
           # a rerun finds the draft from the first try
           gh release view "$t" > /dev/null 2>&1 || gh release create "$t" --draft --target "$GITHUB_SHA" --title "Noonix TV ${t#v}" --notes "building"
 
