@@ -109,17 +109,11 @@ it. For webOS 4.0 and Tizen 4.0 or newer. Run it on a computer in the same netwo
 It isn't signed by Microsoft or Apple. Windows: More info › Run anyway. macOS: open it once, then System Settings ›
 Privacy & Security › Open Anyway.
 
-**No computer?** A phone does it too. On Android, in [Termux](https://termux.dev):
+**No computer?** A phone does it too. Paste this line into [a-Shell mini](https://apps.apple.com/app/a-shell-mini/id1543537943)
+(iPhone, iPad) or [Termux](https://termux.dev) (Android). The installer opens as a page, and `noonix-tv` opens it again later:
 
 ```sh
-pkg install -y --no-install-recommends python && curl -fL https://github.com/dzeliks/noonix-tv/releases/latest/download/noonix-tv-installer.pyz -o n.pyz && python3 n.pyz
-```
-
-On an iPhone or iPad, in [a-Shell mini](https://apps.apple.com/app/a-shell-mini/id1543537943), and in any other terminal
-with Python 3.8 or newer:
-
-```sh
-python3 -c "import urllib.request,runpy; urllib.request.urlretrieve('https://github.com/dzeliks/noonix-tv/releases/latest/download/noonix-tv-installer.pyz','n.pyz'); runpy.run_path('n.pyz',run_name='__main__')"
+curl -fsSL https://raw.githubusercontent.com/dzeliks/noonix-tv/main/installer/phone.sh | sh
 ```
 
 **[Every step with pictures](tv/README.md#step-by-step)**, for the TV and the phone.

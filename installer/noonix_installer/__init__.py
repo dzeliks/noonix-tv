@@ -1,2 +1,2 @@
 """noonix tv installer for lg and samsung tvs. python 3.8+, standard library only."""
-VERSION = "1.0.0"
+VERSION = "1.1.0"

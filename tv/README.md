@@ -137,13 +137,22 @@ Samsung:
    press OK.
 4. Hold the power button for 2 seconds until the TV turns off, then turn it on again.
 
-<img src="../docs/screenshots/installer-tv-steps.png" width="640" alt="The same steps in the installer, for LG and for Samsung">
+<img src="../docs/screenshots/installer-tv-steps.png" width="640" alt="The installer showing two of the steps, for LG and for Samsung">
 
 **2. Start the installer**
 
-On a computer, [download it and open it](../README.md#lg-and-samsung-tvs-preview). On a phone, paste the line for
-[Termux or a-Shell mini](../README.md#lg-and-samsung-tvs-preview) and press Enter. If the iPhone asks to let a-Shell
-find devices on your local network, allow it.
+On a computer, [download it and open it](../README.md#lg-and-samsung-tvs-preview).
+
+On a phone, install [a-Shell mini](https://apps.apple.com/app/a-shell-mini/id1543537943) (iPhone, iPad) or
+[Termux](https://termux.dev) (Android), paste this line there and press Enter:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dzeliks/noonix-tv/main/installer/phone.sh | sh
+```
+
+The installer opens as a page: inside a-Shell on an iPhone, in the browser on Android. If the iPhone asks to let a-Shell
+find devices on your local network, allow it and tap **Search again**. Next time, type `noonix-tv` in the same app.
+`noonix-tv --text` is a plain menu in the terminal instead.
 
 **3. Install**
 

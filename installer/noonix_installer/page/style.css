@@ -86,4 +86,33 @@ ol.run em { font-style: normal; margin-left: auto; font-variant-numeric: tabular
 details { color: #b98aa3; font-size: 13.5px; margin-bottom: 18px; } details code { display: block; margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: #00000040; overflow-wrap: anywhere; user-select: all; } summary { cursor: pointer; }
 
 @media (max-width: 820px) { main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } #stage { padding: 24px 24px 18px; } #tv { max-width: 330px; } #stand { height: 14px; } #side { padding: 18px 22px; } #view { justify-content: flex-start; padding: 20px 0; margin: 0 auto; } h1 { font-size: 27px; } }
+header img { width: 30px; height: 30px; border-radius: 8px; display: none; }
+.more { margin-top: 26px; }
+
+/* in a phone's terminal: laid out like an app, the main button where the thumb is */
+@media (max-width: 820px) {
+  .phone { background: linear-gradient(180deg, #7d1f56 0, #3d0f2e 300px, var(--night) 560px) no-repeat var(--night); -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+  .phone main { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .phone #side { display: contents; }
+  .phone header { order: 0; gap: 10px; padding: 14px 20px 6px; color: var(--ink); font-size: 16px; } .phone header img { display: block; } .phone #brand { flex: 1; font-weight: 700; white-space: nowrap; }
+  .phone header .plain { text-decoration: none; font-size: 14px; padding: 8px 13px; border-radius: 99px; background: #ffffff1f; color: var(--ink); }
+  .phone #stage { order: 1; background: none; padding: 16px 20px 6px; } .phone #tv { max-width: min(400px, 42vh); }
+  .phone #view { order: 2; flex: 1; justify-content: flex-start; max-width: 520px; margin: 0 auto; padding: 18px 20px 14px; }
+  .phone footer { order: 3; padding: 0 20px 12px; text-align: center; font-size: 12px; }
+  .phone h1 { font-size: 28px; } .phone p { margin-bottom: 16px; }
+  .phone .item { padding: 16px; border-radius: 18px; background: #ffffff14; }
+  .phone .acts { flex-direction: column; align-items: stretch; gap: 10px; margin-top: auto; padding-top: 14px; }
+  .phone .acts button, .phone p > .plain { display: block; width: 100%; padding: 16px 18px; border-radius: 16px; text-align: center; font-size: 17px; text-decoration: none; }
+  .phone .acts .plain, .phone p > .plain { background: #ffffff14; color: var(--ink); } .phone .acts button:active { opacity: .75; }
+  .phone .acts + .more { margin-top: 0; padding-top: 10px; }
+  .phone .item .make { width: auto; min-width: 26px; }
+  .phone .note { padding: 13px 16px; border-radius: 16px; background: #ffffff0f; font-size: 14.5px; }
+  @media (max-width: 380px) { .phone #brand { font-size: 14px; } .phone header { gap: 7px; padding: 12px 16px 6px; } .phone header img { width: 26px; height: 26px; } .phone header .plain { padding: 7px 10px; font-size: 12.5px; } }
+  @media (max-height: 700px) {
+    .phone #stage { padding-top: 8px; } .phone #tv { max-width: 30vh; } .phone #view { padding-top: 10px; } .phone h1 { font-size: 24px; } .phone p { font-size: 15px; margin-bottom: 12px; }
+    .phone .acts { gap: 8px; padding-top: 8px; } .phone .acts button { padding: 13px 16px; font-size: 16px; } .phone .acts + .more { padding-top: 8px; } .phone ol.run li { padding: 11px 16px; } .phone .bars { margin-bottom: 14px; }
+  }
+  .phone ol.run { gap: 0; border-radius: 18px; background: #ffffff0f; } .phone ol.run li { padding: 15px 16px; } .phone ol.run li + li { border-top: 1px solid var(--line); }
+  .phone input, .phone textarea { padding: 15px 16px; border-radius: 14px; font-size: 17px; } .phone input.pass { width: 100%; text-align: center; font-size: 28px; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .wave { opacity: .5; } }

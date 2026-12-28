@@ -5,8 +5,7 @@ def main():
     from . import VERSION
     from .base import Fail, is_phone
     p = argparse.ArgumentParser(prog="noonix-tv-installer", description="Puts Noonix TV on an LG or Samsung TV.")
-    p.add_argument("--text", action="store_true", help="stay in this terminal")
-    p.add_argument("--window", action="store_true", help="open the window, also on a phone")
+    p.add_argument("--text", action="store_true", help="a menu in this terminal instead of the window or page")
     p.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)  # for the mac app: prints the address, opens nothing
     p.add_argument("--tv", metavar="IP", help="skip the search and install on this tv")
     p.add_argument("--passphrase", default="", help="lg: the six characters from the Developer Mode app")
@@ -41,11 +40,11 @@ def main():
             return 1
         except (tui.Quit, KeyboardInterrupt):
             return 1
-    if (a.text or is_phone()) and not a.window and not a.serve:
+    if a.text and not a.serve:
         from . import tui
         return tui.main()
     from . import web
-    return web.main(show=not a.serve)
+    return web.phone() if is_phone() and not a.serve else web.main(show=not a.serve)
 
 
 if __name__ == "__main__":

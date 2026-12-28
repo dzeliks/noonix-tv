@@ -1,7 +1,8 @@
 # Noonix TV Installer
 
 Puts Noonix TV on LG (webOS 4+) and Samsung (Tizen 4+) TVs, without a store. One engine in plain Python (3.8+, no
-packages, no tools from LG or Samsung), with a window on computers and a text screen in terminals.
+packages, no tools from LG or Samsung), with a window on computers and the same page on phones (`phone.sh` puts it in a-Shell
+or Termux). `--text` is a plain menu in the terminal.
 
 - `noonix_installer/`: `lg.py` + `ssh.py` (developer mode key, upload, install, the 1000-hour timer), `samsung.py` + `sdb.py`
   + `wgt.py` (developer mode, certificates, signing, install), `discover.py` (finds TVs), `release.py` (the newest TV files),

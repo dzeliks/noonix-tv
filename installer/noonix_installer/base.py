@@ -1,5 +1,5 @@
 """errors, storage, http and the little things every part uses"""
-import json, os, platform, socket, ssl, sys, urllib.error, urllib.request
+import json, os, platform, shutil, socket, ssl, subprocess, sys, urllib.error, urllib.request
 
 AGENT = "noonix-tv-installer"
 
@@ -12,7 +12,7 @@ class Fail(Exception):
 
 
 def is_ios():
-    return sys.platform == "ios" or sys.platform == "darwin" and platform.machine().startswith(("iPhone", "iPad", "iPod"))
+    return os.environ.get("TERM_PROGRAM") == "a-Shell" or sys.platform == "ios" or sys.platform == "darwin" and platform.machine().startswith(("iPhone", "iPad", "iPod"))
 
 
 def is_android():
@@ -21,6 +21,19 @@ def is_android():
 
 def is_phone():
     return is_ios() or is_android()
+
+
+def open_url(url, inside=False):
+    """opens a page; inside: in a-shell's own browser (safari would put a-shell to sleep). false when nothing took it"""
+    try:
+        if is_ios():  # a-shell runs its own commands through subprocess
+            return subprocess.run(["internalbrowser" if inside else "openurl", url], capture_output=True, timeout=10).returncode == 0
+        if is_android():
+            return subprocess.run([shutil.which("termux-open-url") or "termux-open-url", url], stdin=subprocess.DEVNULL, capture_output=True, timeout=10).returncode == 0
+        import webbrowser
+        return webbrowser.open(url)
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 _home = None

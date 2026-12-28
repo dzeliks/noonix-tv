@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s), view = $('#view'), screen = $('#screen')
-const key = location.hash.slice(1)
-let L = {}, S = { tvs: [], scanning: true }, tv = null, page = 'home', step = 0, pass = '', pasting = false, drawn = '', failed = null, gone = false
+const key = location.hash.slice(1) || location.pathname.split('/')[1]  // phones get it in the path
+let L = {}, S = { tvs: [], scanning: true }, tv = null, page = 'home', step = 0, pass = '', pasting = false, drawn = '', failed = null, gone = false, lost = 0
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`)
 const t = (k, a = {}) => (L.t?.[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => a[x] ?? '')
 
@@ -56,9 +56,19 @@ function put(html, focus) {
   if (!fresh) { const e = view.querySelector('em'), m = html.match(/<em>(.*?)<\/em>/); if (e && m) e.textContent = m[1]; shown = html; return }
   shown = html
   view.innerHTML = html
+  fit()
   const f = focus && view.querySelector(focus)
   if (f) f.focus()
 }
+// on a phone every title stays on one row: a long one gets smaller
+function fit() {
+  const e = L.phone && view.querySelector('h1')
+  if (!e) return
+  e.style.cssText = 'white-space:nowrap'
+  for (let n = parseFloat(getComputedStyle(e).fontSize); e.scrollWidth > e.clientWidth && n > 13; n -= .5) e.style.fontSize = n + 'px'
+}
+addEventListener('resize', fit)
+document.fonts?.ready.then(fit)
 const btn = (act, label, cls = 'go', data = '') => `<button type="button" class="${cls}" data-act="${act}" ${data}>${h(label)}</button>`
 const ICON = {
   ok: '<svg viewBox="0 0 22 22" fill="none" stroke="#9ff0c0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11.5 9.5 16 17.5 7"/></svg>',
@@ -71,7 +81,7 @@ const pages = {
     draw(cat(S.scanning ? 'search' : S.tvs.length ? 'happy' : 'calm'))
     const list = S.tvs.map((x, i) => `<button type="button" class="item" data-act="pick" data-i="${i}"><i class="make">${x.brand === 'lg' ? 'LG' : 'Samsung'}</i><span><b>${h(x.name)}</b><small>${h(t(x.dev ? 'dev_on' : 'dev_off'))} · ${h(x.ip)}</small></span><i class="chev">›</i></button>`).join('')
     put(`<h1>${h(S.tvs.length ? t('pick') : t('hello'))}</h1>${S.tvs.length ? '' : `<p>${h(t('tagline'))}</p>`}
-      ${list ? `<div class="list">${list}</div>` : ''}${S.scanning ? `<div class="search"><i></i>${h(t('searching'))}…</div>` : S.tvs.length ? '' : `<p>${h(t('none'))}</p>`}
+      ${list ? `<div class="list">${list}</div>` : ''}${S.scanning ? `<div class="search"><i></i>${h(t('searching'))}…</div>` : S.tvs.length ? '' : `<p>${h(t('none'))}</p>`}${L.phone === 'ios' && !S.tvs.length ? `<p class="note">${h(t('ios_net'))}</p>` : ''}
       <div class="acts">${S.scanning ? '' : btn('scan', t('again'), S.tvs.length ? 'plain' : 'go')}${btn('ip', t('by_ip'), 'plain')}</div>`)
   },
   ip() {
@@ -82,7 +92,7 @@ const pages = {
   device() {
     draw(cat('happy'))
     put(`<h1>${h(tv.name)}</h1><p>${h([tv.model, tv.ip].filter(Boolean).join(' · '))}</p><div class="acts">${btn('install', t('install'))}</div>
-      <div class="acts" style="margin-top:26px">${tv.brand === 'lg' ? btn('renew', t('renew'), 'plain') : ''}${btn('prep', t('prep'), 'plain')}${btn('remove', t('remove'), 'plain')}${btn('home', t('back'), 'plain')}</div>`)
+      <div class="acts more">${tv.brand === 'lg' ? btn('renew', t('renew'), 'plain') : ''}${btn('prep', t('prep'), 'plain')}${btn('remove', t('remove'), 'plain')}${btn('home', t('back'), 'plain')}</div>`)
   },
   prep() {
     const g = L.guide[tv.brand], [a, b] = g[step]
@@ -93,12 +103,13 @@ const pages = {
   },
   pass() {
     draw(devmode(true))
-    put(`<h1>${h(t('pass'))}</h1><p>${h(failed?.key === 'lg_passphrase' ? failed.title + '. ' + failed.todo : t('pass_help'))}</p><form data-form="pass"><input class="pass" id="pass" maxlength="6" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${h(t('pass'))}"></form><div class="acts">${btn('passgo', t('next'))}${btn('device', t('back'), 'plain')}</div>`, '#pass')
+    put(`<h1>${h(t('pass_title'))}</h1><p>${h(failed?.key === 'lg_passphrase' ? failed.title + '. ' + failed.todo : t('pass_help'))}</p><form data-form="pass"><input class="pass" id="pass" maxlength="6" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${h(t('pass'))}"></form><div class="acts">${btn('passgo', t('next'))}${btn('device', t('back'), 'plain')}</div>`, '#pass')
   },
   signin() {
     draw(cat(pasting ? 'search' : 'calm'))
-    put(pasting ? `<h1>${h(t('signin'))}</h1><div class="search"><i></i>${h(t('signin_wait'))}…</div>${failed ? `<p role="alert"><b>${h(failed.title)}.</b> ${h(failed.todo)}</p>` : ''}
-      <p>${h(t('signin_paste'))}</p><form data-form="token"><textarea id="token" aria-label="${h(t('paste'))}" placeholder="${h(t('paste'))}"></textarea></form><div class="acts">${btn('tokengo', t('next'))}${btn('signin2', t('signin_other'), 'plain')}${btn('device', t('back'), 'plain')}</div>`
+    const ios = L.phone === 'ios'
+    put(pasting ? `<h1>${h(t('signin'))}</h1>${ios ? '' : `<div class="search"><i></i>${h(t('signin_wait'))}…</div>`}${failed ? `<p role="alert"><b>${h(failed.title)}.</b> ${h(failed.todo)}</p>` : ''}
+      <p>${h(t(ios ? 'signin_copy' : 'signin_paste'))}</p><form data-form="token"><textarea id="token" aria-label="${h(t('paste'))}" placeholder="${h(t('paste'))}"></textarea></form><div class="acts">${btn('tokengo', t('next'))}${btn('signin2', t('signin_other'), 'plain')}${btn('device', t('back'), 'plain')}</div>`
       : `<h1>${h(t('signin'))}</h1><p>${h(t('signin_why'))}</p><div class="acts">${btn('signin', t('signin'))}${btn('device', t('back'), 'plain')}</div>`)
   },
   run() {
@@ -121,7 +132,10 @@ const pages = {
 }
 function render() {
   if (gone) return
-  $('#brand').textContent = `${t('title')} ${L.version}`
+  document.body.classList.toggle('phone', !!L.phone)
+  $('#quit').hidden = !L.phone
+  $('#quit').textContent = t('quit')
+  $('#brand').textContent = L.phone ? t('title') : `${t('title')} ${L.version}`
   $('#lang').textContent = t('lang')
   $('#foot').textContent = t('preview')
   document.documentElement.lang = L.lang
@@ -173,15 +187,25 @@ view.addEventListener('click', e => { const b = e.target.closest('[data-act]'); 
 view.addEventListener('submit', e => { e.preventDefault(); acts[e.target.dataset.form + 'go']() })
 view.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'token') { e.preventDefault(); acts.tokengo() } })
 $('#lang').addEventListener('click', async () => { L = await api('lang', { lang: L.lang === 'sr' ? 'en' : 'sr' }); shown = ''; drawn = ''; render() })
+$('#quit').addEventListener('click', async () => { gone = true; await api('quit').catch(() => 0); bye('page_bye', 'page_bye_sub') })
+function bye(a, b) { draw(power); shown = ''; view.innerHTML = `<h1>${h(t(a))}</h1><p>${h(t(b))}</p>`; fit(); $('#quit').hidden = $('#lang').hidden = true }
 addEventListener('pagehide', () => navigator.sendBeacon('/api/bye', key))
 async function loop() {
   try {
     const n = await api('state'), ran = S.job?.state
+    lost = 0
     S = n
     if (pasting && S.job && S.job.state === 'running') pasting = false
     if (ran === 'running' && S.job?.state !== 'running' && page !== 'job') page = 'job'
     render()
-  } catch { gone = true; draw(power); view.innerHTML = '<p>The installer was closed. Open it again to continue.</p>'; return }
+  } catch {
+    if (gone) return
+    // a phone wakes the installer a moment after the page
+    if (L.phone && ++lost < 12) return setTimeout(loop, 1000)
+    gone = true
+    return bye('page_bye', L.phone ? 'page_bye_sub' : 'page_lost')
+  }
+  if (gone) return
   setTimeout(loop, S.job?.state === 'running' || pasting || S.scanning ? 350 : 1200)
 }
 ; (async () => { L = await api('texts'); await api('scan'); S = await api('state'); render(); loop() })()

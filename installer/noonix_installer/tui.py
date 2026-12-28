@@ -1,7 +1,7 @@
 """the terminal version: numbered choices, works in termux and a-shell"""
-import ipaddress, os, select, shutil, subprocess, sys, textwrap
+import ipaddress, os, select, shutil, sys, textwrap
 from . import VERSION, discover, engine, samsung
-from .base import Fail, is_android, is_ios, my_ip
+from .base import Fail, is_ios, my_ip, open_url
 from .signin import Callback
 from .strings import error, guide, lang, set_lang, t
 
@@ -94,15 +94,6 @@ def show_error(e):
     if why:
         say(t("details") + ": " + why, DIM)
     print()
-
-
-def open_url(url):
-    tool = shutil.which("termux-open-url")
-    if tool:
-        subprocess.Popen([tool, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    elif not is_ios():
-        import webbrowser
-        webbrowser.open(url)
 
 
 def sign_in():

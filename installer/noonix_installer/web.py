@@ -1,13 +1,15 @@
-"""the window: a page served to this computer only, opened in an app window or the browser"""
+"""the window: a page served to this device only, opened in an app window, the browser or a-shell itself"""
 import http.server, ipaddress, json, mimetypes, os, pkgutil, secrets, shutil, subprocess, sys, threading, time, traceback, webbrowser
 from . import VERSION, discover, engine, samsung, strings
-from .base import Fail, home, my_ip
+from .base import Fail, home, is_ios, is_phone, my_ip, open_url, port_open
 from .signin import Callback
 
 
 class App:
     def __init__(self):
-        self.key, self.lock, self.seen, self.grace = secrets.token_urlsafe(18), threading.Lock(), time.time(), 90
+        self.key, self.lock, self.seen, self.called = secrets.token_hex(16), threading.Lock(), time.time(), False
+        # phones put a page to sleep while another app is in front
+        self.patience = self.grace = 1800 if is_phone() else 90
         self.tvs, self.scanning, self.job, self.callback, self.done = [], False, None, None, threading.Event()
 
     # what the page asks for
@@ -21,7 +23,8 @@ class App:
 
     def texts(self, _):
         i = strings.lang() == "sr"
-        return {"t": {k: v[i] for k, v in strings.T.items()}, "guide": {b: strings.guide(b, my_ip()) for b in strings.GUIDE}, "ip": my_ip(), "version": VERSION, "lang": strings.lang()}
+        return {"t": {k: v[i] for k, v in strings.T.items()}, "guide": {b: strings.guide(b, my_ip()) for b in strings.GUIDE}, "ip": my_ip(), "version": VERSION, "lang": strings.lang(),
+                "phone": is_phone() and ("ios" if is_ios() else "android")}
 
     def lang(self, a):
         strings.set_lang(a.get("lang"))
@@ -97,12 +100,12 @@ class App:
 
     def signin(self, a):
         """opens samsung's page in the normal browser, where people have their passwords"""
-        if a.get("paste"):
-            webbrowser.open(samsung.SIGN_IN_PASTE)
+        if a.get("paste") or is_ios():  # samsung's page can't come back to a sleeping a-shell
+            open_url(samsung.SIGN_IN_PASTE)
         else:
             self.stop_signin({})
             self.callback = Callback()
-            webbrowser.open(self.callback.url)
+            open_url(self.callback.url)
         return {}
 
     def stop_signin(self, _):
@@ -124,17 +127,23 @@ class App:
 
     def open(self, a):
         if a.get("url") in ("https://webostv.developer.lge.com", "https://github.com/dzeliks/noonix-tv/issues"):
-            webbrowser.open(a["url"])
+            open_url(a["url"])
         return {}
 
     def bye(self, _):  # also sent by a reload, so wait a moment for the page to come back
-        self.grace = 4
+        self.grace = 20 if is_phone() else 4
         return {}
 
-    CALLS = ("state", "texts", "lang", "scan", "look", "start", "signin", "token", "clear", "open", "bye")
+    def quit(self, _):
+        self.done.set()
+        return {}
+
+    CALLS = ("state", "texts", "lang", "scan", "look", "start", "signin", "token", "clear", "open", "bye", "quit")
 
     def alive(self):
-        return time.time() - self.seen < self.grace or self.job and self.job["state"] == "running"
+        if self.job and self.job["state"] == "running":
+            return True
+        return not self.done.is_set() and time.time() - self.seen < self.grace
 
 
 def handler(app, port):
@@ -156,7 +165,10 @@ def handler(app, port):
             return self.headers.get("Host") in ("127.0.0.1:%d" % port[0], "localhost:%d" % port[0])
 
         def do_GET(self):
-            path = self.path.split("?")[0].lstrip("/") or "index.html"
+            path = self.path.split("?")[0].lstrip("/")
+            if path.startswith(app.key + "/"):
+                path = path[len(app.key) + 1:]
+            path = path or "index.html"
             if not self.ok_host() or ".." in path or not path.replace("-", "").replace(".", "").replace("/", "").replace("_", "").isalnum():
                 return self.reply(403, {})
             try:
@@ -174,7 +186,7 @@ def handler(app, port):
             if not self.ok_host() or not secrets.compare_digest(key.encode(), app.key.encode()) or name not in app.CALLS:
                 return self.reply(403, {})
             if name != "bye":
-                app.seen, app.grace = time.time(), 90
+                app.seen, app.grace, app.called = time.time(), app.patience, True
             try:
                 self.reply(200, getattr(app, name)(json.loads(body or b"{}") if name != "bye" else {}))
             except Fail as e:
@@ -207,6 +219,48 @@ def show(url):
         except OSError:
             pass
     webbrowser.open(url)
+
+
+def phone():
+    """the page inside a-shell, or in android's browser next to termux; the text menu where neither opens"""
+    app, port, srv = App(), [0], None
+
+    def serve():
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", port[0]), handler(app, port))
+        s.daemon_threads = True
+        port[0] = s.server_address[1]
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        return s
+    srv = serve()
+    url = "http://127.0.0.1:%d/%s/" % (port[0], app.key)
+    opened, start, look = open_url(url, inside=True), time.time(), 0
+    if not opened and sys.stdin and sys.stdin.isatty():
+        srv.shutdown()
+        from . import tui
+        return tui.main()
+    print("\n %s\n\n %s\n %s\n" % (strings.t("title"), strings.t("page_open"), url), flush=True)
+    try:
+        while app.alive():
+            time.sleep(0.5)
+            # ios takes a sleeping app's sockets away
+            if is_ios() and time.time() - look > 3:
+                look = time.time()
+                if not port_open("127.0.0.1", port[0], 2):
+                    threading.Thread(target=srv.shutdown, daemon=True).start()
+                    srv.server_close()
+                    try:
+                        srv = serve()
+                    except OSError:
+                        pass
+    except KeyboardInterrupt:
+        pass
+    app.stop_signin({})
+    time.sleep(0.3)  # the page's last answer
+    # a-shell's python lives on after us
+    srv.shutdown()
+    srv.server_close()
+    print(" " + strings.t("page_closed") + "\n")
+    return 0
 
 
 def main(show=True):
