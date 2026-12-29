@@ -338,8 +338,8 @@ struct Hero: View {
 
             // legibility: dark from the left and towards the rows
             LinearGradient(stops: [.init(color: .black.opacity(0.85), location: 0),
-                                   .init(color: .black.opacity(0.52), location: 0.45),
-                                   .init(color: .black.opacity(0.2), location: 1)],
+                                   .init(color: .black.opacity(0.54), location: 0.45),
+                                   .init(color: .black.opacity(0.36), location: 1)],
                            startPoint: .leading, endPoint: .trailing)
             LinearGradient(stops: [.init(color: Dusk.deep.opacity(0), location: 0),
                                    .init(color: Dusk.deep.opacity(0.55), location: 0.45),
@@ -402,8 +402,8 @@ struct Hero: View {
         let lines = min(7, Int(((height - (extras ? extraH : 0) + 24 * u * 0.19) / step).rounded(.down)))
         VStack(alignment: .leading, spacing: 14 * u) {
             Text(overview)
-                .font(Theme.text(24 * u))
-                .foregroundStyle(Theme.fg.opacity(0.93))
+                .font(Theme.text(24 * u, Theme.story))
+                .foregroundStyle(Theme.fg)
                 .lineSpacing(24 * u * 0.19)
                 .lineLimit(max(1, lines))
                 .shadow(color: .black.opacity(0.45), radius: 0, y: 1)

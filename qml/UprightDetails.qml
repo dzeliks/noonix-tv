@@ -198,7 +198,7 @@ Item {
                     visible: text !== ""
                     width: parent.width
                     elide: Text.ElideRight
-                    color: Theme.meta
+                    color: Theme.fg2
                     font { family: Theme.text; pixelSize: 13 * up.pt; weight: Font.Medium }
                     text: up.host.aboutLine
                 }

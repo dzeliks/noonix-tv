@@ -99,8 +99,8 @@ QtObject {
     readonly property color fg: "#FFFFFF"
     readonly property color fg2: Qt.rgba(1, 1, 1, 0.66)
     readonly property color fg3: Qt.rgba(1, 1, 1, 0.42)
-    // the info lines under a title: fg2 solid (a see-through grey dimmed to nothing over a light backdrop)
-    readonly property color meta: "#adadb0"
+    // the small lines under a story: solid (a see-through grey dimmed to nothing over a light backdrop)
+    readonly property color meta: "#cecfd3"
     readonly property color accent: "#A56BFF"          // the mpv skin's purple
     // the logo's plate (kitty/plate.svg), dark to light: a live progress bar's fill (BrandFill)
     readonly property color brandA: "#B8246E"

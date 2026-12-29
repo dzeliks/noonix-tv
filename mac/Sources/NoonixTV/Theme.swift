@@ -11,8 +11,14 @@ enum Theme {
     /// every on-screen keyboard's width (search's column, the cards' content), on the 1080 grid
     static let keyboardW: CGFloat = 575
     static let fg2 = Color.white.opacity(0.66)
-    /// the info lines under a title: fg2 solid (see-through grey dims to nothing over a light backdrop)
-    static let meta = Color(red: 0xad / 255, green: 0xad / 255, blue: 0xb0 / 255)
+    /// the small lines under a story: solid (see-through grey dims to nothing over a light backdrop)
+    static let meta = Color(red: 0xce / 255, green: 0xcf / 255, blue: 0xd3 / 255)
+    /// a story's weight: a little heavier on the tv, it's read from the couch
+    #if os(tvOS)
+    static let story = Font.Weight.medium
+    #else
+    static let story = Font.Weight.regular
+    #endif
     static let fg3 = Color.white.opacity(0.42)
     static let accent = Color(red: 0xA5 / 255, green: 0x6B / 255, blue: 1)
     /// the logo's plate (kitty plate.svg), dark to light: a live progress bar's fill
@@ -313,7 +319,7 @@ struct LogoBox: View {
 /// blurred, under the text. set on a stack, every text in it gets one
 struct TextShade {
     var u: CGFloat
-    var strength: Double = 0.26
+    var strength: Double = 0.28
     /// how far the bars reach past the text and how wide the blur is (a lone short line, a clock,
     /// wants both close: blurred wide it leaves nothing)
     var reach = CGSize(width: 22, height: 8)

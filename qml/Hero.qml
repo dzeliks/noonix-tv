@@ -124,8 +124,8 @@ Item {
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.85) }
-                GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 0.52) }
-                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.2) }
+                GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 0.54) }
+                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.36) }
             }
         }
         Rectangle {
@@ -258,7 +258,6 @@ Item {
             width: parent.width
             text: hero.overview
             color: Theme.fg
-            opacity: 0.93
             font { family: Theme.text; pixelSize: Theme.fs(24 * hero.u) }
             lineHeight: 1.16
             wrapMode: Text.WordWrap

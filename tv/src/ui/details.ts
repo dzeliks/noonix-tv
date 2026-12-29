@@ -58,7 +58,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     }, 1500)
     const spacer = h("div.spacer")
     const info = h("div.info", null, identity, story)
-    const storyShade = textShade(info, function () { return [tagline, plot, starring, facts] }, 0.5)
+    const storyShade = textShade(info, function () { return [tagline, plot, starring, facts] }, 0.28)
     // the magic remote's wheel over the story scrolls it (not the page); at rest it's cut at seven lines
     plot.addEventListener("wheel", function (e: WheelEvent) {
         if (!plot.classList.contains("open")) {

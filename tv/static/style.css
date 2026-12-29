@@ -78,7 +78,7 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
     background:
         linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%),
         linear-gradient(to bottom, rgba(18,15,33,0) 36%, rgba(18,15,33,0.82) 60%, #120f21 80%),
-        linear-gradient(to right, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.35) 50%, rgba(0,0,0,0.18) 100%);
+        linear-gradient(to right, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.46) 50%, rgba(0,0,0,0.36) 100%);
 }
 
 .nav { position: absolute; left: 0; top: 0; width: 1920px; height: 170px; pointer-events: none; }
@@ -293,8 +293,8 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .details .rowtitle { color: rgba(255, 255, 255, 0.66); }
 .details .shade-side {
     position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
-    background: -webkit-linear-gradient(left, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.6) 55%, rgba(0, 0, 0, 0.32));
-    background: linear-gradient(to right, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.6) 55%, rgba(0, 0, 0, 0.32));
+    background: -webkit-linear-gradient(left, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.6) 55%, rgba(0, 0, 0, 0.42));
+    background: linear-gradient(to right, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.6) 55%, rgba(0, 0, 0, 0.42));
 }
 .details .shade-low {
     position: absolute; left: 0; bottom: 0; width: 1920px; height: 594px;
@@ -963,19 +963,17 @@ body.finger .card:active { -webkit-transform: scale(0.97); transform: scale(0.97
     transition: -webkit-transform 0.2s ease-out, transform 0.2s ease-out;
 }
 
-/* low memory mode: no shade canvases behind text (textshade.ts). the story gets a dark patch in the page's own
-   shade instead (painted once with it), and a light shadow; the episode lines don't step down */
+/* low memory mode: no shade canvases behind text (textshade.ts). the page's own fade is darker on the story's
+   side instead (painted once), and the text has a light shadow; the episode lines don't step down */
 .low .shade {
     background:
-        radial-gradient(ellipse 680px 330px at 1420px 330px, rgba(0,0,0,0.58) 0%, rgba(0,0,0,0.52) 45%, rgba(0,0,0,0) 100%),
         linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%),
         linear-gradient(to bottom, rgba(18,15,33,0) 36%, rgba(18,15,33,0.82) 60%, #120f21 80%),
-        linear-gradient(to right, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.35) 50%, rgba(0,0,0,0.18) 100%);
+        linear-gradient(to right, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.54) 50%, rgba(0,0,0,0.48) 100%);
 }
 .low .details .shade-side {
-    background:
-        radial-gradient(ellipse 640px 360px at 1480px 280px, rgba(0,0,0,0.58) 0%, rgba(0,0,0,0.52) 45%, rgba(0,0,0,0) 100%),
-        linear-gradient(to right, rgba(0,0,0,0.9), rgba(0,0,0,0.6) 55%, rgba(0,0,0,0.32));
+    background: -webkit-linear-gradient(left, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.62) 55%, rgba(0, 0, 0, 0.52));
+    background: linear-gradient(to right, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.62) 55%, rgba(0, 0, 0, 0.52));
 }
 .low .hero .side, .low .hero .story, .low .details .info, .low .clock, .low .player .ologo { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 16px rgba(0, 0, 0, 0.6); }
 .low .card.wide .lines { transition: none; }

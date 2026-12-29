@@ -313,7 +313,7 @@ FocusScope {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.9) }
                 GradientStop { position: 0.55; color: Qt.rgba(0, 0, 0, 0.6) }
-                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.32) }
+                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.42) }
             }
         }
         Rectangle {
@@ -489,7 +489,6 @@ FocusScope {
                                 textFormat: titled ? Text.StyledText : Text.PlainText
                                 text: !titled ? plain : "<b>" + Theme.escapeHtml(tagLine.epTitle) + "</b>" + (plain ? "<br>" + Theme.escapeHtml(plain) : "")
                                 color: Theme.fg
-                                opacity: 0.86
                                 font { family: Theme.text; pixelSize: Theme.fs(24 * page.u) }
                                 lineHeight: 1.16
                                 wrapMode: Text.WordWrap

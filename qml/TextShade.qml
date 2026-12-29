@@ -6,7 +6,7 @@ import QtQuick.Effects
 // a wrapped Text tells its rows: property var shadeRows: [] + onLineLaidOut: TextShade.row(shadeRows, line)
 Item {
     id: shade
-    property real strength: 0.26
+    property real strength: 0.28
     // how far the blur reaches (1080 grid). a lone short line (a clock) needs a short one: a wide blur
     // spreads its one bar so thin that nothing is left to see
     property real softness: 100

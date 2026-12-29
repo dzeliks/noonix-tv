@@ -452,7 +452,7 @@ struct DetailsView: View {
                 Backdrop(url: d?.item.backdrop ?? model.item.backdrop)
                 LinearGradient(stops: [.init(color: .black.opacity(0.9), location: 0),
                                        .init(color: .black.opacity(0.6), location: 0.55),
-                                       .init(color: .black.opacity(0.32), location: 1)],
+                                       .init(color: .black.opacity(0.42), location: 1)],
                                startPoint: .leading, endPoint: .trailing)
                 LinearGradient(stops: [.init(color: Dusk.deep.opacity(0), location: 0),
                                        .init(color: Dusk.deep.opacity(0.9), location: 0.6),
@@ -795,7 +795,7 @@ struct PlotBox: View {
 
     private func line(_ t: String, head: String = "") -> some View {
         (head.isEmpty ? Text(t) : Text(head).fontWeight(.semibold) + Text(t.isEmpty ? "" : "\n" + t))
-            .font(Theme.text(24 * u)).lineSpacing(24 * u * 0.19).fixedSize(horizontal: false, vertical: true)
+            .font(Theme.text(24 * u, Theme.story)).lineSpacing(24 * u * 0.19).fixedSize(horizontal: false, vertical: true)
     }
 
     /// one roll to v over d seconds; false: cancelled or a hand took over
@@ -826,7 +826,7 @@ struct PlotBox: View {
         TimelineView(.animation(paused: roll == nil)) { tl in
             let (y, soft) = at(tl.date)
             line(text, head: head)
-                .foregroundStyle(Theme.fg.opacity(0.86))
+                .foregroundStyle(Theme.fg)
                 // its shade is drawn outside the clip, below
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
