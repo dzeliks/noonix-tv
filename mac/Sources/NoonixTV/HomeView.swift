@@ -194,7 +194,7 @@ private struct Roamer: View {
     /// the clock behind the dots. it steps: an animation would keep the screen at its full rate for as long
     /// as nobody touches anything
     private func run() async {
-        var last = Date(), waited = 0.0, asked: String?
+        var last = Date(), waited = 0.0, wanted: String?, asked: String?
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
             if Task.isCancelled { return }
@@ -205,7 +205,8 @@ private struct Roamer: View {
             // the next one whole before its turn, at the hero's own sizes
             let next = rails.mixNext, key = AppModel.key(next)
             if let next, let key, asked != key {
-                app.prefetch(next)
+                // once: a line that's down isn't asked again on every step
+                if wanted != key { wanted = key; app.prefetch(next) }
                 if let got = app.heroCache[key] {
                     asked = key
                     let urls = [(got.item.backdrop ?? next.backdrop, 1920), (got.item.logo, 1200)]
