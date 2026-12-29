@@ -598,7 +598,7 @@ FocusScope {
             Behavior on opacity { NumberAnimation { duration: 160 } }
             x: Theme.margin
             // on the episode line, or down in its place when there's none (a movie): never floating over a gap
-            y: parent.height - (osd.item && osd.item.subtitle ? 336 : 258) * osd.u - height
+            y: parent.height - (osd.item && osd.item.subtitle ? 336 : 282) * osd.u - height
             width: 520 * osd.u
             height: 150 * osd.u
             align: Qt.AlignLeft

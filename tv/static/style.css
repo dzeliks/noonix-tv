@@ -266,6 +266,8 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .prompt.in .box { -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); }
 .prompt .question { font-size: 64px; font-weight: 700; margin-bottom: 56px; }
 /* a question with a few lines under it (allow torrents?) */
+/* longer words than exit and stay */
+.prompt .button { width: auto; min-width: 300px; padding: 0 40px; box-sizing: border-box; }
 .prompt.long { background: rgba(0, 0, 0, 0.88); }
 .prompt.long .box { width: 1240px; white-space: normal; }
 .prompt.long .question { margin-bottom: 36px; }
@@ -537,7 +539,7 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .player .pends { margin-top: 2px; font-size: 25px; font-weight: 500; color: rgba(255, 255, 255, 0.72); }
 .player .pends:empty { display: none; }
 .player .ologo { position: absolute; left: 96px; bottom: 336px; width: 520px; }
-.player .ologo.low { bottom: 258px; }
+.player .ologo.low { bottom: 282px; }
 .player .ologo img { display: block; max-width: 520px; max-height: 150px; }
 .player .ptitle {
     font-size: 54px; font-weight: 700; line-height: 1.08; letter-spacing: -0.5px;

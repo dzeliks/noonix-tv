@@ -1679,7 +1679,7 @@ struct OsdView: View {
                 .frame(width: 520 * u, height: 150 * u)
                 .shadow(color: .black.opacity(0.4), radius: 32 * u)
                 // on the episode line, or down in its place when there's none (a movie)
-                .offset(x: margin, y: H - ((p.subtitle ?? "").isEmpty ? 258 : 336) * u - 150 * u)
+                .offset(x: margin, y: H - ((p.subtitle ?? "").isEmpty ? 282 : 336) * u - 150 * u)
                 .opacity(picking || chip ? 0 : 1)
                 .animation(.easeInOut(duration: 0.16), value: picking || chip)
             if let sub = p.subtitle {
