@@ -75,7 +75,7 @@ FocusScope {
         Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
         Glass { anchors.fill: parent; kind: "panel"; radius: 52 * wn.u }
         // long text over whatever page is behind: more under it than a menu's glass
-        Rectangle { anchors { fill: parent; margins: 1 } radius: 52 * wn.u; color: Theme.duskEnd; opacity: 0.84 }
+        Rectangle { anchors { fill: parent; margins: 1 } radius: 52 * wn.u; color: Theme.deep; opacity: 0.84 }
         MouseArea { anchors.fill: parent }
         Text {
             id: head

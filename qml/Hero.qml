@@ -133,8 +133,8 @@ Item {
             height: parent.height * 0.72
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0) }
-                GradientStop { position: 0.45; color: Qt.rgba(0.07, 0.059, 0.129, 0.55) }
-                GradientStop { position: 0.75; color: Qt.rgba(0.07, 0.059, 0.129, 0.9) }
+                GradientStop { position: 0.45; color: Theme.shade(0.55) }
+                GradientStop { position: 0.75; color: Theme.shade(0.9) }
                 GradientStop { position: 1.0; color: Theme.deep }
             }
         }
@@ -145,8 +145,8 @@ Item {
         height: parent.height * 0.6
         gradient: Gradient {
             GradientStop { position: 0.0; color: Theme.deep }
-            GradientStop { position: 0.35; color: Qt.rgba(0.07, 0.059, 0.129, 0.55) }
-            GradientStop { position: 1.0; color: Qt.rgba(0.07, 0.059, 0.129, 0) }
+            GradientStop { position: 0.35; color: Theme.shade(0.55) }
+            GradientStop { position: 1.0; color: Theme.shade(0) }
         }
     }
 

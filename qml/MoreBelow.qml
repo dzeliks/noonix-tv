@@ -4,7 +4,7 @@ import QtQuick
 Rectangle {
     id: more
     required property Flickable view
-    property color ground: Theme.duskEnd
+    property color ground: Theme.deep
     property bool above: false
     anchors { left: view.left; right: view.right; bottom: above ? undefined : view.bottom; top: above ? view.top : undefined }
     height: Math.min(view.height * 0.3, 110 * Theme.u)

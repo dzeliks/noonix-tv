@@ -822,6 +822,25 @@ bool Desktop::canCast() const
     return on;
 }
 
+bool Desktop::canIcon() const
+{
+    static const bool on = [] {
+#ifdef Q_OS_ANDROID
+        return bool(QJniObject(QNativeInterface::QAndroidApplication::context()).callMethod<jboolean>("canIcon", "()Z"));
+#else
+        return qEnvironmentVariableIsSet("NOONIX_PHONE");     // a phone's page in a window
+#endif
+    }();
+    return on;
+}
+void Desktop::setIcon(const QString &id)
+{
+#ifdef Q_OS_ANDROID
+    QJniObject(QNativeInterface::QAndroidApplication::context()).callMethod<void>("setIcon", "(Ljava/lang/String;)V", QJniObject::fromString(id).object<jstring>());
+#else
+    Q_UNUSED(id)
+#endif
+}
 void Desktop::castSettings()
 {
 #ifdef Q_OS_ANDROID

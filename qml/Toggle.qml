@@ -213,7 +213,7 @@ Item {
             color: Theme.accent
             opacity: t.grip && Input.pointing ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 140 } }
-            Text { anchors.centerIn: parent; text: t.badge; color: "white"; font { family: Theme.rounded; pixelSize: Theme.fs(22 * t.u); weight: Font.Bold } }
+            Text { anchors.centerIn: parent; text: t.badge; color: Theme.onAccent; font { family: Theme.rounded; pixelSize: Theme.fs(22 * t.u); weight: Font.Bold } }
         }
         Symbol {
             visible: opacity > 0

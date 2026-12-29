@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import "Themes.js" as Themes
 
 // design tokens: a 1920x1080 grid scaled to the screen (u = 2 on the 4k tv)
 QtObject {
@@ -93,18 +94,36 @@ QtObject {
     readonly property string rounded: has("SF Pro Rounded") ? "SF Pro Rounded" : fallback
 
     readonly property color bg: "#000000"
-    // where the covers' shading ends: the dusk's purple (WallGlass), so a cover fades into the page, not into black
-    readonly property color deep: "#120f21"
-    // an upright page's ground: the dusk down to its purple (landscape's ends in black, under the rows)
-    readonly property color duskTop: "#1f1938"
-    readonly property color duskEnd: "#120f21"
+    // the backdrop's colours (themes/themes.json, settings › look). Sky draws them
+    property string themeId: ""
+    readonly property var themes: Themes.list
+    readonly property var look: Themes.get(themeId)
+    // a new one eases in, but not the one the app starts with
+    property bool easeLook: false
+    // where the covers' shading ends too: a cover fades into the page, not into black
+    property color deep: look.deep
+    property color ground: look.top
+    property color skyA: look.c1
+    property color skyB: look.c2
+    property color wideTop: look.wideTop
+    property color wideEnd: look.wideEnd
+    Behavior on deep { enabled: easeLook; ColorAnimation { duration: 320 } }
+    Behavior on ground { enabled: easeLook; ColorAnimation { duration: 320 } }
+    Behavior on skyA { enabled: easeLook; ColorAnimation { duration: 320 } }
+    Behavior on skyB { enabled: easeLook; ColorAnimation { duration: 320 } }
+    Behavior on wideTop { enabled: easeLook; ColorAnimation { duration: 320 } }
+    Behavior on wideEnd { enabled: easeLook; ColorAnimation { duration: 320 } }
+    Behavior on accent { enabled: easeLook; ColorAnimation { duration: 320 } }
+    function shade(a) { return Qt.alpha(deep, a) }
     readonly property color fg: "#FFFFFF"
     readonly property color fg2: Qt.rgba(1, 1, 1, 0.66)
     readonly property color fg3: Qt.rgba(1, 1, 1, 0.42)
     // the small lines under a story: solid (a see-through grey dimmed to nothing over a light backdrop)
     readonly property color meta: "#cecfd3"
-    readonly property color accent: "#A56BFF"          // the mpv skin's purple
+    property color accent: look.accent
+    readonly property color onAccent: look.onAccent
     // the logo's plate (kitty/plate.svg), dark to light: a live progress bar's fill (BrandFill)
+    readonly property var brandPlate: ["#FF9BCF", "#F0559F", "#B8246E"]
     readonly property color brandA: "#B8246E"
     readonly property color brandB: "#F0559F"
     readonly property color brandC: "#FF9BCF"

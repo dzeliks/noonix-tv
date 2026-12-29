@@ -49,14 +49,7 @@ FocusScope {
     enabled: !closing
     // the page under it gets no touches
     MouseArea { anchors.fill: parent; hoverEnabled: true }
-    Rectangle {
-        anchors.fill: parent
-        opacity: ul.flies ? Math.min(1, ul.k * 1.25) : 1
-        gradient: Gradient {
-            GradientStop { position: 0; color: Theme.duskTop }
-            GradientStop { position: 1; color: Theme.duskEnd }
-        }
-    }
+    Sky { anchors.fill: parent; opacity: ul.flies ? Math.min(1, ul.k * 1.25) : 1 }
     PageWheel { id: wheel; view: list }
     function wheelScroll(w) { wheel.scroll(w) }
     ListView {

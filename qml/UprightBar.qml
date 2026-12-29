@@ -34,17 +34,14 @@ Item {
         vertexShader: "qrc:/shaders/edge.vert.qsb"
         fragmentShader: "qrc:/shaders/edge.frag.qsb"
     }
-    // and into the dusk: a row's name passing under the page's never reads through it
-    Rectangle {
+    // and into the backdrop: a row's name passing under the page's never reads through it
+    Sky {
         width: parent.width
         height: Theme.headH + 22 * bar.pt
+        skyH: bar.height
+        fade: Qt.vector4d(1, 0.72, 0.93, 0)
         opacity: Math.min(1, Math.max(0, bar.scrolled) / 40)
         visible: opacity > 0
-        gradient: Gradient {
-            GradientStop { position: 0; color: Theme.duskTop }
-            GradientStop { position: 0.72; color: Qt.alpha(Theme.duskTop, 0.93) }
-            GradientStop { position: 1; color: Qt.alpha(Theme.duskTop, 0) }
-        }
     }
     Item {
         id: head
@@ -55,7 +52,7 @@ Item {
         UpButton {
             id: backBtn
             visible: bar.canBack
-            x: 12 * bar.pt
+            x: Theme.margin
             anchors.verticalCenter: parent.verticalCenter
             width: 40 * bar.pt; height: width
             icon: "chevronleft"

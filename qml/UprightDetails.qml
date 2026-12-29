@@ -43,14 +43,7 @@ Item {
     }
     Component.onCompleted: arrive()
 
-    Rectangle {
-        id: dusk
-        anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0; color: Theme.deep }
-            GradientStop { position: 1; color: Theme.duskEnd }
-        }
-    }
+    Sky { id: dusk; anchors.fill: parent; rise: true }
     readonly property real artH: width * 9 / 16 + Theme.safeTop * 0.6 + 40 * pt
     readonly property real pull: Math.max(0, -flick.contentY)
     // the picture and its shade: also what the back button's glass refracts
@@ -76,7 +69,7 @@ Item {
                     GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.55) }
                     GradientStop { position: 0.12; color: Qt.rgba(0, 0, 0, 0.36) }
                     GradientStop { position: 0.34; color: Qt.rgba(0, 0, 0, 0) }
-                    GradientStop { position: 0.45; color: Qt.rgba(0.07, 0.059, 0.129, 0) }
+                    GradientStop { position: 0.45; color: Theme.shade(0) }
                     GradientStop { position: 1; color: Theme.deep }
                 }
             }
@@ -451,12 +444,12 @@ Item {
         visible: opacity > 0
         gradient: Gradient {
             GradientStop { position: 0; color: Theme.deep }
-            GradientStop { position: 0.6; color: Qt.rgba(0.07, 0.059, 0.129, 0.8) }
-            GradientStop { position: 1; color: Qt.rgba(0.07, 0.059, 0.129, 0) }
+            GradientStop { position: 0.6; color: Theme.shade(0.8) }
+            GradientStop { position: 1; color: Theme.shade(0) }
         }
     }
     UpButton {
-        x: 16 * up.pt
+        x: Theme.margin
         y: Theme.headH - 48 * up.pt
         width: 44 * up.pt; height: width
         icon: "chevronleft"

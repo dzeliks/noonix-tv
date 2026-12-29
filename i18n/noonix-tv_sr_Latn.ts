@@ -2511,6 +2511,30 @@ Ono što ne valja sređuje se automatski.</translation>
             <source>Home, Movies and Shows go through titles at the top by themselves. Off: only the one you&apos;re on</source>
             <translation>Početna, Filmovi i Serije same smenjuju naslove na vrhu. Isključeno: samo onaj na kom si</translation>
         </message>
+        <message>
+            <source>Appearance</source>
+            <translation>Izgled</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>Tema</translation>
+        </message>
+        <message>
+            <source>App icon</source>
+            <translation>Ikonica aplikacije</translation>
+        </message>
+        <message>
+            <source>Dynamic</source>
+            <translation>Dinamična</translation>
+        </message>
+        <message>
+            <source>White</source>
+            <translation>Bela</translation>
+        </message>
+        <message>
+            <source>Goes with your theme, and turns dark when this device is in dark mode</source>
+            <translation>Prati tvoju temu, a potamni kad je ovaj uređaj u tamnom režimu</translation>
+        </message>
     </context>
     <context>
         <name>Setup</name>

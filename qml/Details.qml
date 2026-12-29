@@ -362,7 +362,7 @@ FocusScope {
             height: parent.height * 0.55
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0) }
-                GradientStop { position: 0.6; color: Qt.rgba(0.07, 0.059, 0.129, 0.9) }
+                GradientStop { position: 0.6; color: Theme.shade(0.9) }
                 GradientStop { position: 1.0; color: Theme.deep }
             }
         }

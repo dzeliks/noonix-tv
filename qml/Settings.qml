@@ -22,9 +22,9 @@ FocusScope {
     Timer { id: copiedTimer; interval: 2200; onTriggered: settings.copied = false }
     // a phone or tablet with nothing but a finger: no buttons to set up (a controller, remote or keyboard brings them)
     readonly property bool hideControls: Theme.android && !Desktop.tv && !Theme.keysSeen
-    readonly property var sectionIds: ["search", "sources", "quality", "accounts", "profiles", "audio", "subtitles", "playback", "controls", "system", "about"]
+    readonly property var sectionIds: ["search", "sources", "quality", "accounts", "profiles", "look", "audio", "subtitles", "playback", "controls", "system", "about"]
                                       .filter(function (s) { return !(hideControls && s === "controls") })
-    readonly property var sectionNames: ({ search: qsTr("Search"), sources: qsTr("Sources"), quality: qsTr("Quality"), accounts: qsTr("Accounts"), profiles: qsTr("Profiles"), audio: qsTr("Audio"),
+    readonly property var sectionNames: ({ search: qsTr("Search"), sources: qsTr("Sources"), quality: qsTr("Quality"), accounts: qsTr("Accounts"), profiles: qsTr("Profiles"), look: qsTr("Appearance"), audio: qsTr("Audio"),
                                            subtitles: qsTr("Subtitles"), playback: qsTr("Playback"), controls: qsTr("Controls"), system: qsTr("System"), about: qsTr("About") })
     readonly property var sections: sectionIds.map(function (s) { return sectionNames[s] })
     // what search looks for, typed in its field (a remote or pad: on the glass keyboard's card, live too)
@@ -84,6 +84,7 @@ FocusScope {
     Timer { id: readyLate; property bool ran: false; interval: 1500; running: true; onTriggered: ran = true }
     onVisibleChanged: {
         if (visible) { load(); return }
+        if (iconLate || iconSoon.running) putIcon()
         // the next visit starts at the top, like a fresh page
         swap.stop()
         opened = false
@@ -284,7 +285,7 @@ FocusScope {
             anchors.fill: parent
             visible: settings.up
             radius: height / 2
-            color: Qt.lighter(Theme.duskTop, 1.25)
+            color: Qt.lighter(Theme.ground, 1.25)
         }
         Rectangle {
             anchors.fill: parent
@@ -363,7 +364,7 @@ FocusScope {
             var name = fold(sections[i])
             var hits = linesFor(sectionIds[i]).filter(function (l) {
                 if (l.header) return false
-                var hay = name + " " + fold(l.label) + " " + fold(l.detail) + " " + fold(l.value)
+                var hay = name + " " + fold(l.label) + " " + fold(l.detail) + " " + fold(l.value) + " " + fold(l.find)
                 return words.every(function (w) { return hay.indexOf(w) >= 0 })
             })
             if (!hits.length) continue
@@ -381,8 +382,30 @@ FocusScope {
     }
     // the focus on the first thing found
     function firstHit() {
-        for (var i = 0; i < lines.length; ++i) if (!lines[i].header && lines[i].act) { page.currentIndex = i; page.forceActiveFocus(); return }
+        for (var i = 0; i < lines.length; ++i) if (!lines[i].header && (lines[i].act || lines[i].cells)) { page.currentIndex = i; page.forceActiveFocus(); return }
     }
+    // pictures to pick from: a line holds a few side by side, left and right go through them
+    function tiles(cells, n) {
+        var out = [], find = cells.map(function (c) { return c.label }).join(" ")
+        for (var i = 0; i < cells.length; i += n)
+            out.push({ kind: "tiles", cells: cells.slice(i, i + n), across: n, find: (cells[0].look ? qsTr("Theme") : qsTr("App icon")) + " " + find })
+        return out
+    }
+    function themeName(t) { return Desktop.language === "sr" ? t.sr : t.name }
+    property int col: 0
+    function cellAt(line) { return line && line.cells ? line.cells[Math.min(col, line.cells.length - 1)] : null }
+    // the launcher's icon follows a moment after the last pick. one that goes with the theme waits until
+    // you're done here: every change makes the launcher (and ios, with a note) redraw it
+    property bool iconLate: false
+    Timer { id: iconSoon; interval: 900; onTriggered: settings.putIcon() }
+    function putIcon() {
+        iconSoon.stop(); iconLate = false
+        var ic = app.app_icon || ""
+        Desktop.setIcon(ic === "dynamic" ? "dyn_" + Theme.look.id : ic)
+    }
+    onSectionChanged: if (iconLate) putIcon()
+    onOpenedChanged: if (!opened && iconLate) putIcon()
+    Connections { target: Qt.application; function onStateChanged() { if (settings.iconLate && Qt.application.state !== Qt.ApplicationActive) settings.putIcon() } }
     function linesFor(sid) {
         var out = []
         if (sid === "sources") {
@@ -496,15 +519,28 @@ FocusScope {
                 }
             }
             out.push({ label: qsTr("Fast intro"), detail: qsTr("Opens without the launch animation"), checkable: true, checked: app.fast_intro === true, act: "fastintro" })
-            out.push({ label: qsTr("Titles that take turns"), detail: Theme.pagesUp ? qsTr("The big cards at the top of Home, Movies and Shows. Off: only the rows")
-                                                                                  : qsTr("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
-                       checkable: true, checked: app.turns_off !== true, act: "turns" })
             // only a phone with a real haptic engine (an older one would just buzz)
             if (Desktop.canHaptic)
                 out.push({ label: qsTr("Haptics"), detail: qsTr("A light touch you feel on taps and switches"), checkable: true, checked: app.haptics_off !== true, act: "haptics" })
             var lm = app.low_memory || "auto", auto = Desktop.lowRam ? qsTr("On") : qsTr("Off")
             out.push({ label: qsTr("Low memory mode"), detail: qsTr("For phones and older PCs with little memory: plays up to Full HD and keeps fewer pages and pictures ready"), checkable: false,
                        value: lm === "on" ? qsTr("On") : lm === "off" ? qsTr("Off") : qsTr("Automatic (%1)").arg(auto), act: "lowmem" })
+        } else if (sid === "look") {
+            out.push({ header: true, label: qsTr("Theme") })
+            out = out.concat(tiles(Theme.themes.map(function (t) { return { act: "theme:" + t.id, label: themeName(t), look: t, on: t === Theme.look } }), up ? 3 : 5))
+            if (Desktop.canIcon) {
+                var ic = app.app_icon || ""
+                out.push({ header: true, label: qsTr("App icon") })
+                out = out.concat(tiles([{ act: "icon:", label: "Noonix", plate: Theme.brandPlate, on: ic === "" },
+                                        { act: "icon:dynamic", label: qsTr("Dynamic"), plate: Theme.look.icon, night: true, on: ic === "dynamic" },
+                                        { act: "icon:white", label: qsTr("White"), plate: ["#ffffff", "#fafafc", "#ececf1"], pink: true, on: ic === "white" }]
+                    .concat(Theme.themes.map(function (t) { return { act: "icon:" + t.id, label: themeName(t), plate: t.icon, on: ic === t.id } })), up ? 3 : 6))
+                out.push({ label: qsTr("Dynamic"), detail: qsTr("Goes with your theme, and turns dark when this device is in dark mode"), checkable: false })
+            }
+            out.push({ header: true, label: qsTr("Home") })
+            out.push({ label: qsTr("Titles that take turns"), detail: Theme.pagesUp ? qsTr("The big cards at the top of Home, Movies and Shows. Off: only the rows")
+                                                                                  : qsTr("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
+                       checkable: true, checked: app.turns_off !== true, act: "turns" })
         } else if (sid === "controls") {
             var b = Input.bindings, kind = Input.padKind
             var pos = { south: qsTr("Button 1"), east: qsTr("Button 2"), west: qsTr("Button 3"), north: qsTr("Button 4") }
@@ -558,6 +594,14 @@ FocusScope {
     function run(line) {
         var a = line.act || ""
         if (flow.run(a)) return
+        if (a.indexOf("theme:") === 0) {
+            Theme.easeLook = true
+            Theme.themeId = a.slice(6)
+            setApp("theme", Theme.themeId)
+            if (app.app_icon === "dynamic") iconLate = true
+            return
+        }
+        if (a.indexOf("icon:") === 0) { setApp("app_icon", a.slice(5)); iconSoon.restart(); return }
         if (a.indexOf("patterns:") === 0) {
             var which = a.slice(9), pt = patterns || { preferred: [], excluded: [] }
             entry.open({ title: which === "preferred" ? qsTr("Preferred release patterns") : qsTr("Hidden release patterns"),
@@ -830,9 +874,9 @@ FocusScope {
             contentY = originY - topMargin
         }
         // on a slider left and right move it (back still leaves)
-        Keys.onLeftPressed: { var l = settings.lines[currentIndex]; if (l && l.slider) settings.slide(l, l.num - l.stepBy); else settings.toMenu() }
-        Keys.onRightPressed: { var l = settings.lines[currentIndex]; if (l && l.slider) settings.slide(l, l.num + l.stepBy) }
-        Keys.onReturnPressed: if (settings.lines[currentIndex] && !settings.lines[currentIndex].header && !settings.lines[currentIndex].slider) settings.run(settings.lines[currentIndex])
+        Keys.onLeftPressed: { var l = settings.lines[currentIndex]; if (l && l.cells && settings.col > 0) settings.col = Math.min(settings.col, l.cells.length - 1) - 1; else if (l && l.slider) settings.slide(l, l.num - l.stepBy); else settings.toMenu() }
+        Keys.onRightPressed: { var l = settings.lines[currentIndex]; if (l && l.cells) settings.col = Math.min(settings.col + 1, l.cells.length - 1); else if (l && l.slider) settings.slide(l, l.num + l.stepBy) }
+        Keys.onReturnPressed: if (settings.lines[currentIndex] && !settings.lines[currentIndex].header && !settings.lines[currentIndex].slider) settings.run(settings.cellAt(settings.lines[currentIndex]) || settings.lines[currentIndex])
         // headers are only titles: the focus steps over them
         function step(d) {
             var i = currentIndex + d
@@ -870,7 +914,7 @@ FocusScope {
                 id: line
                 x: page.pad
                 width: page.width - 2 * page.pad
-                sourceComponent: model.header ? headerLine : model.kind === "brand" ? brandLine : toggleLine
+                sourceComponent: model.header ? headerLine : model.kind === "brand" ? brandLine : model.kind === "tiles" ? tilesLine : toggleLine
             }
             Component {
                 id: headerLine
@@ -882,6 +926,27 @@ FocusScope {
                     text: model.label
                     color: Theme.fg2
                     font { family: Theme.display; pixelSize: Theme.fs(26 * settings.u); weight: Font.DemiBold }
+                }
+            }
+            Component {
+                id: tilesLine
+                Row {
+                    id: tl
+                    readonly property var line: settings.lines[index] || ({})
+                    readonly property var cells: line.cells || []
+                    readonly property real gap: (settings.up ? 12 * Theme.pt : 24 * settings.u)
+                    spacing: gap
+                    topPadding: 6 * settings.u; bottomPadding: 10 * settings.u
+                    Repeater {
+                        model: tl.cells.length
+                        LookTile {
+                            required property int modelData
+                            width: (page.width - 2 * page.pad - tl.gap * (tl.line.across - 1)) / tl.line.across
+                            cell: tl.cells[modelData] || ({})
+                            lit: page.currentIndex === lineItem.index && Math.min(settings.col, tl.cells.length - 1) === modelData && page.activeFocus
+                            onPointed: settings.col = modelData
+                        }
+                    }
                 }
             }
             Component {

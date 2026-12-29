@@ -32,14 +32,11 @@ Item {
         function onWallpaperIdChanged() { if (wg.wallId === "") wg.wallId = Remote.wallpaperId }
     }
     // no wallpaper (another desktop, or not yet): a quiet gradient
-    Rectangle {
+    Sky {
         anchors.fill: parent
+        wide: !Theme.upright
         opacity: wg.running ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 320 } }
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.upright ? Theme.duskTop : "#1b1630" }
-            GradientStop { position: 1.0; color: Theme.upright ? Theme.duskEnd : "#050508" }
-        }
     }
     GlassBackdrop {
         id: wall

@@ -1,0 +1,17 @@
+[
+  { "id": "dusk", "name": "Dusk", "sr": "Sumrak", "top": "#1f1938", "deep": "#120f21", "wide": ["#1b1630", "#050508"], "accent": "#a56bff" },
+  { "id": "midnight", "name": "Midnight", "sr": "Ponoć", "top": "#14263f", "deep": "#0b1424", "accent": "#5aa9ff" },
+  { "id": "lagoon", "name": "Lagoon", "sr": "Laguna", "top": "#0e2e34", "deep": "#08191d", "accent": "#3ecfc0" },
+  { "id": "forest", "name": "Forest", "sr": "Šuma", "top": "#163025", "deep": "#0c1a14", "accent": "#5ed39a" },
+  { "id": "plum", "name": "Plum", "sr": "Šljiva", "top": "#381734", "deep": "#1d0d1c", "accent": "#ff7bc8" },
+  { "id": "wine", "name": "Wine", "sr": "Vino", "top": "#3a1520", "deep": "#1d0b11", "accent": "#ff6b81" },
+  { "id": "ember", "name": "Ember", "sr": "Žar", "top": "#362118", "deep": "#1b110c", "accent": "#ff9f5a" },
+  { "id": "graphite", "name": "Graphite", "sr": "Grafit", "top": "#24262c", "deep": "#121316", "accent": "#a9b8d0" },
+  { "id": "orchid", "name": "Orchid", "sr": "Orhideja", "hues": ["#443068", "#4d1438"], "angle": 125, "top": "#332252", "deep": "#190812", "accent": "#bc9cfe" },
+  { "id": "lavender", "name": "Lavender", "sr": "Lavanda", "hues": ["#443262", "#062f54"], "angle": 250, "top": "#34234f", "deep": "#030f1d", "accent": "#bd9ef6" },
+  { "id": "bluehour", "name": "Blue Hour", "sr": "Plavi sat", "hues": ["#1e3d68", "#003642"], "angle": 140, "top": "#112d54", "deep": "#001216", "accent": "#7bb3ff" },
+  { "id": "periwinkle", "name": "Periwinkle", "sr": "Zimzelen", "hues": ["#0c4160", "#21275c"], "angle": 235, "top": "#00314d", "deep": "#0a0d1d", "accent": "#67baf3" },
+  { "id": "rose", "name": "Rose", "sr": "Ruža", "hues": ["#5f2644", "#371f55"], "angle": 140, "top": "#4b1834", "deep": "#110a1b", "accent": "#f28abf" },
+  { "id": "mint", "name": "Mint", "sr": "Nana", "hues": ["#00483d", "#032e57"], "angle": 125, "top": "#00382e", "deep": "#040f1d", "accent": "#5cc7b1" },
+  { "id": "garden", "name": "Garden", "sr": "Bašta", "hues": ["#004749", "#063814"], "angle": 235, "top": "#003638", "deep": "#041206", "accent": "#5bc4c6" }
+]

@@ -145,6 +145,8 @@ class Desktop : public QObject
     // android phones and tablets: the system's cast screen (mirroring to a chromecast or a tv), the
     // player's cast button opens it
     Q_PROPERTY(bool canCast READ canCast CONSTANT)
+    // android phones and tablets: the launcher's icon can change (settings › appearance)
+    Q_PROPERTY(bool canIcon READ canIcon CONSTANT)
     // how much larger than the 1920x1080 grid (phones, android tablets; dev: NOONIX_SCALE)
     Q_PROPERTY(double boost READ boost CONSTANT)
     // dev: NOONIX_GRIDW=1000, the narrowest grid before the ui shrinks (0 = the layouts' own)
@@ -198,6 +200,8 @@ public:
     bool canHaptic() const;
     bool canCast() const;
     Q_INVOKABLE void castSettings();
+    bool canIcon() const;
+    Q_INVOKABLE void setIcon(const QString &id);     // tools/icons.py's names, "" = the app's own
     // android: the trailer in the app (the system's web view, full screen); false = open it elsewhere
     Q_INVOKABLE bool playTrailer(const QString &url);
     // the desktop's wallpaper picture as a url, "" when there's none (windows only for now)

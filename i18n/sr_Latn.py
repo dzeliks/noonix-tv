@@ -6,6 +6,12 @@ import xml.etree.ElementTree as ET
 
 T = {
     # ---- 1.9.1
+    "Appearance": "Izgled",
+    "Theme": "Tema",
+    "App icon": "Ikonica aplikacije",
+    "Dynamic": "Dinamična",
+    "White": "Bela",
+    "Goes with your theme, and turns dark when this device is in dark mode": "Prati tvoju temu, a potamni kad je ovaj uređaj u tamnom režimu",
     "On Phone": "Na telefonu",
     "On Tablet": "Na tabletu",
     "Nothing watched yet": "Još ništa nije odgledano",

@@ -19,6 +19,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "appFlag"]
         fn app_flag(self: &Self, key: &QString) -> bool;
+        #[qinvokable]
+        #[cxx_name = "appText"]
+        fn app_text(self: &Self, key: &QString) -> QString;
 
         #[qsignal]
         fn result(self: Pin<&mut Self>, id: u64, ok: bool, json: QString);
@@ -69,10 +72,14 @@ impl cxx_qt::Initialize for qobject::Core {
 }
 
 impl qobject::Core {
+    fn app_setting(&self, key: &QString) -> Option<Value> {
+        store::DB.lock().ok().and_then(|c| store::get_setting(&c, "app", &key.to_string()).ok().flatten())
+    }
     pub fn app_flag(&self, key: &QString) -> bool {
-        let key = key.to_string();
-        let on = store::DB.lock().ok().and_then(|c| store::get_setting(&c, "app", &key).ok().flatten());
-        on.and_then(|v| v.as_bool()).unwrap_or(false)
+        self.app_setting(key).and_then(|v| v.as_bool()).unwrap_or(false)
+    }
+    pub fn app_text(&self, key: &QString) -> QString {
+        QString::from(self.app_setting(key).as_ref().and_then(|v| v.as_str()).unwrap_or(""))
     }
 
     pub fn call(mut self: Pin<&mut Self>, method: &QString, args: &QString) -> u64 {
