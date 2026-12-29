@@ -1,6 +1,6 @@
 // a movie or a show (qml Details): backdrop, logo, meta, the story, actions, seasons + episodes, more like this
 import { indexIn } from "./pointer"
-import { h, clear } from "./dom"
+import { h, clear, nextFrame } from "./dom"
 import { tr } from "../i18n"
 import { Action } from "../keys"
 import * as look from "./look"
@@ -8,6 +8,7 @@ import { icon } from "./icons"
 import * as frost from "./frost"
 import { textShade } from "./textshade"
 import { ident } from "./ident"
+import { wordsSkeleton } from "./empty"
 import { metaLine, length, day } from "./meta"
 import { strip, step } from "./strip"
 import { posterKind } from "./cards"
@@ -52,12 +53,16 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     const story = h("div.story", null, tagline, plot, starring, facts)
     const storyLate = window.setTimeout(function () {
         if (details || !alive) return
+        if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost)
         plot.textContent = item.overview
         story.className = "story on fade"
         storyShade.update()
     }, 1500)
     const spacer = h("div.spacer")
-    const info = h("div.info", null, identity, story)
+    const known = !!tmdb.detailsNow(item.kind, item.id)
+    // grey lines where the story and the seasons come, unless it's here already
+    const ghost = known ? null : wordsSkeleton("storyghost", [691, 660, 620, 380])
+    const info = h("div.info", null, identity, story, ghost)
     const storyShade = textShade(info, function () { return [tagline, plot, starring, facts] }, 0.28)
     // the magic remote's wheel over the story scrolls it (not the page); at rest it's cut at seven lines
     plot.addEventListener("wheel", function (e: WheelEvent) {
@@ -98,8 +103,17 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     metaLine(meta, item, null)
     storyShade.update()
     setBackdrop(item.backdrop)
-    episodesEl.style.display = seasonsEl.style.display = "none"
+    if (isMovie || known) episodesEl.style.display = seasonsEl.style.display = "none"
+    else {
+        for (let i = 0; i < 3; i++) seasonsEl.appendChild(h("div.season.ghost"))
+        episodes.skeleton(5)
+    }
     moreEl.style.display = "none"
+
+    function noGhosts(): void {
+        if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost)
+        if (!seasonEls.length) episodesEl.style.display = seasonsEl.style.display = "none"
+    }
 
     function setBackdrop(url: string | null): void {
         const u = look.backdrop(url)
@@ -134,6 +148,8 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
             loadSeason(s, p && p.episode ? p.episode - 1 : 0)
             findUp()
         }
+        noGhosts()
+        if (!isMovie && !seasonEls.length) go()
         more.fill(d.more)
         moreEl.style.display = d.more.length ? "" : "none"
         layout()
@@ -145,7 +161,11 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         name.set("t", item.title, null)
         plot.textContent = item.overview
         story.className = "story on fade"
+        noGhosts()
         storyShade.update()
+        // the show's next episode is known here from what was watched, if it was
+        if (!isMovie) findUp(); else go()
+        layout()
     })
 
     function factLine(d: tmdb.Details): string {
@@ -166,8 +186,19 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         nextOf(item.id, first ? first.number : undefined).then(function (n) {
             if (!alive) return
             up = n
+            go()
             place()
-        }, function () { /* the last one stays */ })
+        }, function () { if (alive) go() })
+    }
+
+    /** a button pressed before the show's episodes were known: a spinner in it, and it goes once they are */
+    let waiting = ""
+    function soon(id: string): void { waiting = id; place() }
+    function go(): void {
+        const act = shownActs.filter(function (a) { return a.id === waiting })[0]
+        waiting = ""
+        if (!act) return
+        if (isMovie || up) act.run(); else app.toast(tr("Nothing came: is the TV online?"))
     }
 
     /** a show not started here yet: the trailer leads (the episodes below still play) */
@@ -208,12 +239,12 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
                     app.push(infoScreen(details, true, function () { app.pop(); if (up) app.play(req()) }), false)
                     return
                 }
-                if (isMovie || up) app.play(req())
+                if (isMovie || up) app.play(req()); else soon("play")
             } },
         { id: "restart", icon: function () { return "restart" }, show: resumable, label: function () { return tr("Start Over") },
             run: function () { app.play(req(0)) } },
-        { id: "sources", icon: function () { return "list" }, show: function () { return isMovie || !!up }, label: function () { return tr("Sources") },
-            run: function () { app.sources(req()) } },
+        { id: "sources", icon: function () { return "list" }, show: function () { return true }, label: function () { return tr("Sources") },
+            run: function () { if (isMovie || up) app.sources(req()); else soon("sources") } },
         { id: "library", icon: function () { return progress.inLibrary(item.kind, item.id) ? "check" : "plus" }, show: function () { return true },
             label: function () { return tr("Library") },
             run: function () { toggleLibrary(app, details || item, place) } },
@@ -244,7 +275,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
                 b.appendChild(h("span", { text: shownActs[i].label() }))
                 frost.glass(b)
             }
-            const cls = "gbutton" + (shownActs[i].id === "play" ? " main" : "") + (part === "actions" && i === button ? " lit" : "")
+            const cls = "gbutton" + (shownActs[i].id === "play" ? " main" : "") + (shownActs[i].id === waiting ? " wait" : "") + (part === "actions" && i === button ? " lit" : "")
             if (b.className !== cls) b.className = cls
         }
     }
@@ -291,6 +322,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     }
 
     let seasonRequest = 0
+    let slowSeason = 0
     /** a season's episodes; land: the card to rest on (-1: the last) */
     function loadSeason(n: number, land: number): void {
         // another season: the row fades and comes back in its place, no cards sliding across
@@ -298,8 +330,19 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         seasonNo = n
         const request = ++seasonRequest
         if (swap) episodesEl.style.opacity = "0"
+        // a slow one: grey cards in its place, the focus comes back to the row with the episodes
+        const held = part === "episodes"
+        clearTimeout(slowSeason)
+        if (swap) slowSeason = window.setTimeout(function () {
+            episodes.skeleton(5)
+            if (part === "episodes") { part = "seasons"; seasonAt = seasonIndex() }
+            episodesEl.style.opacity = ""
+            place()
+        }, 420)
         tmdb.season(item.id, n).then(function (s) {
             if (!alive || request !== seasonRequest) return
+            clearTimeout(slowSeason)
+            if (held && part === "seasons") part = "episodes"
             episodes.at = land < 0 ? Math.max(0, s.episodes.length - 1) : land
             episodes.tail = nextSeason(n) ? h("div.card.wide.next", null, h("div.art", null, icon("chevronright", 34), h("div", { text: tr("Next Season") }))) : null
             episodes.fill(s.episodes)
@@ -314,7 +357,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
                 track.style.transition = track.style.webkitTransition = ""
                 episodesEl.style.opacity = ""
             }
-        }, function (e) { episodesEl.style.opacity = ""; console.warn("season " + n + ": " + e) })
+        }, function (e) { clearTimeout(slowSeason); episodesEl.style.opacity = ""; console.warn("season " + n + ": " + e) })
         place()
     }
 
@@ -334,7 +377,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     // ---- layout: shows put the story where the episode row still fits under it
 
     function layout(): void {
-        const shows = !isMovie && !!(details && details.seasons && details.seasons.length)
+        const shows = !isMovie && episodesEl.style.display !== "none"
         // the story gets the lines that fit above the episodes: one more would push the row down for that story only
         let lines = 7
         if (shows) {
@@ -450,6 +493,8 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     }
 
     place()
+    // where things go is measured once it's on the page
+    nextFrame(function () { if (alive) { layout(); storyShade.update() } })
     return {
         el,
         action,
@@ -459,6 +504,6 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
             // back from the player: what's watched and where to go on
             again()
         },
-        closed(): void { alive = false },
+        closed(): void { alive = false; clearTimeout(slowSeason) },
     }
 }

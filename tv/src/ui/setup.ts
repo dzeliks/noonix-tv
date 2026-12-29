@@ -14,7 +14,9 @@ import * as engine from "../data/engine"
 import * as library from "../data/library"
 import { libraryScreen, librarySummary } from "./library"
 import { traktScreen, qualityName } from "./settings"
-import { symEl } from "./list"
+import { orderEl, symEl } from "./list"
+import { languages, LangLine, Loose } from "./languages"
+import { dragRows } from "./drag"
 import { profileName } from "./profiles"
 import { icon } from "./icons"
 import * as look from "./look"
@@ -23,7 +25,6 @@ import * as sources from "../data/sources"
 import * as store from "../data/store"
 import * as trakt from "../data/trakt"
 import * as profiles from "../data/profiles"
-import * as subtitles from "../data/subs"
 import * as speed from "../data/speed"
 
 // bumped when the terms change: everyone agrees again
@@ -32,7 +33,13 @@ const termsVersion = 1
 export function needed(): boolean { return store.get<number>("setup", 0) < termsVersion }
 
 interface Button { label: string; run(): void }
-interface Line { label: string; detail?: string; value?: string; checked?: boolean; sym?: string; mark?: string; run(): void }
+interface Line {
+    label: string; detail?: string; value?: string; checked?: boolean; sym?: string; mark?: string; run(): void
+    /** a title over the lines after it */
+    header?: boolean
+    /** a language: its place, the first in bold */
+    order?: number; first?: boolean; code?: string; drag?(by: number): void; menu?(): void
+}
 
 // a line and the gap under it; a list longer than the room scrolls, the lit one a couple in from the edges
 const lineH = 76 + 8
@@ -115,23 +122,23 @@ export function setupScreen(app: App, done: () => void): Screen {
         app.menu(profileName(p), entries)
     }
 
-    // the language steps (qml Setup's): every language, the chosen ones first in their order as the
-    // step opened (a line doesn't jump away while it's ticked); ok ticks one on, last in the order, or off
-    let snap: string[] | null = null
+    // the language steps: the chosen ones on top in their order, ok ticks one on (last) or off
+    let loose: Loose = {}
     function langLines(subs: boolean): Line[] {
-        const get = subs ? subtitles.choices : subtitles.audios
-        const set = subs ? subtitles.setChoices : subtitles.setAudios
-        const cur = get()
-        const opts = subtitles.options(subs)
-        if (!snap) snap = cur.slice()
-        const first = snap
-        const order = first.map(function (c) { return opts.filter(function (o) { return o.code === c })[0] })
-            .filter(function (o) { return !!o }).concat(opts.filter(function (o) { return first.indexOf(o.code) < 0 }))
-        return order.map(function (o): Line {
-            const n = cur.indexOf(o.code)
-            return { label: o.name, checked: n >= 0, value: n >= 0 && cur.length > 1 ? String(n + 1) : "",
-                run: function () { set(subtitles.toggled(get(), o.code)); draw(false) } }
-        })
+        const l = languages(app, subs, loose, function () { draw(false) })
+        const row = function (x: LangLine, i: number, all: LangLine[]): Line {
+            return { label: x.name, checked: x.n > 0, order: x.n && l.chosen.length > 1 ? x.n : 0, first: x.n === 1, code: x.code, drag: x.drag, menu: x.menu,
+                run: function () {
+                    // the focus stays on the line after it
+                    const by = (all[i + 1] || all[i - 1] || x).code
+                    x.tick()
+                    draw(false)
+                    line = Math.max(0, lines.map(function (y) { return y.code }).indexOf(by))
+                    light()
+                } }
+        }
+        const head = function (label: string): Line[] { return [{ label: label, header: true, run: function () { /* a title */ } }] }
+        return (l.chosen.length ? head(l.head) : []).concat(l.chosen.map(row), l.rest.length ? head(l.more) : [], l.rest.map(row))
     }
 
     function runSpeed(): void {
@@ -164,7 +171,7 @@ export function setupScreen(app: App, done: () => void): Screen {
             pane.appendChild(els.row)
         }
         const name = steps[step]
-        if (fresh) snap = null
+        if (fresh) loose = {}
         els.count.textContent = tr("Step %1 of %2", step + 1, steps.length)
         clear(els.body)
         lines = []
@@ -292,14 +299,16 @@ export function setupScreen(app: App, done: () => void): Screen {
         }
         if (!lines.length) zone = "buttons"
         line = Math.max(0, Math.min(line, lines.length - 1))
+        if (lines[line] && lines[line].header) line++
         at = Math.min(at, buttons.length - 1)
         els.list.style.display = lines.length ? "" : "none"
         clear(els.track)
         lines.forEach(function (l) {
+            if (l.header) { els.track.appendChild(h("div.sline.shd", { text: l.label })); return }
             const mark = l.checked !== undefined ? h("span.scheck", null, l.checked ? icon("check", 34) : null)
                 : l.sym ? symEl("span.ssym", l.sym, l.mark) : null
-            const text = h("div.stext", null, h("div.slabel", { text: l.label }), l.detail ? h("div.sdetail", { text: l.detail }) : null)
-            els.track.appendChild(h("div.sline" + (l.detail ? ".two" : ""), null, mark, text, l.value ? h("span.svalue", { text: l.value }) : null))
+            const text = h("div.stext", null, h("div.slabel" + (l.first ? ".first" : ""), { text: l.label }), l.detail ? h("div.sdetail", { text: l.detail }) : null)
+            els.track.appendChild(h("div.sline" + (l.detail ? ".two" : ""), null, mark, text, l.value ? h("span.svalue", { text: l.value }) : null, l.order ? orderEl(String(l.order), !!l.drag) : null))
         })
         fit()
         light()
@@ -320,7 +329,7 @@ export function setupScreen(app: App, done: () => void): Screen {
     function light(): void {
         const ls = els.track.childNodes
         for (let i = 0; i < ls.length; i++) {
-            (ls[i] as HTMLElement).className = "sline" + (lines[i].detail ? " two" : "") + (zone === "lines" && i === line ? " lit" : "")
+            (ls[i] as HTMLElement).className = "sline" + (lines[i].header ? " shd" : "") + (lines[i].detail ? " two" : "") + (zone === "lines" && i === line ? " lit" : "")
         }
         const first = Math.max(0, Math.min(line - 2, lines.length - shown))
         els.track.style.webkitTransform = els.track.style.transform = "translate3d(0," + (-first * lineH) + "px,0)"
@@ -332,6 +341,22 @@ export function setupScreen(app: App, done: () => void): Screen {
         buttons.forEach(function (b, i) { els.row.appendChild(h("div.button" + (zone === "buttons" && i === at ? ".lit" : ""), { text: b.label })) })
     }
 
+    // the next line up or down that isn't a title; -1: none
+    function near(from: number, d: number): number {
+        let i = from + d
+        while (lines[i] && lines[i].header) i += d
+        return lines[i] ? i : -1
+    }
+
+    dragRows(el, ".lgrip", function (t) {
+        const ls = [].slice.call(els.track.childNodes) as HTMLElement[]
+        const i = indexIn(t, ls)
+        const last = function (d: number): number { let k = i; while (lines[k + d] && lines[k + d].drag) k += d; return k }
+        return i < 0 || !lines[i].drag ? null : { at: i, from: last(-1), to: last(1), els: ls,
+            start: function () { zone = "lines"; line = i; light() },
+            drop: function (to: number) { const f = lines[i].drag; if (to !== i && f) { f(to - i); line = to; draw(false) } } }
+    })
+
     draw(true)
     return {
         el,
@@ -342,11 +367,11 @@ export function setupScreen(app: App, done: () => void): Screen {
                 return true
             }
             if (zone === "lines") {
-                if (a === "up" && line > 0) line--
-                else if (a === "down" && line < lines.length - 1) line++
+                if (a === "up" || a === "down" && near(line, 1) >= 0) { const n = near(line, a === "up" ? -1 : 1); if (n >= 0) line = n }
                 // down past the last line, or right: the buttons
                 else if (a === "down" || a === "right") { zone = "buttons"; at = 0 }
                 else if (a === "ok") { lines[line].run(); return true }
+                else if (a === "menu" && lines[line].menu) { (lines[line].menu as () => void)(); return true }
             } else {
                 if (a === "left" && at > 0) at--
                 else if (a === "right" && at < buttons.length - 1) at++
@@ -358,8 +383,11 @@ export function setupScreen(app: App, done: () => void): Screen {
         },
         // back from the keyboard, a menu or the trakt code: what changed shows
         shown(): void { draw(false) },
-        point(t: HTMLElement): boolean {
+        point(t: HTMLElement, how: "click" | "menu"): boolean {
             const li = indexIn(t, els.track.childNodes)
+            if (li >= 0 && lines[li] && lines[li].header) return true
+            const menu = li >= 0 && lines[li] && lines[li].menu
+            if (how === "menu" && menu) { zone = "lines"; line = li; light(); menu(); return true }
             if (li >= 0 && lines[li]) { zone = "lines"; line = li; light(); lines[li].run(); return true }
             const i = indexIn(t, els.row.childNodes)
             if (i < 0 || !buttons[i]) return false

@@ -7,6 +7,7 @@ import { platform } from "../platform"
 import * as look from "./look"
 import { makeCard, pageBox, StripKind } from "./strip"
 import { posterKind, wideKind } from "./cards"
+import { emptyEl } from "./empty"
 import { titleMenu } from "./titlemenu"
 import { App, Page } from "./app"
 import * as home from "../data/home"
@@ -52,13 +53,13 @@ export function libraryPage(app: App): Page {
         const id = ids[tab]
         const mine = ++request
         if (cache[id]) use(id, cache[id])
-        else { items = []; rebuild(); clear(empty); empty.appendChild(h("div.spinner")) }
+        else { items = []; rebuild(); clear(empty); ghosts(true) }
         home.row(id === "watchlist" ? "saved" : id).then(function (l) {
             cache[id] = l
             if (alive && mine === request) use(id, l)
         }, function (e) {
             console.warn("library " + id + ": " + e)
-            if (alive && mine === request && !cache[id]) say(tr("Couldn't load Library"), "")
+            if (alive && mine === request && !cache[id]) say("warning", tr("Couldn't load Library"), "")
         })
     }
 
@@ -68,18 +69,31 @@ export function libraryPage(app: App): Page {
         at = 0
         if (was && built === id) for (let i = 0; i < l.length; i++) if (l[i].kind === was.kind && l[i].id === was.id) at = i
         built = id
+        ghosts(false)
         if (!l.length && zone === "grid") zone = "tabs"
         rebuild()
         if (l.length) { clear(empty); return }
-        if (id === "history") say(tr("Your watched movies and episodes will appear here"), "")
-        else if (id === "files") say(tr("No videos from your network yet"), tr("Add the folders your movies and shows are in: Settings › Sources"))
-        else say(tr("Save something for later"), tr("Open a title's options and choose Add to Library"))
+        if (id === "history") say("clock", tr("Nothing watched yet"), tr("What you watch shows up here."))
+        else if (id === "files") say("folder", tr("No videos from your network yet"), tr("Add the folders your movies and shows are in: Settings › Sources"))
+        else say("books", tr("Your watchlist is empty"), tr("Open a title's options and choose Add to Library to keep it here."))
     }
 
-    function say(title: string, detail: string): void {
+    function say(sym: string, title: string, detail: string): void {
+        ghosts(false)
         clear(empty)
-        empty.appendChild(h("div.setitle", { text: title }))
-        if (detail) empty.appendChild(h("div.sedetail", { text: detail }))
+        empty.appendChild(emptyEl(sym, title, detail))
+    }
+
+    /** grey cards while a tab's titles are on their way (qml Skeleton) */
+    let grey: HTMLElement[] = []
+    function ghosts(on: boolean): void {
+        grey.forEach(function (c) { track.removeChild(c) })
+        grey = []
+        if (on) for (let i = 0; i < cols() * 2; i++) {
+            const c = h("div.card" + (wide() ? ".wide" : "") + ".skel", { style: "left:" + i % cols() * cw() + "px;top:" + Math.floor(i / cols()) * ch() + "px" }, h("div.art"))
+            grey.push(c)
+            track.appendChild(c)
+        }
     }
 
     function rebuild(): void {

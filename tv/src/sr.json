@@ -211,5 +211,7 @@
     "The remote's own play, pause and skip keys": "Tasteri za puštanje, pauzu i premotavanje na daljinskom",
     "They work too": "I oni rade",
     "While a note with Undo is up": "Dok je na ekranu poruka sa Poništi",
-    "While playing": "Tokom puštanja"
+    "While playing": "Tokom puštanja",
+    "Move up": "Pomeri gore",
+    "Move down": "Pomeri dole"
 }

@@ -8,6 +8,7 @@ import { tr } from "../i18n"
 import { Ident, family, fit as titleFit, range } from "./ident"
 
 export interface Found { id: string; lang: string; url: string; name: string; addon: string; downloads?: number }
+export interface Lang { code: string; name: string }
 export interface Cue { start: number; end: number; text: string }
 
 declare const __VERSION__: string
@@ -45,7 +46,7 @@ const tags: { [code: string]: string[] } = {
 tags.balkan = ["cnr", "montenegrin"].concat(tags.sr, tags.hr, tags.bs, ["sr", "hr", "bs"])
 
 /** the lines to pick from, in the order the other builds show them: the top ones, then a to z */
-export function options(subtitles: boolean): { code: string; name: string }[] {
+export function options(subtitles: boolean): Lang[] {
     const top = ["en"].concat(subtitles ? [] : ["original"], ["balkan"])
     const rest = names.filter(function (n) { return top.indexOf(n[0]) < 0 })
         .map(function (n) { return { code: n[0], name: tr(n[1]) } })
@@ -109,6 +110,23 @@ export function setChoices(l: string[]): void { store.set("subLangs", l) }
 export function toggled(l: string[], code: string): string[] {
     const i = l.indexOf(code)
     return i >= 0 ? l.filter(function (c) { return c !== code }) : l.concat([code])
+}
+
+/** the one at `from` to the place `to` */
+export function moved(l: string[], from: number, to: number): string[] {
+    const out = l.slice()
+    out.splice(to, 0, out.splice(from, 1)[0])
+    return out
+}
+
+/** what the language lists show: the chosen ones in order, then the rest with `loose` (just taken off) on top */
+export function ordered(subtitles: boolean, chosen: string[], loose: string[]): { chosen: Lang[]; rest: Lang[] } {
+    const all = options(subtitles)
+    const at = function (codes: string[]): Lang[] {
+        return codes.map(function (c) { return all.filter(function (o) { return o.code === c })[0] }).filter(function (o) { return !!o })
+    }
+    const first = loose.filter(function (c) { return chosen.indexOf(c) < 0 })
+    return { chosen: at(chosen), rest: at(first).concat(all.filter(function (o) { return chosen.indexOf(o.code) < 0 && first.indexOf(o.code) < 0 })) }
 }
 
 /** "English, Original language" */

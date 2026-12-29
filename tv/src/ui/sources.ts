@@ -3,12 +3,15 @@ import { indexIn } from "./pointer"
 import { platform } from "../platform"
 import { h, clear } from "./dom"
 import * as frost from "./frost"
+import { icon } from "./icons"
+import { emptyEl } from "./empty"
 import { tr, trn } from "../i18n"
 import { Action } from "../keys"
 import { App, PlayReq, Screen } from "./app"
 import * as tmdb from "../data/tmdb"
 import * as sources from "../data/sources"
 import * as settings from "../data/settings"
+import * as engine from "../data/engine"
 import * as memory from "../data/memory"
 
 const rowH = 132
@@ -30,16 +33,22 @@ export function sourcesScreen(app: App, req: PlayReq): Screen {
     let alive = true
 
     // a panel on the right over the page it came from (qml Sources: the glass sheet)
-    const head = h("div.shead", null,
+    const back = h("div.oback", null, icon("chevronleft", 34))
+    const head = h("div.shead", null, back,
         h("div.stitle", { text: tr("Sources") }),
         h("div.ssub", { text: req.item.title + (req.item.kind === "show" && req.season !== undefined
             ? "  ·  S" + req.season + " E" + req.episode + (req.episodeTitle ? "  " + req.episodeTitle : "") : "") }))
-    const status = h("div.sstatus", { text: tr("Looking for sources…") })
+    const status = h("div.sstatus.note", { text: tr("Looking for sources…") })
     const track = h("div.strack")
     const listEl = h("div.slist", null, track)
-    const panel = h("div.spanel", null, head, status, listEl)
+    const none = h("div.snone")
+    const panel = h("div.spanel", null, head, status, listEl, none)
     const el = h("div.sources", null, panel)
     frost.glass(panel)
+    // it slid in: its glass shows what's behind it where it stands
+    setTimeout(frost.refresh, 440)
+    // grey rows until they come
+    for (let i = 0; i < 6; i++) track.appendChild(h("div.srcrow.ghost", null, h("i"), h("i"), h("i")))
 
     const imdb = req.imdb ? Promise.resolve(req.imdb) : tmdb.details(req.item.kind, req.item.id).then(function (d) { return d.imdb })
     let noImdb = false
@@ -52,23 +61,32 @@ export function sourcesScreen(app: App, req: PlayReq): Screen {
         if (!alive) return
         list = got
         const skipped = sources.skippedTorrents()
-        status.textContent = noImdb && !got.length ? tr("This title has no imdb id: addons can't look it up")
-            : !sources.addons().length && !got.length ? tr("No addons yet: add one in Settings")
-            : skipped ? (got.length ? "" : tr("No sources found") + ". ") + (sources.skippedWhy() === "allow"
-                ? trn("%n torrent source is hidden: allow torrents in Settings", skipped)
-                : trn("%n torrent source needs a streaming server (Settings)", skipped))
-            : got.length ? "" : tr("No sources found")
+        const left = !skipped ? "" : sources.skippedWhy() === "allow" ? trn("%n torrent source is hidden: allow torrents in Settings", skipped)
+            : trn("%n torrent source needs a streaming server (Settings)", skipped)
         // with sources listed the note goes under the title, out of the list's way
-        if (got.length) status.className = "sstatus note"
+        status.textContent = got.length ? left : ""
+        if (!got.length) {
+            if (!sources.addons().length) say("folder", tr("No sources set up yet"), engine.onTv() ? tr("Add a video folder or a source in Settings › Sources.") : tr("No addons yet: add one in Settings"))
+            else say("search", tr("No sources found"), left || (noImdb ? tr("This title has no imdb id: addons can't look it up") : tr("Nothing you've added has this one.")))
+        }
         build()
     }).catch(function (e) {
-        if (alive) status.textContent = String(e.message || e)
+        if (!alive) return
+        status.textContent = ""
+        clear(track)
+        say("warning", tr("No sources found"), String(e.message || e))
     })
+
+    function say(sym: string, title: string, detail: string): void {
+        clear(none)
+        none.appendChild(emptyEl(sym, title, detail))
+    }
 
     function badge(text: string, cls: string): HTMLElement { return h("span.badge" + (cls ? "." + cls : ""), { text: text }) }
 
     function build(): void {
         clear(track)
+        track.className = "strack come"
         list.forEach(function (s) {
             const badges = h("div.badges")
             badges.appendChild(badge(s.resolution >= 2160 ? "4K" : s.resolution ? s.resolution + "p" : "?", "res"))
@@ -90,6 +108,7 @@ export function sourcesScreen(app: App, req: PlayReq): Screen {
 
     function place(): void {
         const rows = track.childNodes
+        if (!list.length) return
         for (let i = 0; i < rows.length; i++) (rows[i] as HTMLElement).className = "srcrow" + (i === at ? " lit" : "")
         const first = Math.max(0, Math.min(at - 2, list.length - visible))
         track.style.transform = track.style.webkitTransform = "translate3d(0," + (-first * rowH) + "px,0)"
@@ -111,7 +130,7 @@ export function sourcesScreen(app: App, req: PlayReq): Screen {
     }
 
     function point(t: HTMLElement): boolean | "back" {
-        if (!panel.contains(t)) return "back"
+        if (!panel.contains(t) || back.contains(t)) return "back"
         const i = indexIn(t, track.childNodes)
         if (i < 0) return true
         at = i

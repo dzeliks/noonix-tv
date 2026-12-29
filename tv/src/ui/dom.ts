@@ -33,6 +33,12 @@ export function clear(el: Element): void {
     while (el.firstChild) el.removeChild(el.firstChild)
 }
 
+/** how big the 1920x1080 page is drawn in the window */
+export function pageScale(): number {
+    const s = document.getElementById("stage")
+    return s ? s.getBoundingClientRect().width / 1920 || 1 : 1
+}
+
 /** after the next frame is drawn: lets a style change animate from what was on screen */
 export function nextFrame(fn: () => void): void {
     requestAnimationFrame(function () { requestAnimationFrame(fn) })

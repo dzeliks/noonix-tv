@@ -25,7 +25,7 @@ import { libraryRows } from "./library"
 import { whatsNewScreen } from "./whatsnew"
 import * as store from "../data/store"
 import * as trakt from "../data/trakt"
-import * as subtitles from "../data/subs"
+import { languages, LangLine, Loose } from "./languages"
 import * as updates from "../data/updates"
 
 declare const __VERSION__: string
@@ -55,22 +55,13 @@ interface Section { id: string; label: string; rows(): Row[] }
 
 /** again: the lines are drawn again when something they wait for came */
 function sections(app: App, again: () => void): Section[] {
-    // the languages as they were when settings opened: a line doesn't jump away while it's ticked
-    const orders: { [k: string]: { code: string; name: string }[] } = {}
-    function languages(subs: boolean): Row[] {
-        const k = subs ? "subs" : "audio"
-        const get = subs ? subtitles.choices : subtitles.audios
-        const set = subs ? subtitles.setChoices : subtitles.setAudios
-        if (!orders[k]) {
-            const first = get(), opts = subtitles.options(subs)
-            orders[k] = first.map(function (c) { return opts.filter(function (o) { return o.code === c })[0] })
-                .filter(function (o) { return !!o }).concat(opts.filter(function (o) { return first.indexOf(o.code) < 0 }))
+    const loose: Loose = {}
+    function languageRows(subs: boolean): Row[] {
+        const l = languages(app, subs, loose, again)
+        const row = function (x: LangLine): Row {
+            return { label: x.name, value: none, on: x.n > 0, badge: x.n ? String(x.n) : "", id: x.code, ok: x.tick, drag: x.drag, menu: x.menu }
         }
-        const cur = get()
-        return orders[k].map(function (o): Row {
-            const n = cur.indexOf(o.code)
-            return { label: o.name, value: none, on: n >= 0, badge: n >= 0 ? String(n + 1) : "", ok: function () { set(subtitles.toggled(get(), o.code)) } }
-        })
+        return (l.chosen.length ? [header(l.head)] : []).concat(l.chosen.map(row), l.rest.length ? [header(l.more)] : [], l.rest.map(row))
     }
 
     function pattern(key: "preferred" | "hidden", label: string, title: string, empty: string): Row {
@@ -228,11 +219,11 @@ function sections(app: App, again: () => void): Section[] {
 
     function subtitleRows(): Row[] {
         const size = settings.all().subSize
-        return [
+        const first: Row[] = [
             { label: tr("Subtitle size"), value: function () { return sizeName(size) }, hint: tr("For every video; the player's subtitles menu changes it for one title"),
                 ok: function () { choose(app, tr("Subtitle size"), SUB_SIZES.map(function (n) { return { label: sizeName(n), on: n === size, run: function () { settings.put("subSize", n) } } })) } },
-            header(tr("In order of preference")),
-        ].concat(languages(true))
+        ]
+        return first.concat(languageRows(true))
     }
 
     function playbackRows(): Row[] {
@@ -328,7 +319,7 @@ function sections(app: App, again: () => void): Section[] {
         { id: "accounts", label: tr("Accounts"), rows: accountRows },
         { id: "profiles", label: tr("Profiles"), rows: profileRows },
         { id: "look", label: tr("Appearance"), rows: lookRows },
-        { id: "audio", label: tr("Audio"), rows: function () { return [header(tr("In order of preference: the first one a source has plays"))].concat(languages(false)) } },
+        { id: "audio", label: tr("Audio"), rows: function () { return languageRows(false) } },
         { id: "subtitles", label: tr("Subtitles"), rows: subtitleRows },
         { id: "playback", label: tr("Playback"), rows: playbackRows },
         { id: "controls", label: tr("Controls"), rows: controlRows },
@@ -431,6 +422,7 @@ export function settingsPage(app: App): Page {
             else if (a === "left") { if (!view.slide(-1)) zone = "menu" }
             else if (a === "right") view.slide(1)
             else if (a === "ok") view.ok()
+            else if (a === "menu") view.menu()
             else if (a === "back") zone = "menu"
             draw()
             return true
@@ -461,8 +453,9 @@ export function settingsPage(app: App): Page {
     const off = library.onChange(function () { if (alive) view.redraw() })
     return {
         el, action,
-        point(t: HTMLElement): boolean {
+        point(t: HTMLElement, how: "click" | "menu"): boolean {
             focused = true
+            if (how === "menu" && view.menu(t)) { zone = "page"; draw(); return true }
             if (field.contains(t)) { zone = "menu"; at = -1; draw(); type(); return true }
             const i = indexIn(t, items)
             if (i >= 0) { zone = "menu"; at = i; query = ""; show(i); draw(); return true }

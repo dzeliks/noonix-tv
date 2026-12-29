@@ -1,5 +1,6 @@
 // the settings' lines (qml Toggle): a label, what it does under it, and on the right a value, a switch or a slider
 import { indexIn } from "./pointer"
+import { dragRows } from "./drag"
 import { h } from "./dom"
 import { icon } from "./icons"
 import { Action } from "../keys"
@@ -26,6 +27,12 @@ export interface Row {
     on?: boolean
     /** its place in an order, in a circle */
     badge?: string
+    /** one of an order: a mouse or a finger drags it `by` places along by the grip where its number stands */
+    drag?(by: number): void
+    /** ok held on it (a right click) */
+    menu?(): void
+    /** picked, it goes elsewhere in the list: the focus stays where it was, on the line after it */
+    id?: string
     /** the app's own card (about), a picture in place of the label */
     brand?: boolean
     img?: string
@@ -58,7 +65,12 @@ function slideEl(s: Slide): HTMLElement {
 /** all a row shows: the same words, the same element */
 function sig(r: Row): string {
     return [r.label, r.hint || "", r.value(), r.sym || "", r.mark || "", r.dim ? "d" : "", r.header ? "h" : "", r.inert ? "i" : "",
-        r.on === undefined ? "" : String(r.on), r.badge || "", r.brand ? "b" : "", r.img || "", r.slide ? String(r.slide.num()) : "", r.cells ? r.cells.map(function (c) { return c.label + c.on }).join() : ""].join("\u0001")
+        r.on === undefined ? "" : String(r.on), (r.badge || "") + (r.drag ? "g" : ""), r.brand ? "b" : "", r.img || "", r.slide ? String(r.slide.num()) : "", r.cells ? r.cells.map(function (c) { return c.label + c.on }).join() : ""].join("\u0001")
+}
+
+/** its number, or the grip while a mouse or a finger is what's used (body.pointer) */
+export function orderEl(n: string, grip: boolean): HTMLElement {
+    return h("div.lorder" + (grip ? ".grips" : ""), null, h("div.lbadge", { text: n }), grip ? h("div.lgrip", null, icon("grip", 40)) : null)
 }
 
 function rowClass(r: Row): string { return r.header ? "lhead" : r.cells ? "lcells" : "lrow" + (r.brand ? " brand" : "") + (r.inert ? " inert" : "") }
@@ -79,10 +91,10 @@ function rowEl(r: Row): HTMLElement {
     } else {
         const v = r.value()
         e = h("div", null, r.sym ? symEl("span.lsym", r.sym, r.mark) : null,
-            h("div.ltext" + (r.dim ? ".dim" : ""), null, r.img ? h("img.limg", { src: r.img, alt: "" }) : h("div.llabel", { text: r.label }), r.hint ? h("div.ldetail", { text: r.hint }) : null),
+            h("div.ltext" + (r.dim ? ".dim" : ""), null, r.img ? h("img.limg", { src: r.img, alt: "" }) : h("div.llabel" + (r.badge === "1" ? ".first" : ""), { text: r.label }), r.hint ? h("div.ldetail", { text: r.hint }) : null),
             v ? h("div.lvalue", { text: v }) : null,
             r.slide ? slideEl(r.slide) : null,
-            r.badge ? h("div.lbadge", { text: r.badge }) : null,
+            r.badge ? orderEl(r.badge, !!r.drag) : null,
             r.on !== undefined ? h("div.lswitch" + (r.on ? ".on" : ""), null, h("div")) : null)
     }
     e.className = rowClass(r)
@@ -103,6 +115,8 @@ export interface RowsView {
     /** left/right on a slider; false: not one */
     slide(d: number): boolean
     ok(): void
+    /** ok held: false, the line has none */
+    menu(t?: HTMLElement): boolean
     point(t: HTMLElement): boolean
     to(i: number): void
 }
@@ -212,9 +226,36 @@ export function rowsView(rows: () => Row[], tall: number): RowsView {
     function ok(): void {
         const r = list[at]
         if (!r || r.inert || r.slide) return
+        if (r.id) { away(r); return }
         if (r.cells) r.cells[Math.min(col, r.cells.length - 1)].run(); else r.ok()
         redraw()
     }
+
+    /** the picked line leaves for another place: the one after it stays put under the focus */
+    function away(r: Row): void {
+        const by = list[at + 1] && list[at + 1].id || list[at - 1] && list[at - 1].id
+        const from = list.map(function (x) { return x.id })
+        const was = tops[from.indexOf(by)]
+        r.ok()
+        redraw()
+        const i = list.map(function (x) { return x.id }).indexOf(by)
+        if (!by || i < 0) return
+        at = i
+        if (tops.length !== els.length) measure()
+        if (was !== undefined) y += tops[i] - was
+        track.style.transition = track.style.webkitTransition = "none"
+        draw()
+        void track.offsetWidth
+        track.style.transition = track.style.webkitTransition = ""
+    }
+
+    dragRows(el, ".lgrip", function (t) {
+        const i = indexIn(t, els)
+        const last = function (d: number): number { let k = i; while (list[k + d] && list[k + d].drag) k += d; return k }
+        return i < 0 || !list[i].drag ? null : { at: i, from: last(-1), to: last(1), els: els,
+            start: function () { focused = true; at = i; draw() },
+            drop: function (to: number) { const r = list[i]; if (to !== i && r.drag) { r.drag(to - i); at = to; redraw() } } }
+    })
 
     return {
         el,
@@ -243,6 +284,15 @@ export function rowsView(rows: () => Row[], tall: number): RowsView {
         slide,
         ok,
         to(i: number): void { at = Math.max(0, next(i, 1)); draw() },
+        menu(t?: HTMLElement): boolean {
+            const i = t ? indexIn(t, els) : at
+            const r = list[i]
+            if (!r || !r.menu) return false
+            at = i
+            draw()
+            r.menu()
+            return true
+        },
         point(t: HTMLElement): boolean {
             const i = indexIn(t, els)
             if (i < 0 || list[i].header) return false
@@ -280,6 +330,7 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
             else if (a === "left") view.slide(-1)
             else if (a === "right") view.slide(1)
             else if (a === "ok") view.ok()
+            else if (a === "menu") view.menu()
             else return a !== "back"
             return true
         },

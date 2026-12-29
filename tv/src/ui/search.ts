@@ -5,6 +5,7 @@ import { h, clear } from "./dom"
 import { tr } from "../i18n"
 import { Action } from "../keys"
 import { icon } from "./icons"
+import { emptyEl } from "./empty"
 import { keyboard, keyboardHeight } from "./keyboard"
 import { strip, step, Strip, StripKind } from "./strip"
 import { posterKind } from "./cards"
@@ -48,8 +49,7 @@ export function searchPage(app: App): Page {
     // the rows run out softly under the column (style.css)
     const rowEls = rows.map(function (r, i) { return h("div.srow", null, titles[i], r.el) })
     const empty = h("div.sempty")
-    const spin = h("div.spinner")
-    const area = h("div.area", null, rowEls[0], rowEls[1], empty, spin)
+    const area = h("div.area", null, rowEls[0], rowEls[1], empty)
     const el = h("div.searchpage.wall", null, area, column)
 
     function any(): boolean { return rows.some(function (r) { return r.items.length > 0 }) }
@@ -66,30 +66,25 @@ export function searchPage(app: App): Page {
         clearTimeout(timer)
         const mine = ++request
         if (q.trim().length < 2) {
-            busy(false)
             showPopular()
             place()
             return
         }
         if (navigator.onLine === false) { offline(); return }
         timer = window.setTimeout(function () {
-            busy(true)
+            if (!any()) greyRows(tr("Shows"), tr("Movies"))
             tmdb.suggest(q).then(function (list) { if (alive && mine === request) suggest(list) }, function () { /* the last ones stay */ })
             tmdb.search(q).then(function (items) {
                 if (!alive || mine !== request) return
-                busy(false)
                 fill(items.filter(function (x) { return x.kind === "show" }), items.filter(function (x) { return x.kind === "movie" }), false)
                 if (!items.length) say("search", tr("No results for “%1”", q.trim()), tr("Check the spelling, or try the original title"))
             }, function (e) {
                 console.warn("search: " + e)
                 if (!alive || mine !== request) return
-                busy(false)
-                if (navigator.onLine === false) offline()
+                if (navigator.onLine === false) offline(); else if (skeletons) fill([], [], false)
             })
         }, 320)
     }
-
-    function busy(on: boolean): void { spin.style.display = on && !any() ? "" : "none" }
 
     function suggest(list: string[]): void {
         const now = list.slice(0, most)
@@ -105,15 +100,11 @@ export function searchPage(app: App): Page {
 
     function say(sym: string, title: string, detail: string): void {
         clear(empty)
-        if (!title) return
-        empty.appendChild(icon(sym, 96))
-        empty.appendChild(h("div.setitle", { text: title }))
-        empty.appendChild(h("div.sedetail", { text: detail }))
+        if (title) empty.appendChild(emptyEl(sym, title, detail))
     }
 
     /** no network: that, not "no results"; it picks up again once the tv is back online */
     function offline(): void {
-        busy(false)
         fill([], [], false)
         say("wifioff", tr("You're offline"), tr("Search needs the internet. It picks up again once you're back online."))
     }
@@ -126,12 +117,7 @@ export function searchPage(app: App): Page {
     function showPopular(): void {
         if (popular) { if (!popularShown) fill(popular.shows, popular.movies, true); suggest(popular.shows.map(function (x) { return x.title })); return }
         if (navigator.onLine === false) { offline(); return }
-        // grey cards until they come (qml Skeleton)
-        say("", "", "")
-        titles[0].textContent = tr("Popular Shows")
-        titles[1].textContent = tr("Popular Movies")
-        rows.forEach(function (r) { r.skeleton(5) })
-        skeletons = true
+        greyRows(tr("Popular Shows"), tr("Popular Movies"))
         const mine = request
         Promise.all([tmdb.popular("show"), tmdb.popular("movie")]).then(function (v) {
             popular = { shows: v[0], movies: v[1] }
@@ -142,6 +128,15 @@ export function searchPage(app: App): Page {
         })
     }
     let skeletons = false
+    /** grey cards until the titles come (qml Skeleton) */
+    function greyRows(shows: string, movies: string): void {
+        say("", "", "")
+        titles[0].textContent = shows
+        titles[1].textContent = movies
+        rows.forEach(function (r) { r.skeleton(5) })
+        skeletons = true
+        place()
+    }
 
     function fill(shows: tmdb.Item[], movies: tmdb.Item[], pop: boolean): void {
         popularShown = pop
