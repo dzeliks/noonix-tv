@@ -999,6 +999,8 @@ enum DevKeys {
         if line.hasPrefix("section:"), let app = AppModel.current, let i = SettingsModel.sections.firstIndex(where: { $0.id == line.dropFirst(8) }) {
             Input.touched(); app.choose(.settings); app.settings.section = i; app.settings.showNow(); app.settings.inPage = true; app.settings.opened = true; return
         }
+        // what a line in settings does: act:theme:wine
+        if line.hasPrefix("act:"), let app = AppModel.current { Input.touched(); app.settings.run(.init(label: "", act: String(line.dropFirst(4))), app: app); return }
         // made-up sources from a file, a library tab, setup's steps, a language line dragged by so much
         if line.hasPrefix("fake:"), let app = AppModel.current, let d = app.detailStack.last,
            let data = FileManager.default.contents(atPath: String(line.dropFirst(5))) {

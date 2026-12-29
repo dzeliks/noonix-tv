@@ -88,7 +88,10 @@ if [[ $tv == 1 ]]; then
         --target-device tv --minimum-deployment-target 26.0 \
         --output-partial-info-plist "$icon_plist" >/dev/null
 else
-    xcrun actool "$cat_dir" "$here/Resources/AppIcon.icon" --compile "$app" --app-icon AppIcon --platform "$sdk" \
+    # the icons people can change to (settings > appearance)
+    alts=()
+    for n in $(python3 "$repo/tools/icons.py" ios "$cat_dir"); do alts+=(--alternate-app-icon "$n"); done
+    xcrun actool "$cat_dir" "$here/Resources/AppIcon.icon" --compile "$app" --app-icon AppIcon "${alts[@]}" --platform "$sdk" \
         --target-device iphone --target-device ipad --minimum-deployment-target "$minos" \
         --output-partial-info-plist "$icon_plist" >/dev/null
 fi

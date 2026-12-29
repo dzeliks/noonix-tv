@@ -46,9 +46,10 @@ struct UprightShell: View {
             if let l = app.listed { UprightList(model: l).id(ObjectIdentifier(l)) }
 
             // a row's name passing under the page's never reads through it
-            LinearGradient(stops: [.init(color: Dusk.top, location: 0), .init(color: Dusk.top.opacity(0.93), location: 0.78), .init(color: Dusk.top.opacity(0), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: top + 52 + 8)
+            // (a piece of the backdrop itself: two hues have no one colour up here)
+            Dusk().frame(height: app.size.height)
+                .frame(height: top + 52 + 8, alignment: .top).clipped()
+                .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.93), location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
                 .allowsHitTesting(false)
             UprightHeader().padding(.top, top)
         }
@@ -651,6 +652,9 @@ struct UprightSettings: View {
                     } else if l.kind == "brand" {
                         BrandRow(version: l.value, focused: false, u: u)
                             .onTap(l.act.isEmpty ? nil : .soft) { m.index = i; m.run(l, app: app) }
+                    } else if l.kind == "tiles" {
+                        TilesRow(line: l, on: nil, width: app.size.width - 2 * Upright.margin, u: u) { c in m.index = i; m.run(.init(label: c.label, act: c.act), app: app) }
+                            .padding(.horizontal, 10)
                     } else {
                         SettingsRow(line: l, focused: false, u: u, inert: l.act.isEmpty && !l.checkable, slid: { m.index = i; m.slide(l, $0, app: app) }, mover: m.mover, at: i)
                             .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) {
@@ -740,7 +744,7 @@ struct UprightDetails: View {
         let it = d?.item ?? model.item
         let episode = model.item.kind == "episode"
         ZStack(alignment: .topLeading) {
-            Dusk.deep
+            Dusk(rise: true)
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 18) {
                     // the picture: taller as the page is pulled past its top
@@ -831,7 +835,7 @@ struct UprightDetails: View {
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(RoundGlass())
-            .padding(.leading, 16)
+            .padding(.leading, Upright.margin)
             .padding(.top, max(Theme.safeTop, 20))
             #if !os(tvOS)
             // the trailer in the app, over the page (back or its button closes it)

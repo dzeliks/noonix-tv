@@ -33,6 +33,11 @@ final class SettingsModel {
         var key = ""
         var grip = false
 
+        /// "tiles": pictures side by side, left and right go through them (the look section)
+        var cells: [Cell] = []
+        var across = 1
+        var find = ""
+
         /// each line with its row's id: its own key, else its place
         struct Placed: Identifiable { let i: Int; let line: Line; var id: String { line.place(i) } }
         func place(_ i: Int) -> String { key.isEmpty ? "#\(i)" : key }
@@ -70,9 +75,33 @@ final class SettingsModel {
         }
     }
 
+    /// a theme or an app icon to pick
+    struct Cell { var act = "", label = "", on = false, look: Look?, plate: [UInt32] = [], night = false, pink = false }
+    static func tiles(_ cells: [Cell], _ n: Int, _ what: String) -> [Line] {
+        let find = what + " " + cells.map(\.label).joined(separator: " ")
+        return stride(from: 0, to: cells.count, by: n).map {
+            Line(label: "", act: "", kind: "tiles", key: cells[$0].act, cells: Array(cells[$0..<min(cells.count, $0 + n)]), across: n, find: find)
+        }
+    }
+    var col = 0
+    /// the home screen's icon follows a moment after the last pick. one that goes with the theme waits until
+    /// you're done here: ios says so each time it changes
+    @ObservationIgnored private var iconSoon: Task<Void, Never>?
+    @ObservationIgnored private var iconLate = false
+    private func putIcon(after ms: Int = 0) {
+        iconSoon?.cancel()
+        iconSoon = Task { [weak self] in
+            if ms > 0 { try? await Task.sleep(for: .milliseconds(ms)) }
+            guard let self, !Task.isCancelled else { return }
+            iconLate = false
+            AppIcon.put(appSettings["app_icon"] as? String ?? "")
+        }
+    }
+    func iconDone() { if iconLate { putIcon() } }
+
     static var sections: [(id: String, name: String)] {
         let all: [(id: String, name: String)] = [("search", L("Search")), ("sources", L("Sources")), ("quality", L("Quality")), ("accounts", L("Accounts")), ("profiles", L("Profiles")),
-            ("audio", L("Audio")), ("subtitles", L("Subtitles")), ("playback", L("Playback")), ("controls", L("Controls")), ("system", L("System")), ("about", L("About"))]
+            ("look", L("Appearance")), ("audio", L("Audio")), ("subtitles", L("Subtitles")), ("playback", L("Playback")), ("controls", L("Controls")), ("system", L("System")), ("about", L("About"))]
         // an iphone or ipad with nothing but a finger: no buttons to set up (a controller, remote or keyboard brings them)
         return Platform.ios && !Platform.tv && !PointerMode.shared.keysSeen ? all.filter { $0.id != "controls" } : all
     }
@@ -108,7 +137,7 @@ final class SettingsModel {
     /// the section the menu is on, and the one the page shows: the page follows once the menu
     /// rests, out and in (running down the menu doesn't rebuild it per step)
     /// upright: the open section's page (else the list of them)
-    var opened = false
+    var opened = false { didSet { if !opened { iconDone() } } }
     /// upright: how much of the big name has gone up into the header (0...1), the list's and the open section's
     @MainActor @Observable final class Fold { var list: CGFloat = 0; var page: CGFloat = 0 }
     @ObservationIgnored let fold = Fold()
@@ -202,7 +231,7 @@ final class SettingsModel {
 
     /// the page on the menu's section at once (going into it, a fresh visit)
     /// the next visit starts at the top, like a fresh page
-    func reset() { section = SettingsModel.first; showNow(); inPage = false; query = ""; opened = false }
+    func reset() { section = SettingsModel.first; showNow(); inPage = false; query = ""; opened = false; iconDone() }
     func showNow() {
         if shown != section { shown = section; index = 0; dropped = [:]; mover.rest() }
         pageOpacity = 1
@@ -265,7 +294,7 @@ final class SettingsModel {
             let name = Self.fold(sec.name)
             let hits = lines(sec.id, app: app).filter { l in
                 guard !l.header else { return false }
-                let hay = name + " " + Self.fold(l.label) + " " + Self.fold(l.detail) + " " + Self.fold(l.value)
+                let hay = name + " " + Self.fold(l.label) + " " + Self.fold(l.detail) + " " + Self.fold(l.value + " " + l.find)
                 return words.allSatisfy { hay.contains($0) }
             }
             guard !hits.isEmpty else { continue }
@@ -422,15 +451,28 @@ final class SettingsModel {
             }
             out.append(Line(label: L("Fast intro"), detail: L("Opens without the launch animation"),
                             checkable: true, checked: appSettings["fast_intro"] as? Bool == true, act: "fastintro"))
-            out.append(Line(label: L("Titles that take turns"),
-                            detail: app.upright ? L("The big cards at the top of Home, Movies and Shows. Off: only the rows")
-                                : L("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
-                            checkable: true, checked: app.turns, act: "turns"))
             // an iphone (an ipad has no haptic engine)
             if Platform.phone {
                 out.append(Line(label: L("Haptics"), detail: L("A light touch you feel on taps and switches"),
                                 checkable: true, checked: !Haptics.off, act: "haptics"))
             }
+        case "look":
+            out.append(Line(label: L("Theme"), header: true))
+            out += Self.tiles(Look.all.map { .init(act: "theme:" + $0.id, label: $0.title, on: $0 == Look.now, look: $0) }, app.upright && Platform.phone ? 3 : 5, L("Theme"))
+            if AppIcon.can {
+                let ic = appSettings["app_icon"] as? String ?? ""
+                out.append(Line(label: L("App icon"), header: true))
+                out += Self.tiles([.init(act: "icon:", label: "Noonix", on: ic.isEmpty, plate: AppIcon.brand),
+                                   .init(act: "icon:dynamic", label: L("Dynamic"), on: ic == "dynamic", plate: Look.now.icon, night: true),
+                                   .init(act: "icon:white", label: L("White"), on: ic == "white", plate: AppIcon.white, pink: true)]
+                    + Look.all.map { .init(act: "icon:" + $0.id, label: $0.title, on: ic == $0.id, plate: $0.icon) }, app.upright && Platform.phone ? 3 : app.size.height > app.size.width ? 5 : 6, L("App icon"))
+                out.append(Line(label: L("Dynamic"), detail: L("Goes with your theme, and turns dark when this device is in dark mode")))
+            }
+            out.append(Line(label: L("Home"), header: true))
+            out.append(Line(label: L("Titles that take turns"),
+                            detail: app.upright ? L("The big cards at the top of Home, Movies and Shows. Off: only the rows")
+                                : L("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
+                            checkable: true, checked: app.turns, act: "turns"))
         case "controls":
             // (qml Settings controls) each action's buttons and keys; ok on one waits for the new one
             let bd = Bindings.shared, all = bd.all
@@ -692,6 +734,16 @@ final class SettingsModel {
                 appSettings["haptics_off"] = Haptics.off
                 if !Haptics.off { Haptics.select() }
                 _ = await json("settings.setApp", ["key": "haptics_off", "value": Haptics.off])
+            } else if a.hasPrefix("theme:") {
+                Look.pick(String(a.dropFirst(6)))
+                appSettings["theme"] = Look.now.id
+                if appSettings["app_icon"] as? String == "dynamic" { iconLate = true }
+                _ = await json("settings.setApp", ["key": "theme", "value": Look.now.id])
+            } else if a.hasPrefix("icon:") {
+                let id = String(a.dropFirst(5))
+                appSettings["app_icon"] = id
+                putIcon(after: 700)
+                _ = await json("settings.setApp", ["key": "app_icon", "value": id])
             } else if a == "turns" {
                 app.turns.toggle()
                 appSettings["turns_off"] = !app.turns
@@ -751,10 +803,10 @@ final class SettingsModel {
         case .up: if !step(-1, ls) { return false }
         case .down: step(1, ls)
         // on a slider left and right move it (back still leaves)
-        case .left: if let l = ls[safe: index], l.slider { slide(l, l.num - l.by, app: app) } else { inPage = false }
-        case .right: if let l = ls[safe: index], l.slider { slide(l, l.num + l.by, app: app) }
+        case .left: if let l = ls[safe: index], !l.cells.isEmpty, col > 0 { col = min(col, l.cells.count - 1) - 1 } else if let l = ls[safe: index], l.slider { slide(l, l.num - l.by, app: app) } else { inPage = false }
+        case .right: if let l = ls[safe: index], !l.cells.isEmpty { col = min(col + 1, l.cells.count - 1) } else if let l = ls[safe: index], l.slider { slide(l, l.num + l.by, app: app) }
         case .back: inPage = false
-        case .ok: if let l = ls[safe: index], !l.header, !l.slider { run(l, app: app) }
+        case .ok: if let l = ls[safe: index], let c = l.cells[safe: min(col, l.cells.count - 1)] { run(.init(label: c.label, act: c.act), app: app) } else if let l = ls[safe: index], !l.header, !l.slider { run(l, app: app) }
         default: break
         }
         return true
@@ -854,6 +906,10 @@ struct SettingsPage: View {
                                             if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.inPage { m.inPage = true }; if m.index != i { m.index = i } }
                                         }
                                         .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.inPage = true; m.index = i; m.run(l, app: app) }
+                                } else if l.kind == "tiles" {
+                                    TilesRow(line: l, on: active && m.inPage && m.index == i ? min(m.col, l.cells.count - 1) : nil, width: W - pageX - rightM, u: u) { c in
+                                        m.inPage = true; m.index = i; m.run(.init(label: c.label, act: c.act), app: app)
+                                    } over: { n in if app.navFocused { app.navFocused = false }; m.inPage = true; m.index = i; m.col = n }
                                 } else {
                                     SettingsRow(line: l, focused: active && m.inPage && m.index == i, u: u, inert: l.act.isEmpty && !l.checkable,
                                                 slid: { m.inPage = true; m.index = i; m.slide(l, $0, app: app) }, mover: m.mover, at: i)
@@ -973,6 +1029,33 @@ struct SettingsHeader: View {
         Text(text).font(Theme.display(26 * u, .semibold)).foregroundStyle(Theme.fg2)
             .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
             .padding(.bottom, 14 * u)
+    }
+}
+
+/// a line of pictures to pick from (qml tilesLine)
+struct TilesRow: View {
+    let line: SettingsModel.Line
+    /// the one the keys are on
+    let on: Int?
+    let width: CGFloat
+    let u: CGFloat
+    let pick: (SettingsModel.Cell) -> Void
+    var over: ((Int) -> Void)?
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let gap = app.upright ? 12 : 24 * u
+        let w = (width - gap * CGFloat(line.across - 1)) / CGFloat(line.across)
+        HStack(spacing: gap) {
+            ForEach(Array(line.cells.enumerated()), id: \.element.act) { n, c in
+                LookTile(cell: c, focused: on == n, u: u, width: w)
+                    .mouseMoves { phase in if case .active = phase, Input.hoverLive { over?(n) } }
+                    .onTap(.select) { pick(c) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 6 * u)
+        .padding(.bottom, 10 * u)
     }
 }
 
@@ -1104,7 +1187,7 @@ struct SettingsRow: View {
             Spacer(minLength: 12 * u)
             if !line.badge.isEmpty {
                 Circle().fill(Theme.accent).frame(width: 40 * u, height: 40 * u)
-                    .overlay { Text(line.badge).font(Theme.rounded(22 * u, .bold)).foregroundStyle(.white) }
+                    .overlay { Text(line.badge).font(Theme.rounded(22 * u, .bold)).foregroundStyle(Theme.onAccent) }
                     .opacity(grips ? 0 : 1)
                     .overlay {
                         Image(systemName: "line.3.horizontal").font(.system(size: 27 * u, weight: .medium))

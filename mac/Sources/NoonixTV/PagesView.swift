@@ -7,20 +7,6 @@ import SwiftUI
 
 /// the frosted wallpaper the tv app puts behind library, search and settings: here the mac's own
 /// desktop picture
-/// what shows where there's no picture (qml WallGlass): a quiet purple dusk, never flat black
-struct Dusk: View {
-    /// where the covers' shading ends: the dusk's own purple, so a cover fades into the page, not into black
-    static let top = Color(red: 0x1f / 255, green: 0x19 / 255, blue: 0x38 / 255)
-    static let deep = Color(red: 0x12 / 255, green: 0x0f / 255, blue: 0x21 / 255)
-    @Environment(AppModel.self) private var app
-    var body: some View {
-        // an upright phone: down to the purple (qml Theme.duskEnd), its pages have no picture behind the rows
-        LinearGradient(colors: app.upright ? [Self.top, Self.deep]
-                       : [Color(red: 0x1b / 255, green: 0x16 / 255, blue: 0x30 / 255), Color(red: 0x05 / 255, green: 0x05 / 255, blue: 0x08 / 255)],
-                       startPoint: .top, endPoint: .bottom)
-    }
-}
-
 struct Wallpaper: View {
     @State private var img: NSImage?
 

@@ -695,6 +695,9 @@ final class AppModel {
             matchTipOff = a["match_tip_off"] as? Bool == true
             if let n = a["skip_secs"] as? NSNumber { skipSecs = n.intValue }
             turns = a["turns_off"] as? Bool != true
+            Look.pick(a["theme"] as? String)
+            // the app was closed before its icon followed the theme
+            if a["app_icon"] as? String == "dynamic" { AppIcon.put("dynamic") }
             if let n = a["next_secs"] as? NSNumber { nextSecs = n.intValue }
             if let n = a["next_end_secs"] as? NSNumber { nextEndSecs = n.intValue }
             // the mac's window always has its title bar (user): the old setting is ignored

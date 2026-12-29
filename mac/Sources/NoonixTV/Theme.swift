@@ -20,7 +20,9 @@ enum Theme {
     static let story = Font.Weight.regular
     #endif
     static let fg3 = Color.white.opacity(0.42)
-    static let accent = Color(red: 0xA5 / 255, green: 0x6B / 255, blue: 1)
+    /// the theme's (settings › appearance), and what reads on it
+    static var accent: Color { Color(rgb: Look.now.accent) }
+    static var onAccent: Color { Color(rgb: Look.now.onAccent) }
     /// the logo's plate (kitty plate.svg), dark to light: a live progress bar's fill
     static let brand = LinearGradient(stops: [.init(color: Color(red: 0xB8 / 255, green: 0x24 / 255, blue: 0x6E / 255), location: 0),
                                               .init(color: Color(red: 0xF0 / 255, green: 0x55 / 255, blue: 0x9F / 255), location: 0.55),
