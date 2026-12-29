@@ -568,13 +568,11 @@ struct UprightSearch: View {
                 .nxGlass(.tinted(.black.opacity(0.2)), in: .capsule, interactive: true)
                 .padding(.horizontal, Upright.margin)
                 .onTapGesture { field = true }
-                Picker("", selection: Binding(get: { s.kind }, set: { s.kind = $0; field = false })) {
-                    Text(L("All")).tag("all")
-                    Text(L("Shows")).tag("show")
-                    Text(L("Movies")).tag("movie")
+                let kinds = ["all", "show", "movie"]
+                Segments(names: [L("All"), L("Shows"), L("Movies")], at: kinds.firstIndex(of: s.kind) ?? 0, tint: Theme.accent) { i in
+                    s.kind = kinds[i]; field = false
                 }
-                .pickerStyle(.segmented)
-                .controlSize(.large)
+                .frame(height: 40)
                 .padding(.horizontal, Upright.margin)
                 // still coming: the tiles' places
                 if s.busy && s.grid.items.isEmpty {

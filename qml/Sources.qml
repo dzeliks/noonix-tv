@@ -511,15 +511,15 @@ FocusScope {
                 // with the mouse about only the tab under it is lit
                 readonly property bool foc: chips.activeFocus && sheet.chip === index && (!Input.pointing || sheet.hoverChip === index) && !Theme.touch
                 readonly property bool on: modelData.all ? sheet.only === "" : sheet.only === modelData.name
-                // the pick is white where nothing else is (no remote's focus to tell it from)
-                readonly property bool white: foc || on && Theme.pointing
+                // the pick in the accent, white under the remote
+                readonly property bool ink: foc || on
                 width: chipRow.implicitWidth + 36 * sheet.e
                 height: chips.height
                 Rectangle {
                     anchors.centerIn: parent
                     width: parent.width; height: 48 * sheet.e
                     radius: height / 2
-                    color: chipItem.white ? "white" : chipItem.on ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(1, 1, 1, 0.1)
+                    color: chipItem.foc ? "white" : chipItem.on ? Theme.accent : Qt.rgba(1, 1, 1, 0.1)
                     Behavior on color { ColorAnimation { duration: 140 } }
                     scale: chipItem.foc ? 1.05 : 1
                     Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
@@ -532,20 +532,20 @@ FocusScope {
                             width: Math.min(implicitWidth, panel.width * 0.6)
                             elide: Text.ElideRight
                             text: chipItem.modelData.all ? qsTr("All") : chipItem.modelData.name || ""
-                            color: chipItem.white ? Theme.focusFg : Theme.fg
+                            color: chipItem.ink ? Theme.focusFg : Theme.fg
                             font { family: Theme.text; pixelSize: Theme.fs(21 * sheet.e); weight: Font.DemiBold }
                         }
                         Text {
                             visible: chipItem.modelData.state !== "loading"
                             text: chipItem.modelData.state === "error" ? qsTr("no answer") : sheet.countOf(chipItem.modelData)
-                            color: chipItem.white ? Qt.alpha(Theme.focusFg, 0.6) : chipItem.modelData.state === "error" ? "#FF8A8A" : Theme.fg3
+                            color: chipItem.ink ? Qt.alpha(Theme.focusFg, 0.6) : chipItem.modelData.state === "error" ? "#FF8A8A" : Theme.fg3
                             font { family: Theme.text; pixelSize: Theme.fs(21 * sheet.e); weight: Font.Medium }
                         }
                         Spinner {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: chipItem.modelData.state === "loading"
                             running: visible && sheet.visible
-                            color: chipItem.white ? Theme.focusFg : Theme.fg2
+                            color: chipItem.ink ? Theme.focusFg : Theme.fg2
                             width: 20 * sheet.e; height: width
                         }
                     }

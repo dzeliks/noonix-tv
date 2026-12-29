@@ -101,10 +101,6 @@ struct PosterGrid: View {
     }
 }
 
-/// search (qml Search). a remote or a pad gets the tv terminal: results on the left, a right column
-/// with the query, suggestions and the on-screen keyboard. a mouse, a keyboard or a finger get one
-/// column: a real field (select, copy, paste), suggestion chips, then the results. results come in two
-/// rows, shows then movies, each scrolling sideways
 /// all | shows | movies for the one sideways row a small screen has: a capsule slides to the pick
 struct KindPill: View {
     let kind: String
@@ -163,6 +159,10 @@ struct SearchNone: View {
     }
 }
 
+/// search (qml Search). a remote or a pad gets the tv terminal: results on the left, a right column
+/// with the query, suggestions and the on-screen keyboard. a mouse, a keyboard or a finger get one
+/// column: a real field (select, copy, paste), suggestion chips, then the results. results come in two
+/// rows, shows then movies, each scrolling sideways
 struct SearchPage: View {
     @Environment(AppModel.self) private var app
     /// bumped to bring up the system keyboard (touch)

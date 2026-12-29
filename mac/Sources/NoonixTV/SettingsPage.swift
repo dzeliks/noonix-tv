@@ -1139,6 +1139,7 @@ struct SettingsRow: View {
     var mover: Reorder?
     var at = 0
     private var held: Bool { mover?.from == at && line.grip }
+    private var wideSlider: Bool { line.slider && Platform.ios && !Platform.tv }
     /// a finger or a mouse: the grip where the number is
     private var grips: Bool { line.grip && mover != nil && PointerMode.shared.on && !Platform.tv }
 
@@ -1168,9 +1169,17 @@ struct SettingsRow: View {
             }
             VStack(alignment: .leading, spacing: 4 * u) {
                 if !line.label.isEmpty {
-                    Text(line.label).font(Theme.text(26 * u, line.badge == "1" ? .bold : .medium)).foregroundStyle(Theme.fg)
-                        .opacity(line.dim && !lit ? 0.45 : 1)
-                        .lineLimit(Theme.touch ? 2 : 1)
+                    HStack(alignment: .firstTextBaseline, spacing: 18 * u) {
+                        Text(line.label).font(Theme.text(26 * u, line.badge == "1" ? .bold : .medium)).foregroundStyle(Theme.fg)
+                            .opacity(line.dim && !lit ? 0.45 : 1)
+                            .lineLimit(Theme.touch ? 2 : 1)
+                        // beside the name, so every slider is as long as the row
+                        if wideSlider {
+                            Spacer(minLength: 0)
+                            Text(line.value).font(Theme.text(24 * u)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
+                                .lineLimit(1).fixedSize()
+                        }
+                    }
                 }
                 if !line.detail.isEmpty {
                     Text(line.detail).font(Theme.text(20 * u))
@@ -1178,13 +1187,13 @@ struct SettingsRow: View {
                         .lineLimit(lit || Theme.touch ? 8 : 2)
                 }
                 // phones and ipads: the slider gets the whole width, under the words
-                if line.slider && Platform.ios && !Platform.tv {
+                if wideSlider {
                     SlideTrack(line: line, lit: lit, u: u, slid: slid, wide: true).padding(.top, 6 * u)
                 }
             }
             // the text sets the height (qml Toggle), the switch sits inside it
             .padding(.vertical, 20 * u)
-            Spacer(minLength: 12 * u)
+            if !wideSlider { Spacer(minLength: 12 * u) }
             if !line.badge.isEmpty {
                 Circle().fill(Theme.accent).frame(width: 40 * u, height: 40 * u)
                     .overlay { Text(line.badge).font(Theme.rounded(22 * u, .bold)).foregroundStyle(Theme.focusFg) }
@@ -1224,10 +1233,12 @@ struct SettingsRow: View {
                     #endif
                     .allowsHitTesting(false)
                 #endif
+            } else if wideSlider {
+                EmptyView()
             } else if line.slider {
                 Text(line.value).font(Theme.text(24 * u)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
-                    .frame(minWidth: Platform.ios && !Platform.tv ? 100 * u : 150 * u, alignment: .trailing)
-                if !Platform.ios || Platform.tv { SlideTrack(line: line, lit: lit, u: u, slid: slid) }
+                    .frame(minWidth: 150 * u, alignment: .trailing)
+                SlideTrack(line: line, lit: lit, u: u, slid: slid)
             } else if !line.value.isEmpty {
                 Text(line.value).font(Theme.text(24 * u)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
                     // copy turning into copied can't push the text next to it onto a new line

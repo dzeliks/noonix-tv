@@ -517,26 +517,26 @@ private struct AddonChip: View {
     let e: CGFloat
 
     var body: some View {
-        // the pick is white where nothing else is (no remote's focus to tell it from)
-        let white = focused || on && (Theme.touch || Theme.mouse), bad = addon.state == "error"
+        // the pick in the accent, white under the remote
+        let ink = focused || on, bad = addon.state == "error"
         HStack(spacing: 9 * e) {
             Text(addon.id == -1 ? L("All") : UILang.addonName(addon.name)).font(Theme.text(21 * e, .semibold)).lineLimit(1)
                 // a very long addon name stays inside the sheet
                 .frame(maxWidth: 420 * e)
-                .foregroundStyle(white ? Theme.focusFg : Theme.fg)
+                .foregroundStyle(ink ? Theme.focusFg : Theme.fg)
             if addon.state == "loading" {
-                Spinner(size: 20 * e, color: white ? Theme.focusFg : Theme.fg2)
+                Spinner(size: 20 * e, color: ink ? Theme.focusFg : Theme.fg2)
             } else {
                 Text(bad ? L("no answer") : String(count)).font(Theme.text(21 * e, .medium)).monospacedDigit()
-                    .foregroundStyle(white ? Theme.focusFg.opacity(0.6) : bad ? Color(red: 1, green: 0.54, blue: 0.54) : Theme.fg3)
+                    .foregroundStyle(ink ? Theme.focusFg.opacity(0.6) : bad ? Color(red: 1, green: 0.54, blue: 0.54) : Theme.fg3)
             }
         }
         .fixedSize()
         .padding(.horizontal, 18 * e)
         .frame(height: 48 * e)
-        .background { Capsule().fill(Color.white.opacity(white ? 1 : on ? 0.3 : 0.1)) }
+        .background { Capsule().fill(focused ? Color.white : on ? Theme.accent : Color.white.opacity(0.1)) }
         .scaleEffect(focused ? 1.05 : 1)
-        .animation(.easeOut(duration: 0.14), value: white)
+        .animation(.easeOut(duration: 0.14), value: ink)
         .animation(.easeOut(duration: 0.14), value: focused)
         .contentShape(.capsule)
     }

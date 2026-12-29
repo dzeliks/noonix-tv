@@ -220,7 +220,11 @@ pub fn note_blocks(body: &str) -> Vec<Value> {
             let item = item.trim();
             let lead = item.strip_prefix("**").and_then(|r| r.split_once("**"));
             match lead {
-                Some((head, rest)) => blocks.push(json!({ "k": "li", "head": plain(head), "t": plain(rest) })),
+                Some((head, rest)) => {
+                    // "**bold**, rest": the comma stays with the bold, there's a space after it
+                    let cut = rest.find(char::is_whitespace).unwrap_or(rest.len());
+                    blocks.push(json!({ "k": "li", "head": plain(head) + &rest[..cut], "t": plain(&rest[cut..]) }));
+                }
                 None => blocks.push(json!({ "k": "li", "t": plain(item) })),
             }
         } else {
@@ -444,13 +448,14 @@ pub fn relaunch() -> Result<Value> {
 mod tests {
     #[test]
     fn note_blocks_plain() {
-        let b = super::note_blocks("Fixes things.\n\n### Phones\n- **Lens.** It [works](https://x.y) `now`.\n- plain\n\nEvery download is listed in the release's signed SHA256SUMS, if you want to check one.\n");
-        assert_eq!(b.len(), 4);
+        let b = super::note_blocks("Fixes things.\n\n### Phones\n- **Lens.** It [works](https://x.y) `now`.\n- plain\n- **Upright**, ten\n\nEvery download is listed in the release's signed SHA256SUMS, if you want to check one.\n");
+        assert_eq!(b.len(), 5);
         assert_eq!(b[0]["k"], "p");
         assert_eq!(b[1]["t"], "Phones");
         assert_eq!(b[2]["head"], "Lens.");
         assert_eq!(b[2]["t"], "It works now.");
         assert_eq!(b[3]["t"], "plain");
+        assert_eq!((b[4]["head"].as_str(), b[4]["t"].as_str()), (Some("Upright,"), Some("ten")));
     }
     use super::*;
 

@@ -48,8 +48,9 @@ export function noteBlocks(body: string): NoteBlock[] {
         if (l.charAt(0) === "#") { out.push({ k: "h", t: plain(l.replace(/^#+/, "")) }); return }
         const m = /^[-*] (.*)$/.exec(l)
         if (!m) { out.push({ k: "p", t: plain(l) }); return }
-        const lead = /^\*\*(.+?)\*\*(.*)$/.exec(m[1].trim())
-        out.push(lead ? { k: "li", head: plain(lead[1]), t: plain(lead[2]) } : { k: "li", t: plain(m[1]) })
+        // "**bold**, rest": the comma stays with the bold, there's a space after it
+        const lead = /^\*\*(.+?)\*\*(\S*)(.*)$/.exec(m[1].trim())
+        out.push(lead ? { k: "li", head: plain(lead[1]) + lead[2], t: plain(lead[3]) } : { k: "li", t: plain(m[1]) })
     })
     return out
 }
