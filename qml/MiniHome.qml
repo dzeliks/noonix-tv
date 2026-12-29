@@ -35,14 +35,14 @@ Item {
             Rectangle {
                 x: 7 * m.s; y: 21 * m.s
                 width: 86 * m.s; height: 60 * m.s
-                radius: 6 * m.s
+                radius: 11.5 * m.s
                 gradient: Gradient {
                     GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.24) }
                     GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0.07) }
                 }
                 Bit { x: 6 * m.s; y: 29 * m.s; width: 42 * m.s; height: 5 * m.s }
                 Bit { x: 6 * m.s; y: 37 * m.s; width: 58 * m.s; height: 2.6 * m.s; color: Qt.rgba(1, 1, 1, 0.45) }
-                Bit { x: 6 * m.s; y: 44 * m.s; width: 74 * m.s; height: 11 * m.s }
+                Bit { x: 6 * m.s; y: 43 * m.s; width: 74 * m.s; height: 11 * m.s }
             }
             Dots { anchors.horizontalCenter: parent.horizontalCenter; y: 85 * m.s; d: 2.2 * m.s }
             Row {

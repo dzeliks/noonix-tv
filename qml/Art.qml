@@ -6,6 +6,7 @@ Item {
     property url source
     property real radius: 18 * Theme.u
     property real shade: 0
+    property real low: 1                     // dark for words from here down (1: none)
     property real inset: 0                   // drawn this far inside, the corners stay the same
     property string placeholder: ""          // title shown while there's no image
     readonly property bool ready: img.status === Image.Ready
@@ -72,15 +73,17 @@ Item {
         opacity: art.ready ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220 } }
         property variant source: img
-        property real w: width
-        property real h: height
-        property real radius: art.radius
+        // in screen pixels: the edge is one of them soft
+        property real w: width * Theme.dpr
+        property real h: height * Theme.dpr
+        property real radius: art.radius * Theme.dpr
         readonly property real imgAr: img.implicitHeight > 0 ? img.implicitWidth / img.implicitHeight : 1
         readonly property real boxAr: height > 2 * art.inset ? (width - 2 * art.inset) / (height - 2 * art.inset) : 1
         property real sx: imgAr > boxAr ? boxAr / imgAr : 1
         property real sy: imgAr > boxAr ? 1 : imgAr / boxAr
         property real shade: art.shade
-        property real inset: art.inset
+        property real inset: art.inset * Theme.dpr
+        property real low: art.low
         fragmentShader: "qrc:/shaders/art.frag.qsb"
     }
 }

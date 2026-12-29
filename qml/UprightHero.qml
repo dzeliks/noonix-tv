@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 
 // one of the page's big titles, upright: its backdrop as a tall card with the logo, a line about it, the
 // start of its story and play (watched before) or details. a tap on it does the same
@@ -12,6 +11,9 @@ Item {
     // the one in the middle: the piece that moves as the phone turns
     property bool front: true
     readonly property real pt: Theme.pt
+    // the corners go around the button's, the same gap all along
+    readonly property real gap: 18 * pt
+    readonly property real corner: gap + go.height / 2
     readonly property bool episode: !!item && item.kind === "episode"
     readonly property bool next: ["upnext", "continue", "continue-movie"].indexOf(rowId) >= 0
     property bool loading: false         // its page was asked for
@@ -25,23 +27,11 @@ Item {
         TurnMark { key: hero.front ? "hero" : "" }
         Art {
             anchors.fill: parent
-            radius: 28 * hero.pt
-            shade: 0
+            radius: hero.corner
+            // dark from just over the words down
+            low: words.y / Math.max(1, hero.height)
             source: hero.item ? (hero.details && hero.details.backdrop) || hero.item.backdrop || hero.item.still || "" : ""
         }
-        // dark from just over the words down, inside the same corners
-        Rectangle {
-            id: shade
-            anchors.fill: parent
-            radius: 28 * hero.pt
-            readonly property real from: words.y / Math.max(1, hero.height)
-            gradient: Gradient {
-                GradientStop { position: Math.max(0, shade.from - 0.16); color: Qt.rgba(0.03, 0.025, 0.06, 0) }
-                GradientStop { position: shade.from + (1 - shade.from) * 0.32; color: Qt.rgba(0.03, 0.025, 0.06, 0.8) }
-                GradientStop { position: 1; color: Qt.rgba(0.03, 0.025, 0.06, 0.94) }
-            }
-        }
-        Rectangle { anchors.fill: parent; radius: 28 * hero.pt; color: "transparent"; border { width: 1; color: Qt.rgba(1, 1, 1, 0.1) } }
     }
     Pointer {
         okKey: false; takesFocus: false; menuOnHold: true; holdMenuKey: false
@@ -55,7 +45,7 @@ Item {
     }
     Column {
         id: words
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 18 * hero.pt }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: hero.gap }
         spacing: 10 * hero.pt
         visible: !!hero.item
         Logo {
@@ -95,6 +85,7 @@ Item {
             spacing: 10 * hero.pt
             topPadding: 2 * hero.pt
             UpButton {
+                id: go
                 width: parent.width - (infoBtn.visible ? infoBtn.width + parent.spacing : 0)
                 height: 46 * hero.pt
                 primary: true
@@ -113,5 +104,5 @@ Item {
             }
         }
     }
-    SkeletonBar { anchors.fill: parent; radius: 28 * hero.pt; visible: !hero.item }
+    SkeletonBar { anchors.fill: parent; radius: hero.corner; visible: !hero.item }
 }

@@ -75,7 +75,7 @@ Item {
                 readonly property real cardW: width - 2 * side
                 y: Theme.headH + 8 * uh.pt
                 width: parent.width
-                height: Math.min(uh.height * 0.5, cardW * 1.25)
+                height: Math.round(Math.min(uh.height * 0.5, cardW * 1.25))
                 orientation: ListView.Horizontal
                 spacing: 12 * uh.pt
                 cacheBuffer: cardW

@@ -13,6 +13,7 @@ layout(std140, binding = 0) uniform buf {
     float sy;
     float shade;
     float inset;    // drawn this far inside its box, same corners (the undo tile pulls the cover in)
+    float low;      // dark for words from here down (0..1 of its height; 1: none), in the same edge as the picture
 };
 layout(binding = 1) uniform sampler2D source;
 
@@ -29,5 +30,9 @@ void main()
     vec2 t = (qt_TexCoord0 * box - inset) / size;
     vec4 c = texture(source, (1.0 - uvScale) * 0.5 + t * uvScale);
     vec3 col = c.rgb * (1.0 - shade);
+    if (low < 1.0) {
+        float k = 0.8 * smoothstep(low - 0.16, low + (1.0 - low) * 0.32, t.y) + 0.14 * smoothstep(low + (1.0 - low) * 0.32, 1.0, t.y);
+        col = mix(col, vec3(0.03, 0.025, 0.06), k);
+    }
     fragColor = vec4(col, c.a) * cov * qt_Opacity;
 }

@@ -13,5 +13,6 @@ ShaderEffect {
     readonly property real sy: 1
     readonly property real shade: 0
     readonly property real inset: 0
+    readonly property real low: 1
     fragmentShader: "qrc:/shaders/art.frag.qsb"
 }
