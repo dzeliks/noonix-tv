@@ -910,7 +910,7 @@ body.web .toast .undo { cursor: pointer; font-weight: 600; color: #fff; }
 .setup .ssym { width: 34px; height: 34px; margin-right: 22px; opacity: 0.7; position: relative; }
 .setup .sline.lit .ssym { opacity: 1; }
 .setup .stext { -webkit-box-flex: 1; -webkit-flex: 1; flex: 1; min-width: 0; }
-.setup .slabel { font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setup .slabel { font-size: 28px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .setup .sdetail { margin-top: 2px; font-size: 21px; color: rgba(255, 255, 255, 0.58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .setup .sline.lit .sdetail { color: rgba(255, 255, 255, 0.72); }
 .setup .svalue { margin-left: 24px; font-size: 27px; font-weight: 600; color: rgba(255, 255, 255, 0.62); white-space: nowrap; }
