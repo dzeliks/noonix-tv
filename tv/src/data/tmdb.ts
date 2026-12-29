@@ -171,12 +171,16 @@ export function topRated(kind: Kind, page?: number): Promise<Item[]> {
     return get("/" + pathKind(kind) + "/top_rated", [["page", page || 1], ["region", region]], ttlList).then(function (v) { return results(kind, v) })
 }
 
-/** discover with optional watch providers and genre */
-export function discover(kind: Kind, providers: number[], genre: number | null, page?: number): Promise<Item[]> {
+/** tmdb's watch providers */
+export const services: { [name: string]: number } = { netflix: 8, max: 1899, disney: 337, apple: 350 }
+
+/** discover with a watch provider (0: any) and an optional genre */
+export function discover(kind: Kind, provider: number, genre: number | null, page?: number): Promise<Item[]> {
     const q: [string, string | number][] = [["sort_by", "popularity.desc"], ["page", page || 1]]
-    if (providers.length) {
-        q.push(["with_watch_providers", providers.join("|")])
-        q.push(["watch_region", region])
+    if (provider) {
+        q.push(["with_watch_providers", provider])
+        // tmdb has no apple tv in this region
+        q.push(["watch_region", provider === services.apple ? "US" : region])
     }
     if (genre) {
         // titles people know (tmdb's popularity alone is soaps and talk shows on tv, unreleased films)

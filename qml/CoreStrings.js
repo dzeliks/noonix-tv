@@ -25,6 +25,12 @@ var strings = [
     QT_TRANSLATE_NOOP("core", "Max Movies"),
     QT_TRANSLATE_NOOP("core", "Netflix"),
     QT_TRANSLATE_NOOP("core", "Max"),
+    QT_TRANSLATE_NOOP("core", "Disney+ Shows"),
+    QT_TRANSLATE_NOOP("core", "Disney+ Movies"),
+    QT_TRANSLATE_NOOP("core", "Disney+"),
+    QT_TRANSLATE_NOOP("core", "Apple TV Shows"),
+    QT_TRANSLATE_NOOP("core", "Apple TV Movies"),
+    QT_TRANSLATE_NOOP("core", "Apple TV"),
     QT_TRANSLATE_NOOP("core", "On This PC"),
     QT_TRANSLATE_NOOP("core", "On This Device"),
 

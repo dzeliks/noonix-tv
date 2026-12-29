@@ -8,7 +8,7 @@ export interface RowDef {
     id: string
     title: string
     style: "poster" | "landscape" | "episode"
-    brand?: "netflix" | "max" | "disney"
+    brand?: "netflix" | "max" | "disney" | "apple"
 }
 
 /** rows filled from what's kept on the tv (and trakt): asked again whenever home comes back */
@@ -28,6 +28,8 @@ export function rows(): RowDef[] {
         { id: "max-movie", title: "Max Movies", style: "poster", brand: "max" },
         { id: "disney-tv", title: "Disney+ Shows", style: "poster", brand: "disney" },
         { id: "disney-movie", title: "Disney+ Movies", style: "poster", brand: "disney" },
+        { id: "apple-tv", title: "Apple TV Shows", style: "poster", brand: "apple" },
+        { id: "apple-movie", title: "Apple TV Movies", style: "poster", brand: "apple" },
         { id: "popular-tv", title: "Popular TV Shows", style: "poster" },
         { id: "popular-movie", title: "Popular Movies", style: "poster" },
     ]
@@ -40,6 +42,7 @@ export function movieRows(): RowDef[] {
         { id: "netflix-movie", title: "Netflix", style: "poster", brand: "netflix" },
         { id: "max-movie", title: "Max", style: "poster", brand: "max" },
         { id: "disney-movie", title: "Disney+", style: "poster", brand: "disney" },
+        { id: "apple-movie", title: "Apple TV", style: "poster", brand: "apple" },
         { id: "genre-movie-28", title: "Action", style: "poster" },
         { id: "genre-movie-35", title: "Comedy", style: "poster" },
         { id: "genre-movie-18", title: "Drama", style: "poster" },
@@ -62,6 +65,7 @@ export function showRows(): RowDef[] {
         { id: "netflix-tv", title: "Netflix", style: "poster", brand: "netflix" },
         { id: "max-tv", title: "Max", style: "poster", brand: "max" },
         { id: "disney-tv", title: "Disney+", style: "poster", brand: "disney" },
+        { id: "apple-tv", title: "Apple TV", style: "poster", brand: "apple" },
         { id: "genre-tv-18", title: "Drama", style: "poster" },
         { id: "genre-tv-35", title: "Comedy", style: "poster" },
         { id: "genre-tv-80", title: "Crime", style: "poster" },
@@ -122,13 +126,13 @@ function files(kind?: tmdb.Kind): Promise<tmdb.Item[]> {
     })
 }
 
-/** the hero's own titles while nothing is picked (home.rs mix): what's popular and trending in a new order every
- * time. home takes a show and a film in turns, the other two pages keep to their kind. pages: of each popular list */
-export function mix(page: string, pages: number): Promise<tmdb.Item[]> {
+/** the hero's own titles while nothing is picked (home.rs mix): what's trending, popular and on each service in a
+ * new order every time. home takes a show and a film in turns, the other two pages keep to their kind */
+export function mix(page: string): Promise<tmdb.Item[]> {
     const kinds: tmdb.Kind[] = page === "movies" ? ["movie"] : page === "shows" ? ["show"] : ["show", "movie"]
     return Promise.all(kinds.map(function (kind) {
-        const asks = [tmdb.trending(kind)]
-        for (let p = 1; p <= pages; p++) asks.push(tmdb.popular(kind, p))
+        const asks = [tmdb.trending(kind), tmdb.popular(kind, 1), tmdb.popular(kind, 2)]
+        for (const s in tmdb.services) asks.push(tmdb.discover(kind, tmdb.services[s], null))
         // one missing is fine
         return Promise.all(asks.map(function (a) { return a.catch(function () { return [] as tmdb.Item[] }) })).then(function (lists) {
             return shuffle(worthShowing(([] as tmdb.Item[]).concat(...lists)))
@@ -136,11 +140,12 @@ export function mix(page: string, pages: number): Promise<tmdb.Item[]> {
     })).then(takeTurns)
 }
 
-/** a title once, with a wide picture and a story, that enough people know; no talk shows, news or soaps */
+/** a title once, with a wide picture and a story, that enough people know (a new one has few votes yet); no talk
+ * shows, news or soaps */
 export function worthShowing(list: tmdb.Item[]): tmdb.Item[] {
-    const seen: { [id: number]: boolean } = {}
+    const seen: { [id: number]: boolean } = {}, last = new Date().getFullYear() - 1
     return list.filter(function (it) {
-        if (seen[it.id] || (it.votes || 0) < 100 || !it.backdrop || !it.overview) return false
+        if (seen[it.id] || (it.votes || 0) < ((it.year || 0) >= last ? 100 : 1000) || !it.backdrop || !it.overview) return false
         if (it.genres.some(function (g) { return g === "Talk" || g === "News" || g === "Soap" })) return false
         return seen[it.id] = true
     })
@@ -189,11 +194,8 @@ export function row(id: string, page?: number): Promise<tmdb.Item[]> {
         case "popular": return tmdb.popular(kind, p)
         case "trending": return tmdb.trending(kind, p)
         case "toprated": return tmdb.topRated(kind, p)
-        // tmdb watch providers: 8 netflix, 1899 max, 337 disney+
-        case "netflix": return tmdb.discover(kind, [8], null, p)
-        case "max": return tmdb.discover(kind, [1899], null, p)
-        case "disney": return tmdb.discover(kind, [337], null, p)
-        case "genre": return tmdb.discover(kind, [], parseInt(parts[2], 10), p)
+        case "netflix": case "max": case "disney": case "apple": return tmdb.discover(kind, tmdb.services[parts[0]], null, p)
+        case "genre": return tmdb.discover(kind, 0, parseInt(parts[2], 10), p)
     }
     return Promise.reject(new Error("unknown row " + id))
 }

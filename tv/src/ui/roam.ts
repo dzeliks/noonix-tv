@@ -109,7 +109,7 @@ export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam
         if (mix.length || asking) return
         const page = id
         asking = true
-        home.mix(page, look.lowMemory ? 2 : 3).then(function (list) {
+        home.mix(page).then(function (list) {
             asking = false
             if (page !== id) { if (want) ask(); return }
             mix = list

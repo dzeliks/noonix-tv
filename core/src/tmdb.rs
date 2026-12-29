@@ -7,6 +7,11 @@ use serde_json::{json, Map, Value};
 const API: &str = "https://api.themoviedb.org/3";
 pub const IMG: &str = "https://image.tmdb.org/t/p/";
 pub const REGION: &str = "RS";
+/// tmdb's watch providers
+pub const NETFLIX: i64 = 8;
+pub const MAX: i64 = 1899;
+pub const DISNEY: i64 = 337;
+pub const APPLE: i64 = 350;
 const LANG: &str = "en-US";
 
 // ttl, seconds
@@ -202,12 +207,13 @@ pub async fn top_rated(kind: &str, page: u32) -> Result<Value> {
     Ok(results(kind, &v))
 }
 
-/// discover with optional watch providers and genre
-pub async fn discover(kind: &str, providers: &[i64], genre: Option<i64>, page: u32) -> Result<Value> {
+/// discover with an optional watch provider and genre
+pub async fn discover(kind: &str, provider: Option<i64>, genre: Option<i64>, page: u32) -> Result<Value> {
     let mut q = vec![("sort_by", "popularity.desc".to_owned()), ("page", page.to_string())];
-    if !providers.is_empty() {
-        q.push(("with_watch_providers", providers.iter().map(i64::to_string).collect::<Vec<_>>().join("|")));
-        q.push(("watch_region", REGION.into()));
+    if let Some(p) = provider {
+        q.push(("with_watch_providers", p.to_string()));
+        // tmdb has no apple tv in this region
+        q.push(("watch_region", if p == APPLE { "US" } else { REGION }.into()));
     }
     if let Some(g) = genre {
         // titles people know (tmdb's popularity alone is soaps and talk shows on tv, unreleased films)

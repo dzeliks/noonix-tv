@@ -4801,6 +4801,18 @@ Ono što ne valja sređuje se automatski.</translation>
             <source>Disney+ Movies</source>
             <translation>Disney+ filmovi</translation>
         </message>
+        <message>
+            <source>Apple TV</source>
+            <translation>Apple TV</translation>
+        </message>
+        <message>
+            <source>Apple TV Shows</source>
+            <translation>Apple TV serije</translation>
+        </message>
+        <message>
+            <source>Apple TV Movies</source>
+            <translation>Apple TV filmovi</translation>
+        </message>
     </context>
     <context>
         <name>UprightBar</name>

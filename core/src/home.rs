@@ -20,6 +20,8 @@ pub fn rows() -> Value {
         { "id": "max-movie",     "title": "Max Movies",       "style": "poster", "brand": "max" },
         { "id": "disney-tv",     "title": "Disney+ Shows",    "style": "poster", "brand": "disney" },
         { "id": "disney-movie",  "title": "Disney+ Movies",   "style": "poster", "brand": "disney" },
+        { "id": "apple-tv",      "title": "Apple TV Shows",   "style": "poster", "brand": "apple" },
+        { "id": "apple-movie",   "title": "Apple TV Movies",  "style": "poster", "brand": "apple" },
         { "id": "popular-tv",    "title": "Popular TV Shows", "style": "poster" },
         { "id": "popular-movie", "title": "Popular Movies",   "style": "poster" },
     ])
@@ -33,6 +35,7 @@ pub fn movie_rows() -> Value {
         { "id": "netflix-movie",     "title": "Netflix",              "style": "poster", "brand": "netflix" },
         { "id": "max-movie",         "title": "Max",                  "style": "poster", "brand": "max" },
         { "id": "disney-movie",      "title": "Disney+",              "style": "poster", "brand": "disney" },
+        { "id": "apple-movie",       "title": "Apple TV",             "style": "poster", "brand": "apple" },
         { "id": "genre-movie-28",    "title": "Action",               "style": "poster" },
         { "id": "genre-movie-35",    "title": "Comedy",               "style": "poster" },
         { "id": "genre-movie-18",    "title": "Drama",                "style": "poster" },
@@ -56,6 +59,7 @@ pub fn show_rows() -> Value {
         { "id": "netflix-tv",        "title": "Netflix",              "style": "poster", "brand": "netflix" },
         { "id": "max-tv",            "title": "Max",                  "style": "poster", "brand": "max" },
         { "id": "disney-tv",         "title": "Disney+",              "style": "poster", "brand": "disney" },
+        { "id": "apple-tv",          "title": "Apple TV",             "style": "poster", "brand": "apple" },
         { "id": "genre-tv-18",       "title": "Drama",                "style": "poster" },
         { "id": "genre-tv-35",       "title": "Comedy",               "style": "poster" },
         { "id": "genre-tv-80",       "title": "Crime",                "style": "poster" },
@@ -97,19 +101,19 @@ pub async fn row(profile: i64, id: &str, page: u32) -> Result<Value> {
                 ["popular", k] => tmdb::popular(kind(k), page).await?,
                 ["trending", k] => tmdb::trending(kind(k), page).await?,
                 ["toprated", k] => tmdb::top_rated(kind(k), page).await?,
-                // tmdb watch providers: 8 netflix, 1899 max, 337 disney+
-                ["netflix", k] => tmdb::discover(kind(k), &[8], None, page).await?,
-                ["max", k] => tmdb::discover(kind(k), &[1899], None, page).await?,
-                ["disney", k] => tmdb::discover(kind(k), &[337], None, page).await?,
-                ["genre", k, g] => tmdb::discover(kind(k), &[], g.parse().ok(), page).await?,
+                ["netflix", k] => tmdb::discover(kind(k), Some(tmdb::NETFLIX), None, page).await?,
+                ["max", k] => tmdb::discover(kind(k), Some(tmdb::MAX), None, page).await?,
+                ["disney", k] => tmdb::discover(kind(k), Some(tmdb::DISNEY), None, page).await?,
+                ["apple", k] => tmdb::discover(kind(k), Some(tmdb::APPLE), None, page).await?,
+                ["genre", k, g] => tmdb::discover(kind(k), None, g.parse().ok(), page).await?,
                 _ => bail!("unknown row {id}"),
             }
         }
     })
 }
 
-/// the big picture's own titles while nothing is picked: what's popular and trending in a new order every
-/// time. home mixes films and shows, the other two pages keep to their kind
+/// the big picture's own titles while nothing is picked: what's trending, popular and on each service in a new
+/// order every time. home mixes films and shows, the other two pages keep to their kind
 pub async fn mix(page: &str) -> Result<Value> {
     let kinds: &[&str] = match page {
         "movies" => &["movie"],
@@ -117,8 +121,12 @@ pub async fn mix(page: &str) -> Result<Value> {
         _ => &["show", "movie"],
     };
     let lists = futures::future::join_all(kinds.iter().map(|k| async move {
-        let (t, a, b, c, d) = tokio::join!(tmdb::trending(k, 1), tmdb::popular(k, 1), tmdb::popular(k, 2), tmdb::popular(k, 3), tmdb::popular(k, 4));
-        [t, a, b, c, d]
+        let on = |service| tmdb::discover(k, Some(service), None, 1);
+        let (t, p, q, n, m, d, a) = tokio::join!(
+            tmdb::trending(k, 1), tmdb::popular(k, 1), tmdb::popular(k, 2),
+            on(tmdb::NETFLIX), on(tmdb::MAX), on(tmdb::DISNEY), on(tmdb::APPLE)
+        );
+        [t, p, q, n, m, d, a]
     }))
     .await;
     let mut mixed = Vec::new();
@@ -135,14 +143,16 @@ pub async fn mix(page: &str) -> Result<Value> {
 }
 
 /// a title once, with a wide picture and a story, that enough people know (tmdb's popular lists hold plenty
-/// nobody has heard of); no talk shows, news or soaps
+/// nobody has heard of; a new one has few votes yet); no talk shows, news or soaps
 fn worth_showing(list: Vec<Value>) -> Vec<Value> {
     let mut seen = std::collections::HashSet::new();
+    let new = i64::from(chrono::Datelike::year(&chrono::Utc::now())) - 1;
     list.into_iter()
         .filter(|v| {
             let text = |k: &str| v.get(k).and_then(Value::as_str).is_some_and(|s| !s.is_empty());
             let daily = v.get("genres").and_then(Value::as_array).is_some_and(|g| g.iter().any(|g| matches!(g.as_str(), Some("Talk" | "News" | "Soap"))));
-            let known = v.get("votes").and_then(Value::as_i64).unwrap_or(0) >= 100;
+            let num = |k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
+            let known = num("votes") >= if num("year") >= new { 100 } else { 1000 };
             known && text("backdrop") && text("overview") && !daily && v.get("id").and_then(Value::as_i64).is_some_and(|id| seen.insert(id))
         })
         .collect()
@@ -543,9 +553,12 @@ mod tests {
 
     #[test]
     fn the_mix_keeps_good_pictures_and_takes_turns() {
-        let v = |id: i64, back: &str, genre: &str| json!({"id": id, "backdrop": back, "overview": "x", "genres": [genre], "votes": 500});
+        let v = |id: i64, back: &str, genre: &str| json!({"id": id, "backdrop": back, "overview": "x", "genres": [genre], "votes": 1500, "year": 2011});
         let shows = worth_showing(vec![v(1, "a", "Drama"), v(1, "a", "Drama"), v(2, "", "Drama"), v(3, "a", "Talk"), v(4, "a", "Crime")]);
         assert_eq!(shows.len(), 2);
+        let year = chrono::Datelike::year(&chrono::Utc::now());
+        let few = |year: i32| json!({"id": 9, "backdrop": "a", "overview": "x", "votes": 130, "year": year});
+        assert_eq!((worth_showing(vec![few(1970)]).len(), worth_showing(vec![few(year)]).len()), (0, 1));
         let mut films = vec![v(5, "a", "War"), v(6, "a", "War"), v(7, "a", "War")];
         shuffle(&mut films);
         assert_eq!(films.len(), 3);

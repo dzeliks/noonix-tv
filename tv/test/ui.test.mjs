@@ -102,8 +102,9 @@ test("the settings search: any case, no accents, every word", function () {
 })
 
 test("the hero's own titles: known ones with a picture, once each, the kinds in turns", function () {
-    const v = (id, more) => ({ ...show, id, overview: "x", backdrop: "b", votes: 500, genres: ["Drama"], ...more })
-    const good = worthShowing([v(1), v(1), v(2, { backdrop: null }), v(3, { genres: ["Talk"] }), v(4, { votes: 20 }), v(5)])
-    assert.deepEqual(good.map((x) => x.id), [1, 5])
+    const v = (id, more) => ({ ...show, id, overview: "x", backdrop: "b", votes: 1500, genres: ["Drama"], ...more })
+    const good = worthShowing([v(1), v(1), v(2, { backdrop: null }), v(3, { genres: ["Talk"] }), v(4, { votes: 130 }), v(5),
+        v(6, { votes: 130, year: new Date().getFullYear() })])
+    assert.deepEqual(good.map((x) => x.id), [1, 5, 6])
     assert.deepEqual(takeTurns([[1, 2], [7, 8, 9]]), [1, 7, 2, 8, 9])
 })
