@@ -327,7 +327,7 @@ struct SourcesView: View {
     private func chips(pad: CGFloat) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: 10 * e) {
+                HStack(spacing: 14 * e) {
                     if model.addons.isEmpty {
                         ForEach([92, 150, 128], id: \.self) { w in Capsule().fill(Theme.skeleton).frame(width: w * e, height: 48 * e).skeletonWait() }
                     }

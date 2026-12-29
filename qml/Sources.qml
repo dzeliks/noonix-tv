@@ -488,7 +488,7 @@ FocusScope {
             orientation: ListView.Horizontal
             clip: true
             leftMargin: body.pad; rightMargin: body.pad
-            spacing: 10 * sheet.e
+            spacing: 14 * sheet.e
             boundsBehavior: Flickable.StopAtBounds
             keyNavigationEnabled: false
             model: sheet.tabs.length

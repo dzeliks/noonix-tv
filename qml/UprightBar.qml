@@ -292,7 +292,7 @@ Item {
                 anchors.centerIn: parent
                 width: 24 * bar.pt; height: width
                 name: "search"; weight: bar.page === "search" ? 2.4 : 2
-                color: bar.page === "search" ? Theme.fg : Theme.fg2
+                color: bar.page === "search" ? Theme.accent : Theme.fg2
             }
             Pointer { okKey: false; takesFocus: false; tick: "select"; onTapped: bar.chosen("search") }
         }
