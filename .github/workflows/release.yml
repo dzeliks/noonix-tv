@@ -488,7 +488,7 @@ jobs:
     if: ${{ !cancelled() && needs.publish.result == 'success' && github.ref_type == 'tag' }}
     uses: ./.github/workflows/altstore.yml
 
-  # the readme's download buttons go to the files themselves, whose names hold the version: a commit on main after
+  # DOWNLOAD.md's buttons go to the files themselves, whose names hold the version: a commit on main after
   # each release. until then they download the release before it. the same for lg's homebrew channel (tv/hb.json)
   readme:
     needs: [publish]
@@ -509,7 +509,7 @@ jobs:
             tools/readme-links.sh
             for f in "$RUNNER_TEMP"/ipk/*.ipk; do [ ! -f "$f" ] || python3 installer/homebrew.py "$f"; done
             if git diff --quiet; then echo "nothing to change"; exit 0; fi
-            git commit -qam "readme: downloads of ${GITHUB_REF_NAME#v}"
+            git commit -qam "downloads of ${GITHUB_REF_NAME#v}"
             git push -q origin HEAD:main && exit 0
             git fetch -q origin main && git reset -q --hard origin/main
           done

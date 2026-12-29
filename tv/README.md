@@ -112,7 +112,7 @@ Releases get both packages from the `tv` job in `.github/workflows/release.yml`.
 
 ## Install
 
-The easy way is the [Noonix TV Installer](../README.md#lg-and-samsung-tvs-preview) (`installer/`): Windows, macOS,
+The easy way is the [Noonix TV Installer](../DOWNLOAD.md#lg-and-samsung-tvs-preview) (`installer/`): Windows, macOS,
 Linux, or a phone's terminal.
 
 ### Step by step
@@ -141,7 +141,7 @@ Samsung:
 
 **2. Start the installer**
 
-On a computer, [download it and open it](../README.md#lg-and-samsung-tvs-preview).
+On a computer, [download it and open it](../DOWNLOAD.md#lg-and-samsung-tvs-preview).
 
 On a phone, install [a-Shell mini](https://apps.apple.com/app/a-shell-mini/id1543537943) (iPhone, iPad) or
 [Termux](https://termux.dev) (Android), paste this line there and press Enter:
