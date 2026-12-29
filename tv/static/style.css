@@ -352,7 +352,7 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
     background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
 }
 .details .oback .ico, .details .oback svg { display: block; }
-body.web .details .oback { display: none; }
+.browser .details .oback { display: none; }
 
 /* ---- search (qml Search): the results left of the column with what's typed, the suggestions and the keyboard */
 .searchpage, .librarypage, .settingspage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
