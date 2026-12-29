@@ -10,10 +10,11 @@
 @font-face { font-family: "Inter Static"; font-weight: 500; src: url("fonts/Inter-500.woff2") format("woff2"); }
 @font-face { font-family: "Inter Static"; font-weight: 600; src: url("fonts/Inter-600.woff2") format("woff2"); }
 @font-face { font-family: "Inter Static"; font-weight: 700; src: url("fonts/Inter-700.woff2") format("woff2"); }
-/* the theme's own (ui/theme.ts sets them, these are the first one's) */
+/* the theme's own (ui/theme.ts sets them; tools/themes.py writes the first one's here) */
 :root {
-    --wall: linear-gradient(to bottom, #1b1630, #050508); --deep: #120f21; --deep-rgb: 18,15,33; --card: #2b2838;
-    --accent: #cfbef6; --soft: #f0ebfd; --fill: #9b87c5;
+    --wall: linear-gradient(to bottom, rgba(22,5,19,0), rgba(22,5,19,0.82)), linear-gradient(135deg, #76254c 8%, #3a143d 92%);
+    --deep: #160513; --deep-rgb: 22,5,19; --card: #2e1f2c;
+    --accent: #f3b4cc; --soft: #fde8ef; --fill: #c07c97;
 }
 html, body {
     margin: 0;

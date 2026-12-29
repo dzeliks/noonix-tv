@@ -35,7 +35,7 @@ def icons():
     """id, plate, plate at night, kitty"""
     ts = T.load()
     out = [("noonix", PINK, PINK, "kitty"), ("white", WHITE, WHITE, "kitty_pink")]
-    out += [(t["id"], t["icon"], t["icon"], "kitty") for t in ts]
+    out += [(t["id"], t["icon"], t["icon"], "kitty") for t in ts if t["id"] != "noonix"]
     return out + [("dyn_" + t["id"], t["icon"], DARK, "kitty") for t in ts]
 
 

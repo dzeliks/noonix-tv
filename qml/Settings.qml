@@ -526,7 +526,7 @@ FocusScope {
                 out = out.concat(tiles([{ act: "icon:", label: "Noonix", plate: Theme.brandPlate, on: ic === "" },
                                         { act: "icon:dynamic", label: qsTr("Dynamic"), plate: Theme.look.icon, night: true, on: ic === "dynamic" },
                                         { act: "icon:white", label: qsTr("White"), plate: ["#ffffff", "#fafafc", "#ececf1"], pink: true, on: ic === "white" }]
-                    .concat(Theme.themes.map(function (t) { return { act: "icon:" + t.id, label: themeName(t), plate: t.icon, on: ic === t.id } })), up ? 3 : 6))
+                    .concat(Theme.themes.filter(function (t) { return t.id !== "noonix" }).map(function (t) { return { act: "icon:" + t.id, label: themeName(t), plate: t.icon, on: ic === t.id } })), up ? 3 : 6))
                 out.push({ label: qsTr("Dynamic"), detail: qsTr("Goes with your theme, and turns dark when this device is in dark mode"), checkable: false })
             }
             out.push({ header: true, label: qsTr("Home") })

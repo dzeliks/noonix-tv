@@ -248,11 +248,11 @@ fn page(code: &str, w: &Words, sent: bool) -> String {
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
          <meta name=\"referrer\" content=\"no-referrer\"><title>Noonix TV</title><style>\
-         body{{font:18px system-ui,sans-serif;background:#120f21;color:#fff;margin:0;padding:28px 22px}}\
+         body{{font:18px system-ui,sans-serif;background:#160513;color:#fff;margin:0;padding:28px 22px}}\
          h1{{font-size:22px;font-weight:600;margin:0 0 18px}}\
-         input{{width:100%;box-sizing:border-box;font-size:20px;padding:14px 18px;border-radius:16px;border:1px solid #4a4466;background:#1e1a33;color:#fff}}\
-         button{{margin-top:14px;width:100%;font-size:19px;font-weight:600;padding:15px;border:0;border-radius:16px;background:#A56BFF;color:#fff}}\
-         p{{color:#a9a3c2;font-size:14px;line-height:1.4}}</style></head><body>{body}</body></html>"
+         input{{width:100%;box-sizing:border-box;font-size:20px;padding:14px 18px;border-radius:16px;border:1px solid #5b3350;background:#2a1024;color:#fff}}\
+         button{{margin-top:14px;width:100%;font-size:19px;font-weight:600;padding:15px;border:0;border-radius:16px;background:#f3b5cf;color:#1c1c1e}}\
+         p{{color:#bfa6b6;font-size:14px;line-height:1.4}}</style></head><body>{body}</body></html>"
     )
 }
 

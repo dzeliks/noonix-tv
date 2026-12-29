@@ -4,6 +4,7 @@ export interface Theme {
     top: string, deep: string, wideTop: string, wideEnd: string, accent: string, soft: string, fill: string
 }
 export const themes: Theme[] = [
+    {"id": "noonix", "name": "Noonix", "sr": "Noonix", "two": true, "c1": "#76254c", "c2": "#3a143d", "angle": 135, "top": "#56173a", "deep": "#160513", "wideTop": "#56173a", "wideEnd": "#160513", "accent": "#f3b4cc", "soft": "#fde8ef", "fill": "#c07c97"},
     {"id": "dusk", "name": "Dusk", "sr": "Sumrak", "two": false, "c1": "#1f1938", "c2": "#1f1938", "angle": 180, "top": "#1f1938", "deep": "#120f21", "wideTop": "#1b1630", "wideEnd": "#050508", "accent": "#cfbef6", "soft": "#f0ebfd", "fill": "#9b87c5"},
     {"id": "midnight", "name": "Midnight", "sr": "Ponoć", "two": false, "c1": "#14263f", "c2": "#14263f", "angle": 180, "top": "#14263f", "deep": "#0b1424", "wideTop": "#112036", "wideEnd": "#03060a", "accent": "#a5cdfb", "soft": "#e3f0ff", "fill": "#6a97cb"},
     {"id": "lagoon", "name": "Lagoon", "sr": "Laguna", "two": false, "c1": "#0e2e34", "c2": "#0e2e34", "angle": 180, "top": "#0e2e34", "deep": "#08191d", "wideTop": "#0c272d", "wideEnd": "#020708", "accent": "#8ddacf", "soft": "#def4f0", "fill": "#45a69b"},

@@ -1,6 +1,7 @@
 // made by tools/themes.py from themes/themes.json
 extension Look {
     static let all: [Look] = [
+        .init(id: "noonix", name: "Noonix", sr: "Noonix", two: true, angle: 135, c1: 0x76254c, c2: 0x3a143d, top: 0x56173a, deep: 0x160513, wideTop: 0x56173a, wideEnd: 0x160513, accent: 0xf3b4cc, soft: 0xfde8ef, fill: 0xc07c97, icon: [0xff9bcf, 0xf0559f, 0xb8246e]),
         .init(id: "dusk", name: "Dusk", sr: "Sumrak", two: false, angle: 180, c1: 0x1f1938, c2: 0x1f1938, top: 0x1f1938, deep: 0x120f21, wideTop: 0x1b1630, wideEnd: 0x050508, accent: 0xcfbef6, soft: 0xf0ebfd, fill: 0x9b87c5, icon: [0xc7adfe, 0xa161ff, 0x6b27bb]),
         .init(id: "midnight", name: "Midnight", sr: "Ponoć", two: false, angle: 180, c1: 0x14263f, c2: 0x14263f, top: 0x14263f, deep: 0x0b1424, wideTop: 0x112036, wideEnd: 0x03060a, accent: 0xa5cdfb, soft: 0xe3f0ff, fill: 0x6a97cb, icon: [0x8ec2fe, 0x338eeb, 0x0558a1]),
         .init(id: "lagoon", name: "Lagoon", sr: "Laguna", two: false, angle: 180, c1: 0x0e2e34, c2: 0x0e2e34, top: 0x0e2e34, deep: 0x08191d, wideTop: 0x0c272d, wideEnd: 0x020708, accent: 0x8ddacf, soft: 0xdef4f0, fill: 0x45a69b, icon: [0x71d2c5, 0x12a195, 0x0c665e]),

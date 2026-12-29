@@ -465,7 +465,7 @@ final class SettingsModel {
                 out += Self.tiles([.init(act: "icon:", label: "Noonix", on: ic.isEmpty, plate: AppIcon.brand),
                                    .init(act: "icon:dynamic", label: L("Dynamic"), on: ic == "dynamic", plate: Look.now.icon, night: true),
                                    .init(act: "icon:white", label: L("White"), on: ic == "white", plate: AppIcon.white, pink: true)]
-                    + Look.all.map { .init(act: "icon:" + $0.id, label: $0.title, on: ic == $0.id, plate: $0.icon) }, app.upright && Platform.phone ? 3 : app.size.height > app.size.width ? 5 : 6, L("App icon"))
+                    + Look.all.filter { $0.id != "noonix" }.map { .init(act: "icon:" + $0.id, label: $0.title, on: ic == $0.id, plate: $0.icon) }, app.upright && Platform.phone ? 3 : app.size.height > app.size.width ? 5 : 6, L("App icon"))
                 out.append(Line(label: L("Dynamic"), detail: L("Goes with your theme, and turns dark when this device is in dark mode")))
             }
             out.append(Line(label: L("Home"), header: true))

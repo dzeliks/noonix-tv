@@ -3,9 +3,9 @@
 tells whether they're up to date. the first theme is the default (and what an unknown id falls back to).
 
 a theme: top and deep (the backdrop, top to bottom), the accent's hue (a full colour: the app icon wears it,
-the apps get pastels of it), and for a gradient its two hues with the css angle. they fail here when text on
-them wouldn't read."""
-import json, math, sys
+the apps get pastels of it), and for a gradient its two hues with the css angle. noonix wears the app's own
+icon, the others get one in their hues. they fail here when text on them wouldn't read."""
+import json, math, re, sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
@@ -96,7 +96,7 @@ def load():
                     bad.append(f"{t['id']}: {what} on {ground} is {k:.2f}, under {least}")
         if contrast(INK, accent) < 7:
             bad.append(f"{t['id']}: the ink doesn't read on its accent")
-        r["icon"] = plate(dict(r, accent=t["accent"]))
+        r["icon"] = t.get("icon") or plate(dict(r, accent=t["accent"]))
         out.append(r)
     ids = [t["id"] for t in out]
     if len(set(ids)) != len(ids):
@@ -150,9 +150,19 @@ export const themes: Theme[] = [
 """
 
 
+def css(t):
+    """style.css with the default's colours: what's there before ui/theme.ts has run"""
+    d = rgb(t["deep"])
+    wall = (f"linear-gradient(to bottom, rgba({','.join(map(str, d))},0), rgba({','.join(map(str, d))},0.82)), linear-gradient({t['angle']}deg, {t['c1']} 8%, {t['c2']} 92%)"
+            if t["two"] else f"linear-gradient(to bottom, {t['wideTop']}, {t['wideEnd']})")
+    block = (f":root {{\n    --wall: {wall};\n    --deep: {t['deep']}; --deep-rgb: {','.join(map(str, d))}; --card: {hexa(mix(d, WHITE, .105))};\n"
+             f"    --accent: {t['accent']}; --soft: {t['soft']}; --fill: {t['fill']};\n}}")
+    return re.sub(r":root \{.*?\n\}", lambda _: block, (root / "tv/static/style.css").read_text(), count=1, flags=re.S)
+
+
 def main():
     ts, stale = load(), []
-    for path, text in (("qml/Themes.js", qml(ts)), ("mac/Sources/NoonixTV/Themes.swift", swift(ts)), ("tv/src/data/themes.ts", ts_(ts))):
+    for path, text in (("tv/static/style.css", css(ts[0])), ("qml/Themes.js", qml(ts)), ("mac/Sources/NoonixTV/Themes.swift", swift(ts)), ("tv/src/data/themes.ts", ts_(ts))):
         p = root / path
         if p.is_file() and p.read_text() == text:
             continue
