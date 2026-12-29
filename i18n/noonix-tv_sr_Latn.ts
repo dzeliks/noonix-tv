@@ -524,6 +524,13 @@
         </message>
     </context>
     <context>
+        <name>Home</name>
+        <message>
+            <source>Details</source>
+            <translation>Detalji</translation>
+        </message>
+    </context>
+    <context>
         <name>Hero</name>
         <message>
             <source>Starring %1</source>

@@ -18,18 +18,18 @@ FocusScope {
     function settle() { shownItem = current; Qt.callLater(preloadAround) }
     onCurrentChanged: if (wheel.running) settleLater.restart(); else settle()
     Timer { id: settleLater; interval: 160; onTriggered: if (wheel.running) restart(); else home.settle() }
-    // ---- nothing selected (the mouse on no card, no tile tapped): the hero goes through popular titles by
-    // itself. a remote, a pad or a keyboard always has something selected
+    // ---- nothing selected (the mouse on no card, no tile tapped, the keys up on the hero's button): the hero
+    // goes through popular titles by itself
     property var mix: []
     property bool mixKnown: false
     property int mixAt: 0
     property var mixItem: null
     property var picked: null            // a finger's: { row, key, item }
-    readonly property bool idle: Input.pointing && menuItem === null && (Theme.touch ? picked === null : win.pointedCard === null)
+    readonly property bool idle: menuItem === null && (!Input.pointing ? infoButton.activeFocus : Theme.touch ? picked === null : win.pointedCard === null)
     property bool roaming: false
     readonly property var heroItem: roaming && !(mixKnown && !mix.length) ? mixItem : Theme.touch && picked ? picked.item : shownItem
-    onIdleChanged: if (!idle) { roamSoon.stop(); roaming = false } else if (Theme.touch) roam(); else roamSoon.restart()
-    // from one card to the next is no pause
+    onIdleChanged: if (!idle) { roamSoon.stop(); if (!infoButton.opening) roaming = false } else if (Theme.touch) roam(); else roamSoon.restart()
+    // from one card to the next, or past the button to the bar, is no pause
     Timer { id: roamSoon; interval: 1200; onTriggered: home.roam() }
     function roam() { if (roaming) return; roaming = true; if (mixItem) goMix(mixAt + 1) }
     function loadMix() {
@@ -40,9 +40,12 @@ FocusScope {
             home.goMix(0)
         })
     }
-    function goMix(i) {
+    // by hand (left and right on the button) it's there at once
+    property bool byHand: false
+    function goMix(i, hand) {
         if (!mix.length) return
-        mixAt = i % mix.length
+        byHand = hand === true
+        mixAt = (i + mix.length) % mix.length
         mixItem = started(mix[mixAt]) || mix[mixAt]
         roamT = 0; roamWait = 0
         prefetch(mixItem)
@@ -61,9 +64,14 @@ FocusScope {
         return r ? cache[r].filter(function (x) { return win.itemKey(x) === k })[0] : null
     }
     function spotOf(it) { return it ? [it.kind, it.id, it.show, it.season, it.episode].join(":") : "" }
+    // what's being read: a press just after it changed by itself still means the one before
+    function onScreen() {
+        if (!roaming || byHand) return heroItem
+        return hero.before && Date.now() - hero.since < 500 ? hero.before : hero.cur
+    }
     // the page's big picture tapped or clicked
     function openHero() {
-        var it = hero.cur
+        var it = onScreen()
         if (!it) return
         var s = started(it)
         if (s) play(s); else open(it)
@@ -74,7 +82,7 @@ FocusScope {
     property real roamT: 0
     property int roamWait: 0
     property double roamAt: 0
-    readonly property bool roamRuns: roaming && mix.length > 1 && visible && !up && !scrolled && win.pageClear && Qt.application.state === Qt.ApplicationActive
+    readonly property bool roamRuns: roaming && mix.length > 1 && visible && !up && !scrolled && !(Theme.mouse && infoButton.lit) && win.pageClear && Qt.application.state === Qt.ApplicationActive
     onRoamRunsChanged: roamAt = Date.now()
     Timer {
         interval: 50; repeat: true; running: home.roamRuns
@@ -370,7 +378,8 @@ FocusScope {
         id: hero
         anchors.fill: parent
         item: home.heroItem
-        slow: home.roaming
+        slow: home.roaming && !home.byHand
+        foot: infoButton.height + (Theme.short ? 14 : 22) * home.u
         known: home.details
         knownVersion: home.detailsVersion
         band: Math.max(height * 0.475, rows.height)
@@ -385,10 +394,50 @@ FocusScope {
         visible: !home.scrolled && Input.pointing && hero.cur !== null
         Pointer { okKey: false; takesFocus: false; sinks: false; tick: "soft"; onTapped: home.openHero() }
     }
+    // the shown title's page. the keys stop here on the way from the top row to the bar (from the bar down
+    // they go straight to the rows): left and right turn the titles over by hand
+    GlassButton {
+        id: infoButton
+        anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: rows.top; bottomMargin: (Theme.short ? 10 : 24) * home.u }
+        height: (Theme.short ? 50 : 56) * home.u
+        u: home.u * 0.8
+        icon: "info"
+        text: qsTr("Details")
+        pointerFocus: false
+        readonly property bool here: hero.cur !== null && !home.scrolled && home.topRow === 0
+        opacity: here ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+        // back from that page lands here again, on the same title
+        property bool opening: false
+        onClicked: {
+            var it = home.onScreen()
+            if (!it) return
+            opening = activeFocus
+            home.open(it)
+        }
+        function landed() { opening = false; if (!home.idle) home.roaming = false }
+        Keys.onUpPressed: { rows.focus = true; home.upFromTop() }
+        Keys.onDownPressed: rows.forceActiveFocus()
+        Keys.onLeftPressed: step(-1)
+        Keys.onRightPressed: step(1)
+        function step(d) {
+            if (!home.mix.length) return
+            var on = home.roaming
+            roamSoon.stop()
+            home.roaming = true
+            home.goMix(on ? home.mixAt + d : home.mixAt, true)
+        }
+        // the page left any other way (back, a tab): the rows have the focus when it's back
+        onActiveFocusChanged: {
+            if (activeFocus) Qt.callLater(landed)
+            else if (!opening && !home.activeFocus && home.visible) rows.focus = true
+        }
+    }
     // when the next one comes
     Rectangle {
         id: roamLine
-        anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: rows.top; bottomMargin: (Theme.short ? 4 : 14) * home.u }
+        anchors { right: infoButton.left; rightMargin: 22 * home.u; verticalCenter: infoButton.verticalCenter }
         width: 132 * home.u; height: Math.max(3, 5 * home.u); radius: height / 2
         color: Qt.rgba(1, 1, 1, 0.24)
         opacity: home.roaming && home.mix.length > 1 && !home.scrolled ? 1 : 0
@@ -442,7 +491,11 @@ FocusScope {
         // a finger takes the page like the wheel does, the hero goes with it
         onMovementStarted: home.fingerDown()
         onMovementEnded: home.fingerUp()
-        Keys.onUpPressed: function (e) { if (currentIndex === 0) home.upFromTop(); else decrementCurrentIndex() }
+        Keys.onUpPressed: function (e) {
+            if (currentIndex > 0) decrementCurrentIndex()
+            else if (infoButton.here) infoButton.forceActiveFocus()
+            else home.upFromTop()
+        }
         delegate: MediaRow {
             id: homeRow
             required property var modelData

@@ -10,6 +10,8 @@ Item {
     property int knownVersion: 0
     // nobody is choosing: one title goes over into the next slowly
     property bool slow: false
+    // room kept under the story (home's line and button)
+    property real foot: 0
     readonly property real u: Theme.u
     // grid units between the top bar (with air under it) and the info's bottom: a short screen
     // gets a smaller logo and fewer lines of story instead of text running into the bar
@@ -34,6 +36,9 @@ Item {
     property var cur: null
     property var curDetails: null
     property string curKey: ""
+    // the title before this one, and since when this one reads
+    property var before: null
+    property double since: 0
     function keyOf(it) { return !it ? "" : (it.kind === "movie" ? "movie:" + it.id : "show:" + (it.kind === "episode" ? it.show : it.id)) }
     onItemChanged: {
         if (!cur || !item) { swapIn(); return }
@@ -42,6 +47,8 @@ Item {
     }
     onDetailsChanged: if (details && key === curKey) curDetails = details
     function swapIn() {
+        before = cur
+        since = Date.now()
         cur = item
         curKey = keyOf(item)
         curDetails = details && key === curKey ? details : (known[curKey] || null)
@@ -166,7 +173,7 @@ Item {
     FontMetrics { id: smallFm; font: castText.font }
     readonly property real storyStep: storyFm.height * overviewText.lineHeight
     readonly property real smallH: smallFm.height + story.spacing
-    readonly property real storyRoom: (room - 16) * u
+    readonly property real storyRoom: (room - 16) * u - foot
     readonly property bool storyExtras: storyRoom - (cast ? smallH : 0) - (facts ? smallH : 0) >= 2 * storyStep
     readonly property int storyLines: Math.max(0, Math.min(7, Math.floor((storyRoom - (storyExtras ? (cast ? smallH : 0) + (facts ? smallH : 0) : 0)) / storyStep)))
 
@@ -235,7 +242,7 @@ Item {
     }
     Column {
         id: story
-        anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: parent.bottom; bottomMargin: hero.infoBottom }
+        anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: parent.bottom; bottomMargin: hero.infoBottom + hero.foot }
         width: hero.col
         spacing: 14 * hero.u
         opacity: hero.cur && hero.overview && hero.storyLines > 0 ? hero.textOpacity : 0
