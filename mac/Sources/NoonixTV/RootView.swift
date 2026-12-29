@@ -371,8 +371,8 @@ struct TopNav: View {
             pill(u)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillW = $0 }
                 // a controller's shoulder buttons go through the tabs
-                .overlay(alignment: .leading) { if shoulders { KeyHint(key: "RW", label: "", u: u * 0.9).fixedSize().alignmentGuide(.leading) { $0.width + 20 * u } } }
-                .overlay(alignment: .trailing) { if shoulders { KeyHint(key: "FF", label: "", u: u * 0.9).fixedSize().alignmentGuide(.trailing) { _ in -20 * u } } }
+                .overlay(alignment: .leading) { if shoulders { KeyHint(key: "RW", label: "", u: u * 0.9).fixedSize().frame(width: 0, alignment: .trailing).offset(x: -20 * u) } }
+                .overlay(alignment: .trailing) { if shoulders { KeyHint(key: "FF", label: "", u: u * 0.9).fixedSize().frame(width: 0, alignment: .leading).offset(x: 20 * u) } }
                 .scaleEffect(fit.scale, anchor: .top)
                 .offset(x: fit.shift)
                 .padding(.top, top)
