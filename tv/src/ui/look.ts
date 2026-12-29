@@ -15,7 +15,7 @@ export function apply(): void {
     // drawing those copies is main thread work an old tv feels; the panels are plain tinted glass then
     const copies = !blur && !lowMemory
     frost.enable(copies)
-    root.className = [platform.os, lowMemory ? "low" : "", blur ? "blur" : copies ? "frost" : "flat"].filter(function (c) { return !!c }).join(" ")
+    root.className = [platform.os, lowMemory ? "low" : "", blur ? "blur" : copies ? "frost" : "flat", platform.chrome && platform.chrome < 62 ? "static" : ""].filter(function (c) { return !!c }).join(" ")
 }
 
 function cssSupports(prop: string, value: string): boolean {
@@ -23,7 +23,8 @@ function cssSupports(prop: string, value: string): boolean {
     return !!(css && css.supports && css.supports(prop, value))
 }
 
-/** the size of a poster or backdrop to ask tmdb for: the ui is a 1080p page */
+/** the size of a poster or backdrop to ask tmdb for: the ui is a 1080p page. covers stay sharp in low memory
+ *  mode too: only the ones in view are kept */
 export function poster(url: string | null): string | null {
     return url ? url.replace(/\/t\/p\/w\d+\//, "/t/p/w342/") : null
 }
@@ -34,5 +35,5 @@ export function backdrop(url: string | null): string | null {
 
 /** an episode still for a 400 wide card */
 export function still(url: string | null): string | null {
-    return url ? url.replace(/\/t\/p\/(w\d+|original)\//, lowMemory ? "/t/p/w300/" : "/t/p/w780/") : null
+    return url ? url.replace(/\/t\/p\/(w\d+|original)\//, lowMemory ? "/t/p/w500/" : "/t/p/w780/") : null
 }

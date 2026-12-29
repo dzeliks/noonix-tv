@@ -10,7 +10,8 @@ import { textShade } from "./textshade"
 import { ident } from "./ident"
 import { metaLine, length, day } from "./meta"
 import { strip, step } from "./strip"
-import { posterKind } from "./home"
+import { posterKind } from "./cards"
+import { nextOf, titleMenu, toggleLibrary, Next } from "./titlemenu"
 import { App, PlayReq, Screen, MenuEntry } from "./app"
 import * as tmdb from "../data/tmdb"
 import * as progress from "../data/progress"
@@ -73,24 +74,24 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     const buttons = h("div.actions")
     const seasonsEl = h("div.seasons")
     const episodes = strip<tmdb.Episode>({
-        width: 400, gap: 44, cls: "wide",
+        width: 400, gap: 44, tall: 225, cls: "wide", rest: 1,
         art: function (e) { return look.still(e.still) },
         lines: function (e) {
             const sub = [e.runtime ? length(e.runtime) : "", day(e.airDate, true)].filter(function (x) { return !!x }).join("  ·  ")
             const seen = progress.watched(item.id)[e.season + ":" + e.episode]
-            return [
-                h("div.label", null, seen ? icon("check", 26) : null, e.episode + ".  " + (e.episodeTitle || tr("Episode %1", e.episode))),
-                h("div.sublabel", { text: sub }),
-            ]
+            const lines = [h("div.label", { text: e.episode + ".  " + (e.episodeTitle || tr("Episode %1", e.episode)) }), h("div.sublabel", { text: sub })]
+            return seen ? [h("div.pdone", null, icon("check", 26))].concat(lines) : lines
         },
     })
-    const episodesEl = h("div.episodes", null, episodes.track)
+    const episodesEl = h("div.episodes", null, episodes.el)
     const more = strip(posterKind)
     episodes.onSlide = more.onSlide = function () { place() }
-    const moreEl = h("div.more", null, h("div.rowtitle", { text: tr("More Like This") }), more.track)
+    const moreEl = h("div.more", null, h("div.rowtitle", { text: tr("More Like This") }), more.el)
     const body = h("div.body", null, spacer, info, buttons, seasonsEl, episodesEl, moreEl)
 
-    const el = h("div.details", null, back, h("div.shade-side"), h("div.shade-low"), body)
+    // for a pointer; the remote has its own key (the browser version its own button)
+    const oback = h("div.oback", null, icon("chevronleft", 34))
+    const el = h("div.details", null, back, h("div.shade-side"), h("div.shade-low"), body, oback)
 
     // ---- what's on it
 
@@ -155,30 +156,18 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         return f.join("  ·  ")
     }
 
-    // ---- actions: play (or resume), start over, sources, my list
+    // ---- actions: play (or resume), start over, sources, library
 
     /** a show's episode to play: the one left off, the one after the last finished, else the first */
-    let up: { season: number; episode: number; title?: string } | null = null
+    let up: Next | null = null
 
     function findUp(): void {
-        const p = progress.get("show", item.id)
         const first = details && details.seasons && details.seasons[0]
-        if (!p || p.season === undefined || p.episode === undefined) {
-            up = first ? { season: first.number, episode: 1 } : null
-            place()
-            return
-        }
-        if (!p.finished) { up = { season: p.season, episode: p.episode, title: p.episodeTitle }; place(); return }
-        const s = p.season, e = p.episode
-        tmdb.season(item.id, s).then(function (cur) {
-            const n = cur.episodes.filter(function (x) { return x.episode === e + 1 })[0]
-            if (n) return n
-            return tmdb.season(item.id, s + 1).then(function (nx) { return nx.episodes[0] || null }, function () { return null })
-        }).then(function (n: tmdb.Episode | null) {
+        nextOf(item.id, first ? first.number : undefined).then(function (n) {
             if (!alive) return
-            up = n ? { season: n.season, episode: n.episode, title: n.episodeTitle } : first ? { season: first.number, episode: 1 } : null
+            up = n
             place()
-        }, function () { /* the first episode stays */ })
+        }, function () { /* the last one stays */ })
     }
 
     /** a show not started here yet: the trailer leads (the episodes below still play) */
@@ -209,8 +198,8 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         { id: "play", icon: function () { return "play" }, show: function () { return true },
             label: function () {
                 if (trailerFirst()) return tr("Play Trailer")
-                const where = !isMovie && up ? "  S" + up.season + " E" + up.episode : ""
-                return (resumable() ? tr("Resume") : tr("Play")) + where
+                if (isMovie) return resumable() ? tr("Resume") : tr("Play")
+                return up ? (up.season === 1 && up.episode === 1 ? tr("Play") : tr("Continue")) + "  S" + up.season + " E" + up.episode : tr("Play")
             },
             run: function () {
                 // the info page's own trailer player, embedded; back comes straight here
@@ -226,8 +215,8 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         { id: "sources", icon: function () { return "list" }, show: function () { return isMovie || !!up }, label: function () { return tr("Sources") },
             run: function () { app.sources(req()) } },
         { id: "library", icon: function () { return progress.inLibrary(item.kind, item.id) ? "check" : "plus" }, show: function () { return true },
-            label: function () { return tr("My List") },
-            run: function () { app.toast(progress.toggleLibrary(details || item) ? tr("Added to My List") : tr("Removed from My List")) } },
+            label: function () { return tr("Library") },
+            run: function () { toggleLibrary(app, details || item, place) } },
         // more about it: the trailer, the whole story, the cast (ui/info.ts)
         { id: "info", icon: function () { return "info" }, show: function () { return !!details }, label: function () { return tr("Info") },
             run: function () { if (details) app.push(infoScreen(details), false) } },
@@ -260,42 +249,31 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         }
     }
 
+    /** what's watched changed: the checks, the button, the lists */
+    function again(): void {
+        if (episodes.items.length) episodes.fill(episodes.items)
+        if (more.items.length) more.fill(more.items)
+        if (!isMovie && details) findUp()
+        place()
+    }
+
     function episodeOptions(e: tmdb.Episode): void {
         const seen = progress.watched(item.id)[e.season + ":" + e.episode]
-        const entries: MenuEntry[] = [
-            { label: tr("Play"), icon: "play", run: function () { app.play(episodeReq(e)) } },
-            { label: tr("Play from the start"), icon: "restart", run: function () { app.play(episodeReq(e, 0)) } },
-            { label: tr("Sources"), icon: "list", run: function () { app.sources(episodeReq(e)) } },
-            { label: seen ? tr("Mark as unwatched") : tr("Mark as watched"), icon: seen ? "minus" : "check", run: function () {
+        const entries: MenuEntry[] = [{ label: tr("Play"), run: function () { app.play(episodeReq(e)) } }]
+        if (progress.resumeAt("show", item.id, e.season, e.episode, 1e9) > 0) {
+            entries.push({ label: tr("Play from Beginning"), run: function () { app.play(episodeReq(e, 0)) } })
+        }
+        entries.push({ label: tr("Sources"), run: function () { app.sources(episodeReq(e)) } }, {
+            label: seen ? tr("Mark as unwatched") : tr("Mark as watched"), run: function () {
                 if (seen) progress.markUnwatched(details || item, e.season, e.episode)
                 else {
                     progress.markWatched(details || item, e.season, e.episode)
                     trakt.addHistory({ kind: "show", tmdb: item.id, season: e.season, episode: e.episode })
                 }
-                episodes.fill(episodes.items)
-                findUp()
-                place()
-            } },
-        ]
-        app.menu("S" + e.season + " E" + e.episode + "  ·  " + e.episodeTitle, entries)
-    }
-
-    function titleOptions(): void {
-        const entries: MenuEntry[] = []
-        if (isMovie) {
-            entries.push({ label: tr("Mark as watched"), icon: "check", run: function () {
-                progress.markWatched(details || item)
-                trakt.addHistory({ kind: "movie", tmdb: item.id, imdb: details && details.imdb })
-                app.toast(tr("Marked as watched"))
-                place()
-            } })
-        }
-        const kept = progress.inLibrary(item.kind, item.id)
-        entries.push({ label: kept ? tr("Remove from My List") : tr("Add to My List"), icon: kept ? "minus" : "plus", run: function () {
-            app.toast(progress.toggleLibrary(details || item) ? tr("Added to My List") : tr("Removed from My List"))
-            place()
-        } })
-        app.menu(item.title, entries)
+                again()
+            },
+        })
+        app.menu("S" + e.season + " E" + e.episode + "  ·  " + (e.episodeTitle || tr("Episode %1", e.episode)), entries, undefined, episodes.box())
     }
 
     // ---- seasons and their episodes
@@ -423,8 +401,8 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
             } else if (part === "more") step(more, dir)
         } else if (a === "menu") {
             if (part === "episodes") { const e = episodes.current(); if (e) episodeOptions(e) }
-            else if (part === "more") { const it = more.current(); if (it) app.open(it) }
-            else titleOptions()
+            else if (part === "more") { const it = more.current(); if (it) titleMenu(app, it, more.box(), "", again) }
+            else titleMenu(app, details || item, undefined, "", again)
             return true
         } else if (a === "ok") {
             if (part === "actions") {
@@ -453,7 +431,8 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
     }
 
     /** the browser version: a button, a season, an episode (plays it), a title below (opens it); right click: options */
-    function point(t: HTMLElement, how: "click" | "menu"): boolean {
+    function point(t: HTMLElement, how: "click" | "menu"): boolean | "back" {
+        if (oback.contains(t)) return "back"
         let i = indexIn(t, buttonEls)
         if (i >= 0) { part = "actions"; button = i; place(); return action(how === "menu" ? "menu" : "ok") }
         i = indexIn(t, seasonEls)
@@ -466,7 +445,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
             return true
         }
         i = indexIn(t, more.cards)
-        if (i >= 0) { part = "more"; more.at = i; place(); return action("ok") }
+        if (i >= 0) { part = "more"; more.at = i; place(); return action(how === "menu" ? "menu" : "ok") }
         return false
     }
 
@@ -478,9 +457,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
         shown(): void {
             storyShade.update()
             // back from the player: what's watched and where to go on
-            if (episodes.items.length) episodes.fill(episodes.items)
-            if (!isMovie && details) findUp()
-            place()
+            again()
         },
         closed(): void { alive = false },
     }

@@ -171,9 +171,9 @@ function draw(g: Glass, fade: boolean): void {
 
 // ---- the pages' shades (style.css .shade, .details .shade-side + .shade-low)
 
-function vertical(ctx: CanvasRenderingContext2D, y0: number, y1: number, w: number, stops: [number, number][]): void {
+function vertical(ctx: CanvasRenderingContext2D, y0: number, y1: number, w: number, stops: [number, number][], rgb?: string): void {
     const g = ctx.createLinearGradient(0, y0, 0, y1)
-    stops.forEach(function (s) { g.addColorStop(s[0], "rgba(0,0,0," + s[1] + ")") })
+    stops.forEach(function (s) { g.addColorStop(s[0], "rgba(" + (rgb || "0,0,0") + "," + s[1] + ")") })
     ctx.fillStyle = g
     ctx.fillRect(0, y0, w, y1 - y0)
 }
@@ -187,7 +187,8 @@ function horizontal(ctx: CanvasRenderingContext2D, w: number, h: number, stops: 
 
 export const homeShade: Shade = function (ctx, w, h) {
     horizontal(ctx, w, h, [[0, 0.7], [0.5, 0.25], [0.75, 0]])
-    vertical(ctx, 0, h, w, [[0, 0.35], [0.22, 0], [0.4, 0], [0.62, 0.88], [0.82, 1], [1, 1]])
+    vertical(ctx, 0, h, w, [[0, 0.35], [0.22, 0], [1, 0]])
+    vertical(ctx, 0, h, w, [[0, 0], [0.36, 0], [0.6, 0.82], [0.8, 1], [1, 1]], "18,15,33")
 }
 
 export const detailsShade: Shade = function (ctx, w, h) {

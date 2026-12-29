@@ -6,10 +6,19 @@ const cachePrefix = "noonix-cache:"
 
 function now(): number { return Math.floor(Date.now() / 1000) }
 
+// parsed once per write: a row of cards asks for the same progress map dozens of times
+const parsed: { [key: string]: { raw: string; v: unknown } } = {}
+
+/** shared between callers: change it only to set() it back */
 export function get<T>(key: string, fallback: T): T {
     try {
         const raw = localStorage.getItem(prefix + key)
-        return raw === null ? fallback : JSON.parse(raw) as T
+        if (raw === null) return fallback
+        const p = parsed[key]
+        if (p && p.raw === raw) return p.v as T
+        const v = JSON.parse(raw) as T
+        parsed[key] = { raw: raw, v: v }
+        return v
     } catch (e) {
         return fallback
     }
@@ -71,6 +80,12 @@ export function cachePut(key: string, v: unknown, ttl: number): void {
     const e = { at: now(), ttl, v }
     memory[key] = e
     write(cachePrefix + key, JSON.stringify(e))
+}
+
+/** a cached answer that's no longer true */
+export function cacheDrop(key: string): void {
+    delete memory[key]
+    try { localStorage.removeItem(cachePrefix + key) } catch (e) { /* storage off */ }
 }
 
 /** lets go of a share of the cache, oldest first */

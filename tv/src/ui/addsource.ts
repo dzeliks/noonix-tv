@@ -3,7 +3,7 @@
 import { tr } from "../i18n"
 import { App, Screen } from "./app"
 import { inputScreen } from "./input"
-import { listScreen, Row } from "./settings"
+import { listScreen, Row } from "./list"
 import * as extensions from "../data/extensions"
 import * as settings from "../data/settings"
 

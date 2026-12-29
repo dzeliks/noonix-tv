@@ -45,18 +45,26 @@ export interface MenuAt {
     bottom: number
 }
 
+/** a card's place on the 1080 page: its menu opens there */
+export interface Box { x: number; y: number; w: number; h: number }
+
+/** what the home shell holds under its bar: a screen that takes the focus and gives it back */
+export interface Page extends Screen {
+    /** the focus comes in from the bar; false: nothing here to land on */
+    enter(): boolean
+    /** it went back up to the bar */
+    leave(): void
+}
+
 export interface App {
     open(it: tmdb.Item): void
-    /** a page of its own: search, library, settings */
-    page(id: string): void
     play(req: PlayReq): void
     sources(req: PlayReq): void
     /** a small list over the screen (ok held) */
-    menu(title: string, entries: MenuEntry[], at?: MenuAt): void
+    menu(title: string, entries: MenuEntry[], at?: MenuAt, card?: Box): void
     push(s: Screen, over: boolean): void
     /** closes the top screen */
     pop(): void
-    /** a short note at the bottom of the screen */
-    /** with undo: ok while it shows runs it */
+    /** a short note top right; with undo: ok held while it shows runs it */
     toast(text: string, undo?: () => void): void
 }

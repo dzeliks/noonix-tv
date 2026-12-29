@@ -12,7 +12,7 @@ export function inputScreen(title: string, hint: string, value: string, done: (t
     const shown = h("span.text")
     const field = h("div.field.wide", null, shown, h("span.caret"))
     // the search page's size: one keyboard size everywhere
-    const kb = keyboard(48, tr("done"), function (s) { set(text + s) }, function (name) {
+    const kb = keyboard(575, tr("done"), function (s) { set(text + s) }, function (name) {
         if (name === "backspace") set(text.slice(0, -1))
         else if (name === "clear") set("")
         else if (name === "enter") { close(); done(text.trim()) }

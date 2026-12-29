@@ -1,75 +1,71 @@
-// the library in settings (qml SourcesFlow's library lines and FolderPicker): folders on network shares,
+// the library's lines in settings (qml SourcesFlow) and its FolderPicker: folders on network shares,
 // a scan, and adding a share
 import { tr, trn } from "../i18n"
 import { Action } from "../keys"
 import { App, Screen } from "./app"
 import { inputScreen } from "./input"
-import { listScreen, Row } from "./settings"
+import { listScreen, Row } from "./list"
 import * as library from "../data/library"
 import * as shares from "../data/shares"
 
 const none = function () { /* nothing */ }
 
+/** the library's lines in settings; again: a scan came to its end */
+export function libraryRows(app: App, again: () => void): Row[] {
+    const on = library.on()
+    const folders = library.folders()
+    const st = library.status()
+    const rows: Row[] = [{
+        label: tr("Use the library"), sym: "books", value: function () { return "" }, on: on,
+        hint: !on ? tr("Off: only the sources below play")
+            : library.isScanning() ? tr("Looking through your folders…")
+                : !folders.length ? tr("Movies and shows on a NAS or another computer: add the folder they're in")
+                    : trn("%n video(s) found", st.files) + (st.files - st.matched ? "  ·  " + trn("%n not recognized", st.files - st.matched) : ""),
+        ok: function () { library.setOn(!on) },
+    }]
+    if (!on) return rows
+    folders.forEach(function (f) {
+        rows.push({
+            label: shares.label(f), sym: "folder", value: function () { return tr("Remove") },
+            hint: trn("%n video(s)  ·  OK takes it out of the library, the files stay", library.folderFiles(f)),
+            ok: function () {
+                app.menu(shares.label(f), [
+                    { label: tr("Remove"), run: function () { library.removeFolder(f); app.toast(tr("Removed %1", f.split("/").pop() || f)) } },
+                    { label: tr("Cancel"), run: none },
+                ])
+            },
+        })
+    })
+    rows.push({
+        label: tr("Add a folder"), sym: "folder", mark: "plus", value: function () { return "+" },
+        hint: tr("Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv"),
+        ok: function () { app.push(pickerScreen(app, ""), false) },
+    })
+    if (folders.length) rows.push({
+        label: tr("Look for new videos"), sym: "sync", value: function () { return library.isScanning() ? "…" : tr("Scan") },
+        hint: st.unmatchedNames.length ? tr("Not recognized: %1", st.unmatchedNames.join(", ")) : tr("Runs by itself every time Noonix TV opens"),
+        ok: function () {
+            if (library.isScanning()) return
+            library.scan().then(function () { again(); app.toast(trn("%n video(s) found", library.status().files)) }, function (e) { app.toast(String(e && e.message || e)) })
+        },
+    })
+    return rows
+}
+
+/** the same lines on a page of their own (the first run) */
+export function libraryScreen(app: App): Screen {
+    let gone = false
+    const again = function (): void { if (!gone) screen.redraw() }
+    const screen = listScreen(tr("Library"), function () { return libraryRows(app, again) })
+    const off = library.onChange(again)
+    screen.closed = function () { gone = true; off() }
+    return screen
+}
+
 export function librarySummary(): string {
     if (!library.on()) return tr("Off")
     if (library.isScanning()) return "…"
-    const n = library.status().files
-    return library.folders().length ? trn("%n video(s)", n) : tr("None")
-}
-
-export function libraryScreen(app: App): Screen {
-    let gone = false
-    const screen = listScreen(tr("Library"), function (): Row[] {
-        const on = library.on()
-        const folders = library.folders()
-        const st = library.status()
-        const rows: Row[] = [{
-            label: tr("Use the library"), sym: "books", value: function () { return on ? tr("On") : tr("Off") },
-            hint: !on ? tr("Off: only your addons' sources play")
-                : library.isScanning() ? tr("Looking through your folders…")
-                    : !folders.length ? tr("Movies and shows on a NAS or another computer: add the folder they're in")
-                        : trn("%n video(s) found", st.files) + (st.files - st.matched ? "  ·  " + trn("%n not recognized", st.files - st.matched) : ""),
-            ok: function () { library.setOn(!on) },
-        }]
-        if (!on) return rows
-        folders.forEach(function (f) {
-            const n = library.folderFiles(f)
-            rows.push({
-                label: shares.label(f), sym: "folder", value: function () { return tr("Remove") },
-                hint: trn("%n video(s)  ·  OK takes it out of the library, the files stay", n),
-                ok: function () {
-                    app.menu(shares.label(f), [
-                        { label: tr("Remove"), run: function () { library.removeFolder(f); app.toast(tr("Removed %1", f.split("/").pop() || f)) } },
-                        { label: tr("Cancel"), run: none },
-                    ])
-                },
-            })
-        })
-        rows.push({
-            label: tr("Add a folder"), sym: "folder", mark: "plus", value: function () { return "+" },
-            hint: tr("Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv"),
-            ok: function () { app.push(pickerScreen(app, ""), false) },
-        })
-        if (folders.length) rows.push({
-            label: tr("Look for new videos"), sym: "sync", value: function () { return library.isScanning() ? "…" : tr("Scan") },
-            hint: st.unmatchedNames.length ? tr("Not recognized: %1", st.unmatchedNames.join(", ")) : tr("Runs by itself every time Noonix TV opens"),
-            ok: function () {
-                if (library.isScanning()) return
-                library.scan().then(function () {
-                    if (!gone) app.toast(trn("%n video(s) found", library.status().files))
-                }, function (e) { if (!gone) app.toast(String(e && e.message || e)) })
-            },
-        })
-        return rows
-    })
-    const off = library.onChange(function () { if (!gone) screen.redraw() })
-    return {
-        el: screen.el,
-        action: function (a: Action) { return screen.action(a) },
-        shown: function () { screen.redraw() },
-        point: function (t: HTMLElement) { return screen.point ? screen.point(t, "click") : false },
-        closed: function () { gone = true; off() },
-    }
+    return library.folders().length ? trn("%n video(s)", library.status().files) : tr("None")
 }
 
 function kindName(k: string): string { return k === "smb" ? "SMB" : k === "ftp" ? "FTP" : "WebDAV" }

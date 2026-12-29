@@ -68,8 +68,7 @@ export function save(p: Progress): void {
     if (p.finished && p.item.kind === "show" && p.season !== undefined && p.episode !== undefined) setWatched(p.item.id, p.season, p.episode, true)
 }
 
-/** drops it; what was there comes back for an undo */
-export function forget(kind: tmdb.Kind, id: number): Progress | null {
+function drop(kind: tmdb.Kind, id: number): Progress | null {
     const list = all()
     const was = list[key(kind, id)] || null
     delete list[key(kind, id)]
@@ -83,6 +82,45 @@ export function restore(p: Progress): void {
     store.set(profiles.key("progress"), list)
 }
 
+// taken out of a row by hand, and when: trakt still has its paused spot, which would bring it right back
+function gone(): { [k: string]: number } { return store.get<{ [k: string]: number }>(profiles.key("dismissed"), {}) }
+function setGone(k: string, at: number): void {
+    const g = gone()
+    if (at) g[k] = at
+    else delete g[k]
+    const keys = Object.keys(g).sort(function (a, b) { return g[b] - g[a] })
+    for (let i = 100; i < keys.length; i++) delete g[keys[i]]
+    store.set(profiles.key("dismissed"), g)
+}
+
+/** a paused spot from elsewhere shows unless it was taken out here since */
+export function dismissed(kind: tmdb.Kind, id: number, pausedAt: number): boolean { return (gone()[key(kind, id)] || 0) >= pausedAt }
+
+/** out of its row; the answer puts it back */
+export function dismiss(kind: tmdb.Kind, id: number): () => void {
+    const was = drop(kind, id)
+    setGone(key(kind, id), Date.now())
+    return function () {
+        setGone(key(kind, id), 0)
+        if (was) restore(was)
+    }
+}
+
+/** watching it starts over: its spot and (a show) every watched episode go; the answer puts them back */
+export function clearTitle(kind: tmdb.Kind, id: number): () => void {
+    const back = dismiss(kind, id)
+    const w = store.get<{ [k: string]: { [se: string]: boolean } }>(profiles.key("watched"), {})
+    const seen = kind === "show" ? w[id] : undefined
+    if (seen) { delete w[id]; store.set(profiles.key("watched"), w) }
+    return function () {
+        back()
+        if (!seen) return
+        const now = store.get<{ [k: string]: { [se: string]: boolean } }>(profiles.key("watched"), {})
+        now[id] = seen
+        store.set(profiles.key("watched"), now)
+    }
+}
+
 export function markWatched(item: tmdb.Item, season?: number, episode?: number): void {
     if (item.kind === "show" && season !== undefined && episode !== undefined) {
         setWatched(item.id, season, episode, true)
@@ -94,7 +132,7 @@ export function markWatched(item: tmdb.Item, season?: number, episode?: number):
 
 export function markUnwatched(item: tmdb.Item, season?: number, episode?: number): void {
     if (item.kind === "show" && season !== undefined && episode !== undefined) setWatched(item.id, season, episode, false)
-    forget(item.kind, item.id)
+    drop(item.kind, item.id)
 }
 
 /** where to resume: seconds in, or 0; duration: the video's length */

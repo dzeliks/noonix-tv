@@ -4,7 +4,7 @@ import { h, nextFrame } from "./dom"
 import * as frost from "./frost"
 import { tr } from "../i18n"
 import { Action } from "../keys"
-import { Screen } from "./home"
+import { Screen } from "./app"
 
 /** yes/no: the button labels; lines: a few paragraphs under the question */
 export function askPrompt(question: string, lines: string[], yes: string, no: string, onYes: () => void, onNo: () => void): Screen {

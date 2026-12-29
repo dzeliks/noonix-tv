@@ -87,6 +87,8 @@ fs.mkdirSync(path.join(app, "fonts"), { recursive: true })
 fs.writeFileSync(path.join(app, "app.js"), es5)
 copyDir(path.join(tv, "static"), app, (rel) => !rel.startsWith("webos") && !rel.startsWith("tizen"))
 fs.copyFileSync(path.join(repo, "fonts/InterVariable.ttf"), path.join(app, "fonts/InterVariable.ttf"))
+// engines from before variable fonts (chromium < 62) would draw every weight as one, thickened: a file per weight
+for (const w of [400, 500, 600, 700]) fs.copyFileSync(path.join(repo, `fonts/static/Inter-${w}.woff2`), path.join(app, `fonts/Inter-${w}.woff2`))
 fs.copyFileSync(path.join(repo, "fonts/Inter-OFL.txt"), path.join(app, "fonts/Inter-OFL.txt"))
 fs.copyFileSync(path.join(repo, "LICENSE"), path.join(app, "LICENSE"))
 fs.copyFileSync(path.join(repo, "qml/assets/credits/tmdb.svg"), path.join(app, "icons/tmdb.svg"))

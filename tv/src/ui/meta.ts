@@ -1,30 +1,30 @@
 // the words under a title (qml MetaLine, Theme.runtime/endsAt)
 import { h } from "./dom"
-import { tr, trn, language } from "../i18n"
+import { tr, language } from "../i18n"
 import * as tmdb from "../data/tmdb"
 
 /** year, genres, length, rating, "ends at": short of room the genres go first, then the rating */
 export function metaLine(el: HTMLElement, it: tmdb.Item, d: tmdb.Details | null): void {
-    const owner = el as HTMLElement & { metaFor?: tmdb.Item }
-    owner.metaFor = it
+    const owner = el as HTMLElement & { metaRun?: number }
+    const run = owner.metaRun = (owner.metaRun || 0) + 1
     // not laid out yet (a page over it): fitted once it shows
     if (!el.clientWidth) {
         el.textContent = ""
-        setTimeout(function () { if (owner.metaFor === it) metaLine(el, it, d) }, 400)
+        setTimeout(function () { if (owner.metaRun === run) metaLine(el, it, d) }, 400)
         return
     }
-    const runtime = d && d.kind === "movie" ? d.runtime : 0
+    const runtime = d ? d.runtime : 0
     for (let level = 0; level < 3; level++) {
         const parts: string[] = []
         if (it.year) parts.push(String(it.year))
         const genres = (d ? d.genres : it.genres).slice(0, 2)
         if (level === 0 && genres.length) parts.push(genres.join(", "))
         if (runtime) parts.push(length(runtime))
-        if (d && d.kind === "show" && d.seasons) parts.push(trn("%n season(s)", d.seasons.length))
         if (d && d.certification) parts.push(d.certification)
-        if (level < 2 && it.rating) parts.push("★ " + it.rating)
         el.textContent = parts.join("  ·  ")
-        if (runtime) el.appendChild(h("b", { text: (parts.length ? "  ·  " : "") + tr("Ends at %1", hhmm(new Date(Date.now() + runtime * 60000))) }))
+        if (level < 2 && it.rating) el.appendChild(h("span", { text: "★ " + it.rating }))
+        // a whole show has no end time
+        if (runtime && it.kind === "movie") el.appendChild(h("b", { text: tr("Ends at %1", hhmm(new Date(Date.now() + runtime * 60000))) }))
         if (el.scrollWidth <= el.clientWidth) return
     }
 }

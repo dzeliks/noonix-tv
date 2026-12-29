@@ -12,14 +12,14 @@ export interface RowDef {
 }
 
 /** rows filled from what's kept on the tv (and trakt): asked again whenever home comes back */
-export function isLocal(id: string): boolean { return /^(continue|upnext|library|watchlist|history|files)/.test(id) }
+export function isLocal(id: string): boolean { return /^(continue|upnext|library|files)/.test(id) }
 
 export function rows(): RowDef[] {
     return [
         { id: "continue", title: "Continue Watching", style: "landscape" },
         { id: "upnext", title: "Up Next", style: "episode" },
         { id: "files", title: "On Your Network", style: "poster" },
-        { id: "library", title: "My List", style: "poster" },
+        { id: "library", title: "Library", style: "poster" },
         { id: "trending-tv", title: "Trending Shows", style: "poster" },
         { id: "trending-movie", title: "Trending Movies", style: "poster" },
         { id: "netflix-tv", title: "Netflix Shows", style: "poster", brand: "netflix" },
@@ -75,18 +75,6 @@ export function showRows(): RowDef[] {
     ]
 }
 
-export function libraryRows(): RowDef[] {
-    const out: RowDef[] = [
-        { id: "continue", title: "Continue Watching", style: "landscape" },
-        { id: "library-show", title: "Shows", style: "poster" },
-        { id: "library-movie", title: "Movies", style: "poster" },
-        { id: "files", title: "On Your Network", style: "poster" },
-    ]
-    if (trakt.user()) out.push({ id: "watchlist", title: "Watchlist", style: "poster" })
-    out.push({ id: "history", title: "Recently watched", style: "poster" })
-    return out
-}
-
 /** local progress first, then what trakt has paused elsewhere. movies: a show's episodes are up
  * next's (resumed there), here only one paused elsewhere of a show not played on this tv */
 function continuing(): Promise<tmdb.Item[]> {
@@ -94,7 +82,7 @@ function continuing(): Promise<tmdb.Item[]> {
     const seen: { [k: string]: boolean } = {}
     progress.continuing().concat(progress.upNext()).forEach(function (p) { seen[p.item.kind + ":" + p.item.id] = true })
     return trakt.paused().then(function (list) {
-        const more = list.filter(function (p) { return !seen[p.kind + ":" + p.tmdb] }).slice(0, 10)
+        const more = list.filter(function (p) { return !seen[p.kind + ":" + p.tmdb] && !progress.dismissed(p.kind, p.tmdb, p.at) }).slice(0, 10)
         return Promise.all(more.map(function (p) {
             seen[p.kind + ":" + p.tmdb] = true
             return tmdb.details(p.kind, p.tmdb).then(function (d) {
@@ -108,6 +96,20 @@ function continuing(): Promise<tmdb.Item[]> {
         const out = local.slice()
         got.forEach(function (x) { if (x) out.push(x) })
         return out
+    })
+}
+
+/** the library: what was added here, then what trakt's watchlist has more */
+function saved(): Promise<tmdb.Item[]> {
+    const mine = progress.library()
+    const have: { [k: string]: boolean } = {}
+    mine.forEach(function (it) { have[it.kind + ":" + it.id] = true })
+    return trakt.watchlist().then(function (list) {
+        return Promise.all(list.filter(function (w) { return !have[w.kind + ":" + w.tmdb] }).slice(0, 40).map(function (w) {
+            return tmdb.details(w.kind, w.tmdb).then(function (d) { return d as tmdb.Item }, function () { return null })
+        }))
+    }, function () { return [] as (tmdb.Item | null)[] }).then(function (got: (tmdb.Item | null)[]) {
+        return mine.concat(got.filter(function (x): x is tmdb.Item { return !!x }))
     })
 }
 
@@ -138,22 +140,8 @@ export function row(id: string, page?: number): Promise<tmdb.Item[]> {
         return Promise.resolve(shows.map(function (p) { return p.item }))
     }
     if (id === "library") return Promise.resolve(progress.library())
+    if (id === "saved") return saved()
     if (id === "history") return Promise.resolve(progress.history())
-    if (id === "watchlist") {
-        return trakt.watchlist().then(function (list) {
-            return Promise.all(list.slice(0, 30).map(function (w) {
-                return tmdb.details(w.kind, w.tmdb).then(function (d) { return d as tmdb.Item }, function () { return null })
-            }))
-        }).then(function (got: (tmdb.Item | null)[]) {
-            const out: tmdb.Item[] = []
-            got.forEach(function (x) { if (x) out.push(x) })
-            return out
-        })
-    }
-    if (id === "library-show" || id === "library-movie") {
-        const k = id === "library-show" ? "show" : "movie"
-        return Promise.resolve(progress.library().filter(function (it) { return it.kind === k }))
-    }
     const parts = id.split("-")
     const kind: tmdb.Kind = parts[1] === "tv" ? "show" : "movie"
     switch (parts[0]) {

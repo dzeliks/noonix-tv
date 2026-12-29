@@ -12,11 +12,10 @@ import { nextFrame, h } from "./ui/dom"
 import { icon } from "./ui/icons"
 import * as pointer from "./ui/pointer"
 import { showSplash } from "./ui/splash"
-import { homeScreen } from "./ui/home"
+import { homeScreen, Shell } from "./ui/home"
 import { App, PlayReq, Screen, MenuEntry, MenuAt } from "./ui/app"
 import { playerScreen } from "./ui/player"
 import { sourcesScreen } from "./ui/sources"
-import { settingsScreen } from "./ui/settings"
 import { menuScreen, toast } from "./ui/menu"
 import { prepare as preparePlayback } from "./ui/backend"
 import { pickerScreen } from "./ui/profiles"
@@ -24,7 +23,6 @@ import * as setup from "./ui/setup"
 import * as profiles from "./data/profiles"
 import { detailsScreen } from "./ui/details"
 import { exitPrompt } from "./ui/exitprompt"
-import { searchScreen } from "./ui/search"
 import { whatsNewScreen } from "./ui/whatsnew"
 
 declare const __VERSION__: string
@@ -116,13 +114,18 @@ function boot(): void {
     let player: Screen | null = null
     let undoing: (() => void) | null = null
     let undoUntil = 0
+    const undoMs = 6000
+
+    function takeBack(): void {
+        const f = undoing
+        undoing = null
+        if (!f) return
+        f()
+        toast(stage, tr("Undone"), 0)
+    }
 
     const app: App = {
         open: openDetails,
-        page(id: string): void {
-            if (id === "search") push(searchScreen(openDetails), false)
-            else if (id === "settings") push(settingsScreen(app), false)
-        },
         play(req: PlayReq): void {
             // one player: a source picked while one plays takes its place
             if (player) {
@@ -136,7 +139,7 @@ function boot(): void {
             push(p, false)
         },
         sources(req: PlayReq): void { push(sourcesScreen(app, req), true) },
-        menu(title: string, entries: MenuEntry[], at?: MenuAt): void {
+        menu(title: string, entries: MenuEntry[], at?: MenuAt, card?): void {
             if (!entries.length) return
             const under = screens[screens.length - 1]
             // the page under it redraws once the pick has run (the menu closes first)
@@ -146,14 +149,14 @@ function boot(): void {
                     if (screens[screens.length - 1] === under && under.shown) under.shown()
                 } }
             })
-            push(menuScreen(title, after, pop, at), true)
+            push(menuScreen(title, after, pop, at, card), true)
         },
         push: push,
         pop: pop,
         toast(text: string, undo?: () => void): void {
             undoing = undo || null
-            undoUntil = Date.now() + 4000
-            toast(stage, undo ? text + "  ·  " + tr("OK to undo") : text, undo ? 4000 : 0)
+            undoUntil = Date.now() + undoMs
+            toast(stage, text, undo ? undoMs : 0, undo && takeBack)
         },
     }
 
@@ -172,10 +175,10 @@ function boot(): void {
     }
 
     // the home builds under the splash, so its first rows are there when it lifts
-    const homeEl = homeScreen(app)
-    screens.push(homeEl)
+    const shell: Shell = homeScreen(app)
+    screens.push(shell)
     overs.push(false)
-    stage.appendChild(homeEl.el)
+    stage.appendChild(shell.el)
     glassBase()
     let ready = false
     // a first run has nothing new to tell
@@ -209,14 +212,8 @@ function boot(): void {
     function onAction(a: Action): void {
         if (!ready) return
         if (a === "leave") { exitApp(); return }
-        if (undoing && a === "ok" && Date.now() < undoUntil) {
-            const f = undoing
-            undoing = null
-            f()
-            toast(stage, tr("Undone"), 0)
-            return
-        }
-        if (a !== "ok") undoing = null
+        // ok held while a note with undo is up takes it back
+        if (undoing && a === "menu" && Date.now() < undoUntil) { takeBack(); return }
         const top = screens[screens.length - 1]
         if (top.action(a) || a !== "back") return
         if (screens.length > 1) { pop(); return }
@@ -241,7 +238,7 @@ function boot(): void {
         setInterval(showBack, 300)
     }
     // dev builds: tests open the player or a title straight away
-    if (__DEV__) (window as any).noonixDev = { play: app.play, open: app.open, ready: function () { return ready } }
+    if (__DEV__) (window as any).noonixDev = { play: app.play, open: app.open, go: shell.go, ready: function () { return ready } }
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot)

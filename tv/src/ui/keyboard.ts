@@ -1,7 +1,8 @@
-// on-screen keyboard for search (qml Keyboard): the remote moves a focus over the keys
+// on-screen keyboard (qml Keyboard, KeyCap): the remote moves a focus over the keys
 import { h, clear } from "./dom"
 import { tr } from "../i18n"
 import { Action } from "../keys"
+import { icon } from "./icons"
 
 interface Key { t: string; w: number; k: "c" | "f" | "gap"; v: string }
 
@@ -18,23 +19,29 @@ function pages(enter: string, url: boolean): { [name: string]: Key[][] } {
         abc: [
             chars("q w e r t y u i o p"),
             [g(0.5)].concat(chars("a s d f g h j k l"), [g(0.5)]),
-            [f("⇧", 1.5, "shift")].concat(chars("z x c v b n m"), [f("⌫", 1.5, "backspace")]),
+            [f("", 1.5, "shift")].concat(chars("z x c v b n m"), [f("", 1.5, "backspace")]),
             (url ? lastUrl : last)(f("123", 1.5, "page:123")),
         ],
         "123": [
             chars("1 2 3 4 5 6 7 8 9 0"),
             chars("- / : ; ( ) $ & @ \""),
-            [f("#+=", 1.5, "page:sym")].concat(chars(". , ? ! ' | ~"), [f("⌫", 1.5, "backspace")]),
+            [f("#+=", 1.5, "page:sym")].concat(chars(". , ? ! ' | ~"), [f("", 1.5, "backspace")]),
             last(f("ABC", 1.5, "page:abc")),
         ],
         sym: [
             chars("[ ] { } # % ^ * + ="),
             chars("_ \\ < > & ` $ ~ : \""),
-            [f("123", 1.5, "page:123")].concat(chars(". , ? ! ' @ %"), [f("⌫", 1.5, "backspace")]),
+            [f("123", 1.5, "page:123")].concat(chars(". , ? ! ' @ %"), [f("", 1.5, "backspace")]),
             last(f("ABC", 1.5, "page:abc")),
         ],
     }
 }
+
+const gap = 7
+
+/** the keys' height at a width, all four rows */
+export function keyboardHeight(width: number): number { return 4 * keyHeight(width) + 3 * gap }
+function keyHeight(width: number): number { return Math.round((width - 9 * gap) / 10 * 1.36) }
 
 export interface Keyboard {
     el: HTMLElement
@@ -45,19 +52,23 @@ export interface Keyboard {
     point(t: HTMLElement): boolean
 }
 
-/** typed: a character; special: backspace, clear, enter; the unit is a key's width in px */
-/** url: keys for an address on the first page */
-export function keyboard(unit: number, enter: string, typed: (s: string) => void, special: (name: string) => void, url?: boolean): Keyboard {
-    const gap = 10
-    const keyH = Math.round(unit * 1.3)
+/** typed: a character; special: backspace, clear, enter; url: keys for an address on the first page */
+export function keyboard(width: number, enter: string, typed: (s: string) => void, special: (name: string) => void, url?: boolean): Keyboard {
+    const unit = (width - 9 * gap) / 10
+    const keyH = keyHeight(width)
     const all = pages(enter, !!url)
     let page = "abc"
     let shift = false
+    let caps = false
+    let shiftAt = 0
     let row = 2
     let col = 4
     let active = false
     let keyEls: HTMLElement[][] = []
+    let litEl: HTMLElement | null = null
     const el = h("div.kb")
+    el.style.width = width + "px"
+    el.style.height = keyboardHeight(width) + "px"
 
     function x(r: number, i: number): number {
         // the centre of key i in row r, in units
@@ -81,18 +92,23 @@ export function keyboard(unit: number, enter: string, typed: (s: string) => void
 
     function build(): void {
         clear(el)
+        litEl = null
         keyEls = all[page].map(function (keys, r) {
-            const rowEl = h("div.kbrow")
-            rowEl.style.height = keyH + "px"
-            el.appendChild(rowEl)
+            let left = 0
             return keys.map(function (k) {
                 const w = k.w * unit + (k.w - 1) * gap
-                const kEl = h("div.key" + (k.k === "f" ? ".fn" : "") + (k.k === "gap" ? ".gap" : ""), { text: label(k) })
-                kEl.style.width = w + "px"
-                kEl.style.height = keyH + "px"
-                kEl.style.lineHeight = keyH + "px"
-                rowEl.appendChild(kEl)
-                return kEl
+                const e = h(k.k === "gap" ? "div" : k.k === "f" ? "div.key.fn" : "div.key", { text: label(k) })
+                if (k.k !== "gap") {
+                    e.style.left = left + "px"
+                    e.style.top = r * (keyH + gap) + "px"
+                    e.style.width = w + "px"
+                    e.style.height = e.style.lineHeight = keyH + "px"
+                    if (k.v === "shift") { e.appendChild(icon(caps ? "capslock" : "shift", 25)); if (shift || caps) e.className += " on" }
+                    if (k.v === "backspace") e.appendChild(icon("backspace", 27))
+                    el.appendChild(e)
+                }
+                left += w + gap
+                return e
             })
         })
         if (col >= all[page][row].length || all[page][row][col].k === "gap") col = nearest(row, 5)
@@ -100,28 +116,35 @@ export function keyboard(unit: number, enter: string, typed: (s: string) => void
     }
 
     function label(k: Key): string {
-        return k.k === "c" && shift ? k.t.toUpperCase() : k.t
+        return k.k === "c" && (shift || caps) ? k.t.toUpperCase() : k.t
     }
 
+    /** only the key left and the one reached change */
     function light(): void {
-        for (let r = 0; r < keyEls.length; r++) {
-            for (let i = 0; i < keyEls[r].length; i++) {
-                const k = all[page][r][i]
-                keyEls[r][i].className = "key" + (k.k === "f" ? " fn" : "") + (k.k === "gap" ? " gap" : "")
-                    + (k.v === "shift" && shift ? " on" : "") + (active && r === row && i === col ? " lit" : "")
-            }
-        }
+        const now = active ? keyEls[row][col] : null
+        if (now === litEl) return
+        if (litEl) litEl.className = litEl.className.replace(" lit", "")
+        if (now) now.className += " lit"
+        litEl = now
     }
 
     function press(): void {
         const k = all[page][row][col]
         if (k.k === "c") {
-            typed(shift ? k.v.toUpperCase() : k.v)
+            typed(label(k))
             if (shift) { shift = false; build() }
-        } else if (k.v === "shift") { shift = !shift; build() }
+        } else if (k.v === "shift") {
+            // twice quickly: caps lock
+            const now = Date.now()
+            if (caps) caps = shift = false
+            else if (shift && now - shiftAt < 450) { caps = true; shift = false }
+            else shift = !shift
+            shiftAt = now
+            build()
+        }
         else if (k.v === "space") typed(" ")
         else if (k.v.indexOf("type:") === 0) typed(k.v.slice(5))
-        else if (k.v.indexOf("page:") === 0) { page = k.v.slice(5); shift = false; build() }
+        else if (k.v.indexOf("page:") === 0) { page = k.v.slice(5); shift = caps = false; build() }
         else special(k.v)
     }
 
@@ -139,6 +162,8 @@ export function keyboard(unit: number, enter: string, typed: (s: string) => void
             col = nearest(n, x(row, col))
             row = n
         } else if (a === "ok") press()
+        // ok held on backspace: all of it
+        else if (a === "menu" && all[page][row][col].v === "backspace") special("clear")
         else if (a === "back") return false
         else return true
         light()

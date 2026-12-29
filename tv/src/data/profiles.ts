@@ -6,7 +6,7 @@ export interface Profile { id: number; name: string; color: string }
 // the qt app's avatar colours
 export const colors = ["#ef6f9b", "#6fa8ef", "#8fe3a5", "#f2c14e", "#b48cf2", "#f28c5a"]
 
-const own = ["progress", "watched", "library", "trakt"]
+const own = ["progress", "watched", "library", "trakt", "dismissed"]
 
 export function list(): Profile[] {
     const l = store.get<Profile[] | null>("profiles", null)

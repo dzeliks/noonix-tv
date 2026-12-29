@@ -125,6 +125,26 @@ export function addHistory(t: Target): void {
     }).catch(function (e) { console.warn("trakt history: " + e) })
 }
 
+/** its plays and its paused spots go from trakt (core trakt.rs clear_title) */
+export function clearTitle(kind: tmdb.Kind, id: number): Promise<void> {
+    return fresh().then(function (tok): Promise<void> {
+        if (!tok) return Promise.reject(new Error("not signed in"))
+        const body = kind === "movie" ? { movies: [{ ids: { tmdb: id } }] } : { shows: [{ ids: { tmdb: id } }] }
+        return json({ url: api + "/sync/history/remove", method: "POST", body: body, headers: headers(tok) }).then(function () {
+            return json({ url: api + "/sync/playback?limit=100", headers: headers(tok) })
+        }).then(function (list: any[]) {
+            const ours = (list || []).filter(function (p: any) {
+                const of = kind === "movie" ? p.type === "movie" && p.movie : p.type === "episode" && p.show
+                return p.id && of && of.ids && of.ids.tmdb === id
+            })
+            // one after the other: trakt takes about a write a second
+            return ours.reduce(function (after: Promise<any>, p: any) {
+                return after.then(function () { return json({ url: api + "/sync/playback/" + p.id, method: "DELETE", headers: headers(tok) }) })
+            }, Promise.resolve())
+        }).then(function () { store.cacheDrop("trakt:playback:" + tok.user) })
+    })
+}
+
 /** paused playbacks on trakt (other devices too): continue watching */
 export interface Paused { kind: tmdb.Kind; tmdb: number; season?: number; episode?: number; episodeTitle?: string; share: number; at: number }
 
