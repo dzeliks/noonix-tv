@@ -127,6 +127,19 @@ FocusScope {
         }
     }
 
+    // the shoulder buttons go through the tabs
+    KeyHint {
+        key: "RW"; u: nav.u * 0.9
+        anchors { right: pill.left; rightMargin: 20 * nav.u; verticalCenter: pill.verticalCenter }
+        visible: nav.tabHints
+    }
+    KeyHint {
+        key: "FF"; u: nav.u * 0.9
+        anchors { left: pill.right; leftMargin: 20 * nav.u; verticalCenter: pill.verticalCenter }
+        visible: nav.tabHints
+    }
+    readonly property bool tabHints: Theme.padHints && Theme.railK === 0 && pill.x - 110 * u > avatar.x + avatar.width
+
     component Tabs: Row {
         property bool ink: false
         height: pill.height

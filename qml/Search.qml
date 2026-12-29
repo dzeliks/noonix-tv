@@ -366,7 +366,11 @@ FocusScope {
             var p = currentItem.mapToItem(null, (grid.cellWidth - w) / 2 - w * 0.05, 10 * search.u - h * 0.05)
             search.menu(search.shown[currentIndex], "", Qt.rect(p.x, p.y, w * 1.1, h * 1.1))
         }
-        Keys.onPressed: function (e) { search.typeKey(e) }
+        Keys.onPressed: function (e) {
+            if (Theme.skip(e, grid, Math.max(1, Math.floor(height / cellHeight)) * Math.max(1, Math.floor(width / cellWidth)))) return
+            if (Theme.playKey(e) && search.shown.length) { win.playItem(search.shown[currentIndex]); e.accepted = true; return }
+            search.typeKey(e)
+        }
     }
 
     // the first results on their way

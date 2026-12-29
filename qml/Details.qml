@@ -50,6 +50,7 @@ FocusScope {
         Qt.callLater(function () { if (page.visible && page.details) page.run(what) })
     }
     onVisibleChanged: if (!visible) { waits = ""; libraryWanted = false }
+    Keys.onPressed: function (e) { if (Theme.playKey(e) && !infoOpen) { press("play"); e.accepted = true } }
     function missing() {
         failed = !details
         if (!waits) return
@@ -263,13 +264,13 @@ FocusScope {
     Timer { interval: 1500; running: Desktop.upright && !page.twin && page.visible && !Theme.lowMemory; onTriggered: page.twin = true }
     Connections { target: Theme; function onPagesUpChanged() { if (page.infoOpen) page.closeInfo() } }
     property string landAt: ""
-    function stepSeason(dir) {
+    function stepSeason(dir, land) {
         var all = seasonsRow.seasons
         for (var i = 0; i < all.length; ++i) {
             if (all[i].number !== seasonNo) continue
             var to = all[i + dir]
             if (!to) return false
-            landAt = dir > 0 ? "first" : "last"
+            landAt = land || (dir > 0 ? "first" : "last")
             seasonsRow.currentIndex = i + dir
             loadSeason(to.number)
             return true
@@ -765,6 +766,15 @@ FocusScope {
                         font { family: Theme.display; pixelSize: Theme.fs(25 * page.bu); weight: Font.DemiBold }
                     }
                 }
+                // the shoulder buttons go through them
+                Row {
+                    x: seasonsRow.contentWidth + 24 * page.u
+                    height: (page.tight ? 44 : 56) * page.u
+                    spacing: 10 * page.u
+                    visible: Theme.padHints && seasonsRow.count > 1 && Theme.marginL + x + width < page.width - Theme.sideMarginL
+                    KeyHint { key: "RW"; u: page.bu * 0.82; anchors.verticalCenter: parent.verticalCenter }
+                    KeyHint { key: "FF"; u: page.bu * 0.82; anchors.verticalCenter: parent.verticalCenter }
+                }
                 Row {
                     visible: seasonsRow.count === 0
                     spacing: seasonsRow.spacing
@@ -914,6 +924,10 @@ FocusScope {
                     }
                 }
                 Keys.onReturnPressed: playAt(currentIndex)
+                Keys.onPressed: function (e) {
+                    if (Theme.skip(e, episodes, Math.max(1, Math.floor((width - Theme.marginL) / (page.cardW + spacing)) - 1))) return
+                    if (Theme.playKey(e)) { playAt(currentIndex); e.accepted = true }
+                }
                 Keys.onMenuPressed: if (!toast.trigger()) sourcesAt(currentIndex)     // menu = the toast's undo first
                 Keys.onUpPressed: seasonsRow.forceActiveFocus()
                 Keys.onDownPressed: more.forceActiveFocus()

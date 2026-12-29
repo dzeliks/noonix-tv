@@ -491,6 +491,7 @@ FocusScope {
         Keys.onDownPressed: rows.forceActiveFocus()
         Keys.onLeftPressed: step(-1)
         Keys.onRightPressed: step(1)
+        Keys.onPressed: function (e) { if (Theme.playKey(e)) { win.playItem(home.onScreen()); e.accepted = true } }
         function step(d) {
             if (!home.mix.length || !Theme.turns) return
             var on = home.roaming
@@ -574,6 +575,7 @@ FocusScope {
             required property int index
             width: rows.width
             rowId: modelData.id
+            okPlays: modelData.id === "upnext"
             optionsEnabled: true
             menuItem: home.menuItem
             title: Theme.dev(qsTranslate("core", modelData.title))

@@ -186,6 +186,12 @@ FocusScope {
             var it = library.items[currentIndex]
             if (library.history && win.removalOf(it)) win.undoRemoval(it); else library.open(it)
         }
+        Keys.onPressed: function (e) {
+            if (Theme.skip(e, grid, Math.max(1, Math.floor(height / cellHeight)) * Math.max(1, Math.floor(width / cellWidth)))) return
+            if (!Theme.playKey(e) || currentIndex < 0) return
+            e.accepted = true
+            if (library.files || library.history && win.removalOf(library.items[currentIndex])) activate(); else win.playItem(library.items[currentIndex])
+        }
         Keys.onReturnPressed: if (currentIndex >= 0) activate()
         Keys.onEnterPressed: if (currentIndex >= 0) activate()
         Keys.onMenuPressed: function (event) {
@@ -249,6 +255,12 @@ FocusScope {
         }
     }
     KeyHint {
+        anchors { right: optionsHint.left; rightMargin: 36 * library.u; verticalCenter: optionsHint.verticalCenter }
+        visible: optionsHint.visible && Theme.padHints
+        key: "PLAYPAUSE"; label: qsTr("Play"); u: library.u * 0.82
+    }
+    KeyHint {
+        id: optionsHint
         anchors { right: parent.right; rightMargin: Theme.sideMargin; top: parent.top; topMargin: Theme.top(190) }
         visible: grid.activeFocus && library.items.length > 0 && !library.up
         key: "MENU"; label: qsTr("Options"); pointLabel: Desktop.phone ? "" : Qt.platform.os === "android" ? qsTr("Hold an item for options") : qsTr("Right-click for options"); pad: Remote.inputKind === "pad"; u: library.u * 0.82

@@ -55,6 +55,23 @@ FocusScope {
     readonly property var tabs: addons.length > 1 ? [{ name: "", all: true, state: "done", count: streams.length }].concat(addons) : addons
     // what the list holds, not what the addon sent: the same number you can scroll through
     function countOf(tab) { return tab.all ? streams.length : streams.filter(function (x) { return x.addon === tab.name }).length }
+    function pickChip() {
+        var a = tabs[chip]
+        if (!a) return
+        if (addons.length > 1) only = a.all ? "" : a.name
+        list.currentIndex = 0
+        list.positionViewAtBeginning()
+    }
+    // a pad's shoulder buttons go through the addons, the focus stays in the list
+    Keys.onPressed: function (e) {
+        var d = e.key === Qt.Key_AudioForward ? 1 : e.key === Qt.Key_AudioRewind ? -1 : 0
+        if (!d || Remote.inputKind !== "pad") return
+        e.accepted = true
+        var at = tabs.findIndex(function (t) { return only ? t.name === only : t.all }) + d
+        if (addons.length < 2 || at < 0 || at >= tabs.length) return
+        chip = at
+        pickChip()
+    }
     signal pick(var stream)
     signal closed()
 
@@ -114,6 +131,14 @@ FocusScope {
             text: qsTr("Sources")
             color: Theme.fg
             font { family: Theme.display; pixelSize: Theme.fs(46 * sheet.u); weight: Font.Bold }
+            Row {
+                x: head.width - width
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 10 * sheet.u
+                visible: Theme.padHints && sheet.addons.length > 1
+                KeyHint { key: "RW"; u: sheet.u * 0.82 }
+                KeyHint { key: "FF"; u: sheet.u * 0.82 }
+            }
         }
         Text {
             width: parent.width
@@ -130,14 +155,8 @@ FocusScope {
             Keys.onLeftPressed: sheet.chip = Math.max(0, sheet.chip - 1)
             Keys.onRightPressed: sheet.chip = Math.min(sheet.tabs.length - 1, sheet.chip + 1)
             Keys.onDownPressed: (sheet.askTorrents ? torrentBtn : sheet.unsupported.length ? advanced : list).forceActiveFocus()
-            Keys.onReturnPressed: {
-                // picking a tab leaves the focus on the tabs: the first source lights up when you go down to it
-                var a = sheet.tabs[sheet.chip]
-                if (!a) return
-                if (sheet.addons.length > 1) sheet.only = a.all ? "" : a.name
-                list.currentIndex = 0
-                list.positionViewAtBeginning()
-            }
+            // picking a tab leaves the focus on the tabs: the first source lights up when you go down to it
+            Keys.onReturnPressed: sheet.pickChip()
             Repeater {
                 model: sheet.tabs.length
                 Rectangle {
@@ -307,6 +326,7 @@ FocusScope {
             else if (sheet.addons.length > 1) chips.forceActiveFocus()
         }
         Keys.onReturnPressed: if (sheet.shown.length) sheet.pick(sheet.shown[currentIndex])
+        Keys.onPressed: function (e) { Theme.skip(e, list, 5) }
         delegate: Item {
             id: rowItem
             required property int index

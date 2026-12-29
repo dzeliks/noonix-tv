@@ -58,20 +58,33 @@ QString buttonName(int b)
     }
 }
 
-QString kindOf(SDL_GamepadType t)
+// what's printed on it (qml/Pads.js)
+QString kindOf(SDL_JoystickID id)
 {
-    switch (t) {
-    case SDL_GAMEPAD_TYPE_PS3:
-    case SDL_GAMEPAD_TYPE_PS4:
+    switch (SDL_GetGamepadTypeForID(id)) {
+    case SDL_GAMEPAD_TYPE_PS3: return QStringLiteral("playstation3");
+    case SDL_GAMEPAD_TYPE_PS4: return QStringLiteral("playstation4");
     case SDL_GAMEPAD_TYPE_PS5: return QStringLiteral("playstation");
-    case SDL_GAMEPAD_TYPE_XBOX360:
+    case SDL_GAMEPAD_TYPE_XBOX360: return QStringLiteral("xbox360");
     case SDL_GAMEPAD_TYPE_XBOXONE: return QStringLiteral("xbox");
     case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
     case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
     case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
     case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return QStringLiteral("nintendo");
-    default: return QStringLiteral("generic");
+    default: break;
     }
+    if (SDL_GetGamepadVendorForID(id) == 0x28de)
+        return QStringLiteral("steam");
+    // other makes: sdl's mapping knows the letters of most
+    if (SDL_Gamepad *g = SDL_GetGamepadFromID(id)) {
+        const auto south = SDL_GetGamepadButtonLabel(g, SDL_GAMEPAD_BUTTON_SOUTH);
+        const auto east = SDL_GetGamepadButtonLabel(g, SDL_GAMEPAD_BUTTON_EAST);
+        if (south == SDL_GAMEPAD_BUTTON_LABEL_A && east == SDL_GAMEPAD_BUTTON_LABEL_B)
+            return QStringLiteral("letters");
+        if (south == SDL_GAMEPAD_BUTTON_LABEL_B && east == SDL_GAMEPAD_BUTTON_LABEL_A)
+            return QStringLiteral("nintendo");
+    }
+    return QStringLiteral("generic");
 }
 
 #endif
@@ -660,7 +673,7 @@ void Input::poll()
             if (SDL_Gamepad *g = SDL_OpenGamepad(e.gdevice.which)) {
                 qInfo("pad: %s", SDL_GetGamepadName(g));
                 // its names in settings right away, not after the first press
-                setPadKind(kindOf(SDL_GetGamepadTypeForID(e.gdevice.which)));
+                setPadKind(kindOf(e.gdevice.which));
             }
             break;
         case SDL_EVENT_GAMEPAD_REMOVED:
@@ -668,7 +681,7 @@ void Input::poll()
                 SDL_CloseGamepad(g);
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-            setPadKind(kindOf(SDL_GetGamepadTypeForID(e.gbutton.which)));
+            setPadKind(kindOf(e.gbutton.which));
             padButton(buttonName(e.gbutton.button), int(e.gbutton.which) * 64 + e.gbutton.button, true);
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_UP:

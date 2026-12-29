@@ -324,6 +324,7 @@ Window {
         Item {
             id: scene
             anchors.fill: parent
+            Keys.onPressed: function (e) { win.padKey(e) }
             Rectangle { anchors.fill: parent; color: Theme.bg }
             // search and settings sit on the frosted tv wallpaper, like the terminal
             WallGlass {
@@ -477,7 +478,7 @@ Window {
             // on search the keyboard types: letters go in, backspace is still back
             readonly property bool typing: activeFocus && win.page === "search"
             Keys.onPressed: function (e) {
-                if (!typing) return
+                if (win.padKey(e) || !typing) return
                 if (e.key === Qt.Key_Backspace) {
                     if (searchL.item && searchL.item.query) searchL.item.query = searchL.item.query.slice(0, -1)
                     else win.back()
@@ -607,6 +608,24 @@ Window {
         detailDepth = n
     }
 
+    // a pad's shoulder buttons: the tab beside, on a title page the season beside
+    function padKey(e) {
+        var d = e.key === Qt.Key_AudioForward ? 1 : e.key === Qt.Key_AudioRewind ? -1 : 0
+        if (!d || Remote.inputKind !== "pad") return false
+        e.accepted = true
+        if (detailStack.length) { if (detailsL.item && !detailsL.item.infoOpen) detailsL.item.stepSeason(d, "first"); return true }
+        var ids = Theme.pagesUp ? ["home", "movies", "shows", "library", "search"] : nav.tabs.map(function (t) { return t.id })
+        var to = ids[ids.indexOf(page) + d]
+        if (to && ids.indexOf(page) >= 0) { Desktop.mark("page " + to); page = to }
+        return true
+    }
+    // play pressed on a card: a show's page opens and plays its next episode once it knows it
+    function playItem(it) {
+        if (!it) return
+        if (it.kind !== "show") { playNext(it); return }
+        openItem(it)
+        if (detailsL.item) detailsL.item.press("play")
+    }
     function openItem(it) {
         // an episode card opens its show on that episode (info, the ones around it, more like
         // this); continue is the first button there

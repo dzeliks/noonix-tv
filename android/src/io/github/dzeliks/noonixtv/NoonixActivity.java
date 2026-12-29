@@ -371,6 +371,9 @@ public class NoonixActivity extends QtActivity {
             case 0x054c: return "playstation";
             case 0x045e: return "xbox";
             case 0x057e: return "nintendo";
+            case 0x28de: return "steam";
+            // xbox letters on them: razer, logitech, nvidia, google, amazon, backbone, gamesir
+            case 0x1532: case 0x046d: case 0x0955: case 0x18d1: case 0x1949: case 0x358a: case 0x3537: return "letters";
             default: return "generic";
         }
     }

@@ -12,7 +12,8 @@ Row {
     property real u: 1
     // touch, a mouse or a phone: no key to show. this says it instead (empty: no hint at all)
     property string pointLabel: ""
-    readonly property bool pointed: Input.pointing === true || Desktop.phone
+    // (a phone in a controller grip has its buttons)
+    readonly property bool pointed: Input.pointing === true || (Desktop.phone && mode !== "pad")
     property real labelSize: 33 * u
     property color labelColor: Qt.rgba(1, 1, 1, 0.62)
     spacing: 14 * u

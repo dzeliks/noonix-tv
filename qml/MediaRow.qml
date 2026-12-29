@@ -194,6 +194,7 @@ FocusScope {
         if (!c || c.x + c.width / 2 < list.contentX || c.x + c.width / 2 > list.contentX + width) unpick()
     }
     signal activated(var item)
+    property bool okPlays: false             // ok on a card plays it (up next)
     function activate() {
         if (!row.current) return
         var rec = row.undoable ? win.removalOf(row.current) : null
@@ -239,6 +240,7 @@ FocusScope {
     }
     // the options are one key away: say so on the focused row
     KeyHint {
+        id: optionsHint
         anchors { right: parent.right; rightMargin: row.sideR; verticalCenter: header.verticalCenter }
         visible: opacity > 0
         opacity: row.optionsEnabled && row.activeFocus && row.items.length && !row.up ? 1 : 0
@@ -247,6 +249,15 @@ FocusScope {
         label: qsTr("Options")
         pointLabel: Desktop.phone ? "" : Qt.platform.os === "android" ? qsTr("Hold an item for options") : qsTr("Right-click for options")
         pad: Remote.inputKind === "pad"
+        u: row.u * 0.82
+        labelColor: Theme.fg3
+    }
+    KeyHint {
+        anchors { right: optionsHint.left; rightMargin: 36 * row.u; verticalCenter: header.verticalCenter }
+        visible: optionsHint.visible && Theme.padHints && !row.okPlays
+        opacity: optionsHint.opacity
+        key: "PLAYPAUSE"
+        label: qsTr("Play")
         u: row.u * 0.82
         labelColor: Theme.fg3
     }
@@ -322,6 +333,12 @@ FocusScope {
             // row freely, every card in view stays out to the screen's edge like a native row
             opacity: index < row.firstShown && !Theme.touch && !row.up ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 220 } }
+        }
+        Keys.onPressed: function (e) {
+            if (Theme.skip(e, list, Math.max(1, Math.floor((width - row.side) / (row.cardW + spacing)) - 1))) return
+            if (!Theme.playKey(e) || !row.current) return
+            e.accepted = true
+            if (row.undoable && win.removalOf(row.current)) row.activate(); else win.playItem(row.current)
         }
         Keys.onReturnPressed: row.activate()
         Keys.onEnterPressed: row.activate()
