@@ -82,7 +82,10 @@ FocusScope {
     property real roamT: 0
     property int roamWait: 0
     property double roamAt: 0
-    readonly property bool roamRuns: roaming && mix.length > 1 && visible && !up && !scrolled && !(Theme.mouse && infoButton.lit) && win.pageClear && Qt.application.state === Qt.ApplicationActive
+    // held upright: the cards are in sight and no finger is on them
+    property bool cardsRest: false
+    readonly property bool roamRuns: mix.length > 1 && visible && (up ? cardsRest : roaming && !scrolled && !(Theme.mouse && infoButton.lit))
+                                     && win.pageClear && Qt.application.state === Qt.ApplicationActive
     onRoamRunsChanged: roamAt = Date.now()
     Timer {
         interval: 50; repeat: true; running: home.roamRuns
@@ -92,7 +95,10 @@ FocusScope {
             if (home.roamT < 1) { home.roamT = Math.min(1, home.roamT + d / home.roamMs); return }
             // the next one isn't all here yet: a slow line gets a few seconds more
             home.roamWait += d
-            if (nextUp.ready || home.roamWait > 5000) home.goMix(home.mixAt + 1)
+            var cards = home.up ? upright.item : null, next = cards ? (home.mixAt + 1) % cards.leads.length : home.mixAt + 1
+            if (!(cards ? home.details[home.keyOf(home.mix[next])] : nextUp.ready) && home.roamWait <= 5000) return
+            home.goMix(next)
+            if (cards) cards.turn(next)
         }
     }
     // the next one whole before its turn, at the hero's own sizes
@@ -437,30 +443,15 @@ FocusScope {
             else if (!opening && !home.activeFocus && home.visible) rows.focus = true
         }
     }
-    // where it is among the others, the current dot filling up until the next one comes
-    Row {
-        id: roamDots
-        readonly property real dot: Math.max(4, 8 * home.u)
+    RoamDots {
         anchors { left: infoButton.right; leftMargin: 26 * home.u; verticalCenter: infoButton.verticalCenter }
-        spacing: dot
+        dot: Math.max(4, 8 * home.u)
+        count: Math.min(5, home.mix.length)
+        at: home.mixAt % 5
+        t: home.roamT
         opacity: home.roaming && home.mix.length > 1 && infoButton.here ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 260 } }
-        Repeater {
-            model: Math.min(5, home.mix.length)
-            Rectangle {
-                required property int index
-                readonly property bool on: index === home.mixAt % 5
-                width: roamDots.dot * (on ? 7 : 1); height: roamDots.dot; radius: height / 2
-                color: Qt.rgba(1, 1, 1, 0.3)
-                Behavior on width { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
-                Rectangle {
-                    visible: parent.on
-                    width: Math.min(parent.width, Math.max(height, parent.width * home.roamT)); height: parent.height; radius: parent.radius
-                    color: "white"
-                }
-            }
-        }
     }
 
     ListView {

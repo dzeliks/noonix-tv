@@ -46,7 +46,9 @@ struct RailsPage: View {
                             // the shown title's page, and the dots. further down the rows the keys can't reach it
                             HStack(spacing: 26 * u) {
                                 InfoButton(rails: rails, u: u, height: infoH)
-                                RoamDots(rails: rails, u: u)
+                                RoamDots(clock: rails.clock, count: min(5, rails.mix.count), at: rails.mixAt % 5, dot: max(4, 8 * u))
+                                    .opacity(rails.roaming && rails.mix.count > 1 ? 1 : 0)
+                                    .animation(.easeOut(duration: 0.26), value: rails.roaming)
                             }
                             .padding(.leading, Theme.margin(u))
                             .padding(.bottom, rowsH + (app.short ? 14 : 30) * u)
@@ -165,7 +167,6 @@ private struct Roamer: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     let rails: Rails
-    private static let secs = 11.0
 
     var body: some View {
         let here = app.page == rails.page && app.detailStack.isEmpty
@@ -216,7 +217,7 @@ private struct Roamer: View {
                     }
                 }
             }
-            if rails.clock.t < 1 { rails.clock.t = min(1, rails.clock.t + d / Self.secs); continue }
+            if rails.clock.t < 1 { rails.clock.t = min(1, rails.clock.t + d / RoamClock.secs); continue }
             // not all here yet: a slow line gets a few seconds more
             waited += d
             if rails.clock.ready == key || waited > 5 { waited = 0; rails.go(rails.mixAt + 1) }
@@ -224,24 +225,24 @@ private struct Roamer: View {
     }
 }
 
-/// where it is among the others, the current dot filling up until the next one comes
-private struct RoamDots: View {
-    let rails: Rails
-    let u: CGFloat
+/// where the big picture is among the others, the current dot filling up until the next one comes
+struct RoamDots: View {
+    let clock: RoamClock
+    let count: Int
+    let at: Int
+    let dot: CGFloat
 
     var body: some View {
-        let dot = max(4, 8 * u), at = rails.mixAt % 5
         HStack(spacing: dot) {
-            ForEach(0..<min(5, rails.mix.count), id: \.self) { i in
+            ForEach(0..<count, id: \.self) { i in
                 Capsule().fill(.white.opacity(0.3))
                     .frame(width: dot * (i == at ? 7 : 1), height: dot)
-                    .overlay(alignment: .leading) { if i == at { RoamFill(clock: rails.clock, dot: dot) } }
+                    .overlay(alignment: .leading) { if i == at { RoamFill(clock: clock, dot: dot) } }
             }
         }
         .animation(.easeOut(duration: 0.38), value: at)
-        .opacity(rails.roaming && rails.mix.count > 1 ? 1 : 0)
-        .animation(.easeOut(duration: 0.26), value: rails.roaming)
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

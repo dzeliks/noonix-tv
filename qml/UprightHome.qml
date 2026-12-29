@@ -36,6 +36,8 @@ Item {
     readonly property var leads: host.mix.length ? host.mix.slice(0, 10) : host.mixKnown && lead ? [lead] : []
     onLeadsChanged: ahead(0)
     Component.onCompleted: ahead(0)
+    // the page's clock: on to this card
+    signal turn(int i)
     function ahead(i) { for (var k = i - 1; k <= i + 2; ++k) if (leads[k]) host.prefetch(leads[k]) }
     function rowOf(id) {
         for (var i = 0; i < host.shown.length; ++i) if (host.shown[i].id === id) return list.itemAtIndex(i)
@@ -89,7 +91,8 @@ Item {
                 highlightRangeMode: ListView.StrictlyEnforceRange
                 preferredHighlightBegin: side
                 preferredHighlightEnd: side + cardW
-                highlightMoveDuration: 0
+                highlightMoveDuration: gliding.running ? 550 : 0
+                Timer { id: gliding; interval: 700 }
                 boundsBehavior: Flickable.DragOverBounds
                 model: Math.max(1, uh.leads.length)
                 onCurrentIndexChanged: { uh.ahead(currentIndex); if (uh.host.up && uh.host.mix.length) uh.host.goMix(currentIndex) }
@@ -106,6 +109,22 @@ Item {
                     onPlay: uh.host.play(item)
                     onMenu: function (at) { uh.host.menu(item, rowId, at) }
                 }
+                Binding {
+                    target: uh.host; property: "cardsRest"
+                    value: uh.leads.length > 1 && !hero.moving && !list.moving && list.contentY - list.originY < hero.height * 0.6
+                           && !opened.active && uh.host.menuItem === null
+                }
+                Connections {
+                    target: uh
+                    function onTurn(i) { if (i) { gliding.restart(); hero.currentIndex = i } else round.restart() }
+                }
+                // after the last one the first is there again, not all ten flying back
+                SequentialAnimation {
+                    id: round
+                    NumberAnimation { target: hero; property: "opacity"; to: 0; duration: 180 }
+                    ScriptAction { script: hero.currentIndex = 0 }
+                    NumberAnimation { target: hero; property: "opacity"; to: 1; duration: 260 }
+                }
                 // the phone turned back: the title the other layout was at, if it's one of these
                 Connections {
                     target: uh.host
@@ -116,21 +135,13 @@ Item {
                     }
                 }
             }
-            Row {
+            RoamDots {
                 anchors { horizontalCenter: parent.horizontalCenter; top: hero.bottom; topMargin: 11 * uh.pt }
-                spacing: 6 * uh.pt
                 visible: uh.leads.length > 1
-                Repeater {
-                    model: uh.leads.length
-                    Rectangle {
-                        required property int index
-                        readonly property bool on: index === hero.currentIndex
-                        width: (on ? 18 : 6) * uh.pt; height: 6 * uh.pt; radius: height / 2
-                        color: Qt.rgba(1, 1, 1, on ? 0.95 : 0.28)
-                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 220 } }
-                    }
-                }
+                dot: 6 * uh.pt
+                count: uh.leads.length
+                at: hero.currentIndex
+                t: uh.host.roamT
             }
         }
         footer: Item { width: 1; height: Theme.barH + 16 * uh.pt }

@@ -265,6 +265,8 @@ final class Rails {
 /// how far the hero's title is through its time (its own object: only the dots read it)
 @MainActor @Observable
 final class RoamClock {
+    /// how long a title stays
+    static let secs = 11.0
     var t = 0.0
     /// the title whose pictures are here
     @ObservationIgnored var ready: String?

@@ -255,6 +255,7 @@ enum Touch {
                 RailState.shared.touched(at: p)
                 PageScroll.haltAll()
                 Frames.shared.boost()
+                FingerDown.shared.held = true
                 FingerDown.shared.at = all.count == 1 && !PageScroll.caught ? p : nil
             }
         }
@@ -266,9 +267,11 @@ enum Touch {
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift() }
         private func lift() {
             // what the lift starts (a push, a sheet, the press springing back) runs at 120 hz
-            MainActor.assumeIsolated { FingerDown.shared.at = nil; Frames.shared.boost(1.2) }
+            MainActor.assumeIsolated { FingerDown.shared.held = false; FingerDown.shared.at = nil; Frames.shared.boost(1.2) }
             state = .failed
         }
+        // another gesture took the finger: no lift comes
+        override func reset() { super.reset(); FingerDown.shared.held = false }
     }
 }
 

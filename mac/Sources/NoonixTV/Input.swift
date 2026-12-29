@@ -26,6 +26,8 @@ enum Typed { case text(String), erase, submit }
 @MainActor
 final class FingerDown {
     static let shared = FingerDown()
+    /// a finger is on the screen, resting or moving
+    var held = false
     private let boxes = NSHashTable<PressRect>.weakObjects()
     /// each view hears only of its own press: read by all of them, one finger drew every line of a list and
     /// every card of the pages behind it again as it landed, moved and lifted, before a scroll could start

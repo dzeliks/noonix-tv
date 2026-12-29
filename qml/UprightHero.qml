@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Effects
 
-// one of the page's big titles, upright: its backdrop as a tall card with the logo, one line about it and
-// play (watched before) or details. a tap on it does the same
+// one of the page's big titles, upright: its backdrop as a tall card with the logo, a line about it, the
+// start of its story and play (watched before) or details. a tap on it does the same
 Item {
     id: hero
     property var item: null
@@ -28,14 +28,16 @@ Item {
             shade: 0
             source: hero.item ? (hero.details && hero.details.backdrop) || hero.item.backdrop || hero.item.still || "" : ""
         }
-        // the lower part goes dark under the words, inside the same corners
+        // dark from just over the words down, inside the same corners
         Rectangle {
+            id: shade
             anchors.fill: parent
             radius: 28 * hero.pt
+            readonly property real from: words.y / Math.max(1, hero.height)
             gradient: Gradient {
-                GradientStop { position: 0.3; color: Qt.rgba(0, 0, 0, 0) }
-                GradientStop { position: 0.72; color: Qt.rgba(0.03, 0.025, 0.06, 0.62) }
-                GradientStop { position: 1; color: Qt.rgba(0.03, 0.025, 0.06, 0.92) }
+                GradientStop { position: Math.max(0, shade.from - 0.16); color: Qt.rgba(0.03, 0.025, 0.06, 0) }
+                GradientStop { position: shade.from + (1 - shade.from) * 0.32; color: Qt.rgba(0.03, 0.025, 0.06, 0.8) }
+                GradientStop { position: 1; color: Qt.rgba(0.03, 0.025, 0.06, 0.94) }
             }
         }
         Rectangle { anchors.fill: parent; radius: 28 * hero.pt; color: "transparent"; border { width: 1; color: Qt.rgba(1, 1, 1, 0.1) } }
@@ -51,6 +53,7 @@ Item {
         }
     }
     Column {
+        id: words
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 18 * hero.pt }
         spacing: 10 * hero.pt
         visible: !!hero.item
@@ -73,6 +76,18 @@ Item {
             font { family: Theme.display; pixelSize: 15 * hero.pt; weight: Font.DemiBold }
         }
         MetaLine { item: hero.item; details: hero.details; maxWidth: parent.width }
+        Text {
+            visible: text !== ""
+            width: parent.width
+            text: hero.item ? hero.item.overview || hero.item.showOverview || "" : ""
+            color: Theme.fg
+            opacity: 0.86
+            font { family: Theme.text; pixelSize: 14 * hero.pt }
+            lineHeight: 1.12
+            wrapMode: Text.WordWrap
+            maximumLineCount: hero.height < 360 * hero.pt ? 2 : 3
+            elide: Text.ElideRight
+        }
         Row {
             width: parent.width
             spacing: 10 * hero.pt

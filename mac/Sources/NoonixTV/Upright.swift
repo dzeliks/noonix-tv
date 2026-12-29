@@ -64,6 +64,9 @@ struct UprightRails: View {
     @State private var at: String?
     /// the card in the middle, by where it is: scrollPosition's id can go stale or nil
     @State private var middle: String?
+    @State private var rest = CardRest()
+    /// between the last card and the first again
+    @State private var gone = false
 
     /// one card a swipe, a dot for each under them
     private func big(_ W: CGFloat) -> some View {
@@ -82,24 +85,21 @@ struct UprightRails: View {
                         }
                     }
                     .scrollTargetLayout()
+                    .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { rest.moved = Date(); rest.away = $0.y < -h * 0.4 }
                 }
                 .contentMargins(.horizontal, Upright.margin, for: .scrollContent)
                 .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
                 .scrollPosition(id: $at)
                 .scrollIndicators(.hidden)
                 .frame(width: W, height: h)
+                .opacity(gone ? 0 : 1)
             }
             if leads.count > 1 {
-                HStack(spacing: 6) {
-                    ForEach(leads.indices, id: \.self) { i in
-                        Capsule().fill(.white.opacity(i == now ? 0.95 : 0.28)).frame(width: i == now ? 18 : 6, height: 6)
-                    }
-                }
-                .animation(.easeOut(duration: 0.22), value: now)
-                .accessibilityHidden(true)
+                RoamDots(clock: rails.clock, count: leads.count, at: now, dot: 6)
             }
         }
         .frame(width: W)
+        .background { CardClock(rails: rails, rest: rest, turn: turn) }
         // the title the other layout was at, if it's one of these
         .onChange(of: rails.mix.isEmpty, initial: true) { _, none in
             if !none, at == nil { at = rails.leads[rails.mixAt < rails.leads.count ? rails.mixAt : 0].id }
@@ -108,6 +108,23 @@ struct UprightRails: View {
             guard app.upright, !rails.mix.isEmpty, let i = rails.leads.firstIndex(where: { $0.id == id }) else { return }
             if rails.mixAt != i { rails.go(i, hand: true) }
             for k in i - 1...i + 2 where rails.leads.indices.contains(k) { app.prefetch(rails.leads[k]) }
+        }
+    }
+
+    /// the clock's: on to this card
+    private func turn(_ i: Int) async {
+        guard rails.leads.indices.contains(i) else { return }
+        // where it really is first: an id it already holds wouldn't move it
+        at = middle
+        // after the last one the first is there again, not all ten flying back
+        if i == 0 || UIAccessibility.isReduceMotionEnabled {
+            withAnimation(.easeOut(duration: 0.18)) { gone = true }
+            try? await Task.sleep(for: .milliseconds(200))
+            at = rails.leads[i].id
+            withAnimation(.easeOut(duration: 0.26)) { gone = false }
+        } else {
+            try? await Task.sleep(for: .milliseconds(30))
+            withAnimation(.smooth(duration: 0.55)) { at = rails.leads[i].id }
         }
     }
 
@@ -130,7 +147,51 @@ struct UprightRails: View {
     }
 }
 
-/// a big title: its backdrop, logo, one meta line, play (watched before) or details. a tap on it does the same
+/// what the cards' clock looks at on every step: read, never watched
+@MainActor final class CardRest {
+    var moved = Date.distantPast
+    /// scrolled out of sight
+    var away = false
+}
+
+/// turns the big cards over by themselves (HomeView's Roamer, upright): its own view, so what it watches
+/// doesn't lay the page out again
+private struct CardClock: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityVoiceOverEnabled) private var spoken
+    let rails: Rails
+    let rest: CardRest
+    let turn: (Int) async -> Void
+
+    var body: some View {
+        let runs = app.upright && app.page == rails.page && app.detailStack.isEmpty && app.listed == nil && app.pageOnTop
+            && phase == .active && !spoken && rails.mix.count > 1
+        Color.clear.task(id: runs) { if runs { await run() } }
+    }
+
+    private func run() async {
+        var last = Date(), waited = 0.0
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+            if Task.isCancelled { return }
+            let d = min(0.25, Date().timeIntervalSince(last))
+            last = Date()
+            if rest.away || FingerDown.shared.held || last.timeIntervalSince(rest.moved) < 0.3 { continue }
+            if rails.clock.t < 1 { rails.clock.t = min(1, rails.clock.t + d / RoamClock.secs); continue }
+            // the next one isn't all here yet: a slow line gets a few seconds more
+            waited += d
+            let next = (rails.mixAt + 1) % rails.leads.count
+            guard waited > 5 || AppModel.key(rails.leads[next]).flatMap({ app.heroCache[$0] }) != nil else { continue }
+            waited = 0
+            rails.go(next, hand: true)
+            await turn(next)
+        }
+    }
+}
+
+/// a big title: its backdrop, logo, one meta line, the start of its story, play (watched before) or details.
+/// a tap on it does the same
 struct UprightHero: View {
     @Environment(AppModel.self) private var app
     let item: Item?
@@ -139,6 +200,8 @@ struct UprightHero: View {
     var front = true
     let width: CGFloat
     let height: CGFloat
+
+    private let dim = Color(red: 0.03, green: 0.025, blue: 0.06)
 
     private func go() {
         guard let item else { return }
@@ -151,9 +214,8 @@ struct UprightHero: View {
         ZStack(alignment: .bottomLeading) {
             Art(url: details?.item.backdrop ?? item?.backdrop ?? item?.still, radius: 0, px: 1100)
                 .frame(width: width, height: height)
-            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0.35), .init(color: .black.opacity(0.85), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
             if let item {
+                let story = item.overview.flatMap { $0.isEmpty ? nil : $0 } ?? item.showOverview ?? ""
                 VStack(alignment: .leading, spacing: 10) {
                     LogoBox(url: details?.item.logo, title: (episode ? item.showTitle : item.title) ?? "", titleSize: 30, leading: true, bottom: true)
                         .frame(width: width * 0.7, height: 84, alignment: .bottomLeading)
@@ -163,6 +225,12 @@ struct UprightHero: View {
                             .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
                     }
                     MetaLine(item: item, details: details, u: 0.5, maxWidth: width - 40)
+                    if !story.isEmpty {
+                        Text(story)
+                            .font(.system(size: 14)).foregroundStyle(Theme.fg.opacity(0.86))
+                            .lineSpacing(1.5).lineLimit(height < 360 ? 2 : 3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     HStack(spacing: 10) {
                         Button { go() } label: {
                             Label(plays ? L("Play") : L("Details"), systemImage: plays ? "play.fill" : "info.circle")
@@ -185,6 +253,13 @@ struct UprightHero: View {
                     .buttonStyle(.plain)
                 }
                 .padding(18)
+                .frame(width: width, alignment: .leading)
+                // dark from just over the words down
+                .background {
+                    LinearGradient(stops: [.init(color: dim.opacity(0), location: 0), .init(color: dim.opacity(0.8), location: 0.46),
+                                           .init(color: dim.opacity(0.94), location: 1)], startPoint: .top, endPoint: .bottom)
+                        .padding(.top, -height * 0.16)
+                }
             }
         }
         .frame(width: width, height: height)
