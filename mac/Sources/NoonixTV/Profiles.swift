@@ -133,7 +133,7 @@ struct ProfilePicker: View {
             }
             .overlay(alignment: .bottom) {
                 SettingsRow(line: .init(label: L("Auto sign in"), checkable: true, checked: app.autoLogin),
-                            focused: model.onAuto && !editing, u: u * (app.upright ? 1.75 : 1.5))
+                            focused: model.onAuto && !editing, u: u * 1.15, small: true)
                     .fixedSize()
                     .alignmentGuide(.bottom) { $0[.top] - (app.short ? 24 : 64) * u }
                     .mouseMoves { phase in if case .active = phase, Input.hoverLive, !editing { if !model.onAuto { model.onAuto = true } } }

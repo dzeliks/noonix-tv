@@ -1626,7 +1626,7 @@ Window {
         Toggle {
             id: autoLoginLine
             anchors { horizontalCenter: parent.horizontalCenter; top: profList.bottom; topMargin: (Theme.short ? 24 : 64) * win.u }
-            u: win.u * (Theme.upright ? 1.75 : 1.5)
+            u: win.u * 1.15
             width: Math.min(parent.width - 2 * Theme.margin, hug)
             label: qsTr("Auto sign in")
             checked: win.autoLogin

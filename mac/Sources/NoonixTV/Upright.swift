@@ -203,6 +203,9 @@ struct UprightHero: View {
     let height: CGFloat
 
     private let dim = Color(red: 0.03, green: 0.025, blue: 0.06)
+    private let gap: CGFloat = 18, button: CGFloat = 46
+    /// the corners go around the button's, the same gap all along
+    private var corner: CGFloat { gap + button / 2 }
 
     private func go() {
         guard let item else { return }
@@ -218,10 +221,10 @@ struct UprightHero: View {
                 VStack(alignment: .leading, spacing: 14) {
                     RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: width * 0.56, height: 58)
                     Capsule().fill(Theme.skeleton).frame(width: width * 0.42, height: 13)
-                    ForEach([0.94, 0.88, 0.5], id: \.self) { f in Capsule().fill(Theme.skeleton).frame(width: (width - 36) * f, height: 12) }
-                    Capsule().fill(Theme.skeleton).frame(height: 46)
+                    ForEach([0.94, 0.88, 0.5], id: \.self) { f in Capsule().fill(Theme.skeleton).frame(width: (width - 2 * gap) * f, height: 12) }
+                    Capsule().fill(Theme.skeleton).frame(height: button)
                 }
-                .padding(18)
+                .padding(gap)
                 .skeletonWait()
             } else {
                 Art(url: details?.item.backdrop ?? item?.backdrop ?? item?.still, radius: 0, px: 1100)
@@ -249,21 +252,21 @@ struct UprightHero: View {
                             Label(plays ? L("Play") : L("Details"), systemImage: plays ? "play.fill" : "info.circle")
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Theme.focusFg)
-                                .frame(maxWidth: .infinity).frame(height: 46)
+                                .frame(maxWidth: .infinity).frame(height: button)
                                 .background(Capsule().fill(.white))
                                 .contentShape(.capsule)
                         }
                         if plays {
                             Button { app.open(item) } label: {
                                 Image(systemName: "info.circle").font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.fg)
-                                    .frame(width: 46, height: 46)
+                                    .frame(width: button, height: button)
                             }
                             .buttonStyle(RoundGlass(look: .regular))
                         }
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(18)
+                .padding(gap)
                 .frame(width: width, alignment: .leading)
                 // dark from just over the words down
                 .background {
@@ -274,8 +277,8 @@ struct UprightHero: View {
             }
         }
         .frame(width: width, height: height)
-        .clipShape(.rect(cornerRadius: 28, style: .continuous))
-        .contentShape(.rect(cornerRadius: 28))
+        .clipShape(.rect(cornerRadius: corner, style: .circular))
+        .contentShape(.rect(cornerRadius: corner))
         .onTapGesture { if item != nil { Haptics.soft(); go() } }
         .task(id: item?.id) { app.prefetch(item) }
     }
@@ -641,7 +644,7 @@ struct UprightSettings: View {
                 else {
                     VStack(spacing: 6 * u) {
                         ForEach(Array(SettingsModel.sections.enumerated().dropFirst()), id: \.offset) { i, s in
-                            SettingsRow(line: .init(label: s.name, value: "›"), focused: false, u: u)
+                            SettingsRow(line: .init(label: s.name, value: "›", symbol: s.symbol), focused: false, u: u)
                                 .onTap(.select) {
                                     Platform.hideKeyboard()
                                     m.section = i

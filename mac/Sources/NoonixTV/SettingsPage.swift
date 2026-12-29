@@ -99,9 +99,9 @@ final class SettingsModel {
     }
     func iconDone() { if iconLate { putIcon() } }
 
-    static var sections: [(id: String, name: String)] {
-        let all: [(id: String, name: String)] = [("search", L("Search")), ("sources", L("Sources")), ("quality", L("Quality")), ("accounts", L("Accounts")), ("profiles", L("Profiles")),
-            ("look", L("Appearance")), ("audio", L("Audio")), ("subtitles", L("Subtitles")), ("playback", L("Playback")), ("controls", L("Controls")), ("system", L("System")), ("about", L("About"))]
+    static var sections: [(id: String, name: String, symbol: String)] {
+        let all: [(id: String, name: String, symbol: String)] = [("search", L("Search"), "magnifyingglass"), ("sources", L("Sources"), "puzzlepiece.extension"), ("quality", L("Quality"), "tv"), ("accounts", L("Accounts"), "key"), ("profiles", L("Profiles"), "person"),
+            ("look", L("Appearance"), "paintpalette"), ("audio", L("Audio"), "speaker.wave.2"), ("subtitles", L("Subtitles"), "captions.bubble"), ("playback", L("Playback"), "play.circle"), ("controls", L("Controls"), "gamecontroller"), ("system", L("System"), "gearshape"), ("about", L("About"), "info.circle")]
         // an iphone or ipad with nothing but a finger: no buttons to set up (a controller, remote or keyboard brings them)
         return Platform.ios && !Platform.tv && !PointerMode.shared.keysSeen ? all.filter { $0.id != "controls" } : all
     }
@@ -849,7 +849,7 @@ struct SettingsPage: View {
                 ScrollView(.vertical) {
                     VStack(spacing: 8 * u) {
                         ForEach(Array(SettingsModel.sections.enumerated().dropFirst()), id: \.offset) { i, s in
-                            SettingsRow(line: .init(label: s.name, value: "›"), focused: active && !m.inPage && m.section == i && (!Theme.mouse || overMenu), u: u)
+                            SettingsRow(line: .init(label: s.name, value: "›", symbol: s.symbol), focused: active && !m.inPage && m.section == i && (!Theme.mouse || overMenu), u: u)
                                 // the open section keeps a quiet fill under the white (an ipad sidebar's): a finger
                                 // sees no focus, and the mouse off the list still sees which one is open
                                 .background {
@@ -1133,6 +1133,8 @@ struct SettingsRow: View {
     var dot = false
     /// nothing to do on it: lit for keys only, never under a finger or the mouse
     var inert = false
+    /// a smaller switch, for a line that stands alone
+    var small = false
     /// a slider line's new value (a drag)
     var slid: ((Int) -> Void)? = nil
     /// a line that can be dragged into another place: its list's mover, and which line it is
@@ -1229,7 +1231,9 @@ struct SettingsRow: View {
                     .toggleStyle(.switch)
                     .tint(Theme.accentFill)
                     #if os(macOS)
-                    .controlSize(.large)
+                    .controlSize(small ? .small : .large)
+                    #else
+                    .scaleEffect(small ? 0.78 : 1, anchor: .trailing)
                     #endif
                     .allowsHitTesting(false)
                 #endif
