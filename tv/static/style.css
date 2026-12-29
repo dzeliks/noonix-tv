@@ -10,6 +10,11 @@
 @font-face { font-family: "Inter Static"; font-weight: 500; src: url("fonts/Inter-500.woff2") format("woff2"); }
 @font-face { font-family: "Inter Static"; font-weight: 600; src: url("fonts/Inter-600.woff2") format("woff2"); }
 @font-face { font-family: "Inter Static"; font-weight: 700; src: url("fonts/Inter-700.woff2") format("woff2"); }
+/* the theme's own (ui/theme.ts sets them, these are the first one's) */
+:root {
+    --wall: linear-gradient(to bottom, #1b1630, #050508); --deep: #120f21; --deep-rgb: 18,15,33; --card: #2b2838;
+    --accent: #cfbef6; --soft: #f0ebfd; --fill: #9b87c5;
+}
 html, body {
     margin: 0;
     width: 100%;
@@ -65,19 +70,19 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 }
 
 /* the pages with no artwork behind them */
-.wall, .input, .trakt, .picker { background: #050508; background: -webkit-linear-gradient(top, #1b1630, #050508); background: linear-gradient(to bottom, #1b1630, #050508); }
+.wall, .input, .trakt, .picker { background: var(--wall); }
 
 /* ---- the shell: the bar, and the page under it */
 .shell, .pages, .home { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
 .backdrops, .backdrop { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 .backdrop { object-fit: cover; opacity: 0; transition: opacity 0.6s ease; }
 .backdrop.on { opacity: 1; }
-/* legibility: dark from the left, into the purple towards the rows */
+/* legibility: dark from the left, into the theme towards the rows */
 .shade {
     position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
     background:
         linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%),
-        linear-gradient(to bottom, rgba(18,15,33,0) 36%, rgba(18,15,33,0.82) 60%, #120f21 80%),
+        linear-gradient(to bottom, rgba(var(--deep-rgb),0) 36%, rgba(var(--deep-rgb),0.82) 60%, var(--deep) 80%),
         linear-gradient(to right, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.46) 50%, rgba(0,0,0,0.36) 100%);
 }
 
@@ -101,14 +106,12 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
     color: rgba(255, 255, 255, 0.66);
     transition: background-color 0.18s ease, color 0.18s ease;
 }
-.tab.on { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.tab.on { background: rgba(255, 255, 255, 0.16); color: var(--accent); }
 .tab.lit { background: #fff; color: #1c1c1e; }
-.tab.icon { width: 76px; padding: 0; background-position: center; background-repeat: no-repeat; background-size: 34px 34px; }
-.tab.search { background-image: url("icons/search.svg"); }
-.tab.settings { background-image: url("icons/settings.svg"); }
-.tab.icon.lit { background-color: #fff; }
-.tab.search.lit { background-image: url("icons/search-dark.svg"); }
-.tab.settings.lit { background-image: url("icons/settings-dark.svg"); }
+.tab.icon { width: 76px; padding: 0; color: #fff; text-align: center; }
+.tab.icon.on { color: var(--accent); }
+.tab.icon.lit { color: #1c1c1e; }
+.tab.icon svg { display: inline-block; vertical-align: top; margin-top: 15px; }
 .clock {
     position: absolute; right: 96px; top: 57px;
     font-size: 42px; font-weight: 700; letter-spacing: 0.5px; line-height: 50px;
@@ -132,7 +135,7 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .rdot { display: inline-block; vertical-align: top; width: 8px; height: 8px; margin-right: 8px; border-radius: 4px; overflow: hidden;
     background: rgba(255, 255, 255, 0.3); transition: width 0.38s ease-out; }
 .rdot.on { width: 56px; }
-.rdot i { display: none; height: 8px; border-radius: 4px; background: #fff; }
+.rdot i { display: none; height: 8px; border-radius: 4px; background: var(--accent); }
 .rdot.on i { display: block; }
 .hero .story { position: absolute; left: 96px; bottom: 0; width: 806px; }
 /* the logo, or the name, in the middle of its box */
@@ -146,6 +149,8 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .hero .meta, .details .meta { font-size: 24px; font-weight: 500; line-height: 30px; color: #c6c6ca; white-space: nowrap; overflow: hidden; }
+.hero .epline { margin-bottom: 8px; font-size: 27px; font-weight: 600; line-height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero .epline:empty { display: none; }
 .meta span, .meta b { margin-left: 14px; }
 .meta b { color: #fff; font-weight: 600; }
 /* the story ends on the meta line's level, like the pc's (it grows upwards); it comes all at once */
@@ -184,7 +189,7 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .card .art {
     position: relative; width: 100%; height: 100%;
     border-radius: 18px;
-    background-color: #2b2838;
+    background-color: var(--card);
     background-size: cover; background-position: center;
     box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.08);
 }
@@ -220,7 +225,7 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .card.more .spinner { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-width: 4px; }
 /* part watched: a line along the bottom of the art; watched: a check in its corner */
 .card .pbar { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.28); overflow: hidden; }
-.card .pfill { height: 100%; border-radius: 4px; background: #fff; }
+.card .pfill { height: 100%; border-radius: 4px; background: var(--accent); }
 .card .pdone { position: absolute; right: 12px; top: 12px; width: 40px; height: 40px; border-radius: 20px; background: rgba(0, 0, 0, 0.6); color: #fff; }
 .card .pdone .ico { display: block; margin: 7px; }
 .card .pdone svg { display: block; }
@@ -298,8 +303,7 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 }
 .details .shade-low {
     position: absolute; left: 0; bottom: 0; width: 1920px; height: 594px;
-    background: -webkit-linear-gradient(top, rgba(18, 15, 33, 0), rgba(18, 15, 33, 0.9) 60%, #120f21);
-    background: linear-gradient(to bottom, rgba(18, 15, 33, 0), rgba(18, 15, 33, 0.9) 60%, #120f21);
+    background: linear-gradient(to bottom, rgba(var(--deep-rgb), 0), rgba(var(--deep-rgb), 0.9) 60%, var(--deep));
 }
 .details .body {
     position: absolute; left: 0; top: 0; width: 1920px;
@@ -342,6 +346,11 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .blur .gbutton { background: rgba(255, 255, 255, 0.1); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
 .gbutton .ico { display: inline-block; vertical-align: top; margin: 23px 14px 0 0; width: 30px; height: 30px; }
 .gbutton .ico svg { display: block; }
+/* the main one: flat in the accent, never glass */
+.gbutton.main, .blur .gbutton.main, .gbutton.sel, .blur .gbutton.sel {
+    background: var(--accent); color: #1c1c1e; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.gbutton.main > canvas.frostglass, .gbutton.sel > canvas.frostglass { display: none; }
 .gbutton.lit, .blur .gbutton.lit { background: #fff; color: #1c1c1e; -webkit-transform: scale(1.06); transform: scale(1.06); }
 
 .details .seasons { height: 60px; margin: 34px 0 0 96px; white-space: nowrap; }
@@ -350,7 +359,7 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
     font-size: 25px; font-weight: 600; line-height: 56px; color: rgba(255, 255, 255, 0.66);
     transition: background-color 0.15s ease, color 0.15s ease;
 }
-.details .seasons .season.sel { background: rgba(255, 255, 255, 0.22); color: #fff; }
+.details .seasons .season.sel { background: var(--accent); color: #1c1c1e; }
 .details .seasons .season.lit { background: #fff; color: #1c1c1e; }
 
 .details .episodes { position: relative; height: 317px; margin-top: 34px; transition: opacity 0.2s ease-out; }
@@ -402,7 +411,7 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .field.placeholder .caret { display: none; }
 .field .caret {
     display: inline-block; width: 3px; height: 32px; margin-left: 3px; vertical-align: -6px;
-    background: #a56bff; -webkit-animation: blink 1s steps(1) infinite; animation: blink 1s steps(1) infinite;
+    background: var(--accent); -webkit-animation: blink 1s steps(1) infinite; animation: blink 1s steps(1) infinite;
 }
 @-webkit-keyframes blink { 50% { opacity: 0; } }
 @keyframes blink { 50% { opacity: 0; } }
@@ -431,7 +440,6 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .pagetitle { position: absolute; left: 96px; top: 158px; font-size: 52px; font-weight: 700; line-height: 64px; }
 .librarypage .gtabs { position: absolute; left: 96px; top: 253px; white-space: nowrap; }
 .librarypage .gtabs .gbutton { margin-right: 24px; padding: 0 32px; }
-.gbutton.sel { background: rgba(255, 255, 255, 0.28); }
 .librarypage .grid { position: absolute; left: 0; top: 360px; width: 1920px; height: 720px; overflow: hidden; }
 .gtrack { position: absolute; left: 96px; top: 20px; transition: -webkit-transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .low .gtrack { will-change: transform; transition-duration: 0.2s; }
@@ -488,18 +496,18 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .lrow.lit .lsym { color: #fff; }
 /* the icon's corner: a plus in a disc adds one, a green dot is one in use */
 .lmark { position: absolute; right: -6px; bottom: -6px; width: 19px; height: 19px; border-radius: 50%; background: #fff; color: #000;
-         box-shadow: 0 0 0 3px #0c0a16; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+         box-shadow: 0 0 0 3px var(--deep); display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .lmark svg { width: 15px; height: 15px; stroke-width: 3.6; }
-.lmark.on { width: 15px; height: 15px; right: -3px; bottom: -3px; background: #34c759; }
+.lmark.on { width: 15px; height: 15px; right: -3px; bottom: -3px; background: var(--accent); }
 .lswitch { -webkit-flex: none; flex: none; position: relative; width: 84px; height: 48px; margin-left: 18px; border-radius: 24px; background: rgba(255, 255, 255, 0.2); }
 .lswitch div { position: absolute; left: 4px; top: 4px; width: 40px; height: 40px; border-radius: 20px; background: #fff; }
-.lswitch.on { background: #30d158; }
+.lswitch.on { background: var(--fill); }
 .lswitch.on div { left: 40px; }
-.lbadge { -webkit-flex: none; flex: none; width: 40px; height: 40px; margin-left: 24px; border-radius: 20px; background: #a56bff; font-size: 22px; font-weight: 700; line-height: 40px; text-align: center; }
+.lbadge { -webkit-flex: none; flex: none; width: 40px; height: 40px; margin-left: 24px; border-radius: 20px; background: var(--accent); color: #1c1c1e; font-size: 22px; font-weight: 700; line-height: 40px; text-align: center; }
 .lslide { -webkit-flex: none; flex: none; position: relative; width: 300px; height: 32px; margin-left: 28px; }
 .lslide .lfill, .lslide:before { content: ""; position: absolute; left: 0; top: 12px; height: 8px; border-radius: 4px; }
 .lslide:before { width: 300px; background: rgba(255, 255, 255, 0.2); }
-.lslide .lfill { background: #a56bff; }
+.lslide .lfill { background: var(--accent); }
 .lslide .lzero { position: absolute; top: 5px; width: 3px; height: 22px; margin-left: -1px; border-radius: 2px; background: rgba(255, 255, 255, 0.4); }
 .lslide .lknob { position: absolute; top: 0; width: 32px; height: 32px; border-radius: 16px; background: #fff; }
 .lrow.brand { height: 220px; padding: 0 40px; border-radius: 72px; margin-bottom: 20px; background: rgba(255, 255, 255, 0.06); }
@@ -509,6 +517,21 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .bversion { font-size: 22px; line-height: 32px; color: rgba(255, 255, 255, 0.42); }
 .bby { margin-top: 10px; font-size: 26px; line-height: 34px; color: rgba(255, 255, 255, 0.66); }
 .lrow .limg { display: block; height: 30px; margin: 4px 0 8px; }
+/* themes to pick, five across: home in small in its colours, the picked one ringed in its accent */
+.lcells { padding: 0 24px 22px; display: -webkit-flex; display: flex; }
+.lcell { width: 216px; margin-right: 25px; text-align: center; }
+.lcell:last-child { margin-right: 0; }
+.lpic { position: relative; transition: -webkit-transform 0.18s ease, transform 0.18s ease; }
+.lpic::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 24px; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.12); }
+.lcell.lit .lpic { -webkit-transform: scale(1.04); transform: scale(1.04); }
+.lcell.lit .lpic::after { box-shadow: inset 0 0 0 3px #fff; }
+.lcell.on .lpic::after { left: -8px; top: -8px; right: -8px; bottom: -8px; border-radius: 32px; box-shadow: inset 0 0 0 4px var(--ring); }
+.lcname { margin-top: 14px; font-size: 23px; line-height: 32px; color: rgba(255, 255, 255, 0.66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lcell.on .lcname { font-weight: 600; }
+.lcell.on .lcname, .lcell.lit .lcname { color: #fff; }
+.low .lpic { transition: none; }
+.mini { position: relative; overflow: hidden; border-radius: 24px; }
+.mini i { position: absolute; }
 /* how much more there is, and where */
 .lbar { position: absolute; right: 0; top: 0; bottom: 24px; width: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
 
@@ -549,14 +572,14 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
 .player .psub { position: absolute; left: 96px; right: 96px; top: 782px; font-size: 30px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player .bar { position: absolute; left: 96px; right: 96px; top: 856px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.25); }
 .player .bar .buffered { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.22); }
-.player .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #fff; }
-.player .bar.foc .fill { background: linear-gradient(90deg, #B8246E, #F0559F 55%, #FF9BCF); }
+.player .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--accent); }
+.player .bar.foc .fill { background: linear-gradient(90deg, var(--fill), var(--accent) 55%, var(--soft)); }
 .player .bar .knob {
     position: absolute; top: -9px; width: 26px; height: 26px; margin-left: -13px; border-radius: 13px; background: #fff;
     opacity: 0; -webkit-transform: scale(0.2); transform: scale(0.2); transition: opacity 0.16s ease, -webkit-transform 0.16s ease, transform 0.16s ease;
 }
 .player .bar.foc .knob, .player .bar.hov .knob, .player .bar.held .knob { opacity: 1; -webkit-transform: none; transform: none; }
-.player .bar.hov .fill, .player .bar.held .fill { background: linear-gradient(90deg, #B8246E, #F0559F 55%, #FF9BCF); }
+.player .bar.hov .fill, .player .bar.held .fill { background: linear-gradient(90deg, var(--fill), var(--accent) 55%, var(--soft)); }
 /* the pointer: a taller reach than the 8 px bar, a dot and the time where it points */
 .player .bar:before { content: ""; position: absolute; left: 0; right: 0; top: -24px; bottom: -24px; }
 .player .bar .hdot {
@@ -633,7 +656,7 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
     transition: opacity 0.25s ease, -webkit-transform 0.25s ease, transform 0.25s ease;
 }
 .player .nextcard.on { opacity: 1; -webkit-transform: none; transform: none; }
-.player .nlabel { font-size: 21px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #ef6f9b; }
+.player .nlabel { font-size: 21px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--accent); }
 .player .ntitle { margin-top: 8px; font-size: 30px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player .ncount { margin-top: 6px; font-size: 25px; color: rgba(255, 255, 255, 0.8); }
 .player .nhint { margin-top: 14px; font-size: 20px; color: rgba(255, 255, 255, 0.5); }
@@ -665,7 +688,6 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
     font-size: 19px; font-weight: 700; line-height: 34px; background: rgba(255, 255, 255, 0.16);
 }
 .badge.res { background: rgba(255, 255, 255, 0.9); color: #1c1c1e; }
-.badge.hdr { background: rgba(239, 111, 155, 0.85); color: #fff; }
 .badge.fast { background: transparent; padding: 0 2px; }
 .srcrow .stext { position: absolute; left: 230px; right: 28px; top: 20px; }
 .srcrow .sname { font-size: 26px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -744,7 +766,7 @@ body.web .toast .undo { cursor: pointer; font-weight: 600; color: #fff; }
 .trakt .tbox { position: absolute; left: 0; right: 0; top: 200px; text-align: center; }
 .trakt .ttitle { font-size: 56px; font-weight: 700; margin-bottom: 60px; }
 .trakt .tsteps { font-size: 30px; color: rgba(255, 255, 255, 0.7); }
-.trakt .turl { margin: 14px 0 40px; font-size: 44px; font-weight: 700; color: #ef6f9b; }
+.trakt .turl { margin: 14px 0 40px; font-size: 44px; font-weight: 700; color: var(--accent); }
 .trakt .tcode { margin-top: 20px; font-size: 120px; font-weight: 800; letter-spacing: 18px; }
 .trakt .tnote { margin-top: 50px; font-size: 27px; color: rgba(255, 255, 255, 0.55); }
 .player .subs {
@@ -887,7 +909,7 @@ canvas.tshade { position: absolute; z-index: -1; pointer-events: none; transitio
 .timing .tbefore { height: 32px; line-height: 32px; font-size: 24px; font-weight: 500; color: rgba(255, 255, 255, 0.4); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .timing .tline { margin-top: 6px; max-height: 96px; overflow: hidden; font-size: 39px; line-height: 48px; font-weight: 700; color: #fff; }
 .timing .tdetail { margin-top: 8px; font-size: 23px; font-weight: 500; color: rgba(255, 255, 255, 0.72); }
-.timing .tbox.note .tdetail { color: #ef6f9b; }
+.timing .tbox.note .tdetail { color: var(--accent); }
 .timing .tchoices { margin-top: 18px; }
 .timing .tchoices + .tchoices, .timing .tbox.ear .tchoices { display: none; }
 .timing .tbox.ear .tchoices + .tchoices { display: block; }
@@ -968,7 +990,7 @@ body.finger .card:active { -webkit-transform: scale(0.97); transform: scale(0.97
 .low .shade {
     background:
         linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%),
-        linear-gradient(to bottom, rgba(18,15,33,0) 36%, rgba(18,15,33,0.82) 60%, #120f21 80%),
+        linear-gradient(to bottom, rgba(var(--deep-rgb),0) 36%, rgba(var(--deep-rgb),0.82) 60%, var(--deep) 80%),
         linear-gradient(to right, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.54) 50%, rgba(0,0,0,0.48) 100%);
 }
 .low .details .shade-side {

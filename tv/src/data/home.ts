@@ -140,6 +140,19 @@ export function mix(page: string): Promise<tmdb.Item[]> {
     })).then(takeTurns)
 }
 
+/** how many the hero goes through */
+export const turns = 15
+
+/** home's: up next's first leads and its second is fifth, the popular ones around them, none twice */
+export function arrange(next: tmdb.Item[], popular: tmdb.Item[]): tmdb.Item[] {
+    const key = function (it: tmdb.Item): string { return it.kind + ":" + it.id }
+    const mine = next.slice(0, 2), have = mine.map(key)
+    const out = popular.filter(function (it) { return have.indexOf(key(it)) < 0 }).slice(0, turns - mine.length)
+    if (mine[0]) out.unshift(mine[0])
+    if (mine[1]) out.splice(Math.min(4, out.length), 0, mine[1])
+    return out
+}
+
 /** a title once, with a wide picture and a story, that enough people know (a new one has few votes yet); no talk
  * shows, news or soaps */
 export function worthShowing(list: tmdb.Item[]): tmdb.Item[] {

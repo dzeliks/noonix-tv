@@ -2,6 +2,7 @@
 // a tiny blurred copy of the page's backdrop and shade, made once per backdrop, and each panel
 // draws its own bit of it under a tint. nothing blurs while a frame is drawn, so it costs about nothing
 // over video there's nothing to copy (the video is its own plane): panels there stay solid
+import * as theme from "./theme"
 
 /** paints a page's shade over its backdrop, on a w x h canvas standing for the 1920x1080 page */
 export type Shade = (ctx: CanvasRenderingContext2D, w: number, h: number) => void
@@ -188,10 +189,10 @@ function horizontal(ctx: CanvasRenderingContext2D, w: number, h: number, stops: 
 export const homeShade: Shade = function (ctx, w, h) {
     horizontal(ctx, w, h, [[0, 0.7], [0.5, 0.25], [0.75, 0]])
     vertical(ctx, 0, h, w, [[0, 0.35], [0.22, 0], [1, 0]])
-    vertical(ctx, 0, h, w, [[0, 0], [0.36, 0], [0.6, 0.82], [0.8, 1], [1, 1]], "18,15,33")
+    vertical(ctx, 0, h, w, [[0, 0], [0.36, 0], [0.6, 0.82], [0.8, 1], [1, 1]], theme.deep())
 }
 
 export const detailsShade: Shade = function (ctx, w, h) {
     horizontal(ctx, w, h, [[0, 0.88], [0.55, 0.5], [1, 0.15]])
-    vertical(ctx, h - h * 594 / 1080, h, w, [[0, 0], [0.6, 0.9], [1, 1]])
+    vertical(ctx, h - h * 594 / 1080, h, w, [[0, 0], [0.6, 0.9], [1, 1]], theme.deep())
 }

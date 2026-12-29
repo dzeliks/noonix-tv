@@ -28,6 +28,10 @@ export interface Roam {
     read(): tmdb.Item | null
     /** another page: its own titles */
     page(id: string): void
+    /** what's up next (home's): its first two are among them */
+    next(items: tmdb.Item[]): void
+    /** it shows an episode someone is at, not just a title */
+    going(it: tmdb.Item): boolean
     /** nobody is choosing: it starts after `wait` ms */
     idle(yes: boolean, wait: number): void
     /** the clock stands (the page covered, the mouse on the button) */
@@ -39,13 +43,15 @@ export interface Roam {
 
 /** focused: the title picked in the rows; changed: the hero has another title to show */
 export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam {
-    const button = h("div.gbutton", null, icon("info", 26), h("span", { text: tr("Details") }))
+    const button = h("div.gbutton.main", null, icon("info", 26), h("span", { text: tr("Details") }))
     frost.glass(button)
     const dots = h("div.rdots")
     const el = h("div.roam", null, button, dots)
 
     let id = ""
     let mix: tmdb.Item[] = []
+    let popular: tmdb.Item[] = []
+    let mine: tmdb.Item[] = []
     let asking = false
     let at = 0
     let seen = false
@@ -61,7 +67,7 @@ export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam
     let began = 0
 
     const key = function (it: tmdb.Item): string { return it.kind + ":" + it.id }
-    const next = function (): tmdb.Item { return mix[(at + 1) % mix.length] }
+    const after = function (): tmdb.Item { return mix[(at + 1) % mix.length] }
 
     const r: Roam = {
         el, button, on: false, byHand: false,
@@ -74,10 +80,14 @@ export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam
             r.stop()
             id = page
             mix = []
+            popular = []
+            mine = []
             seen = false
             at = 0
             draw()
         },
+        next(items: tmdb.Item[]): void { mine = items; if (popular.length) arrange() },
+        going(it: tmdb.Item): boolean { return r.on && mine.slice(0, 2).indexOf(it) >= 0 },
         idle(yes: boolean, wait: number): void {
             if (yes === want) return
             want = yes
@@ -106,16 +116,29 @@ export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam
     }
 
     function ask(): void {
-        if (mix.length || asking) return
+        if (popular.length || asking) return
         const page = id
         asking = true
         home.mix(page).then(function (list) {
             asking = false
             if (page !== id) { if (want) ask(); return }
-            mix = list
-            draw()
+            popular = list
+            arrange()
             start()
         })
+    }
+
+    /** the list again, the one on screen stays */
+    function arrange(): void {
+        const cur = r.on ? mix[at] : null
+        mix = home.arrange(mine, popular)
+        if (cur) {
+            const i = mix.map(key).indexOf(key(cur))
+            if (i >= 0) { at = i; mix[i] = cur } else { at = Math.min(at, mix.length); mix.splice(at, 0, cur); mix.length = Math.min(mix.length, home.turns) }
+            if (at >= mix.length) at = 0
+        } else at = Math.min(at, Math.max(0, mix.length - 1))
+        draw()
+        if (cur) { pause(); prepare(); run() }
     }
 
     function start(): void {
@@ -147,8 +170,8 @@ export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam
     function prepare(): void {
         ready = ""
         if (mix.length < 2) return
-        const it = next(), k = key(it)
-        const done = function (): void { if (k === key(next())) ready = k }
+        const it = after(), k = key(it)
+        const done = function (): void { if (k === key(after())) ready = k }
         tmdb.details(it.kind, it.id).then(function (d) {
             const urls = [d.logo, look.backdrop(it.backdrop)].filter(function (u): u is string { return !!u })
             let n = urls.length
@@ -176,7 +199,7 @@ export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam
 
     function over(): void {
         clockTimer = 0
-        if (ready === key(next()) || Date.now() - began >= left + lateMs) { go(at + 1, false); return }
+        if (ready === key(after()) || Date.now() - began >= left + lateMs) { go(at + 1, false); return }
         clockTimer = window.setTimeout(over, 200)
     }
 
@@ -187,7 +210,7 @@ export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam
 
     /** from where it is to full in ms; 0: it stays there */
     function fill(ms: number): void {
-        const dot = dots.children[at % 5]
+        const dot = dots.children[at]
         const bar = dot && dot.firstChild as HTMLElement
         if (!bar) return
         move(bar, Math.max(0.14, Math.min(1, 1 - left / titleMs)), 0)
@@ -197,13 +220,13 @@ export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam
     }
 
     function draw(): void {
-        const n = Math.min(5, mix.length)
+        const n = mix.length
         if (dots.children.length !== n) {
             clear(dots)
             for (let i = 0; i < n; i++) dots.appendChild(h("div.rdot", null, h("i")))
         }
         for (let i = 0; i < n; i++) {
-            const c = i === at % 5 ? "rdot on" : "rdot"
+            const c = i === at ? "rdot on" : "rdot"
             if (dots.children[i].className !== c) dots.children[i].className = c
         }
         const c = r.on && n > 1 ? "rdots on" : "rdots"

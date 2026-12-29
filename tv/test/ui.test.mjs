@@ -40,13 +40,13 @@ writeFileSync(join(out, "all.ts"), `export * as progress from ${src("data/progre
 export * as trakt from ${src("data/trakt.ts")}
 export * as store from ${src("data/store.ts")}
 export * as profiles from ${src("data/profiles.ts")}
-export { worthShowing, takeTurns } from ${src("data/home.ts")}
+export { worthShowing, takeTurns, arrange } from ${src("data/home.ts")}
 export { cardSpot } from ${src("ui/menu.ts")}
 export { fold, findRows } from ${src("ui/settings.ts")}
 export { lowMemory } from ${src("platform.ts")}`)
 await build({ entryPoints: [join(out, "all.ts")], bundle: true, format: "esm", platform: "node", outfile: join(out, "all.mjs"), logLevel: "silent",
     define: { __VERSION__: '"0"', __DEV__: "false", __SR__: "{}", __TMDB_KEY__: '""', __TMDB_TOKEN__: '""', __TRAKT_ID__: '"id"', __TRAKT_SECRET__: '""', __HIDE__: '""' } })
-const { progress, trakt, store, profiles, worthShowing, takeTurns, cardSpot, fold, findRows, lowMemory } = await import(pathToFileURL(join(out, "all.mjs")).href)
+const { progress, trakt, store, profiles, worthShowing, takeTurns, arrange, cardSpot, fold, findRows, lowMemory } = await import(pathToFileURL(join(out, "all.mjs")).href)
 rmSync(out, { recursive: true, force: true })
 
 const show = { kind: "show", id: 85552, title: "Euphoria", year: 2019, genres: [], overview: "", rating: 8, poster: null, backdrop: null }
@@ -108,6 +108,15 @@ test("the hero's own titles: known ones with a picture, once each, the kinds in 
         v(6, { votes: 130, year: new Date().getFullYear() })])
     assert.deepEqual(good.map((x) => x.id), [1, 5, 6])
     assert.deepEqual(takeTurns([[1, 2], [7, 8, 9]]), [1, 7, 2, 8, 9])
+})
+
+test("home's titles: up next's first leads, its second is fifth, fifteen in all", function () {
+    const v = (id) => ({ ...show, id }), pop = Array.from({ length: 30 }, (_, i) => v(i + 1))
+    const ids = (next, n) => arrange(next.map(v), pop.slice(0, n)).map((x) => x.id)
+    assert.deepEqual(ids([90, 3, 91], 30), [90, 1, 2, 4, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
+    assert.deepEqual(ids([], 30).length, 15)
+    assert.deepEqual(ids([90], 2), [90, 1, 2])
+    assert.deepEqual(ids([90, 91], 1), [90, 1, 91])
 })
 
 test("low memory mode starts by itself on old tvs, and on 2022's and later ones by the memory they tell", function () {

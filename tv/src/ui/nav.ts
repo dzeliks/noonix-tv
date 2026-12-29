@@ -1,6 +1,7 @@
 // the bar over every page (qml TopNav): the tabs in a glass pill, who's watching on the left, the clock on the right
 import { indexIn } from "./pointer"
 import { h } from "./dom"
+import { icon } from "./icons"
 import { tr } from "../i18n"
 import { hhmm } from "./meta"
 import { face } from "./profiles"
@@ -29,7 +30,7 @@ export function navBar(): Nav {
     ]
     const cls = tabs.map(function (t) { return "tab" + (t.icon ? " icon " + t.icon : "") })
     const els = tabs.map(function (t, i) {
-        const e = h("div", { text: t.label })
+        const e = h("div", null, t.icon ? icon(t.icon, 34) : t.label)
         e.className = cls[i]
         return e
     })

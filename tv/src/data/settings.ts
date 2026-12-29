@@ -31,10 +31,14 @@ export interface Settings {
     /** a stremio-compatible streaming server (stremio service, noonix tv on a computer) that plays torrent
      *  sources instead of this tv's own engine. "" = this tv (a browser: none) */
     server: string
+    /** the look (themes.json); one that's gone is the first */
+    theme: string
+    /** home, movies and shows don't go through titles by themselves */
+    turnsOff: boolean
 }
 
 const defaults: Settings = {
-    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, notesAuto: true, skipSecs: 10, nextSecs: 10, nextEndSecs: 50, subSize: 100, torrents: null, server: "",
+    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, notesAuto: true, skipSecs: 10, nextSecs: 10, nextEndSecs: 50, subSize: 100, torrents: null, server: "", theme: "", turnsOff: false,
 }
 
 /** what the user typed, as a base url: "192.168.1.5" -> "http://192.168.1.5:11470" (stremio's port) */

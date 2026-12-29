@@ -29,7 +29,11 @@ export interface Row {
     /** the app's own card (about), a picture in place of the label */
     brand?: boolean
     img?: string
+    /** things to pick side by side (themes); left and right go along them. the label is only for the search */
+    cells?: Cell[]
 }
+
+export interface Cell { label: string; on: boolean; ring: string; el(): HTMLElement; run(): void }
 
 const nothing = function (): void { /* only words */ }
 
@@ -54,14 +58,21 @@ function slideEl(s: Slide): HTMLElement {
 /** all a row shows: the same words, the same element */
 function sig(r: Row): string {
     return [r.label, r.hint || "", r.value(), r.sym || "", r.mark || "", r.dim ? "d" : "", r.header ? "h" : "", r.inert ? "i" : "",
-        r.on === undefined ? "" : String(r.on), r.badge || "", r.brand ? "b" : "", r.img || "", r.slide ? String(r.slide.num()) : ""].join("\u0001")
+        r.on === undefined ? "" : String(r.on), r.badge || "", r.brand ? "b" : "", r.img || "", r.slide ? String(r.slide.num()) : "", r.cells ? r.cells.map(function (c) { return c.label + c.on }).join() : ""].join("\u0001")
 }
 
-function rowClass(r: Row): string { return r.header ? "lhead" : "lrow" + (r.brand ? " brand" : "") + (r.inert ? " inert" : "") }
+function rowClass(r: Row): string { return r.header ? "lhead" : r.cells ? "lcells" : "lrow" + (r.brand ? " brand" : "") + (r.inert ? " inert" : "") }
 
 function rowEl(r: Row): HTMLElement {
     let e: HTMLElement
     if (r.header) e = h("div", { text: r.label })
+    else if (r.cells) {
+        e = h("div", null, ...r.cells.map(function (c) {
+            const pic = h("div.lpic", null, c.el())
+            pic.style.setProperty("--ring", c.ring)
+            return h("div.lcell" + (c.on ? ".on" : ""), null, pic, h("div.lcname", { text: c.label }))
+        }))
+    }
     else if (r.brand) {
         e = h("div", null, h("img", { src: "icons/icon-512.png", alt: "" }), h("div.ltext", null, h("div.bname", { text: r.label }),
             h("div.bversion", { text: r.value() }), h("div.bby", { text: r.hint || "" })))
@@ -105,6 +116,9 @@ export function rowsView(rows: () => Row[], tall: number): RowsView {
     let highs: number[] = []
     let total = 0
     let at = 0
+    // along a row of cells: kept going up and down
+    let col = 0
+    let cellEl: HTMLElement | null = null
     let y = 0
     let focused = false
     let litEl: HTMLElement | null = null
@@ -153,6 +167,13 @@ export function rowsView(rows: () => Row[], tall: number): RowsView {
             if (now) now.className += " lit"
             litEl = now
         }
+        const cells = now && list[at].cells
+        const cell = cells ? (now as HTMLElement).children[Math.min(col, cells.length - 1)] as HTMLElement : null
+        if (cell !== cellEl) {
+            if (cellEl) cellEl.className = cellEl.className.replace(" lit", "")
+            if (cell) cell.className += " lit"
+            cellEl = cell
+        }
         if (!el.offsetParent && !el.clientHeight) { tops = []; return }
         if (tops.length !== els.length) measure()
         const max = Math.max(0, total - tall)
@@ -173,6 +194,14 @@ export function rowsView(rows: () => Row[], tall: number): RowsView {
     }
 
     function slide(d: number): boolean {
+        const cells = list[at] && list[at].cells
+        if (cells) {
+            const to = Math.min(col, cells.length - 1) + d
+            if (to < 0) return false
+            col = Math.min(to, cells.length - 1)
+            draw()
+            return true
+        }
         const s = list[at] && list[at].slide
         if (!s) return false
         s.set(Math.max(s.lo, Math.min(s.hi, s.num() + d * s.by)))
@@ -180,11 +209,26 @@ export function rowsView(rows: () => Row[], tall: number): RowsView {
         return true
     }
 
+    function ok(): void {
+        const r = list[at]
+        if (!r || r.inert || r.slide) return
+        if (r.cells) r.cells[Math.min(col, r.cells.length - 1)].run(); else r.ok()
+        redraw()
+    }
+
     return {
         el,
         rows(): Row[] { return list },
         redraw,
-        top(): void { at = 0; y = 0; redraw() },
+        top(): void {
+            at = col = y = 0
+            redraw()
+            // things to pick come first: on the picked one
+            if (list[at] && list[at].cells) list.forEach(function (r, i) {
+                (r.cells || []).forEach(function (c, j) { if (c.on) { at = i; col = j } })
+            })
+            draw()
+        },
         focus(on: boolean): void { focused = on; draw() },
         move(d: number): boolean {
             const n = next(at + d, d)
@@ -197,13 +241,16 @@ export function rowsView(rows: () => Row[], tall: number): RowsView {
             return true
         },
         slide,
-        ok(): void { const r = list[at]; if (r && !r.inert && !r.slide) { r.ok(); redraw() } },
+        ok,
         to(i: number): void { at = Math.max(0, next(i, 1)); draw() },
         point(t: HTMLElement): boolean {
             const i = indexIn(t, els)
             if (i < 0 || list[i].header) return false
+            const c = list[i].cells ? indexIn(t, els[i].children) : 0
+            if (c < 0) return true
             focused = !list[i].inert
             at = i
+            if (list[i].cells) { col = c; ok(); return true }
             draw()
             if (!list[i].inert) { list[i].ok(); redraw() }
             return true

@@ -1,5 +1,7 @@
 // settings (qml Settings): the sections on the left with a search over all of them, the open one's lines on the right
 import * as look from "./look"
+import * as theme from "./theme"
+import { themes } from "../data/themes"
 import { indexIn } from "./pointer"
 import { h } from "./dom"
 import { icon } from "./icons"
@@ -9,7 +11,7 @@ import { platform } from "../platform"
 import { inputScreen } from "./input"
 import { askPrompt } from "./exitprompt"
 import { App, Page, Screen, MenuEntry } from "./app"
-import { Row, header, note, rowsView } from "./list"
+import { Cell, Row, header, note, rowsView } from "./list"
 import { profileName } from "./profiles"
 import * as settings from "../data/settings"
 import * as sources from "../data/sources"
@@ -193,7 +195,7 @@ function sections(app: App, again: () => void): Section[] {
                 if (v) { profiles.add(v); app.toast(tr("Added %1", v)) }
             }, app.pop), false)
         } })
-        if (many) rows.push({ label: tr("Sign in automatically"), hint: tr("Open on the last profile without asking who's watching"), value: none, on: auto,
+        if (many) rows.push({ label: tr("Auto sign in"), value: none, on: auto,
             ok: function () { settings.put("askProfile", auto) } })
         rows.push(header(tr("Watch history")), {
             label: tr("Clear watch history"), hint: tr("Everything %1 watched on this TV. Trakt keeps its own", profileName(cur)), value: function () { return tr("Clear") },
@@ -206,6 +208,22 @@ function sections(app: App, again: () => void): Section[] {
             },
         })
         return rows
+    }
+
+    function lookRows(): Row[] {
+        const cells = themes.map(function (t): Cell {
+            return { label: theme.name(t), on: t === theme.now, ring: t.accent, el: function () { return theme.miniHome(t, 216, 134) }, run: function () { theme.pick(t.id) } }
+        })
+        const rows: Row[] = [header(tr("Theme"))]
+        for (let i = 0; i < cells.length; i += 5) {
+            const five = cells.slice(i, i + 5)
+            rows.push({ label: tr("Theme") + " " + five.map(function (c) { return c.label }).join(" "), value: none, ok: none, cells: five })
+        }
+        const off = settings.all().turnsOff
+        return rows.concat(header(tr("Home")), {
+            label: tr("Titles that take turns"), hint: tr("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
+            value: none, on: !off, ok: function () { settings.put("turnsOff", !off) },
+        })
     }
 
     function subtitleRows(): Row[] {
@@ -309,6 +327,7 @@ function sections(app: App, again: () => void): Section[] {
         { id: "quality", label: tr("Quality"), rows: qualityRows },
         { id: "accounts", label: tr("Accounts"), rows: accountRows },
         { id: "profiles", label: tr("Profiles"), rows: profileRows },
+        { id: "look", label: tr("Appearance"), rows: lookRows },
         { id: "audio", label: tr("Audio"), rows: function () { return [header(tr("In order of preference: the first one a source has plays"))].concat(languages(false)) } },
         { id: "subtitles", label: tr("Subtitles"), rows: subtitleRows },
         { id: "playback", label: tr("Playback"), rows: playbackRows },

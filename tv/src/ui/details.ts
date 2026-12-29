@@ -244,7 +244,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
                 b.appendChild(h("span", { text: shownActs[i].label() }))
                 frost.glass(b)
             }
-            const cls = "gbutton" + (part === "actions" && i === button ? " lit" : "")
+            const cls = "gbutton" + (shownActs[i].id === "play" ? " main" : "") + (part === "actions" && i === button ? " lit" : "")
             if (b.className !== cls) b.className = cls
         }
     }

@@ -7,6 +7,7 @@ import * as updates from "./data/updates"
 import * as library from "./data/library"
 import * as tmdb from "./data/tmdb"
 import * as look from "./ui/look"
+import * as theme from "./ui/theme"
 import * as frost from "./ui/frost"
 import { nextFrame, h } from "./ui/dom"
 import { icon } from "./ui/icons"
@@ -50,6 +51,7 @@ function boot(): void {
     const st = (navigator as any).storage
     if (platform.os === "browser" && st && st.persist) st.persisted().then(function (on: boolean) { return on || st.persist() }).catch(function () { /* asked again next start */ })
     look.apply()
+    theme.apply()
     setLanguage(settings.all().language)
     console.log("noonix tv " + __VERSION__ + " on " + platform.label + ", chromium " + platform.chrome
         + (look.lowMemory ? ", low memory" : ""))

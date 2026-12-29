@@ -7,8 +7,9 @@ import { Action } from "../keys"
 import * as look from "./look"
 import { metaLine, day } from "./meta"
 import { strip, step, Strip } from "./strip"
-import { posterKind, wideKind } from "./cards"
+import { episodeLine, posterKind, wideKind } from "./cards"
 import { titleMenu, playNext } from "./titlemenu"
+import * as settings from "../data/settings"
 import * as home from "../data/home"
 import * as tmdb from "../data/tmdb"
 import * as library from "../data/library"
@@ -54,11 +55,12 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
     const logo = h("img.logo", { alt: "" }) as HTMLImageElement
     const title = h("div.title")
     const meta = h("div.meta")
+    const episode = h("div.epline")
     const overview = h("div.overview")
     const extra = h("div.extra")
     const side = h("div.side", null, overview, extra)
     const idbox = h("div.idbox", null, logo, title)
-    const hero = h("div.hero", null, h("div.story", null, idbox, meta), side)
+    const hero = h("div.hero", null, h("div.story", null, idbox, episode, meta), side)
     const sideShade = textShade(hero, function () { return [overview, extra] }, 0.28)
     const name = ident(idbox, logo, title)
 
@@ -156,6 +158,7 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
 
     function loaded(r: Row): void {
         r.done = true
+        if (r.def.id === "upnext" && page === "home") auto.next(r.strip.items)
         settle()
         layoutRows()
         place()
@@ -222,9 +225,9 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         if (!any && settled && focused) { focused = false; empty() }
         const top = atTop()
         if (!top) onInfo = false
-        auto.idle(top && any && (pointing ? !onCard && !picked : onInfo), finger ? 0 : 1200)
+        auto.idle(!settings.all().turnsOff && top && any && (pointing ? !onCard && !picked : onInfo), finger ? 0 : 1200)
         set(el, "home" + (auto.on && !auto.byHand ? " slow" : ""))
-        set(auto.button, "gbutton" + (onInfo ? " lit" : ""))
+        set(auto.button, "gbutton main" + (onInfo ? " lit" : ""))
         set(auto.el, "roam" + (top && any ? " on" : ""))
         spotlight(auto.item() || r && r.strip.current())
     }
@@ -268,6 +271,10 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         drawn = key
         set(hero, "hero")
         setBackdrop(look.backdrop(it.backdrop))
+        // a show someone is in the middle of: which episode
+        const from = rows[current]
+        const line = auto.going(it) || !auto.on && from && from.def.id === "upnext" ? episodeLine(it) : ""
+        if (episode.textContent !== line) episode.textContent = line
         // the titles either side of it, fetched ahead
         const r = rows[current]
         if (r && !auto.on) ahead([r.strip.items[r.strip.at + 1], r.strip.items[r.strip.at - 1], r.strip.items[r.strip.at + 2], r.strip.items[r.strip.at + 3]])
