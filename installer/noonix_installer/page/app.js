@@ -2,6 +2,8 @@ const $ = s => document.querySelector(s), view = $('#view'), screen = $('#screen
 const key = location.hash.slice(1) || location.pathname.split('/')[1]  // phones get it in the path
 let L = {}, S = { tvs: [], scanning: true }, tv = null, page = 'home', step = 0, pass = '', pasting = false, drawn = '', failed = null, gone = false, lost = 0
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`)
+// this device as that tv sees it
+const me = () => tv?.me || L.ip
 const t = (k, a = {}) => (L.t?.[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => a[x] ?? '')
 
 async function api(name, body = {}) {
@@ -31,7 +33,7 @@ const scenes = {
   samsung: [
     () => apps(['Apps', '', '', '', ''], 0),
     () => `<div class="ui"><div class="gear"><b>App Settings</b><span></span><span></span><span></span></div><div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<span${n < 6 ? ` class="press" style="--n:${n - 1}"` : ''}>${n}</span>`).join('')}</div></div>`,
-    () => `<div class="ui"><div class="box"><h4>Developer mode</h4><div class="row">Developer mode<div class="seg"><span class="on">On</span><span>Off</span></div></div><div class="row">Host PC IP<span class="ipbox">${h(L.ip || '192.168.1.10')}</span></div></div></div>`,
+    () => `<div class="ui"><div class="box"><h4>Developer mode</h4><div class="row">Developer mode<div class="seg"><span class="on">On</span><span>Off</span></div></div><div class="row">Host PC IP<span class="ipbox">${h(me() || '192.168.1.10')}</span></div></div></div>`,
     () => power],
   lg: [
     () => apps(['Developer<br>Mode', '', '', '', ''], 0, 'lgui'),
@@ -81,12 +83,13 @@ const pages = {
     draw(cat(S.scanning ? 'search' : S.tvs.length ? 'happy' : 'calm'))
     const list = S.tvs.map((x, i) => `<button type="button" class="item" data-act="pick" data-i="${i}"><i class="make">${x.brand === 'lg' ? 'LG' : 'Samsung'}</i><span><b>${h(x.name)}</b><small>${h(t(x.dev ? 'dev_on' : 'dev_off'))} · ${h(x.ip)}</small></span><i class="chev">›</i></button>`).join('')
     put(`<h1>${h(S.tvs.length ? t('pick') : t('hello'))}</h1>${S.tvs.length ? '' : `<p>${h(t('tagline'))}</p>`}
-      ${list ? `<div class="list">${list}</div>` : ''}${S.scanning ? `<div class="search"><i></i>${h(t('searching'))}…</div>` : S.tvs.length ? '' : `<p>${h(t('none'))}</p>`}${L.phone === 'ios' && !S.tvs.length ? `<p class="note">${h(t('ios_net'))}</p>` : ''}
-      <div class="acts">${S.scanning ? '' : btn('scan', t('again'), S.tvs.length ? 'plain' : 'go')}${btn('ip', t('by_ip'), 'plain')}</div>`)
+      ${list ? `<div class="list">${list}</div>` : ''}${S.scanning ? `<div class="search"><i></i>${h(t('searching'))}…</div>` : S.tvs.length ? '' : `<p>${h(t('none'))}</p><p>${h(t('none_prep'))}</p><div class="acts">${btn('ready', 'Samsung', 'go', 'data-b="samsung"')}${btn('ready', 'LG', 'go', 'data-b="lg"')}</div>`}${L.phone === 'ios' && !S.tvs.length ? `<p class="note">${h(t('ios_net'))}</p>` : ''}
+      <div class="acts">${S.scanning ? '' : btn('scan', t('again'), 'plain')}${btn('ip', t('by_ip'), 'plain')}</div>`)
   },
   ip() {
     draw(cat('calm'))
     put(`<h1>${h(t('by_ip'))}</h1>${failed ? `<p role="alert"><b>${h(failed.title)}.</b> ${h(failed.todo)}</p>` : ''}<form data-form="ip"><label for="ip">${h(t('ip'))}</label><input id="ip" inputmode="decimal" autocomplete="off" placeholder="192.168.1.20" value="${h(pass)}"></form>
+      ${failed?.key === 'tv_silent' ? '' : `<p class="note">${h(L.find.samsung)}<br>${h(L.find.lg)}</p>`}
       ${failed?.key === 'tv_silent' ? `<p>${h(t('which'))}</p><div class="acts">${btn('brand', 'Samsung', 'go', 'data-b="samsung"')}${btn('brand', 'LG', 'go', 'data-b="lg"')}${btn('home', t('back'), 'plain')}</div>` : `<div class="acts">${btn('ipgo', t('next'))}${btn('home', t('back'), 'plain')}</div>`}`, '#ip')
   },
   device() {
@@ -95,10 +98,10 @@ const pages = {
       <div class="acts more">${tv.brand === 'lg' ? btn('renew', t('renew'), 'plain') : ''}${btn('prep', t('prep'), 'plain')}${btn('remove', t('remove'), 'plain')}${btn('home', t('back'), 'plain')}</div>`)
   },
   prep() {
-    const g = L.guide[tv.brand], [a, b] = g[step]
+    const g = L.guide[tv.brand], a = g[step][0], b = g[step][1].replace('{ip}', me() || '?')
     draw(scenes[tv.brand][step]())
     const showIp = tv.brand === 'samsung' && step === 2
-    put(`<div class="bars">${g.map((_, i) => `<i${i <= step ? ' class="on"' : ''}></i>`).join('')}</div><h1>${h(a)}</h1><p>${h(b)}</p>${showIp ? `<div><span class="ip">${h(L.ip)}</span></div>` : ''}${tv.brand === 'lg' && step === 1 ? `<p>${btn('lgsite', 'webostv.developer.lge.com', 'plain')}</p>` : ''}
+    put(`<div class="bars">${g.map((_, i) => `<i${i <= step ? ' class="on"' : ''}></i>`).join('')}</div><h1>${h(a)}</h1><p>${h(b)}</p>${showIp ? `<div><span class="ip">${h(me())}</span></div>` : ''}${tv.brand === 'lg' && step === 1 ? `<p>${btn('lgsite', 'webostv.developer.lge.com', 'plain')}</p>` : ''}
       <div class="acts">${btn('next', step === g.length - 1 ? t('prep_done') : t('next'))}${btn('prev', t('back'), 'plain')}</div>`)
   },
   pass() {
@@ -172,7 +175,14 @@ const acts = {
   brand: e => { pass = $('#ip').value.trim(); look(e.dataset.b) },
   device: async () => { await api('clear'); S = await api('state'); go('device') },
   prep: async () => { await api('clear'); S = await api('state'); go('prep') },
-  next: () => { if (++step >= L.guide[tv.brand].length) { step = 0; run('install') } else render() },
+  // no tv found yet: its steps, then a new search
+  ready: e => { tv = { brand: e.dataset.b, ip: '', name: '' }; go('prep') },
+  next: async () => {
+    if (++step < L.guide[tv.brand].length) return render()
+    step = 0
+    if (tv.ip) return run('install')
+    await acts.home(); acts.scan()
+  },
   prev: () => { if (step) { step--; render() } else acts.home() },
   install: () => run('install'), remove: () => run('remove'), renew: () => run('renew'),
   retry: () => run(S.job.what), replace: () => run('install', { replace: true }),

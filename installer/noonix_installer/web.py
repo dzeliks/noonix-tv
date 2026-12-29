@@ -19,11 +19,11 @@ class App:
             token, self.callback = cb.token, None
             threading.Thread(target=cb.close, daemon=True).start()
             self._again(token=token)
-        return {"lang": strings.lang(), "tvs": self.tvs, "scanning": self.scanning, "job": self.job and {k: v for k, v in self.job.items() if k != "args"}}
+        return {"lang": strings.lang(), "tvs": [dict(x, me=my_ip(x["ip"])) for x in self.tvs], "scanning": self.scanning, "job": self.job and {k: v for k, v in self.job.items() if k != "args"}}
 
     def texts(self, _):
         i = strings.lang() == "sr"
-        return {"t": {k: v[i] for k, v in strings.T.items()}, "guide": {b: strings.guide(b, my_ip()) for b in strings.GUIDE}, "ip": my_ip(), "version": VERSION, "lang": strings.lang(),
+        return {"t": {k: v[i] for k, v in strings.T.items()}, "guide": {b: strings.guide(b, "{ip}") for b in strings.GUIDE}, "find": strings.find_ip(), "ip": my_ip(), "version": VERSION, "lang": strings.lang(),
                 "phone": is_phone() and ("ios" if is_ios() else "android")}
 
     def lang(self, a):
@@ -56,7 +56,7 @@ class App:
             raise Fail("tv_silent")
         with self.lock:
             self.tvs = [x for x in self.tvs if x["ip"] != ip] + [tv]
-        return {"tv": tv}
+        return {"tv": dict(tv, me=my_ip(ip))}
 
     def start(self, a):
         """what: install, remove or renew"""

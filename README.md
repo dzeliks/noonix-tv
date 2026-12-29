@@ -97,7 +97,7 @@ rest depends on the device:
 
 ¹ the app's folder in the Files app · ² from an address · ³ with
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed (not included) · ⁴ on Android TV boxes.
-The LG and Samsung app is a preview: it hasn't run on a real TV yet.
+The LG and Samsung app is a preview: it has run on one real LG TV and on no Samsung one yet.
 
 ## Extensions
 

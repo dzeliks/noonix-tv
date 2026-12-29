@@ -3,7 +3,7 @@ import ipaddress, os, select, shutil, sys, textwrap
 from . import VERSION, discover, engine, samsung
 from .base import Fail, is_ios, my_ip, open_url
 from .signin import Callback
-from .strings import error, guide, lang, set_lang, t
+from .strings import error, find_ip, guide, lang, set_lang, t
 
 COLOR = "NO_COLOR" not in os.environ and sys.stdout.isatty()
 PINK, SOFT, DIM, BOLD, GOOD, BAD, OFF = ("\033[38;5;205m", "\033[38;5;218m", "\033[2m", "\033[1m", "\033[38;5;120m", "\033[38;5;210m", "\033[0m") if COLOR else ("",) * 7
@@ -141,7 +141,7 @@ def sign_in():
 
 
 def prepare(tv):
-    ip = my_ip(tv["ip"])
+    ip = my_ip(tv["ip"]) if tv["ip"] else my_ip()
     head(t("prep"), tv["name"])
     for i, (a, b) in enumerate(guide(tv["brand"], ip), 1):
         print(" %s%d%s %s%s%s" % (PINK + BOLD, i, OFF, BOLD, a, OFF))
@@ -194,7 +194,7 @@ def job(tv, what, **kw):
             opts = [("again", t("retry")), ("back", t("back"))]
             if e.key == "sam_other_author":
                 opts.insert(0, ("replace", t("replace")))
-            elif e.key in ("sam_dev_off", "sam_closed", "sam_restart", "lg_dev_off", "lg_closed", "lg_keyserver"):
+            elif e.key in ("sam_dev_off", "sam_dev_ip", "sam_closed", "sam_restart", "lg_dev_off", "lg_closed", "lg_keyserver"):
                 opts.insert(0, ("prep", t("prep")))
             x = choose(opts)
             if x == "back":
@@ -206,7 +206,14 @@ def job(tv, what, **kw):
                 kw.pop("replace")
 
 
+def brand():
+    return choose([("samsung", "Samsung"), ("lg", "LG"), ("", t("back"))])
+
+
 def by_ip():
+    for x in find_ip().values():
+        say(x, DIM)
+    print()
     while True:
         x = read(t("ip"))
         if not x:
@@ -224,9 +231,9 @@ def by_ip():
             continue
         show_error(Fail("tv_silent"))
         print()
-        brand = choose([("samsung", "Samsung"), ("lg", "LG"), ("", t("back"))])
-        if brand:
-            return {"brand": brand, "ip": ip, "name": "Samsung TV" if brand == "samsung" else "LG TV", "model": "", "dev": False, "dev_ip": ""}
+        make = brand()
+        if make:
+            return {"brand": make, "ip": ip, "name": "Samsung TV" if make == "samsung" else "LG TV", "model": "", "dev": False, "dev_ip": ""}
 
 
 def device(tv):
@@ -259,7 +266,7 @@ def main():
             tvs = discover.scan()
             head(t("pick") if tvs else t("none"))
             x = choose([(tv, "%s %s(%s)%s" % (tv["name"], DIM, tv["ip"], OFF), t("dev_on") if tv["dev"] else t("dev_off")) for tv in tvs]
-                       + [("scan", t("again")), ("ip", t("by_ip")), ("lang", t("lang")), ("quit", t("quit"))])
+                       + [("scan", t("again")), ("ip", t("by_ip"))] + ([] if tvs else [("prep", t("prep"))]) + [("lang", t("lang")), ("quit", t("quit"))])
             if x == "quit":
                 return 0
             if x == "lang":
@@ -268,6 +275,12 @@ def main():
                 tv = by_ip()
                 if tv:
                     device(tv)
+            elif x == "prep":
+                say(t("none_prep"))
+                print()
+                make = brand()
+                if make:
+                    prepare({"brand": make, "ip": "", "name": "Samsung TV" if make == "samsung" else "LG TV"})
             elif x != "scan":
                 device(x)
     except (Quit, KeyboardInterrupt):

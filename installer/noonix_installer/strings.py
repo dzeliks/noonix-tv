@@ -7,6 +7,7 @@ T = {
     "hello": ("Let's get Noonix TV on your TV", "Stavimo Noonix TV na televizor"),
     "tagline": ("Works with LG and Samsung TVs. It takes about five minutes the first time.", "Radi sa LG i Samsung televizorima. Prvi put traje oko pet minuta."),
     "searching": ("Looking for TVs on your network", "Tražim televizore na tvojoj mreži"),
+    "none_prep": ("A TV that's on and still isn't found may need its one-time setup first. Which brand is it?", "Televizor koji je upaljen, a ne vidi se, možda prvo treba jednom podesiti. Koja je marka?"),
     "none": ("No TV found. Is it on, and on the same Wi-Fi?", "Nema televizora. Da li je upaljen i na istom Wi-Fi-ju?"),
     "pick": ("Which TV?", "Koji televizor?"),
     "again": ("Search again", "Traži ponovo"),
@@ -46,7 +47,7 @@ T = {
     "renewed_hours": ("{hours} hours left.", "Preostalo je {hours} sati."),
     "pass_title": ("Passphrase from the TV", "Passphrase sa televizora"),
     "pass": ("Passphrase from the TV (6 characters)", "Passphrase sa televizora (6 znakova)"),
-    "pass_help": ("It's on the TV, in the Developer Mode app. Big and small letters matter.", "Piše na televizoru, u aplikaciji Developer Mode. Velika i mala slova su bitna."),
+    "pass_help": ("It's on the TV, at the bottom left of the Developer Mode app. Big and small letters matter.", "Piše na televizoru, dole levo u aplikaciji Developer Mode. Velika i mala slova su bitna."),
     "signin": ("Sign in with Samsung", "Prijavi se na Samsung"),
     "signin_why": ("Newer Samsung TVs only take apps signed with a certificate from a free Samsung account. You sign in on Samsung's own page; this installer never sees your password. Once per TV.",
                    "Noviji Samsung televizori primaju samo aplikacije potpisane sertifikatom sa besplatnog Samsung naloga. Prijavljuješ se na Samsungovoj stranici; ova instalacija nikad ne vidi tvoju lozinku. Jednom po televizoru."),
@@ -69,21 +70,30 @@ T = {
     "details": ("Details", "Detalji"),
 }
 
+# where the tv says its own address
+FIND_IP = {
+    "samsung": ("Samsung: Settings › All Settings › General › Network › Network Status › IP Settings. Some have Network without General.",
+                "Samsung: Settings › All Settings › General › Network › Network Status › IP Settings. Na nekima je Network bez General."),
+    "lg": ("LG: Settings › All Settings › General › Network › Wi-Fi Connection (or Wired) › the advanced settings.",
+           "LG: Settings › All Settings › General › Network › Wi-Fi Connection (ili Wired) › napredna podešavanja."),
+}
+
 # {ip} is this device's address
 GUIDE = {
     "samsung": (
         ("Open Apps", "On the TV, go to Home and open Apps.", "Otvori Apps", "Na televizoru idi na Home i otvori Apps."),
-        ("Type 12345", "Open App Settings there and press 1 2 3 4 5 on the remote. No number keys? Hold the 123 button to get them on screen.",
-         "Ukucaj 12345", "Tu otvori App Settings i na daljinskom pritisni 1 2 3 4 5. Nema brojeva? Drži dugme 123 da se pojave na ekranu."),
+        ("Type 12345", "In Apps, scroll all the way down and open App Settings. Then press 1 2 3 4 5 on the remote. No number keys? Press the 123 button (on newer remotes it has a gear too) until a number pad shows on the TV.",
+         "Ukucaj 12345", "U Apps idi skroz dole i otvori App Settings. Zatim na daljinskom pritisni 1 2 3 4 5. Nema brojeva? Pritiskaj dugme 123 (na novijim daljinskim ima i zupčanik) dok se brojevi ne pojave na televizoru."),
         ("Turn developer mode on", "Choose On and type {ip} as Host PC IP. Then press OK.", "Uključi developer mode", "Izaberi On i upiši {ip} kao Host PC IP. Zatim pritisni OK."),
-        ("Restart the TV", "Hold the power button for 2 seconds until the TV turns off, then turn it on again.", "Ponovo pokreni televizor", "Drži dugme za paljenje 2 sekunde dok se televizor ne ugasi, pa ga upali."),
+        ("Restart the TV", "Hold the power button until the TV turns off and starts again: a short press only puts it to sleep. When Apps says Develop Mode at the top, it worked.",
+         "Ponovo pokreni televizor", "Drži dugme za paljenje dok se televizor ne ugasi i ponovo ne upali: kratak pritisak ga samo uspava. Kad u Apps na vrhu piše Develop Mode, uspelo je."),
     ),
     "lg": (
         ("Get the Developer Mode app", "On the TV, open the LG app store (Apps), search for Developer Mode and install it.", "Preuzmi aplikaciju Developer Mode", "Na televizoru otvori LG prodavnicu (Apps), nađi Developer Mode i instaliraj je."),
-        ("Sign in", "Open it and sign in with a free LG developer account. You can make one at webostv.developer.lge.com.", "Prijavi se", "Otvori je i prijavi se besplatnim LG developer nalogom. Pravi se na webostv.developer.lge.com."),
+        ("Sign in", "Open it and sign in with a free LG developer account. You can make one at webostv.developer.lge.com, on this device.", "Prijavi se", "Otvori je i prijavi se besplatnim LG developer nalogom. Pravi se na webostv.developer.lge.com, na ovom uređaju."),
         ("Turn Dev Mode Status on", "The TV restarts by itself.", "Uključi Dev Mode Status", "Televizor se sam ponovo pokreće."),
-        ("Turn Key Server on", "Open the Developer Mode app again, turn Key Server on and leave the app open. It shows a passphrase you'll need next.",
-         "Uključi Key Server", "Ponovo otvori Developer Mode, uključi Key Server i ostavi aplikaciju otvorenu. Pokazuje passphrase koji ti uskoro treba."),
+        ("Turn Key Server on", "Open the Developer Mode app again, turn Key Server on and leave the app open. The 6 characters at the bottom left are the passphrase you'll need next.",
+         "Uključi Key Server", "Ponovo otvori Developer Mode, uključi Key Server i ostavi aplikaciju otvorenu. Šest znakova dole levo je passphrase koji ti uskoro treba."),
     ),
 }
 
@@ -95,8 +105,8 @@ ERR = {
     "bad_download": ("The download was damaged", "Nothing was installed. Try again.", "Preuzimanje je oštećeno", "Ništa nije instalirano. Pokušaj ponovo."),
     "bad_file": ("That isn't a Noonix TV package", "Choose the .ipk for LG or the .wgt for Samsung.", "To nije Noonix TV paket", "Izaberi .ipk za LG ili .wgt za Samsung."),
     "no_sdk": ("Samsung's certificate files are missing", "Samsung's download server didn't have them. Try again later.", "Nedostaju Samsungovi sertifikati", "Samsungov server ih trenutno nema. Pokušaj kasnije."),
-    "bad_ip": ("That isn't an address", "It looks like 192.168.1.20. Find it in the TV's network settings.", "To nije adresa", "Izgleda kao 192.168.1.20. Nađi je u mrežnim podešavanjima televizora."),
-    "own_ip": ("That's this device's address", "Type the TV's address instead. Find it in the TV's network settings.", "To je adresa ovog uređaja", "Upiši adresu televizora. Nađi je u mrežnim podešavanjima televizora."),
+    "bad_ip": ("That isn't an address", "It looks like 192.168.1.20.", "To nije adresa", "Izgleda kao 192.168.1.20."),
+    "own_ip": ("That's this device's address", "Type the TV's address instead.", "To je adresa ovog uređaja", "Upiši adresu televizora."),
     "tv_silent": ("The TV doesn't answer", "Check that it's on, and on the same network as this device. A VPN or a guest Wi-Fi gets in the way.", "Televizor ne odgovara", "Proveri da li je upaljen i na istoj mreži. VPN ili gost Wi-Fi smetaju."),
     "tv_dropped": ("The TV hung up", "Try again. If it keeps happening, restart the TV.", "Televizor je prekinuo vezu", "Pokušaj ponovo. Ako se ponavlja, ponovo pokreni televizor."),
     "tv_slow": ("The TV took too long", "Restart the TV and try again.", "Televizor predugo čeka", "Ponovo pokreni televizor i pokušaj opet."),
@@ -110,8 +120,8 @@ ERR = {
     "sam_dev_off": ("Developer mode is off", "Follow the steps to turn it on. The Host PC IP is {ip}.", "Developer mode je isključen", "Prati korake da ga uključiš. Host PC IP je {ip}."),
     "sam_dev_ip": ("The TV waits for another device", "Its Host PC IP is {other}, but this device is {ip}. Open developer mode again (12345), type {ip} and restart the TV.",
                    "Televizor čeka drugi uređaj", "Njegov Host PC IP je {other}, a ovaj uređaj je {ip}. Ponovo otvori developer mode (12345), upiši {ip} i ponovo pokreni televizor."),
-    "sam_restart": ("The TV needs a restart", "Developer mode is on, but it starts only after a restart. Hold the power button for 2 seconds, then turn the TV on.",
-                    "Televizor treba ponovo pokrenuti", "Developer mode je uključen, ali radi tek posle restarta. Drži dugme za paljenje 2 sekunde, pa upali televizor."),
+    "sam_restart": ("The TV needs a restart", "Developer mode is on, but it starts only after a restart. Hold the power button until the TV turns off and starts again.",
+                    "Televizor treba ponovo pokrenuti", "Developer mode je uključen, ali radi tek posle restarta. Drži dugme za paljenje dok se televizor ne ugasi i ponovo ne upali."),
     "sam_closed": ("The TV doesn't accept apps yet", "Turn developer mode on, with {ip} as Host PC IP, and restart the TV.", "Televizor još ne prima aplikacije", "Uključi developer mode, upiši {ip} kao Host PC IP i ponovo pokreni televizor."),
     "sam_busy": ("The TV is talking to another computer", "A Samsung TV takes one at a time. Close other installers and Tizen Studio, or restart the TV.", "Televizor je zauzet drugim računarom", "Samsung prima samo jedan. Zatvori druge instalacije i Tizen Studio, ili ponovo pokreni televizor."),
     "sam_no_duid": ("The TV didn't give its ID", "Restart the TV and try again.", "Televizor nije dao svoj ID", "Ponovo pokreni televizor i pokušaj opet."),
@@ -131,7 +141,8 @@ ERR = {
     "lg_passphrase": ("Wrong passphrase", "Type it exactly as the TV shows it. It changes when developer mode is turned on again.", "Pogrešan passphrase", "Upiši ga tačno kao na televizoru. Menja se kad ponovo uključiš developer mode."),
     "lg_login": ("The TV didn't accept the key", "Turn Key Server off and on in the Developer Mode app, then try again.", "Televizor nije prihvatio ključ", "Isključi i uključi Key Server u aplikaciji Developer Mode, pa pokušaj ponovo."),
     "lg_link": ("Couldn't talk to the TV", "Restart the TV and try again.", "Veza sa televizorom nije uspela", "Ponovo pokreni televizor i pokušaj opet."),
-    "lg_session": ("LG didn't restart the timer", "Open the Developer Mode app on the TV and press Extend there.", "LG nije pokrenuo tajmer", "Otvori Developer Mode na televizoru i pritisni Extend."),
+    "lg_session": ("LG didn't restart the timer", "Open the Developer Mode app on the TV and press Extend there. If the time already ran out, turn Dev Mode Status on again and install once more.",
+                   "LG nije pokrenuo tajmer", "Otvori Developer Mode na televizoru i pritisni Extend. Ako je vreme već isteklo, ponovo uključi Dev Mode Status i instaliraj još jednom."),
     "crash": ("Something broke", "Try again. If it keeps happening, send the details below to github.com/dzeliks/noonix-tv/issues.", "Nešto se pokvarilo", "Pokušaj ponovo. Ako se ponavlja, pošalji detalje na github.com/dzeliks/noonix-tv/issues."),
 }
 
@@ -173,6 +184,10 @@ def t(key, **kw): return fill(T[key][lang() == "sr"], kw)
 def guide(brand, ip):
     i = 2 * (lang() == "sr")
     return [(x[i], fill(x[i + 1], {"ip": ip or "?"})) for x in GUIDE[brand]]
+
+
+def find_ip():
+    return {b: x[lang() == "sr"] for b, x in FIND_IP.items()}
 
 
 def error(e):

@@ -127,15 +127,18 @@ LG:
 1. Open the LG app store (Apps) on the TV, search for **Developer Mode** and install it.
 2. Open it and sign in with a free LG developer account (make one at [webostv.developer.lge.com](https://webostv.developer.lge.com)).
 3. Turn **Dev Mode Status** on. The TV restarts by itself.
-4. Open the Developer Mode app again, turn **Key Server** on and leave the app open. Note the 6-character passphrase.
+4. Open the Developer Mode app again, turn **Key Server** on and leave the app open. Note the 6-character
+   passphrase at the bottom left.
 
 Samsung:
 
-1. Open **Apps** from Home, then **App Settings** there.
-2. Press **1 2 3 4 5** on the remote. No number keys: hold the 123 button to get them on screen.
+1. Open **Apps** from Home, scroll all the way down and open **App Settings**.
+2. Press **1 2 3 4 5** on the remote. No number keys: press the 123 button (on newer remotes it has a gear too) until a
+   number pad shows on the TV.
 3. Turn developer mode **On**, type the address of your phone or computer as **Host PC IP** (the installer shows it), and
    press OK.
-4. Hold the power button for 2 seconds until the TV turns off, then turn it on again.
+4. Hold the power button until the TV turns off and starts again (a short press only puts it to sleep). When Apps says
+   **Develop Mode** at the top, it worked.
 
 <img src="../docs/screenshots/installer-tv-steps.png" width="640" alt="The installer showing two of the steps, for LG and for Samsung">
 
