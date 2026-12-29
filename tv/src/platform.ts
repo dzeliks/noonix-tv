@@ -8,13 +8,19 @@ export interface Platform {
     version: number
     /** the web engine's chromium version (0 when unknown) */
     chrome: number
-    /** older tvs have little memory: low memory mode starts on there, without asking */
+    /** low memory mode starts on here, without asking */
     lowMemoryDefault: boolean
     label: string
 }
 
 // webOS tv versions by their engine (lg's tables): 4.x and 4.5 share chromium 53
 const webosByChrome: [number, number][] = [[120, 25], [108, 24], [94, 23], [87, 22], [79, 6], [68, 5], [53, 4], [38, 3]]
+
+/** low memory mode by itself: always before `from`, never needed from `sure` on unless the tv says it has about
+ *  1 GB. the years between came in both kinds: only one that says it has 2 GB or more goes without */
+export function lowMemory(version: number, from: number, sure: number, gb: number | undefined): boolean {
+    return version < from || (gb ? gb < 2 : version < sure)
+}
 
 declare const tizen: any
 declare const webOS: any
@@ -23,10 +29,12 @@ function detect(): Platform {
     const ua = navigator.userAgent
     const m = /Chrome\/(\d+)/.exec(ua)
     const chrome = m ? parseInt(m[1], 10) : 0
+    // rounded to 1, 2, 4...; chromium before 63 doesn't tell
+    const gb: number | undefined = (navigator as any).deviceMemory
     if (/Tizen/.test(ua) || typeof tizen !== "undefined") {
         const v = /Tizen (\d+(?:\.\d+)?)/.exec(ua)
         const version = v ? parseFloat(v[1]) : 0
-        return { os: "tizen", version, chrome, lowMemoryDefault: version < 7, label: "Tizen " + (version || "?") }
+        return { os: "tizen", version, chrome, lowMemoryDefault: lowMemory(version, 6.5, 7, gb), label: "Tizen " + (version || "?") }
     }
     if (/Web0S|webOS/.test(ua) || typeof webOS !== "undefined") {
         let version = 0
@@ -35,7 +43,7 @@ function detect(): Platform {
         }
         // a newer engine than the table knows: a newer tv
         if (chrome > webosByChrome[0][0]) version = 26
-        return { os: "webos", version, chrome, lowMemoryDefault: version < 23, label: "webOS " + (version || "?") }
+        return { os: "webos", version, chrome, lowMemoryDefault: lowMemory(version, 22, 23, gb), label: "webOS " + (version || "?") }
     }
     return { os: "browser", version: 0, chrome, lowMemoryDefault: false, label: "browser" }
 }

@@ -293,13 +293,13 @@ function fullHdPanel(): boolean {
     try { return typeof webapis !== "undefined" && webapis.productinfo && webapis.productinfo.isUdPanelSupported() === false } catch (e) { return false }
 }
 
-/** the tallest picture worth asking for here: the user's pick, else low memory and full hd tvs stay at
- *  1080p, and a speed check run here caps it to what the line carries */
+/** the tallest picture worth asking for here: the user's pick, else a full hd tv stays at 1080p and a speed
+ *  check run here caps it to what the line carries. low memory mode never goes past 1080p */
 export function maxResolution(): number {
     return Math.min(chosenResolution(), sessionCap)
 }
 function chosenResolution(): number {
-    const q = settings.all().quality
+    const q = look.quality()
     if (q !== "auto") return parseInt(q, 10)
     const tv = look.lowMemory || fullHdPanel() ? 1080 : 2160
     const line = speed.last()
@@ -348,7 +348,7 @@ export function rank(list: Stream[]): Stream[] {
     const ext = store.get<{ preferred: string[]; excluded: string[] }>("extPatterns", { preferred: [], excluded: [] })
     const hidden = set.hidden.concat(ext.excluded).map(pattern).filter(function (r): r is RegExp { return !!r })
     const liked = set.preferred.concat(ext.preferred).map(pattern).filter(function (r): r is RegExp { return !!r })
-    const out = list.filter(function (s) {
+    let out = list.filter(function (s) {
         const k = (s.filename || s.title) + "|" + s.size
         if (seen[k]) return false
         seen[k] = true
@@ -356,6 +356,11 @@ export function rank(list: Stream[]): Stream[] {
         const t = releaseText(s)
         return s.warn !== "cam" && !hidden.some(function (r) { return r.test(t) })
     })
+    // low memory mode leaves out what's above 1080p, but not your own files, nor when there's nothing else
+    if (look.lowMemory) {
+        const light = function (s: Stream): boolean { return s.resolution <= 1080 }
+        if (out.some(light)) out = out.filter(function (s) { return light(s) || !!s.share })
+    }
     const score = function (s: Stream): number {
         let n = s.off ? -1e9 : 0
         // your own file first, as the core's local ones

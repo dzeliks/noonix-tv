@@ -3,6 +3,7 @@
 import { h } from "./dom"
 import { platform } from "../platform"
 import { tr } from "../i18n"
+import { maxResolution } from "../data/sources"
 
 export interface Track { id: number; label: string; on: boolean; /** the language code as the file says it, "" when it doesn't */ lang: string }
 
@@ -280,7 +281,7 @@ function avplay(ev: Events): Backend {
                 av.setDisplayRect(0, 0, window.innerWidth, window.innerHeight)
                 av.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX")
                 // 4k streams need it asked for before prepare
-                if (!platform.lowMemoryDefault) try { av.setStreamingProperty("SET_MODE_4K", "TRUE") } catch (e) { /* hd tv */ }
+                if (!platform.lowMemoryDefault || maxResolution() > 1080) try { av.setStreamingProperty("SET_MODE_4K", "TRUE") } catch (e) { /* hd tv */ }
                 // starts after a few seconds in hand; after a stall it waits for more, so it doesn't stall again at once
                 try {
                     av.setBufferingParam("PLAYER_BUFFER_FOR_PLAY", "PLAYER_BUFFER_SIZE_IN_SECOND", 4)

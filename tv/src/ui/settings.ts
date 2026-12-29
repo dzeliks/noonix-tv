@@ -1,4 +1,5 @@
 // settings (qml Settings): the sections on the left with a search over all of them, the open one's lines on the right
+import * as look from "./look"
 import { indexIn } from "./pointer"
 import { h } from "./dom"
 import { icon } from "./icons"
@@ -124,10 +125,10 @@ function sections(app: App, again: () => void): Section[] {
     }
 
     function qualityRows(): Row[] {
-        const s = settings.all(), l = speed.last(), max = sources.maxResolution(), fits = l ? speed.fits(l.mbps) : max
+        const l = speed.last(), max = sources.maxResolution(), fits = l ? speed.fits(l.mbps) : max
         const about: { [q: string]: string } = { "2160": tr("4K and HDR, without the biggest untouched copies"), "1080": tr("1080p at full quality"), "720": tr("Smaller files. Smooth even on slow internet") }
         const line = function (q: settings.Quality, label: string, hint: string): Row {
-            return { label: label, hint: hint, value: none, on: s.quality === q, ok: function () { settings.put("quality", q); sources.capForNow(Infinity) } }
+            return { label: label, hint: hint, value: none, on: look.quality() === q, ok: function () { settings.put("quality", q); sources.capForNow(Infinity) } }
         }
         const level = function (q: "2160" | "1080" | "720"): Row {
             const r = parseInt(q, 10)
@@ -136,7 +137,7 @@ function sections(app: App, again: () => void): Section[] {
         return [
             header(tr("Picture quality")),
             line("auto", tr("Recommended"), l ? tr("%1 here, from the last speed check", qualityName(Math.min(max, fits))) : tr("%1 here", qualityName(max))),
-            level("2160"), level("1080"), level("720"),
+            ...(look.lowMemory ? [] : [level("2160")]), level("1080"), level("720"),
             { label: tr("Speed check"), value: function () { return checking === null ? tr("Run") : checking < 0 ? tr("Checking…") : tr("%1 Mbit/s…", String(checking)) },
                 hint: l ? tr("%1 Mbit/s: up to %2", String(l.mbps), qualityName(fits)) : tr("Not measured yet: the recommendation is a guess"),
                 ok: function () {
@@ -266,7 +267,7 @@ function sections(app: App, again: () => void): Section[] {
             { label: tr("Language"), value: function () { return language() === "sr" ? "Srpski" : "English" },
                 ok: function () { settings.put("language", s.language === "sr" ? "en" : "sr"); location.reload() } },
             toggle("fastIntro", tr("Fast intro"), tr("Opens without the launch animation")),
-            { label: tr("Low memory mode"), value: function () { return modes[s.lowMode] }, hint: tr("For older TVs: no blur, lighter artwork and shorter animations. Off looks better, on moves faster"),
+            { label: tr("Low memory mode"), value: function () { return modes[s.lowMode] }, hint: tr("For older TVs: no blur, lighter artwork, shorter animations and sources up to 1080p. Off looks better, on moves faster"),
                 ok: function () {
                     choose(app, tr("Low memory mode"), (["auto", "on", "off"] as settings.LowMode[]).map(function (m) {
                         return { label: modes[m], on: m === s.lowMode, run: function () { if (m !== s.lowMode) { settings.put("lowMode", m); location.reload() } } }

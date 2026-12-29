@@ -272,9 +272,9 @@ export function setupScreen(app: App, done: () => void): Screen {
                 run: runSpeed }]
             const pick = function (q: settings.Quality): Line {
                 return { label: q === "auto" ? tr("Auto") + " (" + qualityName(sources.maxResolution()) + ")" : qualityName(parseInt(q, 10)),
-                    checked: s.quality === q, run: function () { settings.put("quality", q); draw(false) } }
+                    checked: look.quality() === q, run: function () { settings.put("quality", q); draw(false) } }
             }
-            lines = lines.concat([pick("auto"), pick("2160"), pick("1080"), pick("720")])
+            lines = lines.concat([pick("auto")].concat(look.lowMemory ? [] : [pick("2160")], [pick("1080"), pick("720")]))
             buttons = [{ label: tr("Continue"), run: next }]
             // the first time here: it measures by itself
             if (fresh && !l && checking === null) setTimeout(runSpeed, 500)

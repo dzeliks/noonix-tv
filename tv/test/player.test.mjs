@@ -11,7 +11,8 @@ globalThis.window = globalThis
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
 const here = dirname(fileURLToPath(import.meta.url))
 const out = mkdtempSync(join(tmpdir(), "noonix-tv-test-"))
-await build({ entryPoints: [join(here, "../src/ui/backend.ts")], bundle: true, format: "esm", platform: "node", outfile: join(out, "backend.mjs"), logLevel: "silent" })
+await build({ entryPoints: [join(here, "../src/ui/backend.ts")], bundle: true, format: "esm", platform: "node", outfile: join(out, "backend.mjs"), logLevel: "silent",
+    define: { __VERSION__: '"0"', __DEV__: "false", __SR__: "{}", __TMDB_KEY__: '""', __TMDB_TOKEN__: '""', __TRAKT_ID__: '""', __TRAKT_SECRET__: '""', __HIDE__: '""' } })
 const { langOf, trackLabel, plainLine } = await import(pathToFileURL(join(out, "backend.mjs")).href)
 rmSync(out, { recursive: true, force: true })
 

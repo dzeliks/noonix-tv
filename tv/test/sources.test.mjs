@@ -23,10 +23,11 @@ const out = mkdtempSync(join(tmpdir(), "noonix-tv-test-"))
 const entry = join(out, "entry.ts")
 writeFileSync(entry, `export * as memory from ${JSON.stringify(join(here, "../src/data/memory.ts"))}
 export * as sources from ${JSON.stringify(join(here, "../src/data/sources.ts"))}
+export * as look from ${JSON.stringify(join(here, "../src/ui/look.ts"))}
 `)
 await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile: join(out, "t.mjs"), logLevel: "silent",
     define: { __SR__: "{}", __TMDB_KEY__: "\"\"", __TMDB_TOKEN__: "\"\"", __HIDE__: "\"\"", __VERSION__: "\"test\"" } })
-const { memory, sources } = await import(pathToFileURL(join(out, "t.mjs")).href)
+const { memory, sources, look } = await import(pathToFileURL(join(out, "t.mjs")).href)
 rmSync(out, { recursive: true, force: true })
 
 function stream(name, more) {
@@ -90,6 +91,23 @@ test("ranking: ready links first, then sharper, a cam never", function () {
     const shared = stream("Shared", { resolution: 1080, torrent: true, seeders: 80, cached: undefined })
     const got = sources.rank([lonely, shared, cam, sd, hd, hdr, stream("Hd", { resolution: 1080, cached: true })]).map(function (s) { return s.title.split("\n")[0] })
     assert.deepEqual(got, ["Hdr", "Hd", "Sd", "Shared", "Lonely"])
+})
+
+test("low memory mode: nothing above 1080p, but your own files and a title that only has 4k", function () {
+    const uhd = stream("Uhd", { resolution: 2160, cached: true }), hd = stream("Hd", { cached: true }), own = stream("Own", { resolution: 2160, share: true })
+    const titles = (list) => sources.rank(list).map((s) => s.title.split("\n")[0])
+    const mode = (m) => { localStorage.setItem("noonix:settings", JSON.stringify({ lowMode: m, quality: "2160" })); look.apply() }
+    globalThis.window ||= globalThis
+    globalThis.document = { documentElement: {} }
+    mode("on")
+    assert.equal(sources.maxResolution(), 1080)
+    assert.deepEqual(titles([uhd, hd]), ["Hd"])
+    assert.deepEqual(titles([uhd, hd, own]).sort(), ["Hd", "Own"])
+    assert.deepEqual(titles([uhd]), ["Uhd"])
+    mode("off")
+    assert.deepEqual(titles([uhd, hd]), ["Uhd", "Hd"])
+    localStorage.removeItem("noonix:settings")
+    delete globalThis.document
 })
 
 test("a library file on a share comes first, with no addons and no imdb id", async function () {

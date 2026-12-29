@@ -59,7 +59,7 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
     const side = h("div.side", null, overview, extra)
     const idbox = h("div.idbox", null, logo, title)
     const hero = h("div.hero", null, h("div.story", null, idbox, meta), side)
-    const sideShade = textShade(hero, function () { return [overview, extra] }, 0.32)
+    const sideShade = textShade(hero, function () { return [overview, extra] }, 0.5)
     const name = ident(idbox, logo, title)
 
     const rowsEl = h("div.rows")
