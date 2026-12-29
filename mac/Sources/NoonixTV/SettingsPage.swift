@@ -29,6 +29,14 @@ final class SettingsModel {
         /// a slider on the right (lo...hi in steps of by): left/right or a drag moves it (qml Toggle.slider)
         var slider = false
         var num = 0, lo = 0, hi = 0, by = 1
+        /// a line that keeps its row as the list changes round it (languages), and one that can be dragged
+        var key = ""
+        var grip = false
+
+        /// each line with its row's id: its own key, else its place
+        struct Placed: Identifiable { let i: Int; let line: Line; var id: String { line.place(i) } }
+        func place(_ i: Int) -> String { key.isEmpty ? "#\(i)" : key }
+        static func placed(_ ls: [Line]) -> [Placed] { ls.enumerated().map { Placed(i: $0, line: $1) } }
 
         /// the source and profile lines' symbols, by what they do (qml SourcesFlow's symbol)
         static func marked(_ ls: [Line]) -> [Line] {
@@ -101,13 +109,19 @@ final class SettingsModel {
     /// rests, out and in (running down the menu doesn't rebuild it per step)
     /// upright: the open section's page (else the list of them)
     var opened = false
+    /// upright: how much of the big name has gone up into the header (0...1), the list's and the open section's
+    @MainActor @Observable final class Fold { var list: CGFloat = 0; var page: CGFloat = 0 }
+    @ObservationIgnored let fold = Fold()
     var section = SettingsModel.first { didSet { if section != oldValue, !Input.pointing { swapLater() } } }   // under the mouse: on the click
-    /// the languages' order as the section opened (the chosen ones first): a line doesn't jump away
-    /// from the focus while it's ticked
-    @ObservationIgnored private var langSnap: [String: [String]]?
-    private func snap(_ p: [String: Any]) -> [String: [String]] {
-        if langSnap == nil { langSnap = ["languages": p["languages"] as? [String] ?? [], "subtitles": p["subtitles"] as? [String] ?? []] }
-        return langSnap!
+    /// languages turned off since the section opened, the last one first
+    private var dropped: [String: [String]] = [:]
+    @ObservationIgnored let mover = Reorder()
+    private func ordered(_ a: Int, _ b: Int) {
+        guard let app = AppModel.current, var p = prefs,
+              let m = Langs.moved(lines(app: app), a, b, in: { p[$0] as? [String] ?? [] }) else { return }
+        p[m.list] = m.codes
+        prefs = p
+        Task { _ = await json("sources.setPrefs", p) }
     }
     var shown = SettingsModel.first
     /// what search looks for (SettingsField); a remote's card filters live too
@@ -144,6 +158,8 @@ final class SettingsModel {
     }
 
     func load(app: AppModel? = nil) async {
+        mover.lines = { [weak self] in AppModel.current.flatMap { self?.lines(app: $0) } ?? [] }
+        mover.commit = { [weak self] in self?.ordered($0, $1) }
         if let flow = (app ?? AppModel.current)?.flow {
             flow.changed = { [weak self] in Task { await self?.load() } }
             await flow.load()
@@ -188,7 +204,7 @@ final class SettingsModel {
     /// the next visit starts at the top, like a fresh page
     func reset() { section = SettingsModel.first; showNow(); inPage = false; query = ""; opened = false }
     func showNow() {
-        if shown != section { shown = section; index = 0; langSnap = nil }
+        if shown != section { shown = section; index = 0; dropped = [:]; mover.rest() }
         pageOpacity = 1
     }
 
@@ -365,25 +381,14 @@ final class SettingsModel {
             }
         case "audio":
             guard let p = prefs, let opts = langOptions?["audio"] as? [[String: Any]] else { break }
-            out.append(Line(label: L("In order of preference: the first one a source has plays"), header: true))
-            let chosen = p["languages"] as? [String] ?? []
-            for o in Theme.preferredFirst(opts, snap(p)["languages"] ?? []) {
-                let code = o["code"] as? String ?? "", r = chosen.firstIndex(of: code)
-                out.append(Line(label: o["name"] as? String ?? code, checkable: true, checked: r != nil, badge: r.map { String($0 + 1) } ?? "", act: "lang:languages:" + code))
-            }
+            out += Langs.lines("languages", opts, chosen: p["languages"] as? [String] ?? [], dropped: dropped["languages"] ?? [])
         case "subtitles":
             guard let p = prefs, let opts = langOptions?["subtitles"] as? [[String: Any]] else { break }
             out.append(Line(label: L("Subtitle size"), detail: L("For every video; the player's subtitles menu changes it for one title"),
                             value: Osd.sizeName((appSettings["sub_size"] as? NSNumber)?.intValue ?? 100), act: "subsize"))
             out.append(Line(label: L("Balkan mode"), detail: L("Treats Serbian, Croatian and Bosnian subtitles as one choice and always picks the best of them; sources that have them come first"),
                             checkable: true, checked: appSettings["balkan_subs"] as? Bool == true, act: "balkan"))
-            out.append(Line(label: L("In order of preference"), header: true))
-            let chosen = p["subtitles"] as? [String] ?? []
-            for o in Theme.preferredFirst(opts, snap(p)["subtitles"] ?? []) {
-                let code = o["code"] as? String ?? "", r = chosen.firstIndex(of: code)
-                out.append(Line(label: o["name"] as? String ?? code, detail: code == "balkan" ? L("Whichever fits the release best, Serbian first on a tie") : "",
-                                checkable: true, checked: r != nil, badge: r.map { String($0 + 1) } ?? "", act: "lang:subtitles:" + code))
-            }
+            out += Langs.lines("subtitles", opts, chosen: p["subtitles"] as? [String] ?? [], dropped: dropped["subtitles"] ?? [])
         case "playback":
             if !Platform.ios {
                 out.append(Line(label: L("Match the screen's refresh rate"), detail: L("Switches the screen to 24 / 25 / 50 / 60 Hz for each video (never the resolution or HDR)"),
@@ -417,6 +422,10 @@ final class SettingsModel {
             }
             out.append(Line(label: L("Fast intro"), detail: L("Opens without the launch animation"),
                             checkable: true, checked: appSettings["fast_intro"] as? Bool == true, act: "fastintro"))
+            out.append(Line(label: L("Titles that take turns"),
+                            detail: app.upright ? L("The big cards at the top of Home, Movies and Shows. Off: only the rows")
+                                : L("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
+                            checkable: true, checked: app.turns, act: "turns"))
             // an iphone (an ipad has no haptic engine)
             if Platform.phone {
                 out.append(Line(label: L("Haptics"), detail: L("A light touch you feel on taps and switches"),
@@ -567,10 +576,14 @@ final class SettingsModel {
                 if parts[1] == "subtitles", ["sr", "hr", "bs"].contains(parts[2]), appSettings["balkan_subs"] as? Bool != true, !l.checked {
                     _ = await json("setup.setBalkan", ["on": true])
                 } else if var p = prefs {
-                    var list = p[parts[1]] as? [String] ?? []
-                    if let i = list.firstIndex(of: parts[2]) { if list.count > 1 { list.remove(at: i) } } else { list.append(parts[2]) }
+                    var list = p[parts[1]] as? [String] ?? [], off = dropped[parts[1]] ?? []
+                    Langs.toggle(parts[2], &list, &off)
                     p[parts[1]] = list
-                    prefs = p
+                    withAnimation(.smooth(duration: 0.34)) {
+                        dropped[parts[1]] = off
+                        prefs = p
+                    }
+                    if !Input.pointing { index = Langs.next(lines(app: app), a, index) }
                     _ = await json("sources.setPrefs", p)
                     return
                 }
@@ -679,6 +692,10 @@ final class SettingsModel {
                 appSettings["haptics_off"] = Haptics.off
                 if !Haptics.off { Haptics.select() }
                 _ = await json("settings.setApp", ["key": "haptics_off", "value": Haptics.off])
+            } else if a == "turns" {
+                app.turns.toggle()
+                appSettings["turns_off"] = !app.turns
+                _ = await json("settings.setApp", ["key": "turns_off", "value": !app.turns])
             } else if a == "fastintro" {
                 let v = appSettings["fast_intro"] as? Bool != true
                 appSettings["fast_intro"] = v
@@ -825,7 +842,8 @@ struct SettingsPage: View {
                 ScrollView(.vertical) {
                     // lazy: each line in view costs a finger landing anywhere a little time (the hit test walks them all)
                     LazyVStack(spacing: 6 * u) {
-                        ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+                        ForEach(SettingsModel.Line.placed(lines)) { p in
+                            let i = p.i, l = p.line
                             Group {
                                 if l.header {
                                     // a section that opens with a header starts where the others' first row does
@@ -838,14 +856,17 @@ struct SettingsPage: View {
                                         .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.inPage = true; m.index = i; m.run(l, app: app) }
                                 } else {
                                     SettingsRow(line: l, focused: active && m.inPage && m.index == i, u: u, inert: l.act.isEmpty && !l.checkable,
-                                                slid: { m.inPage = true; m.index = i; m.slide(l, $0, app: app) })
+                                                slid: { m.inPage = true; m.index = i; m.slide(l, $0, app: app) }, mover: m.mover, at: i)
                                         .mouseMoves { phase in
                                             if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.inPage { m.inPage = true }; if m.index != i { m.index = i } }
                                         }
-                                        .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { m.inPage = true; m.index = i; m.run(l, app: app) }
+                                        .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) {
+                                            if m.mover.quiet { return }
+                                            m.inPage = true; m.index = i; m.run(l, app: app)
+                                        }
                                 }
                             }
-                            .id(i)
+                            .modifier(Carried(mover: m.mover, line: l, i: i, gap: 6 * u))
                         }
                     }
                     .padding(.horizontal, 24 * u)
@@ -853,8 +874,8 @@ struct SettingsPage: View {
                     .padding(.bottom, 40 * u)
                 }
                 .scrollIndicators(.never)
-                .onChange(of: m.index) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(m.index, anchor: .center) } } }
-                .onChange(of: m.shown) { proxy.scrollTo(0, anchor: .top) }
+                .onChange(of: m.index) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(lines[safe: m.index]?.place(m.index), anchor: .center) } } }
+                .onChange(of: m.shown) { proxy.scrollTo(lines.first?.place(0), anchor: .top) }
             }
             .frame(width: W - pageX - rightM + 48 * u, height: kb - top)
             .offset(x: pageX - 24 * u, y: Theme.top(200, u))
@@ -1031,8 +1052,15 @@ struct SettingsRow: View {
     var inert = false
     /// a slider line's new value (a drag)
     var slid: ((Int) -> Void)? = nil
+    /// a line that can be dragged into another place: its list's mover, and which line it is
+    var mover: Reorder?
+    var at = 0
+    private var held: Bool { mover?.from == at && line.grip }
+    /// a finger or a mouse: the grip where the number is
+    private var grips: Bool { line.grip && mover != nil && PointerMode.shared.on && !Platform.tv }
 
     var body: some View {
+        let lit = lit || held
         HStack(spacing: 18 * u) {
             // a wide logo before the text (the tmdb credit)
             if line.kind == "tmdb", let img = Platform.bundled("tmdb", "pdf") {
@@ -1057,7 +1085,7 @@ struct SettingsRow: View {
             }
             VStack(alignment: .leading, spacing: 4 * u) {
                 if !line.label.isEmpty {
-                    Text(line.label).font(Theme.text(26 * u, .medium)).foregroundStyle(Theme.fg)
+                    Text(line.label).font(Theme.text(26 * u, line.badge == "1" ? .bold : .medium)).foregroundStyle(Theme.fg)
                         .opacity(line.dim && !lit ? 0.45 : 1)
                         .lineLimit(Theme.touch ? 2 : 1)
                 }
@@ -1077,6 +1105,19 @@ struct SettingsRow: View {
             if !line.badge.isEmpty {
                 Circle().fill(Theme.accent).frame(width: 40 * u, height: 40 * u)
                     .overlay { Text(line.badge).font(Theme.rounded(22 * u, .bold)).foregroundStyle(.white) }
+                    .opacity(grips ? 0 : 1)
+                    .overlay {
+                        Image(systemName: "line.3.horizontal").font(.system(size: 27 * u, weight: .medium))
+                            .foregroundStyle(lit ? Theme.fg : Theme.fg2)
+                            .opacity(grips ? 1 : 0)
+                    }
+                    .animation(.easeOut(duration: 0.14), value: grips)
+                    .overlay {
+                        if grips, let mover {
+                            Color.clear.frame(width: max(76 * u, 48), height: 84 * u).contentShape(.rect)
+                                .modifier(Carry(mover: mover, i: at, hold: 0))
+                        }
+                    }
             }
             if dot { Circle().fill(Theme.accent).frame(width: 14 * u, height: 14 * u).padding(.trailing, 4 * u) }
             if line.checkable {
@@ -1113,7 +1154,7 @@ struct SettingsRow: View {
         .padding(.horizontal, 30 * u)
         .frame(maxWidth: .infinity, minHeight: (line.detail.isEmpty ? 84 : 108) * u, alignment: .leading)
         .rowGlass(lit, radius: 24 * u, dim: line.dim)
-        .scaleEffect(lit ? (Theme.touch ? 0.98 : grow) : 1)
+        .scaleEffect(held ? 1 : lit ? (Theme.touch ? 0.98 : grow) : 1)
         .animation(Theme.lift, value: lit)
         .contentShape(.rect)
         .hover { over = $0 }

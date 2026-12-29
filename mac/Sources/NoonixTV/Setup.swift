@@ -19,13 +19,14 @@ final class SetupModel {
     ] }
 
 
-    var step = 0 { didSet { if step != oldValue { langSnap = nil } } }
-    /// the languages' order as the step opened (the chosen ones first): a line doesn't jump away
-    /// from the focus while it's ticked
-    @ObservationIgnored private var langSnap: (languages: [String], subtitles: [String])?
-    private func snap() -> (languages: [String], subtitles: [String]) {
-        if langSnap == nil { langSnap = (languages, subtitles) }
-        return langSnap!
+    var step = 0 { didSet { if step != oldValue { dropped = [:]; mover.rest() } } }
+    /// languages turned off since the step opened, the last one first
+    private var dropped: [String: [String]] = [:]
+    @ObservationIgnored let mover = Reorder()
+    private func ordered(_ a: Int, _ b: Int) {
+        guard let app = AppModel.current,
+              let m = Langs.moved(lines(app: app), a, b, in: { $0 == "languages" ? languages : subtitles }) else { return }
+        if m.list == "languages" { languages = m.codes } else { subtitles = m.codes }
     }
     var info: [String: Any]?
     var appS: [String: Any] = [:]
@@ -99,9 +100,9 @@ final class SetupModel {
             : L("Noonix TV plays the videos on this Mac and the sources you add yourself. Pick the folders your movies and shows are in; an addon or extension is optional.")
         case "trakt": Theme.say(L("Optional: Trakt keeps what you watched in sync. OK on a profile signs it in or out, or skip it for now."),
                                 L("Optional: Trakt keeps what you watched in sync. Tap a profile to sign it in or out, or skip it for now."))
-        case "audio": PointerMode.shared.on ? L("The languages you like to hear, best first. Noonix TV picks the audio track in this order.")
+        case "audio": PointerMode.shared.on ? L("The languages you like to hear. Drag them into order: Noonix TV picks the audio track by it.")
             : L("The languages you like to hear, best first. Noonix TV picks the audio track in this order. Right jumps to Continue.")
-        case "subtitles": PointerMode.shared.on ? L("Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't.")
+        case "subtitles": PointerMode.shared.on ? L("The subtitle languages you want. Drag them into order: Noonix TV turns on the first one a video has and can find the ones it doesn't.")
             : L("Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't. Right jumps to Continue.")
         case "background": L("Logins expire when nothing uses them for a while. Noonix TV can check them once a day.")
         case "playback": L("These can be changed any time in Settings.")
@@ -125,7 +126,7 @@ final class SetupModel {
             out.append(Line(label: "Srpski", checkable: true, checked: UILang.shared.code == "sr", act: "uilang:sr"))
         case "profiles":
             for (i, p) in profiles.enumerated() {
-                out.append(Line(label: p["name"] as? String ?? "", detail: traktName(p["trakt"] as? String), value: "›", act: "edit:\(i)"))
+                out.append(Line(label: p["name"] as? String ?? "", detail: p["trakt"] as? String == "own" ? traktName("own") : "", value: "›", act: "edit:\(i)"))
             }
             out.append(Line(label: L("Add Profile"), value: "+", act: "add"))
             out = Line.marked(out)
@@ -145,10 +146,8 @@ final class SetupModel {
                 out.append(Line(label: p["name"] as? String ?? "", detail: waiting ? L("Waiting for the code below") : traktName(mode), value: "›", act: "trakt:\(id):\(mode)"))
             }
         case "audio":
-            for o in Theme.preferredFirst(langOptions?["audio"] as? [[String: Any]] ?? [], snap().languages) {
-                let c = o["code"] as? String ?? "", r = languages.firstIndex(of: c)
-                out.append(Line(label: Lc(o["name"] as? String ?? c), checkable: true, checked: r != nil, badge: r.map { String($0 + 1) } ?? "", act: "lang:languages:" + c))
-            }
+            guard let opts = langOptions?["audio"] as? [[String: Any]] else { break }
+            out = Langs.lines("languages", opts, chosen: languages, dropped: dropped["languages"] ?? [])
         case "subtitles":
             guard let opts = langOptions?["subtitles"] as? [[String: Any]] else { break }
             // the free sources need nothing; an opensubtitles.com key or titlovi.com account stays in settings › accounts
@@ -156,11 +155,7 @@ final class SetupModel {
                             checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs"))
             out.append(Line(label: L("Balkan mode"), detail: L("Treats Serbian, Croatian and Bosnian as one choice and always picks the best of them"),
                             checkable: true, checked: s["balkanOn"] as? Bool == true, act: "balkan"))
-            out.append(Line(label: L("Languages"), header: true))
-            for o in Theme.preferredFirst(opts, snap().subtitles) {
-                let c = o["code"] as? String ?? "", r = subtitles.firstIndex(of: c)
-                out.append(Line(label: Lc(o["name"] as? String ?? c), checkable: true, checked: r != nil, badge: r.map { String($0 + 1) } ?? "", act: "lang:subtitles:" + c))
-            }
+            out += Langs.lines("subtitles", opts, chosen: subtitles, dropped: dropped["subtitles"] ?? [])
         case "background":
             let k = s["keepalive"] as? [String: Any] ?? [:]
             // on by default: a fresh setup gets it when it finishes, unless turned off here
@@ -200,6 +195,8 @@ final class SetupModel {
     // ---- data
     func open(app: AppModel) async {
         step = 0
+        mover.lines = { [weak self, weak app] in app.flatMap { self?.lines(app: $0) } ?? [] }
+        mover.commit = { [weak self] in self?.ordered($0, $1) }
         paneOpacity = 1; shift = 0; reveal = 0
         onButtons = true; button = 0
         app.flow.changed = { [weak self, weak app] in Task { await self?.refresh(app: app) } }
@@ -292,9 +289,13 @@ final class SetupModel {
             if p[1] == "subtitles", ["sr", "hr", "bs"].contains(p[2]), info?["balkanOn"] as? Bool != true, !l.checked {
                 Task { await balkan(true) }
             } else {
-                var list = p[1] == "languages" ? languages : subtitles
-                if let i = list.firstIndex(of: p[2]) { if list.count > 1 { list.remove(at: i) } } else { list.append(p[2]) }
-                if p[1] == "languages" { languages = list } else { subtitles = list }
+                var list = p[1] == "languages" ? languages : subtitles, off = dropped[p[1]] ?? []
+                Langs.toggle(p[2], &list, &off)
+                withAnimation(.smooth(duration: 0.34)) {
+                    dropped[p[1]] = off
+                    if p[1] == "languages" { languages = list } else { subtitles = list }
+                }
+                if !Input.pointing { index = Langs.next(lines(app: app), a, index); keepIndex = index }
             }
         } else if a == "login" {
             Task {
@@ -520,6 +521,9 @@ struct SetupView: View {
         let up = app.upright
         let scrolls = up || app.short && (Platform.ios || headH + 22 * u + buttonsH + 80 * u > app.size.height)
         let under = buttonsH + 64 * u + bottomPad
+        // upright: a step starts where a thumb reaches, its lines a bit over half the screen (a short one lower
+        // still), and takes the whole screen as it's scrolled
+        let low = max(max(Theme.safeTop, 20) + 28, app.size.height * 0.42 - wordsH - 22 * u, app.size.height - headH - under)
         Group {
             if scrolls {
                 ZStack(alignment: .bottom) {
@@ -529,7 +533,8 @@ struct SetupView: View {
                                 .frame(width: paneW, alignment: .leading)
                                 // a short step sits in the middle, like the window it is elsewhere
                                 .frame(minHeight: max(0, app.size.height - 40 * u - under), alignment: up ? .top : .center)
-                                .padding(.top, up ? max(Theme.safeTop, 20) + 28 : 40 * u)
+                                .padding(.top, up ? low : 40 * u)
+                                .animation(model.turning ? nil : .easeOut(duration: 0.32), value: low)
                                 .padding(.bottom, under)
                                 .frame(maxWidth: .infinity)
                         }
@@ -538,6 +543,8 @@ struct SetupView: View {
                         // and a shade in the pane fading with each step pulsed the bottom of the screen)
                         .mask {
                             VStack(spacing: 0) {
+                                // upright: out from under the clock too
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: up ? Theme.safeTop : 0)
                                 Color.black
                                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 56 * u)
                                 Color.clear.frame(height: buttonsH + bottomPad + 8 * u)
@@ -545,7 +552,7 @@ struct SetupView: View {
                         }
                         // each step starts at its top
                         .id(model.step)
-                        .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
+                        .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(lines[safe: model.index]?.place(model.index), anchor: .center) } } }
                     }
                     buttons(u)
                         .frame(width: paneW, alignment: .leading)
@@ -577,16 +584,25 @@ struct SetupView: View {
     }
 
     @State private var headH: CGFloat = 0
+    @State private var wordsH: CGFloat = 0
     @State private var buttonsH: CGFloat = 0
 
     private func head(_ lines: [SettingsModel.Line], _ u: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 22 * u) {
-            Text(L("Step %1 of %2", model.step + 1, model.steps.count)).font(Theme.text(23 * u, .medium)).foregroundStyle(Theme.fg3)
-                .opacity(model.termsOnly ? 0 : 1)
-            Text(SetupModel.titles[model.name] ?? "").font(Theme.display(56 * u, .bold)).foregroundStyle(Theme.fg)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(model.blurb(app.flow)).font(Theme.text(28 * u)).foregroundStyle(Theme.fg2)
-                .fixedSize(horizontal: false, vertical: true)
+            let up = app.upright, top = Theme.safeTop + 12
+            VStack(alignment: .leading, spacing: 22 * u) {
+                Text(L("Step %1 of %2", model.step + 1, model.steps.count)).font(Theme.text(23 * u, .medium)).foregroundStyle(Theme.fg3)
+                    .opacity(model.termsOnly ? 0 : 1)
+                Text(SetupModel.titles[model.name] ?? "").font(Theme.display(56 * u, .bold)).foregroundStyle(Theme.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(model.blurb(app.flow)).font(Theme.text(28 * u)).foregroundStyle(Theme.fg2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsH = $0 }
+            // upright: they fade on their way out of the screen, before they'd run under the clock
+            .visualEffect { c, g in
+                c.opacity(up ? min(1, max(0, 1 - (top - g.frame(in: .scrollView).minY) / max(1, g.size.height * 0.7))) : 1)
+            }
             Color.clear.frame(height: 8 * u)
             if !lines.isEmpty { list(lines, u) }
             if model.name == "terms" { termsPanel(u) }
@@ -639,19 +655,23 @@ struct SetupView: View {
     }
 
     private func rows(_ lines: [SettingsModel.Line], _ u: CGFloat) -> some View {
-        ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+        ForEach(SettingsModel.Line.placed(lines)) { p in
+            let i = p.i, l = p.line
             Group {
                 if l.header {
                     Text(l.label).font(Theme.display(26 * u, .semibold)).foregroundStyle(Theme.fg2)
                         .padding(.leading, 30 * u).padding(.bottom, 12 * u)
                         .frame(maxWidth: .infinity, minHeight: 76 * u, alignment: .bottomLeading)
                 } else {
-                    SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1, inert: l.act.isEmpty && !l.checkable)
+                    SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1, inert: l.act.isEmpty && !l.checkable, mover: model.mover, at: i)
                         .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.onButtons { model.onButtons = false }; if model.index != i { model.index = i } } }
-                        .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { model.onButtons = false; model.index = i; model.run(l, app: app) }
+                        .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) {
+                            if model.mover.quiet { return }
+                            model.onButtons = false; model.index = i; model.run(l, app: app)
+                        }
                 }
             }
-            .id(i)
+            .modifier(Carried(mover: model.mover, line: l, i: i, gap: 0))
         }
     }
 
@@ -671,7 +691,7 @@ struct SetupView: View {
                 }
                 .scrollIndicators(.never)
                 .frame(height: min(530 * u, listH))
-                .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(model.index, anchor: .center) } } }
+                .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(lines[safe: model.index]?.place(model.index), anchor: .center) } } }
             }
             .padding(16 * u)
             .panelGlass(40 * u, u: u)

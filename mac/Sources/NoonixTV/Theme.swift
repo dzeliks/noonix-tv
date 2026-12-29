@@ -109,13 +109,6 @@ enum Theme {
     /// on (a run of steps glides instead of starting from rest every time)
     static let slide = Animation.spring(response: 0.4, dampingFraction: 1)
 
-    /// language options with the chosen ones first, in the order chosen; the rest as they come
-    static func preferredFirst(_ opts: [[String: Any]], _ chosen: [String]) -> [[String: Any]] {
-        let code = { (o: [String: Any]) in o["code"] as? String ?? "" }
-        let top = opts.filter { chosen.contains(code($0)) }.sorted { (chosen.firstIndex(of: code($0)) ?? 0) < (chosen.firstIndex(of: code($1)) ?? 0) }
-        return top + opts.filter { !chosen.contains(code($0)) }
-    }
-
     static func time(_ secs: Double) -> String {
         let s = max(0, Int(secs.isFinite ? secs : 0))
         let (h, m, r) = (s / 3600, s / 60 % 60, s % 60)
