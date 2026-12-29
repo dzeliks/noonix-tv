@@ -103,7 +103,7 @@ struct UprightRails: View {
         }
         .onChange(of: at) { _, id in
             guard !rails.mix.isEmpty, let i = rails.leads.firstIndex(where: { $0.id == id }) else { return }
-            if rails.mixAt != i { rails.go(i) }
+            if rails.mixAt != i { rails.go(i, hand: true) }
             for k in i - 1...i + 2 where rails.leads.indices.contains(k) { app.prefetch(rails.leads[k]) }
         }
     }

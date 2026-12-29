@@ -150,8 +150,8 @@ final class Rails {
         for r in rows { Task { await r.load(); self.keepFocus() } }
     }
 
-    // ---- nothing selected (the mouse on no card, no tile tapped): the hero goes through popular titles by
-    // itself (qml Home). a remote, a pad or a keyboard always has something selected
+    // ---- nothing selected (the mouse on no card, no tile tapped, the keys up on the hero's button): the hero
+    // goes through popular titles by itself (qml Home)
     private(set) var mix: [Item] = []
     /// home.mix answered
     private(set) var mixKnown = false
@@ -160,6 +160,14 @@ final class Rails {
     /// a finger's: the row and the title's id
     struct Pick: Equatable { var row: String; var item: String }
     var picked: Pick?
+    /// the keys are on the hero's details button
+    var onInfo = false
+    /// the mouse is on it: what it opens stays put
+    var holds = false
+    /// turned over with left and right: no slow fade
+    private(set) var byHand = false
+    @ObservationIgnored private var roamed = false
+    @ObservationIgnored private var before: (item: Item?, at: Date) = (nil, .distantPast)
     let clock = RoamClock()
 
     func loadMix() async {
@@ -168,10 +176,34 @@ final class Rails {
         if mix.isEmpty { mix = got }
         mixKnown = true
     }
-    func go(_ i: Int) {
+    func go(_ i: Int, hand: Bool = false) {
         guard !mix.isEmpty else { return }
+        if roaming { before = (hero, .now) }
+        byHand = hand
         clock.t = 0
-        mixAt = i % mix.count
+        mixAt = (i + mix.count) % mix.count
+    }
+    /// nobody is choosing: it starts, each time with the next one
+    func roam() {
+        guard !roaming else { return }
+        before = (hero, .now)
+        if roamed { go(mixAt + 1) }
+        byHand = false
+        roamed = true
+        roaming = true
+    }
+    /// left and right on the button
+    func turn(_ d: Int) {
+        guard !mix.isEmpty else { return }
+        go(roaming ? mixAt + d : mixAt, hand: true)
+        roamed = true
+        roaming = true
+    }
+    /// what's being read: the text changes 0.58 s into the slow fade, and a press just after that still
+    /// means the one before
+    var onScreen: Item? {
+        if roaming, !byHand, let b = before.item, Date.now.timeIntervalSince(before.at) < 1.08 { return b }
+        return hero
     }
     var mixNext: Item? { mix.count > 1 ? mix[(mixAt + 1) % mix.count] : nil }
     /// watched before: its place in up next or continue watching (it plays on)
@@ -1010,6 +1042,7 @@ final class AppModel {
     func choose(_ p: Page) {
         built.insert(p)
         if p != page { listed = nil; layerDrag = 0 }
+        rails[p]?.onInfo = false
         page = p
         navIndex = Page.allCases.firstIndex(of: p) ?? 1
         switch p {
@@ -1550,12 +1583,13 @@ final class AppModel {
     private func pageKey(_ k: Key) -> Bool {
         switch page {
         case .home, .movies, .shows:
+            if let r = rails[page], r.onInfo { return infoKey(k, r) }
             guard let r = rails[page], let row = r.focusedRow else {
                 if k == .up || k == .back { navFocused = true }
                 return true
             }
             switch k {
-            case .up: if r.current == 0 { navFocused = true } else { r.move(-1) }
+            case .up: if r.current > 0 { r.move(-1) } else if r.hero != nil { r.onInfo = true } else { navFocused = true }
             case .down: r.move(1)
             case .left: row.index = max(0, row.index - 1)
             case .right: row.index = min(max(0, row.items.count - 1), row.index + 1)
@@ -1573,6 +1607,19 @@ final class AppModel {
             if !search.key(k, app: self) { navFocused = true }
         case .settings:
             if !settings.key(k, app: self) { navFocused = true }
+        }
+        return true
+    }
+
+    /// the hero's details button: on the way up to the bar (from the bar down the keys go straight to the rows)
+    private func infoKey(_ k: Key, _ r: Rails) -> Bool {
+        switch k {
+        case .up, .back: r.onInfo = false; navFocused = true
+        case .down: r.onInfo = false
+        case .left: r.turn(-1)
+        case .right: r.turn(1)
+        case .ok: if let it = r.onScreen { open(it) }
+        default: return false
         }
         return true
     }

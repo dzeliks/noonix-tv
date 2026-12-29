@@ -25,12 +25,13 @@ struct RailsPage: View {
         // frame of scrolling doesn't lay the rows out again; free flips only when it starts and ends
         let free = rails.scroll.free
         let current = rails.focusedRow?.current
-        let pageActive = !app.navFocused && app.detailStack.isEmpty
+        let pageActive = !app.navFocused && !rails.onInfo && app.detailStack.isEmpty
+        let infoH = (app.short ? 50 : 56) * u
 
         ZStack(alignment: .topLeading) {
             ScrollShift(scroll: rails.scroll, base: 0, slides: false) {
                 VStack(spacing: 0) {
-                    Hero(item: rails.hero, slow: rails.roaming, u: u, size: size, band: max(size.height * 0.475, rowsH))
+                    Hero(item: rails.hero, slow: rails.roaming && !rails.byHand, foot: infoH + (app.short ? 14 : 22) * u, u: u, size: size, band: max(size.height * 0.475, rowsH))
                         // the big picture opens its title (or plays on), between the bar and the rows
                         .overlay(alignment: .bottom) {
                             let top = Theme.top(app.short ? 135 : 165, u)
@@ -42,9 +43,16 @@ struct RailsPage: View {
                                 .allowsHitTesting(PointerMode.shared.on)
                         }
                         .overlay(alignment: .bottomTrailing) {
-                            RoamLine(rails: rails, u: u)
-                                .padding(.trailing, Theme.rightMargin(u))
-                                .padding(.bottom, rowsH + (app.short ? 4 : 14) * u)
+                            // the line, and the shown title's page. further down the rows the keys can't reach it
+                            HStack(spacing: 22 * u) {
+                                RoamLine(rails: rails, u: u)
+                                InfoButton(rails: rails, u: u, height: infoH)
+                            }
+                            .padding(.trailing, Theme.rightMargin(u))
+                            .padding(.bottom, rowsH + (app.short ? 10 : 24) * u)
+                            .opacity(rails.hero != nil && top == 0 ? 1 : 0)
+                            .animation(.easeOut(duration: 0.2), value: top == 0)
+                            .allowsHitTesting(top == 0)
                         }
                     // scrolled up, the hero's purple foot eases into the page under it instead of ending on a line
                     LinearGradient(stops: [.init(color: Dusk.deep, location: 0), .init(color: Dusk.deep.opacity(0.55), location: 0.35),
@@ -130,7 +138,7 @@ struct RailsPage: View {
     }
 
     private func openHero() {
-        guard !PageScroll.caught, (rails.scroll.y ?? 0) < 4, let it = rails.hero else { return }
+        guard !PageScroll.caught, (rails.scroll.y ?? 0) < 4, let it = rails.onScreen else { return }
         Haptics.soft()
         if let s = rails.started(it) { app.playOn(s) } else { app.open(it) }
     }
@@ -158,23 +166,18 @@ private struct Roamer: View {
     @Environment(\.scenePhase) private var phase
     let rails: Rails
     private static let secs = 11.0
-    @State private var before = false
 
     var body: some View {
         let here = app.page == rails.page && app.detailStack.isEmpty
-        let idle = here && PointerMode.shared.on && app.menu == nil && (Theme.touch ? rails.picked == nil : !PointerMode.shared.onCard)
-        let runs = idle && rails.roaming && rails.mix.count > 1 && app.pageOnTop && phase == .active
+        let idle = here && app.menu == nil
+            && (!PointerMode.shared.on ? rails.onInfo && !app.navFocused : Theme.touch ? rails.picked == nil : !PointerMode.shared.onCard)
+        let runs = idle && rails.roaming && rails.mix.count > 1 && !(Theme.mouse && rails.holds) && app.pageOnTop && phase == .active
         Color.clear
             .task(id: [here, idle]) {
                 guard idle else { if here { rails.roaming = false }; return }
-                if !rails.roaming {
-                    // from one card to the next is no pause
-                    if !Theme.touch { try? await Task.sleep(for: .milliseconds(1200)) }
-                    if Task.isCancelled { return }
-                    if before { rails.go(rails.mixAt + 1) }
-                    rails.roaming = true
-                }
-                before = true
+                // from one card to the next, or past the button to the bar, is no pause
+                if !rails.roaming, !Theme.touch { try? await Task.sleep(for: .milliseconds(1200)) }
+                if !Task.isCancelled { rails.roam() }
             }
             .task(id: runs) { if runs { await run() } }
             // a pick ends by itself, with the page moving on, or with a key
@@ -185,7 +188,7 @@ private struct Roamer: View {
             }
             .onChange(of: rails.scroll.free) { _, free in if free { rails.picked = nil } }
             .onChange(of: here) { _, on in if !on { rails.picked = nil } }
-            .onChange(of: PointerMode.shared.on) { _, on in if !on { rails.picked = nil } }
+            .onChange(of: PointerMode.shared.on) { _, on in if on { rails.onInfo = false } else { rails.picked = nil } }
     }
 
     /// the clock behind the line. it steps: an animation would keep the screen at its full rate for as long
@@ -236,6 +239,21 @@ private struct RoamLine: View {
     }
 }
 
+/// the page of what the hero shows (qml Home infoButton)
+private struct InfoButton: View {
+    @Environment(AppModel.self) private var app
+    let rails: Rails
+    let u: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        GlassButton(text: L("Details"), icon: "info.circle", focused: rails.onInfo && !app.navFocused, u: u * 0.8, height: height)
+            .hover { rails.holds = $0 }
+            // (under the title's page the mouse leaving it goes unseen)
+            .onTap { rails.holds = false; if let it = rails.onScreen { app.open(it) } }
+    }
+}
+
 /// scrolled: the page goes blurrier and darker all the way up, the screen's top row is black (reads y on its own)
 private struct ScrollFade: View {
     let scroll: PageScroll
@@ -269,6 +287,8 @@ struct Hero: View {
     let item: Item?
     /// nobody is choosing: one title goes over into the next slowly
     var slow = false
+    /// room kept under the story (home's line and button)
+    var foot: CGFloat = 0
     let u: CGFloat
     let size: CGSize
     /// the rows' share of the page (home makes it larger on a short screen)
@@ -337,7 +357,7 @@ struct Hero: View {
                 .padding(.bottom, infoBottom)
                 .opacity(textOpacity)
 
-                story(cur, col: col, margin: margin, infoBottom: infoBottom, height: (room - 16) * u)
+                story(cur, col: col, margin: margin, infoBottom: infoBottom + foot, height: (room - 16) * u - foot)
             }
         }
         .frame(width: size.width, height: size.height)
