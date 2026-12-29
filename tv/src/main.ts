@@ -61,6 +61,8 @@ function boot(): void {
 
     /** a page over the others: fades in, what's under it stops drawing once it's covered */
     function push(s: Screen, over: boolean): void {
+        const was = screens[screens.length - 1]
+        if (was && was.covered) was.covered()
         screens.push(s)
         overs.push(over)
         s.el.className += " screen"

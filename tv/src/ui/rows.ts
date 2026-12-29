@@ -1,6 +1,6 @@
 // home, movies and shows: the hero (whatever the focus is on) and the rows under it (qml Home, Hero, MediaRow)
 import { platform } from "../platform"
-import { indexIn } from "./pointer"
+import { indexIn, touching } from "./pointer"
 import { h, clear } from "./dom"
 import { tr } from "../i18n"
 import { Action } from "../keys"
@@ -17,6 +17,7 @@ import * as frost from "./frost"
 import { textShade } from "./textshade"
 import { ident, ahead } from "./ident"
 import * as engine from "../data/engine"
+import { roam } from "./roam"
 
 // where the focused row's title rests on the 1080 page, and a row's height (qml MediaRow: title,
 // the gap the grown card needs, the card, room; the rows 8 apart)
@@ -69,7 +70,8 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         : platform.os === "browser" ? h("div.hint", null, h("span", { text: tr("Right-click for options") }))
             : h("div.hint", null, h("span.cap", { text: "HOLD OK" }), h("span", { text: tr("Options") }))
 
-    const el = h("div.home", null, h("div.backdrops", null, backA, backB), h("div.shade"), hero, rowsEl, emptyEl, hint)
+    const auto = roam(function () { const r = rows[current]; return r && r.strip.current() || null }, function () { place() })
+    const el = h("div.home", null, h("div.backdrops", null, backA, backB), h("div.shade"), hero, auto.el, rowsEl, emptyEl, hint)
 
     let rows: Row[] = []
     let current = 0
@@ -81,6 +83,16 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
     let restTimer = 0
     let detailTimer = 0
     let sideTimer = 0
+    // the keys are up on the hero's details button
+    let onInfo = false
+    // the browser version: the mouse or a finger was last, and is on no card / has tapped none
+    let pointing = finger
+    let onCard = false
+    let picked = false
+    let pickTimer = 0
+    // the key that took over from the mouse while the hero ran: it only brings the selection back
+    let woke = 0
+    let covered = false
 
     function build(id: string): void {
         page = id
@@ -100,6 +112,8 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         current = 0
         moved = false
         shown = ""
+        onInfo = picked = false
+        auto.page(id)
         layoutRows()
         mine.forEach(function (r, i) {
             setTimeout(function () {
@@ -202,19 +216,34 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         for (let i = current - 1; i >= 0; i--) { show(i, near <= reach); if (there(rows[i])) near++ }
         const any = rows.some(function (x) { return x.strip.items.length > 0 })
         const settled = rows.every(function (x) { return x.done })
-        hint.style.opacity = !focused || !any ? "0" : "1"
+        hint.style.opacity = !focused || onInfo || !any ? "0" : "1"
         const word = settled && !any ? navigator.onLine === false ? tr("You're offline") : tr("Nothing came: is the TV online?") : ""
         if (emptyEl.textContent !== word) emptyEl.textContent = word
         if (!any && settled && focused) { focused = false; empty() }
-        spotlight(r && r.strip.current())
+        const top = atTop()
+        if (!top) onInfo = false
+        auto.idle(top && any && (pointing ? !onCard && !picked : onInfo), finger ? 0 : 1200)
+        set(el, "home" + (auto.on && !auto.byHand ? " slow" : ""))
+        set(auto.button, "gbutton" + (onInfo ? " lit" : ""))
+        set(auto.el, "roam" + (top && any ? " on" : ""))
+        spotlight(auto.item() || r && r.strip.current())
     }
+
+    /** the first row with titles (the button is over it, the hero stands still) */
+    function atTop(): boolean {
+        for (let i = 0; i < current; i++) if (rows[i].strip.items.length) return false
+        return true
+    }
+
+    /** the focus shows on the current row's card */
+    function lit(): boolean { return focused && !onInfo && !(pointing && auto.on) }
 
     function show(i: number, near: boolean): void {
         const r = rows[i]
         const d = near && there(r) ? "" : "none"
         if (r.el.style.display !== d) r.el.style.display = d
-        set(r.el, "row" + (i < current ? " gone" : i === current && focused ? " on" : ""))
-        r.strip.place(focused && i === current, near)
+        set(r.el, "row" + (i < current ? " gone" : i === current && focused && !onInfo ? " on" : ""))
+        r.strip.place(lit() && i === current, near)
         if (near && r.more && r.strip.items.length && Math.max(r.strip.at, r.strip.first + 6) >= r.strip.items.length - 4) loadMore(r)
     }
 
@@ -230,8 +259,9 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         if (!it) return
         if (!drawn) { draw(it, key); return }
         // the words fade while the focus moves on and come back with the new title (qml Hero's swap)
-        if (!look.lowMemory) set(hero, "hero away")
-        restTimer = window.setTimeout(function () { if (shown === key) draw(it, key) }, look.lowMemory ? 260 : 180)
+        const slow = auto.on && !auto.byHand
+        if (slow || !look.lowMemory) set(hero, "hero away")
+        restTimer = window.setTimeout(function () { if (shown === key) draw(it, key) }, slow ? 580 : look.lowMemory ? 260 : 180)
     }
 
     function draw(it: tmdb.Item, key: string): void {
@@ -240,7 +270,7 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         setBackdrop(look.backdrop(it.backdrop))
         // the titles either side of it, fetched ahead
         const r = rows[current]
-        if (r) ahead([r.strip.items[r.strip.at + 1], r.strip.items[r.strip.at - 1], r.strip.items[r.strip.at + 2], r.strip.items[r.strip.at + 3]])
+        if (r && !auto.on) ahead([r.strip.items[r.strip.at + 1], r.strip.items[r.strip.at - 1], r.strip.items[r.strip.at + 2], r.strip.items[r.strip.at + 3]])
         const known = tmdb.detailsNow(it.kind, it.id)
         if (known) { fill(it, known, false); return }
         // not here yet: the logo's place waits (a spinner if it takes), the story comes all at once
@@ -325,6 +355,12 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         const r = rows[current]
         if (!r) return false
         moved = true
+        if (woke) {
+            const now = Date.now() - woke < 50
+            woke = 0
+            if (now && a !== "back" && a !== "menu") return true
+        }
+        if (onInfo) return infoAction(a)
         if (a === "left" || a === "right") { if (!step(r.strip, a === "left" ? -1 : 1)) return true }
         else if (a === "down") {
             let n = current + 1
@@ -334,7 +370,13 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         } else if (a === "up") {
             let n = current - 1
             while (n >= 0 && !rows[n].strip.items.length) n--
-            if (n < 0) return false
+            if (n < 0) {
+                // on the way to the bar (from the bar down it's straight to the rows)
+                if (pointing || !r.strip.items.length) return false
+                onInfo = true
+                place()
+                return true
+            }
             current = n
         }
         else if (a === "ok") { const it = r.strip.current(); if (it) open(r, it); return true }
@@ -344,21 +386,84 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         return true
     }
 
+    /** on the details button: left and right turn the titles over by hand */
+    function infoAction(a: Action): boolean {
+        if (a === "ok") { const it = auto.read(); if (it) app.open(it); return true }
+        if (a === "left" || a === "right") { auto.turn(a === "left" ? -1 : 1); return true }
+        if (a === "menu") return true
+        if (a !== "up" && a !== "down" && a !== "back") return false
+        onInfo = false
+        place()
+        return a === "down"
+    }
+
+    /** the big picture: one that was started plays on, another opens */
+    function openHero(): void {
+        const it = auto.read()
+        if (!it) return
+        const started = rows.some(function (r) {
+            return /^(upnext|continue)$/.test(r.def.id) && r.strip.items.some(function (x) { return x.kind === it.kind && x.id === it.id })
+        })
+        if (started) playNext(app, it); else app.open(it)
+    }
+
+    function unpick(): void { clearTimeout(pickTimer); picked = false }
+
     /** the browser version: a card opens its title (a right click: its options) */
     function point(t: HTMLElement, how: "click" | "menu"): boolean {
+        if (how === "click" && auto.button.contains(t)) { const it = auto.read(); if (it) app.open(it); return true }
+        if (how === "click" && hero.contains(t) && atTop()) { openHero(); return true }
         for (let i = 0; i < rows.length; i++) {
             const ci = indexIn(t, rows[i].strip.cards)
             if (ci < 0) continue
+            // a finger's first tap on a wide card picks it: the hero shows it, the next tap goes in
+            const again = picked && current === i && rows[i].strip.at === ci
+            const picks = how === "click" && touching && platform.os === "browser" && rows[i].def.style !== "poster" && !again
             current = i
             focused = moved = true
+            onInfo = false
             rows[i].strip.at = ci
+            unpick()
+            if (picks) {
+                picked = true
+                pickTimer = window.setTimeout(function () { picked = false; place() }, 30000)
+            }
             place()
+            if (picks) return true
             const it = rows[i].strip.current()
             if (it) { if (how === "menu") options(rows[i], it); else open(rows[i], it) }
             return true
         }
         return false
     }
+
+    // ---- the browser version's mouse: on a card or not
+    const onMove = function (e: MouseEvent): void {
+        if (touching) return
+        const t = e.target as Node | null
+        const card = rows.some(function (r) { return indexIn(t, r.strip.cards) >= 0 })
+        auto.hold(covered || document.hidden || auto.button.contains(t))
+        if (pointing && card === onCard) return
+        pointing = true
+        onCard = card
+        onInfo = false
+        if (!covered) place()
+    }
+    const onTouch = function (): void { if (!pointing) { pointing = true; onCard = onInfo = false; if (!covered) place() } }
+    const onKey = function (): void {
+        if (!pointing) return
+        if (auto.on && !covered) woke = Date.now()
+        pointing = false
+        unpick()
+        if (!covered) place()
+    }
+    const onHide = function (): void { auto.hold(covered || document.hidden) }
+    if (platform.os === "browser") {
+        window.addEventListener("mousemove", onMove)
+        window.addEventListener("touchstart", onTouch)
+        window.addEventListener("keydown", onKey, true)
+    }
+    document.addEventListener("visibilitychange", onHide)
 
     // a scan found new videos: their row
     const off = library.onChange(function () { if (!library.isScanning()) refreshLocal() })
@@ -371,11 +476,16 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
             // still loading counts: the focus is there when the first titles come
             if (!rows.some(there)) return false
             focused = true
+            onInfo = false
             place()
             return true
         },
-        leave(): void { focused = false; place() },
+        leave(): void { focused = onInfo = false; place() },
+        covered(): void { covered = true; auto.hold(true); unpick() },
         shown(): void {
+            covered = false
+            auto.hold(document.hidden)
+            place()
             if (front.className === "backdrop on") frost.source(root, front, frost.homeShade)
             sideShade.update()
             refreshLocal()
@@ -383,7 +493,11 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         closed(): void {
             off()
             clearTimeout(restTimer); clearTimeout(detailTimer); clearTimeout(sideTimer)
+            unpick()
+            auto.stop()
             window.removeEventListener("online", backOnline); window.removeEventListener("offline", backOnline)
+            window.removeEventListener("mousemove", onMove); window.removeEventListener("touchstart", onTouch)
+            window.removeEventListener("keydown", onKey, true); document.removeEventListener("visibilitychange", onHide)
         },
     }
 }

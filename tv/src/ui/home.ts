@@ -54,6 +54,7 @@ export function homeScreen(app: App): Shell {
             if (was && !isRows(was) && rows.shown) rows.shown()
         } else {
             rows.el.style.display = "none"
+            if (rows.covered) rows.covered()
             frost.source(el, null, frost.homeShade)
             if (!kept[id]) { kept[id] = make(id); host.appendChild(kept[id].el) }
             else { kept[id].el.style.display = ""; const again = kept[id].shown; if (again) again() }
@@ -162,6 +163,7 @@ export function homeScreen(app: App): Shell {
             return true
         },
         shown(): void { nav.tick(); const p = page(); if (p.shown) p.shown() },
+        covered(): void { const p = page(); if (p.covered) p.covered() },
         closed(): void { clearInterval(ticker) },
     }
 }

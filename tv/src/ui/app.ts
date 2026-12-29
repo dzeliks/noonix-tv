@@ -8,6 +8,8 @@ export interface Screen {
     action(a: Action): boolean
     /** back on top after the screen over it closed */
     shown?(): void
+    /** another screen came over it */
+    covered?(): void
     /** gone for good: timers stop */
     closed?(): void
     /** the browser version: a click (or a right click, "menu") on t. true: done here, "back": as the back key,

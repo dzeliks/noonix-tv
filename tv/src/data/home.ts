@@ -122,6 +122,47 @@ function files(kind?: tmdb.Kind): Promise<tmdb.Item[]> {
     })
 }
 
+/** the hero's own titles while nothing is picked (home.rs mix): what's popular and trending in a new order every
+ * time. home takes a show and a film in turns, the other two pages keep to their kind. pages: of each popular list */
+export function mix(page: string, pages: number): Promise<tmdb.Item[]> {
+    const kinds: tmdb.Kind[] = page === "movies" ? ["movie"] : page === "shows" ? ["show"] : ["show", "movie"]
+    return Promise.all(kinds.map(function (kind) {
+        const asks = [tmdb.trending(kind)]
+        for (let p = 1; p <= pages; p++) asks.push(tmdb.popular(kind, p))
+        // one missing is fine
+        return Promise.all(asks.map(function (a) { return a.catch(function () { return [] as tmdb.Item[] }) })).then(function (lists) {
+            return shuffle(worthShowing(([] as tmdb.Item[]).concat(...lists)))
+        })
+    })).then(takeTurns)
+}
+
+/** a title once, with a wide picture and a story, that enough people know; no talk shows, news or soaps */
+export function worthShowing(list: tmdb.Item[]): tmdb.Item[] {
+    const seen: { [id: number]: boolean } = {}
+    return list.filter(function (it) {
+        if (seen[it.id] || (it.votes || 0) < 100 || !it.backdrop || !it.overview) return false
+        if (it.genres.some(function (g) { return g === "Talk" || g === "News" || g === "Soap" })) return false
+        return seen[it.id] = true
+    })
+}
+
+function shuffle<T>(l: T[]): T[] {
+    for (let i = l.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1)), x = l[i]
+        l[i] = l[j]
+        l[j] = x
+    }
+    return l
+}
+
+/** one of each list after the other, what's left of the longer one at the end */
+export function takeTurns<T>(lists: T[][]): T[] {
+    const out: T[] = []
+    const most = Math.max(...lists.map(function (l) { return l.length }))
+    for (let i = 0; i < most; i++) lists.forEach(function (l) { if (i < l.length) out.push(l[i]) })
+    return out
+}
+
 /** pages a catalog row goes to (tmdb's 20 each): 100 titles */
 export const rowPages = 5
 

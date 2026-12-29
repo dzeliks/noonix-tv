@@ -40,11 +40,12 @@ writeFileSync(join(out, "all.ts"), `export * as progress from ${src("data/progre
 export * as trakt from ${src("data/trakt.ts")}
 export * as store from ${src("data/store.ts")}
 export * as profiles from ${src("data/profiles.ts")}
+export { worthShowing, takeTurns } from ${src("data/home.ts")}
 export { cardSpot } from ${src("ui/menu.ts")}
 export { fold, findRows } from ${src("ui/settings.ts")}`)
 await build({ entryPoints: [join(out, "all.ts")], bundle: true, format: "esm", platform: "node", outfile: join(out, "all.mjs"), logLevel: "silent",
     define: { __VERSION__: '"0"', __DEV__: "false", __SR__: "{}", __TMDB_KEY__: '""', __TMDB_TOKEN__: '""', __TRAKT_ID__: '"id"', __TRAKT_SECRET__: '""', __HIDE__: '""' } })
-const { progress, trakt, store, profiles, cardSpot, fold, findRows } = await import(pathToFileURL(join(out, "all.mjs")).href)
+const { progress, trakt, store, profiles, worthShowing, takeTurns, cardSpot, fold, findRows } = await import(pathToFileURL(join(out, "all.mjs")).href)
 rmSync(out, { recursive: true, force: true })
 
 const show = { kind: "show", id: 85552, title: "Euphoria", year: 2019, genres: [], overview: "", rating: 8, poster: null, backdrop: null }
@@ -98,4 +99,11 @@ test("the settings search: any case, no accents, every word", function () {
     assert.deepEqual(findRows(all, "SKIP long").map((r) => r.label), ["Playback", "Skip buttons"])
     assert.deepEqual(findRows(all, "system").map((r) => r.label), ["System", "Language"])
     assert.deepEqual(findRows(all, "nope").map((r) => r.label), ["Nothing matches"])
+})
+
+test("the hero's own titles: known ones with a picture, once each, the kinds in turns", function () {
+    const v = (id, more) => ({ ...show, id, overview: "x", backdrop: "b", votes: 500, genres: ["Drama"], ...more })
+    const good = worthShowing([v(1), v(1), v(2, { backdrop: null }), v(3, { genres: ["Talk"] }), v(4, { votes: 20 }), v(5)])
+    assert.deepEqual(good.map((x) => x.id), [1, 5])
+    assert.deepEqual(takeTurns([[1, 2], [7, 8, 9]]), [1, 7, 2, 8, 9])
 })

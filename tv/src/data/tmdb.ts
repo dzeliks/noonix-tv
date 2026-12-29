@@ -28,6 +28,7 @@ export interface Item {
     rating: number | null
     genres: string[]
     originalLanguage?: string
+    votes?: number | null
 }
 
 export interface Details extends Item {
@@ -56,7 +57,6 @@ export interface Details extends Item {
     originalTitle?: string | null
     budget?: number | null
     revenue?: number | null
-    votes?: number | null
     seasonCount?: number | null
     episodeCount?: number | null
 }
@@ -140,6 +140,7 @@ export function item(kind: Kind, v: any): Item {
         rating: typeof v.vote_average === "number" ? Math.round(v.vote_average * 10) / 10 : null,
         genres: genres,
         originalLanguage: v.original_language,
+        votes: typeof v.vote_count === "number" ? v.vote_count : null,
     }
 }
 
