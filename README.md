@@ -5,8 +5,8 @@
 <h1 align="center">Noonix TV</h1>
 
 <p align="center">
-  A cross-platform media player for the living room and out of it: browse and play your own movies and shows, and the
-  sources you connect, with a remote, a controller, a mouse or a touch screen.
+  A media player for TVs, computers and phones. Play your own movies and shows and the sources you add, with a remote,
+  a controller, a mouse or a touch screen.
 </p>
 
 <p align="center">
@@ -48,69 +48,62 @@ TVs (preview) and the browser.
 
 ## Features
 
-- **Your own library first**: point it at your folders, on this device or a network share (SMB,
-  WebDAV or FTP). Movies and shows are recognized by name, get posters, seasons and episodes from
-  TMDB, and play straight from where they are.
-- **A home screen for the couch**: your library, Up Next and Continue Watching (synced with Trakt
-  if you like), popular and trending titles, and a full-screen preview of whatever is in focus.
-- **Bring your own sources**: none come built in. Add Stremio addons or Noonix TV
-  [extensions](docs/extensions.md) from an address or a file; each shows what it adds before you
+- **Your own library**: add folders from the device or a network share (SMB, WebDAV or FTP). Movies
+  and shows are recognized by name and get posters, seasons and episodes from TMDB.
+- **Your own sources**: none come built in. Add Stremio addons or Noonix TV
+  [extensions](docs/extensions.md) from an address or a file, and see what each one adds before you
   confirm. Torrents, direct links and usenet (with your own news server) all play.
-- **The best source, picked for you**: your own files first, then releases in your audio and
-  subtitle languages. What your setup can't play moves down or is filtered out, and your own
-  release patterns sort the rest. The full list is one press away.
-- **Quality that fits**: a built-in check of your internet and your device's playback recommends
-  Light, Full HD, 4K or Maximum. When a video keeps buffering, Noonix TV says whether it's the
-  network or the device and offers a lower quality for now. Low memory mode keeps phones and older
-  PCs smooth.
-- **Phones both ways**: held upright, iPhone and Android get a layout of their own with tabs at the
-  bottom; on its side a phone looks like the TV. Leave the app during a video and it carries on in a
-  small window.
-- **Easy to set up**: a guided first run that works with just the remote, sensible defaults, and
-  every setting open to fine-tuning and searchable.
-- **A real player**: mpv with HDR, refresh rate matching, intro and credits skipping and a
-  next-episode prompt. With [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed (not included),
-  Linux, Windows and macOS play trailers in it too.
-- **Fixes in one step**: report a source as out of sync, wrong subtitles or a picture problem and
-  Noonix TV finds a better one at the same spot, remembered for the next episodes.
-- **Subtitles that just work**: your languages always on top, from the video itself and from
-  every source at once (OpenSubtitles, Titlovi.com with your account, subtitle addons, or a file
-  of your own). The first good match shows in a moment and a better one replaces it if it turns
-  up. Set the size once or per show, fix the timing by ear, and treat Serbian, Croatian and
-  Bosnian as one language if you like.
-- **Any input**: remotes, PlayStation, Xbox and Nintendo controllers with matching button glyphs,
-  mouse and keyboard, and touch, all remappable. Long keys and passwords can be typed on your
-  phone instead (not yet on LG and Samsung).
-- **For the whole household**: profiles, each with its own Trakt account and history, in English
-  and Serbian.
+- **Home screen**: Up Next, Continue Watching, your library, and what's popular on Netflix, Max,
+  Disney+ and Apple TV. While nothing is selected, it goes through popular movies and shows.
+- **Automatic source picking**: your own files first, then releases in your languages that your
+  device can play. You can open the full list, or sort it with your own release patterns.
+- **Subtitles**: from the video, OpenSubtitles, Titlovi.com, your subtitle addons or a file. Your
+  languages are on top, and you can fix the timing by ear. Serbian, Croatian and Bosnian can count
+  as one language.
+- **Player**: mpv with HDR, refresh rate matching, skip intro and credits, and a next episode
+  prompt.
+- **Fix a bad source while watching**: say that it's out of sync, has the wrong subtitles or a
+  picture problem, and Noonix TV finds another one at the same spot. It remembers that for the next
+  episodes.
+- **Picture quality**: a check of your internet and device recommends a setting. If a video keeps
+  buffering, you see whether it's the network or the device and can lower the quality for now.
+- **Phones and tablets**: an upright layout for phones, the TV layout when turned sideways, and a
+  small window that keeps playing when you leave the app.
+- **Remotes and controllers**: PlayStation, Xbox and Nintendo controllers show their own buttons,
+  and you can change what each button does. Everything also works with a keyboard, mouse or touch.
+- **Profiles**: each with its own history and Trakt account, which keeps your devices in sync.
+- **Setup**: a short guided first run that works with just the remote. On a TV you can type long
+  keys and passwords on your phone (not yet on LG and Samsung). Settings have a search.
+
+The app is in English and Serbian.
 
 ## Platforms
 
-|                                      | Linux | Windows | macOS | iPhone, iPad | Apple TV | Android | LG, Samsung |
-|--------------------------------------|:-----:|:-------:|:-----:|:------------:|:--------:|:-------:|:-----------:|
-| Videos on the device                 |   ✓   |    ✓    |   ✓   |    ✓ ¹       |    –     |    ✓    |      –      |
-| Network shares (SMB, WebDAV, FTP)    |   ✓   |    ✓    |   ✓   |      ✓       |    ✓     |    ✓    |      ✓      |
-| Stremio addons                       |   ✓   |    ✓    |   ✓   |      ✓       |    ✓     |    ✓    |      ✓      |
-| Extensions (`.noonix`)               |   ✓   |    ✓    |   ✓   |      ✓       |  ✓ ²     |    ✓    |      –      |
-| Torrents                             |   ✓   |    ✓    |   ✓   |      ✓       |    ✓     |    ✓    |      ✓      |
-| Trakt, profiles, Up Next             |   ✓   |    ✓    |   ✓   |      ✓       |    ✓     |    ✓    |      ✓      |
-| Subtitles online, skip intro         |   ✓   |    ✓    |   ✓   |      ✓       |    ✓     |    ✓    |      ✓      |
-| "How's this one?" (fix, remember)    |   ✓   |    ✓    |   ✓   |      ✓       |    ✓     |    ✓    |      ✓      |
-| HDR                                  |   ✓   |    –    |   ✓   |      ✓       |    ✓     |    –    |      ✓      |
-| Refresh rate matching                |   ✓   |    ✓    |   ✓   |      –       |    –     |  TV ³   |      –      |
-| Remappable controls                  |   ✓   |    ✓    |   ✓   |      ✓       |    ✓     |    ✓    |      –      |
-| Low memory mode                      |   ✓   |    ✓    |   –   |      –       |    –     |    ✓    |      ✓      |
-| Updates itself                       |   ✓   |    ✓    |   –   |      –       |    –     |    –    |      –      |
+These work on every platform: network shares, Stremio addons, torrents, Trakt, profiles, online
+subtitles, skip intro, fixing a source while watching, and HDR on a screen that supports it. The
+rest depends on the device:
 
-¹ the app's folder in the Files app · ² from an address · ³ on Android TV boxes.
+|                          | Linux | Windows | macOS | iPhone, iPad | Apple TV | Android | LG, Samsung |
+|--------------------------|:-----:|:-------:|:-----:|:------------:|:--------:|:-------:|:-----------:|
+| Videos on the device     |   ✓   |    ✓    |   ✓   |     ✓ ¹      |    –     |    ✓    |      –      |
+| Extensions (`.noonix`)   |   ✓   |    ✓    |   ✓   |      ✓       |   ✓ ²    |    ✓    |     ✓ ²     |
+| Usenet                   |   ✓   |    ✓    |   ✓   |      ✓       |    ✓     |    ✓    |      –      |
+| Trailers in the app      |  ✓ ³  |   ✓ ³   |   ✓   |      ✓       |    –     |    ✓    |      ✓      |
+| Refresh rate matching    |   ✓   |    ✓    |   ✓   |      –       |    ✓     |   ✓ ⁴   |      –      |
+| Small window             |   –   |    –    |   –   |      ✓       |    –     |    ✓    |      –      |
+| Changing the controls    |   ✓   |    ✓    |   ✓   |      ✓       |    ✓     |    ✓    |      –      |
+| Low memory mode          |   ✓   |    ✓    |   –   |      –       |    –     |    ✓    |      ✓      |
+| Updates itself           |   ✓   |    ✓    |   –   |      –       |    –     |    –    |      –      |
+
+¹ the app's folder in the Files app · ² from an address · ³ with
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) installed (not included) · ⁴ on Android TV boxes.
 The LG and Samsung app is a preview: it hasn't run on a real TV yet.
 
 ## Extensions
 
 An extension is one small `.noonix` file that sets up Stremio addons, torrents and release
-patterns in one step, to share a setup or move it to another device. The
-[extension guide](docs/extensions.md) has the format, a worked example, how to make any addon rank
-well, and how to write your own.
+patterns in one step. Use it to share a setup or move it to another device. The
+[extension guide](docs/extensions.md) explains the format and how to write your own.
 
 ## Build from source
 
