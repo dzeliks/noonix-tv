@@ -8,6 +8,7 @@ Item {
     property string icon: ""
     property bool focused: activeFocus
     property bool primary: false
+    property bool picked: false          // one of a few that's on: flat in the accent, never glass
     // a finger: the main button is always the white one, the rest light while pressed (no remote focus look)
     readonly property bool touch: Theme.touch
     // the mouse lights what it's on, focus or not (a button that leaves the focus where it is too)
@@ -56,7 +57,7 @@ Item {
         }
         Glass {
             anchors.fill: parent
-            visible: b.glass && b.k < 1
+            visible: b.glass && !b.picked && b.k < 1
             kind: "chip"
             tint: b.primary ? 0.2 : 0.12
             backdrop: b.source ? b.source.tex : win.glassTex(b)
@@ -67,8 +68,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            visible: !b.glass
-            color: Qt.rgba(1, 1, 1, b.primary ? 0.24 : 0.14)
+            visible: !b.glass || b.picked
+            color: b.picked ? Theme.accent : Qt.rgba(1, 1, 1, b.primary ? 0.24 : 0.14)
         }
         Rectangle {
             id: bg
@@ -105,7 +106,7 @@ Item {
             }
         }
     }
-    readonly property color ink: Qt.tint(Theme.fg, Qt.rgba(Theme.focusFg.r, Theme.focusFg.g, Theme.focusFg.b, k))
+    readonly property color ink: picked ? Theme.focusFg : Qt.tint(Theme.fg, Qt.rgba(Theme.focusFg.r, Theme.focusFg.g, Theme.focusFg.b, k))
 
     Pointer {
         id: gbPt

@@ -108,7 +108,7 @@ FocusScope {
         GlassButton {
             id: filesTab
             text: library.filesName
-            primary: library.files
+            picked: library.files
             onClicked: library.tab("files")
             KeyNavigation.right: watchlist
             Keys.onDownPressed: library.page().enter()
@@ -117,7 +117,7 @@ FocusScope {
         GlassButton {
             id: watchlist
             text: qsTr("Watchlist")
-            primary: !library.history && !library.files
+            picked: !library.history && !library.files
             focus: true
             onClicked: library.tab("watchlist")
             KeyNavigation.left: filesTab
@@ -128,7 +128,7 @@ FocusScope {
         GlassButton {
             id: historyTab
             text: qsTr("History")
-            primary: library.history
+            picked: library.history
             onClicked: library.tab("history")
             KeyNavigation.left: watchlist
             Keys.onDownPressed: library.page().enter()

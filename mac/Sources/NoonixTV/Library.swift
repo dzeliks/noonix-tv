@@ -142,7 +142,7 @@ struct LibraryPage: View {
             GlassGroup(spacing: 24 * u) {
                 HStack(spacing: 24 * u) {
                     ForEach(Array(LibraryModel.sections.enumerated()), id: \.offset) { i, s in
-                        GlassButton(text: LibraryModel.name(s), primary: m.section == s, focused: active && g.head && m.headIndex == i, u: u)
+                        GlassButton(text: LibraryModel.name(s), picked: m.section == s, focused: active && g.head && m.headIndex == i, u: u)
                             .mouseMoves { phase in
                                 if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !g.head { g.head = true }; if m.headIndex != i { m.headIndex = i } }
                             }

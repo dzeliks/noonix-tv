@@ -923,6 +923,8 @@ struct GlassButton: View {
     let text: String
     var icon: String?
     var primary = false
+    /// one of a few that's on: flat in the accent, never glass
+    var picked = false
     let focused: Bool
     let u: CGFloat
     var height: CGFloat?
@@ -959,8 +961,8 @@ struct GlassButton: View {
                 Text(text).font(Theme.display(27 * u, .semibold)).lineLimit(1).fixedSize()
             }
         }
-        .waits(loading, size: 32 * u, color: lit ? Theme.focusFg : Theme.fg)
-        .foregroundStyle(lit ? Theme.focusFg : Theme.fg)
+        .waits(loading, size: 32 * u, color: lit || picked ? Theme.focusFg : Theme.fg)
+        .foregroundStyle(lit || picked ? Theme.focusFg : Theme.fg)
         // qml: the label + 64, + 44 more with an icon (icon 34 + gap 14 leaves 30 a side)
         .padding(.horizontal, text.isEmpty ? 0 : icon == nil ? 32 * u : 30 * u)
         .frame(minWidth: h, minHeight: h, maxHeight: h)
@@ -968,11 +970,11 @@ struct GlassButton: View {
         // the glass stays: the white fades in over it (swapping the glass out pops)
         .background {
             ZStack {
-                if flat { Capsule().fill(Color.white.opacity(primary ? 0.24 : 0.14)) }
+                if flat || picked { Capsule().fill(picked ? Theme.accent : Color.white.opacity(primary ? 0.24 : 0.14)) }
                 Capsule().fill(Color.white).opacity(lit ? 1 : 0)
             }
         }
-        .overlay { if !Theme.liveGlass { GlassRim(shape: Capsule(), u: u, glint: false).opacity(lit ? 0 : 1) } }
+        .overlay { if !Theme.liveGlass { GlassRim(shape: Capsule(), u: u, glint: false).opacity(lit || picked ? 0 : 1) } }
         .animation(Theme.hoverEase, value: lit)
         // the lift inside the glass: the white grows over it and covers it whole. a finger: it swells a
         // little and lights, and springs back as it lifts (the system's glass buttons)
@@ -980,7 +982,7 @@ struct GlassButton: View {
         // the mouse: the growth eases with the white (a spring after a fade read as two steps); keys keep the spring
         .animation(Theme.mouse ? Theme.hoverEase : Theme.lift, value: lift)
         .animation(down ? Theme.press : Theme.release, value: down)
-        .nxGlass(flat ? .identity : .tinted(.white.opacity(primary ? 0.2 : 0.12)), in: .capsule, interactive: Theme.touch && !flat)
+        .nxGlass(flat || picked ? .identity : .tinted(.white.opacity(primary ? 0.2 : 0.12)), in: .capsule, interactive: Theme.touch && !flat && !picked)
         .contentShape(.capsule)
         .hover { over = $0 }
         .shadow(color: .black.opacity(lit ? 0.5 : 0), radius: 18 * u, y: 14 * u)
