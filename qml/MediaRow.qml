@@ -49,7 +49,7 @@ FocusScope {
         if (Desktop.upright && d) list.contentX = Math.max(list.originX - side, list.contentX - d)
     }
     readonly property real sideR: up ? side : Theme.sideMarginL
-    property real posterW: up ? (width - 2 * side - 24 * Theme.pt) / 2.3 / u : 214
+    property real posterW: up ? (width - 2 * side - 24 * Theme.pt) / 2.6 / u : 214
     // names under the posters
     readonly property bool named: up
     // upright every row is covers, an episode's too (its show's cover, the episode under it)

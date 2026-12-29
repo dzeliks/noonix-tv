@@ -200,7 +200,7 @@ struct UprightRow: View {
 
     var body: some View {
         // held upright every row is covers: stills are for the wide screen
-        let cw = (width - 2 * Upright.margin - 2 * 12) / 2.3
+        let cw = (width - 2 * Upright.margin - 2 * 12) / 2.6
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Text(Lc(row.row.title)).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.fg).lineLimit(1)
@@ -576,7 +576,7 @@ struct UprightDetails: View {
                             ScrollView(.horizontal) {
                                 LazyHStack(spacing: 12) {
                                     ForEach(model.more.items) { m in
-                                        UprightTile(item: m, width: (W - 2 * Upright.margin - 2 * 12) / 2.3) { app.open(m) }
+                                        UprightTile(item: m, width: (W - 2 * Upright.margin - 2 * 12) / 2.6) { app.open(m) }
                                     }
                                 }
                                 .padding(.horizontal, 20)
