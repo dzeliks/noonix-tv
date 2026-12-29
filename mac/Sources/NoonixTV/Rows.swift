@@ -52,7 +52,7 @@ struct Card: View {
                     Capsule().fill(Color.white.opacity(0.28))
                         .frame(height: 7 * u)
                         .overlay(alignment: .leading) {
-                            GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * p) }
+                            GeometryReader { g in Capsule().fill(Theme.accent).frame(width: g.size.width * p) }
                         }
                         .padding(16 * u)
                 }

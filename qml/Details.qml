@@ -647,10 +647,7 @@ FocusScope {
                     GlassButton {
                         id: playBtn
                         TurnMark { key: "play"; fades: true }
-                        // a finger: the white one (a remote shows it by focus)
-                        primary: Theme.touch
-                        glass: true
-                        source: artGlass
+                        primary: true
                         u: page.bu
                         focus: true
                         icon: "play"
@@ -756,13 +753,13 @@ FocusScope {
                     height: (page.tight ? 44 : 56) * page.u
                     width: sLabel.implicitWidth + 44 * page.bu
                     radius: height / 2
-                    color: lit ? "white" : sel ? Qt.rgba(1, 1, 1, 0.22) : "transparent"
+                    color: lit ? "white" : sel ? Theme.accent : "transparent"
                     Pointer { id: sp }
                     Text {
                         id: sLabel
                         anchors.centerIn: parent
                         text: !modelData.name || /^Season \d+$/.test(modelData.name) ? qsTr("Season %1").arg(modelData.number) : modelData.name
-                        color: parent.lit ? Theme.focusFg : parent.sel ? Theme.fg : Theme.fg2
+                        color: parent.lit || parent.sel ? Theme.focusFg : Theme.fg2
                         font { family: Theme.display; pixelSize: Theme.fs(25 * page.bu); weight: Font.DemiBold }
                     }
                 }

@@ -151,7 +151,7 @@ struct UprightBar: View {
                         .frame(height: 22)
                     Text(L(p.title)).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 }
-                .foregroundStyle(on ? Theme.fg : Theme.fg2)
+                .foregroundStyle(on ? Theme.accent : Theme.fg2)
                 // the sign changes at once: a fade had the plain and the filled one over each other under the lens
                 .animation(nil, value: on)
                 .frame(maxWidth: .infinity)
@@ -238,7 +238,7 @@ struct UprightBar: View {
             Button { Self.go(.search, app) } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 20, weight: app.page == .search ? .semibold : .medium))
-                    .foregroundStyle(app.page == .search ? Theme.fg : Theme.fg2)
+                    .foregroundStyle(app.page == .search ? Theme.accent : Theme.fg2)
                     .frame(width: 56, height: 56)
                     .background { if app.page == .search { Circle().fill(.white.opacity(0.16)).padding(4) } }
             }

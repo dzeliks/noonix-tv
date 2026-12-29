@@ -8,7 +8,7 @@ struct Look: Identifiable, Equatable {
     let id: String, name: String, sr: String
     /// two hues at a css angle, else one colour down to its deep one
     let two: Bool, angle: Double
-    let c1: UInt32, c2: UInt32, top: UInt32, deep: UInt32, wideTop: UInt32, wideEnd: UInt32, accent: UInt32, onAccent: UInt32
+    let c1: UInt32, c2: UInt32, top: UInt32, deep: UInt32, wideTop: UInt32, wideEnd: UInt32, accent: UInt32, soft: UInt32, fill: UInt32
     /// the app icon's plate in its colours, light to dark
     let icon: [UInt32]
 
@@ -100,7 +100,7 @@ struct LookTile: View {
     var body: some View {
         let lit = !Theme.touch && Theme.lit(focused, over)
         let icon = !cell.plate.isEmpty
-        let w = icon ? min(width, app.upright ? 76 : 150 * u) : width, h = icon ? w : (w * 0.62).rounded()
+        let w = icon ? min(width, app.upright ? 76 : 150 * u) : width, h = icon ? w : (w * (app.upright ? 1.42 : 0.62)).rounded()
         let round = icon ? w * 0.225 : app.upright ? 16 : 24 * u
         let shape = RoundedRectangle(cornerRadius: round, style: .continuous)
         let accent = cell.look.map { Color(rgb: $0.accent) } ?? Theme.accent
@@ -123,24 +123,16 @@ struct LookTile: View {
         }
         .frame(width: width)
         .contentShape(.rect)
-        .onHover { over = $0 }
+        .hover { over = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(cell.label)
         .accessibilityAddTraits(cell.on ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// a page in small: a title, a button, a row of covers
     private func page(_ w: CGFloat, _ h: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             Dusk(of: cell.look)
-            Capsule().fill(.white).frame(width: w * 0.34, height: max(3, h * 0.07)).offset(x: w * 0.09, y: h * 0.17)
-            Capsule().fill(Color(rgb: cell.look?.accent ?? 0)).frame(width: w * 0.2, height: max(4, h * 0.11)).offset(x: w * 0.09, y: h * 0.33)
-            HStack(spacing: w * 0.035) {
-                ForEach(0..<4, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: h * 0.05, style: .continuous).fill(.white.opacity(0.13)).frame(width: w * 0.178, height: h * 0.27)
-                }
-            }
-            .offset(x: w * 0.09, y: h * 0.58)
+            MiniHome(look: cell.look ?? Look.now, s: w / 100, tall: app.upright)
         }
     }
 
@@ -155,6 +147,87 @@ struct LookTile: View {
                 }
             }
             if let i = Platform.bundled(cell.pink ? "icon-pink" : "icon", "svg", in: "kitty") { Image(nsImage: i).resizable().scaledToFit() }
+        }
+    }
+}
+
+/// home in small for the theme tiles (over its backdrop): the page this screen has, the accent where the app
+/// has it (qml MiniHome). s: a hundredth of the width
+private struct MiniHome: View {
+    let look: Look
+    let s: CGFloat
+    let tall: Bool
+    private var accent: Color { Color(rgb: look.accent) }
+
+    private func bit(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: Color = .white) -> some View {
+        Capsule().fill(c).frame(width: w * s, height: h * s).offset(x: x * s, y: y * s)
+    }
+    private func dots(_ d: CGFloat) -> some View {
+        HStack(spacing: 1.6 * s) {
+            Capsule().fill(accent).frame(width: 4 * d * s, height: d * s)
+            ForEach(0..<4, id: \.self) { _ in Circle().fill(.white.opacity(0.3)).frame(width: d * s, height: d * s) }
+        }
+    }
+    private func covers(_ n: Int, _ w: CGFloat, _ h: CGFloat, gap: CGFloat) -> some View {
+        HStack(spacing: gap * s) {
+            ForEach(0..<n, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 2.4 * s, style: .continuous).fill(.white.opacity(0.16))
+                    .overlay(alignment: .bottom) {
+                        if i == 0 {
+                            Capsule().fill(.white.opacity(0.3)).frame(height: 1.6 * s)
+                                .overlay(alignment: .leading) { Capsule().fill(accent).frame(width: (w - 4) * 0.6 * s) }
+                                .padding(2 * s)
+                        }
+                    }
+                    .frame(width: w * s, height: h * s)
+            }
+        }
+    }
+    private func tabs(_ w: CGFloat, _ h: CGFloat, gap: CGFloat) -> some View {
+        HStack(spacing: gap * s) {
+            ForEach(0..<4, id: \.self) { i in Capsule().fill(i == 0 ? accent : .white.opacity(0.5)).frame(width: w * s, height: h * s) }
+        }
+    }
+
+    var body: some View {
+        if tall { phone } else { wide }
+    }
+
+    private var phone: some View {
+        ZStack(alignment: .topLeading) {
+            bit(7, 9, 30, 6)
+            bit(84, 7.5, 9, 9, .white.opacity(0.3))
+            RoundedRectangle(cornerRadius: 6 * s, style: .continuous)
+                .fill(LinearGradient(colors: [.white.opacity(0.24), .white.opacity(0.07)], startPoint: .top, endPoint: .bottom))
+                .frame(width: 86 * s, height: 60 * s).offset(x: 7 * s, y: 21 * s)
+            bit(13, 50, 42, 5)
+            bit(13, 58, 58, 2.6, .white.opacity(0.45))
+            bit(13, 65, 74, 11, accent)
+            dots(2.2).frame(width: 100 * s).offset(y: 85 * s)
+            covers(3, 27, 40, gap: 4).offset(x: 7 * s, y: 93 * s)
+            Group {
+                bar(69).overlay { tabs(5.5, 5.5, gap: 11) }.offset(x: 7 * s)
+                bar(16).offset(x: 77 * s)
+            }
+            .offset(y: 120 * s)
+        }
+    }
+    private func bar(_ w: CGFloat) -> some View {
+        Capsule().fill(Color(rgb: look.deep)).overlay(Capsule().fill(.white.opacity(0.2))).frame(width: w * s, height: 16 * s)
+    }
+
+    private var wide: some View {
+        ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [.white.opacity(0.13), .white.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(width: 100 * s, height: 40 * s)
+            Capsule().fill(.white.opacity(0.16)).frame(width: 44 * s, height: 6.4 * s)
+                .overlay { tabs(6.6, 2, gap: 3.6) }.offset(x: 28 * s, y: 4 * s)
+            bit(6, 16.5, 29, 4.6)
+            bit(6, 23.6, 22, 1.8, .white.opacity(0.45))
+            bit(6, 28.6, 15, 6.2, accent)
+            dots(1.8).offset(x: 24 * s, y: 30.9 * s)
+            covers(4, 21, 13.5, gap: 2.6).offset(x: 6 * s, y: 40 * s)
+            bit(6, 57.6, 16, 1.8, .white.opacity(0.45))
         }
     }
 }

@@ -105,7 +105,7 @@ struct PosterGrid: View {
 /// with the query, suggestions and the on-screen keyboard. a mouse, a keyboard or a finger get one
 /// column: a real field (select, copy, paste), suggestion chips, then the results. results come in two
 /// rows, shows then movies, each scrolling sideways
-/// all | shows | movies for the one sideways row a small screen has: a white capsule slides to the pick
+/// all | shows | movies for the one sideways row a small screen has: a capsule slides to the pick
 struct KindPill: View {
     let kind: String
     let u: CGFloat
@@ -129,9 +129,7 @@ struct KindPill: View {
                 .frame(maxHeight: .infinity)
                 .background {
                     if on {
-                        // a finger on ios 26: the pick is a lens of glass (lit white) that swells under it
-                        Capsule().fill(.white.opacity(glass ? 0.82 : 1))
-                            .nxGlass(glass ? .tinted(.white.opacity(0.5)) : .identity, in: .capsule, interactive: glass)
+                        Capsule().fill(Theme.accent)
                             .matchedGeometryEffect(id: "pick", in: ns)
                     }
                 }

@@ -521,8 +521,7 @@ T = {
     "Who's watching?": "Ko gleda?",
     "Add Profile": "Dodaj profil",
     "Couldn't switch profile": "Profil nije promenjen",
-    "Sign in automatically": "Automatski ulaz",
-    "Open on the last profile without asking": "Otvara poslednji profil bez pitanja",
+    "Auto sign in": "Automatski ulaz",
     "Added %1": "Dodato: %1",
     "Noonix TV %1 is out  ·  Settings › About": "Stigao je Noonix TV %1  ·  Podešavanja › O aplikaciji",
     # ---- trakt sign-in choice

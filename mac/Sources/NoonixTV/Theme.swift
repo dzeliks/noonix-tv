@@ -20,16 +20,17 @@ enum Theme {
     static let story = Font.Weight.regular
     #endif
     static let fg3 = Color.white.opacity(0.42)
-    /// the theme's (settings › appearance), and what reads on it
+    /// the theme's: what's on, picked or how far something is, and the main button, always flat. a switch takes
+    /// the fill. white says where the focus is; glass is never coloured
     static var accent: Color { Color(rgb: Look.now.accent) }
-    static var onAccent: Color { Color(rgb: Look.now.onAccent) }
-    /// the logo's plate (kitty plate.svg), dark to light: a live progress bar's fill
-    static let brand = LinearGradient(stops: [.init(color: Color(red: 0xB8 / 255, green: 0x24 / 255, blue: 0x6E / 255), location: 0),
-                                              .init(color: Color(red: 0xF0 / 255, green: 0x55 / 255, blue: 0x9F / 255), location: 0.55),
-                                              .init(color: Color(red: 1, green: 0x9B / 255, blue: 0xCF / 255), location: 1)],
-                                      startPoint: .leading, endPoint: .trailing)
-    /// white at rest, the brand while live (held, pointed at, focused)
-    static func barFill(_ live: Bool) -> AnyShapeStyle { live ? AnyShapeStyle(brand) : AnyShapeStyle(Color.white) }
+    static var accentSoft: Color { Color(rgb: Look.now.soft) }
+    static var accentFill: Color { Color(rgb: Look.now.fill) }
+    /// a progress bar: the accent at rest, deep to light while live (held, pointed at, focused)
+    static func barFill(_ live: Bool) -> AnyShapeStyle {
+        live ? AnyShapeStyle(LinearGradient(stops: [.init(color: accentFill, location: 0), .init(color: accent, location: 0.55), .init(color: accentSoft, location: 1)],
+                                            startPoint: .leading, endPoint: .trailing))
+             : AnyShapeStyle(accent)
+    }
     static let focusFg = Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255)
     static let cached = Color(red: 1, green: 0xD6 / 255, blue: 0x0A / 255)
     static let danger = Color(red: 1, green: 0x6F / 255, blue: 0x7D / 255)

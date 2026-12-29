@@ -97,7 +97,7 @@ Item {
             UpButton {
                 width: parent.width - (infoBtn.visible ? infoBtn.width + parent.spacing : 0)
                 height: 46 * hero.pt
-                white: true
+                primary: true
                 icon: hero.next ? "play" : "info"
                 text: hero.next ? qsTr("Play") : qsTr("Details")
                 loading: hero.loading && !hero.next

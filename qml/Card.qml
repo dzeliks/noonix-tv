@@ -117,7 +117,7 @@ Item {
                 width: parent.width * card.progress
                 height: parent.height
                 radius: parent.radius
-                color: "white"
+                color: Theme.accent
             }
         }
         // pressed: lit

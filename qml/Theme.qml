@@ -121,12 +121,14 @@ QtObject {
     // the small lines under a story: solid (a see-through grey dimmed to nothing over a light backdrop)
     readonly property color meta: "#cecfd3"
     property color accent: look.accent
-    readonly property color onAccent: look.onAccent
-    // the logo's plate (kitty/plate.svg), dark to light: a live progress bar's fill (BrandFill)
+    // the accent says what's on, picked or how far something is, and the main button wears it, always flat. a
+    // switch takes the fill. white says where the focus is
+    property color accentSoft: look.soft
+    property color accentFill: look.fill
+    Behavior on accentSoft { enabled: easeLook; ColorAnimation { duration: 320 } }
+    Behavior on accentFill { enabled: easeLook; ColorAnimation { duration: 320 } }
+    // the logo's plate (kitty/plate.svg)
     readonly property var brandPlate: ["#FF9BCF", "#F0559F", "#B8246E"]
-    readonly property color brandA: "#B8246E"
-    readonly property color brandB: "#F0559F"
-    readonly property color brandC: "#FF9BCF"
     readonly property color focusFg: "#1C1C1E"
     readonly property color cached: "#FFD60A"
     readonly property color danger: "#FF6F7D"

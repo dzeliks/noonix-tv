@@ -1,12 +1,12 @@
 import QtQuick
 
-// the upright layouts' buttons: a capsule or a circle in points. white, glass over a picture (source:
+// the upright layouts' buttons: a capsule or a circle in points. the main one in the accent, glass over a picture (source:
 // what it refracts), or a quiet fill
 Item {
     id: b
     property string icon: ""
     property string text: ""
-    property bool white: false
+    property bool primary: false
     property GlassSource source: null
     property bool glass: false            // glass over the page itself (never inside the scene)
     property real iconSize: 20 * Theme.pt
@@ -16,13 +16,13 @@ Item {
     onLoadingChanged: if (!loading) spins = false
     Timer { interval: 120; running: b.loading && !b.spins; onTriggered: b.spins = true }
     signal clicked()
-    readonly property color ink: white ? Theme.focusFg : Theme.fg
+    readonly property color ink: primary ? Theme.focusFg : Theme.fg
     implicitHeight: 48 * Theme.pt
     implicitWidth: text ? row.implicitWidth + 36 * Theme.pt : implicitHeight
     opacity: enabled ? 1 : 0.5
     Glass {
         anchors.fill: parent
-        visible: !b.white && (b.source !== null || b.glass)
+        visible: !b.primary && (b.source !== null || b.glass)
         kind: "chip"
         radius: height / 2
         backdrop: b.source ? b.source.tex : win.glassTex(b)
@@ -31,14 +31,14 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
-        visible: b.white || !(b.source !== null || b.glass)
+        visible: b.primary || !(b.source !== null || b.glass)
         radius: height / 2
-        color: b.white ? "white" : Qt.rgba(1, 1, 1, 0.13)
+        color: b.primary ? Theme.accent : Qt.rgba(1, 1, 1, 0.13)
     }
     Rectangle {
         anchors.fill: parent
         radius: height / 2
-        color: b.white ? "black" : "white"
+        color: b.primary ? "black" : "white"
         opacity: pt.down ? 0.14 : 0
         Behavior on opacity { NumberAnimation { duration: pt.down ? 80 : 240 } }
     }

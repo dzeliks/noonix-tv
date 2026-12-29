@@ -40,6 +40,8 @@ Item {
     property real stepBy: 1
     // phones and tablets: the track gets the row's width, under the words
     readonly property bool wideSlider: slider && Theme.android && !Desktop.tv
+    // as wide as its own words and switch, for a line that stands alone
+    readonly property real hug: words.implicitWidth + 100 * u + side.width
     signal toggled()
     signal slid(real v)
     // a slider's track: fill, a tick at zero, the knob; it takes the mouse or a finger itself (no ok, no list flick)
@@ -123,14 +125,14 @@ Item {
         anchors { left: parent.left; leftMargin: 28 * t.u; verticalCenter: parent.verticalCenter }
         width: visible ? 36 * t.u : 0; height: 36 * t.u
         weight: 1.9
-        color: t.lit ? Theme.fg : Theme.fg2
+        color: t.lit ? Theme.fg : t.selected ? Theme.accent : Theme.fg2
         opacity: t.dim && !t.lit ? 0.45 : 1
         // a plus in a disc for a line that adds, a green dot for one that's in use
         Rectangle {
             visible: t.mark !== ""
             x: parent.width - width * 0.7; y: parent.height - height * 0.75
             width: (t.mark === "plus" ? 19 : 15) * t.u; height: width; radius: width / 2
-            color: t.mark === "on" ? "#34c759" : Theme.fg
+            color: t.mark === "on" ? Theme.accent : Theme.fg
             border { width: 2.5 * t.u; color: Theme.bg }
             Symbol {
                 visible: t.mark === "plus"
@@ -147,6 +149,7 @@ Item {
         spacing: 4 * t.u
         opacity: t.dim && !t.lit ? 0.45 : 1
         Text {
+            id: words
             width: parent.width
             text: t.label
             // a finger lights nothing: on a touch screen a long name gets a second line instead of an end cut
@@ -213,7 +216,7 @@ Item {
             color: Theme.accent
             opacity: t.grip && Input.pointing ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 140 } }
-            Text { anchors.centerIn: parent; text: t.badge; color: Theme.onAccent; font { family: Theme.rounded; pixelSize: Theme.fs(22 * t.u); weight: Font.Bold } }
+            Text { anchors.centerIn: parent; text: t.badge; color: Theme.focusFg; font { family: Theme.rounded; pixelSize: Theme.fs(22 * t.u); weight: Font.Bold } }
         }
         Symbol {
             visible: opacity > 0
@@ -229,7 +232,7 @@ Item {
             visible: t.checkable
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             width: 84 * t.u; height: 48 * t.u; radius: height / 2
-            color: t.checked ? "#30D158" : Qt.rgba(1, 1, 1, t.lit ? 0.28 : 0.2)
+            color: t.checked ? Theme.accentFill : Qt.rgba(1, 1, 1, t.lit ? 0.28 : 0.2)
             Behavior on color { ColorAnimation { duration: 160 } }
             Rectangle {
                 width: parent.height - 8 * t.u; height: width; radius: width / 2

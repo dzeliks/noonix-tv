@@ -1107,12 +1107,8 @@
             <translation>Profil nije promenjen</translation>
         </message>
         <message>
-            <source>Sign in automatically</source>
+            <source>Auto sign in</source>
             <translation>Automatski ulaz</translation>
-        </message>
-        <message>
-            <source>Open on the last profile without asking</source>
-            <translation>Otvara poslednji profil bez pitanja</translation>
         </message>
         <message>
             <source>Added %1</source>
@@ -2000,7 +1996,7 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Dodaj profil</translation>
         </message>
         <message>
-            <source>Sign in automatically</source>
+            <source>Auto sign in</source>
             <translation>Automatski ulaz</translation>
         </message>
         <message>

@@ -252,7 +252,7 @@ private struct RoamFill: View {
     let dot: CGFloat
 
     var body: some View {
-        Capsule().fill(.white).frame(width: max(dot, 7 * dot * clock.t), height: dot)
+        Capsule().fill(Theme.accent).frame(width: max(dot, 7 * dot * clock.t), height: dot)
     }
 }
 
@@ -264,7 +264,7 @@ private struct InfoButton: View {
     let height: CGFloat
 
     var body: some View {
-        GlassButton(text: L("Details"), icon: "info.circle", focused: rails.onInfo && !app.navFocused, u: u * 0.8, height: height)
+        GlassButton(text: L("Details"), icon: "info.circle", primary: true, focused: rails.onInfo && !app.navFocused, u: u * 0.8, height: height)
             .hover { rails.holds = $0 }
             // (under the title's page the mouse leaving it goes unseen)
             .onTap { rails.holds = false; if let it = rails.onScreen { app.open(it) } }

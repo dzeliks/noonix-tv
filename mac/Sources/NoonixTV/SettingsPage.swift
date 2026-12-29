@@ -399,7 +399,7 @@ final class SettingsModel {
                 out.append(Line(label: p.name, detail: L("Name, colour and picture"), value: "›", act: "profile:\(p.id)"))
             }
             out.append(Line(label: L("Add profile"), value: "+", act: "profile-add"))
-            out.append(Line(label: L("Sign in automatically"), detail: L("Open on the last profile without asking who's watching"),
+            out.append(Line(label: L("Auto sign in"), detail: L("Open on the last profile without asking who's watching"),
                             checkable: true, checked: app.autoLogin, act: "auto-login"))
             // apple tv: no files of its own to save to or pick from (network shares: later)
             if !Platform.tv {
@@ -1157,7 +1157,7 @@ struct SettingsRow: View {
                     .overlay(alignment: .bottomTrailing) {
                         if !line.mark.isEmpty {
                             let plus = line.mark == "plus"
-                            Circle().fill(plus ? Theme.fg : Color(red: 0.2, green: 0.78, blue: 0.35))
+                            Circle().fill(plus ? Theme.fg : Theme.accent)
                                 .overlay { if plus { Image(systemName: "plus").font(.system(size: 11 * u, weight: .heavy)).foregroundStyle(.black) } }
                                 .frame(width: (plus ? 19 : 15) * u, height: (plus ? 19 : 15) * u)
                                 .overlay(Circle().stroke(Color.black, lineWidth: 2.5 * u))
@@ -1187,7 +1187,7 @@ struct SettingsRow: View {
             Spacer(minLength: 12 * u)
             if !line.badge.isEmpty {
                 Circle().fill(Theme.accent).frame(width: 40 * u, height: 40 * u)
-                    .overlay { Text(line.badge).font(Theme.rounded(22 * u, .bold)).foregroundStyle(Theme.onAccent) }
+                    .overlay { Text(line.badge).font(Theme.rounded(22 * u, .bold)).foregroundStyle(Theme.focusFg) }
                     .opacity(grips ? 0 : 1)
                     .overlay {
                         Image(systemName: "line.3.horizontal").font(.system(size: 27 * u, weight: .medium))
@@ -1207,7 +1207,7 @@ struct SettingsRow: View {
                 #if os(tvOS)
                 // apple tv has no switch of its own: the tv ui's
                 Capsule()
-                    .fill(line.checked ? Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255) : Color.white.opacity(lit ? 0.28 : 0.2))
+                    .fill(line.checked ? Theme.accentFill : Color.white.opacity(lit ? 0.28 : 0.2))
                     .frame(width: 84 * u, height: 48 * u)
                     .overlay(alignment: line.checked ? .trailing : .leading) {
                         Circle().fill(.white).frame(width: 40 * u, height: 40 * u).padding(4 * u)
@@ -1218,7 +1218,7 @@ struct SettingsRow: View {
                 Toggle("", isOn: .constant(line.checked))
                     .labelsHidden()
                     .toggleStyle(.switch)
-                    .tint(Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255))
+                    .tint(Theme.accentFill)
                     #if os(macOS)
                     .controlSize(.large)
                     #endif

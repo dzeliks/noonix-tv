@@ -461,19 +461,17 @@ FocusScope {
         visible: !home.scrolled && Input.pointing && hero.cur !== null
         Pointer { okKey: false; takesFocus: false; sinks: false; tick: "soft"; onTapped: home.openHero() }
     }
-    GlassSource { id: heroGlass; sourceItem: hero.picture; live: infoButton.glass && infoButton.visible && home.visible }
     // the shown title's page. the keys stop here on the way from the top row to the bar (from the bar down
     // they go straight to the rows): left and right turn the titles over by hand
     GlassButton {
         id: infoButton
+        primary: true
         anchors { left: parent.left; leftMargin: Theme.marginL; bottom: rows.top; bottomMargin: (Theme.short ? 14 : 30) * home.u }
         height: (Theme.short ? 50 : 56) * home.u
         u: home.u * 0.8
         icon: "info"
         text: qsTr("Details")
         pointerFocus: false
-        glass: !Theme.lowMemory
-        source: heroGlass
         readonly property bool here: hero.cur !== null && !home.scrolled && home.topRow === 0
         opacity: here ? 1 : 0
         visible: opacity > 0

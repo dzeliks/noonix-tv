@@ -1,6 +1,6 @@
 import QtQuick
 
-// a segmented control across the page (upright): a white capsule slides to the pick
+// a segmented control across the page (upright): a capsule slides to the pick
 Item {
     id: seg
     property var options: []              // [{ id, label }]
@@ -17,7 +17,7 @@ Item {
         x: seg.inset + Math.max(0, Math.min(seg.options.length - 1, seg.place >= 0 ? seg.place : seg.place > -1 ? 0 : seg.at)) * seg.cell; y: seg.inset
         width: seg.cell; height: seg.height - 2 * seg.inset
         radius: height / 2
-        color: "white"
+        color: Theme.accent
         Behavior on x { enabled: seg.place <= -1; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
     }
     Repeater {

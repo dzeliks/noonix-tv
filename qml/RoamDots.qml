@@ -19,7 +19,7 @@ Row {
             Rectangle {
                 visible: parent.on
                 width: Math.min(parent.width, Math.max(height, parent.width * dots.t)); height: parent.height; radius: parent.radius
-                color: "white"
+                color: Theme.accent
             }
         }
     }

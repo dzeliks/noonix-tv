@@ -475,7 +475,7 @@ struct TopNav: View {
                 Text(L(p.title)).font(Theme.display(28 * u, .medium))
             }
         }
-        .foregroundStyle(ink ? Theme.focusFg : on || lit ? Theme.fg : Theme.fg2)
+        .foregroundStyle(ink ? Theme.focusFg : on ? Theme.accent : lit ? Theme.fg : Theme.fg2)
         .modifier(TabWidth(icon: p.icon != nil, u: u))
     }
 }
@@ -800,7 +800,7 @@ struct SideRail: View {
                     .transition(.opacity.combined(with: .offset(x: -8)))
             }
         }
-        .foregroundStyle(on ? Theme.fg : Theme.fg2)
+        .foregroundStyle(on ? Theme.accent : Theme.fg2)
     }
 
     /// the rail on the right, in the camera's strip there

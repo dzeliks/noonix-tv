@@ -2,8 +2,9 @@
 """themes/themes.json -> the theme lists of the three apps. run it after editing the list; --check only
 tells whether they're up to date. the first theme is the default (and what an unknown id falls back to).
 
-a theme: top and deep (the backdrop, top to bottom), the accent, and for a gradient its two hues with
-the css angle. they fail here when text on them wouldn't read."""
+a theme: top and deep (the backdrop, top to bottom), the accent's hue (a full colour: the app icon wears it,
+the apps get pastels of it), and for a gradient its two hues with the css angle. they fail here when text on
+them wouldn't read."""
 import json, math, sys
 from pathlib import Path
 
@@ -64,31 +65,38 @@ def plate(t):
     return [oklch(.80, .115 * k, h), oklch(.64, .165 * k, h + d * .45), oklch(.46, .15 * k, h + d)]
 
 
+def pastels(seed):
+    """the same lightness in every theme, so none is louder: accent (small things), soft (a big button: white with
+    a hint of it), fill (behind a white knob)"""
+    _, C, h = lch(seed)
+    k = min(1, C / .12)
+    return dict(accent=oklch(.835, .078 * k, h), soft=oklch(.95, .024 * k, h), fill=oklch(.665, .092 * k, h))
+
+
 WHITE, INK = (255, 255, 255), rgb("#1c1c1e")
 
 
 def load():
     out, bad = [], []
     for t in json.loads((root / "themes/themes.json").read_text()):
-        top, deep, accent = rgb(t["top"]), rgb(t["deep"]), rgb(t["accent"])
+        top, deep, tones = rgb(t["top"]), rgb(t["deep"]), pastels(t["accent"])
+        accent = rgb(tones["accent"])
         two = "hues" in t
         wide = t.get("wide") or [hexa(mix(deep, top, .68)), hexa(mix((0, 0, 0), deep, .28))]
         c1, c2 = t["hues"] if two else (t["top"], t["top"])
-        # white on the accent while it reads (large, bold: 3), else the ink
-        on = "#ffffff" if contrast(WHITE, accent) >= 3 else "#1c1c1e"
         r = dict(id=t["id"], name=t["name"], sr=t["sr"], two=two, c1=c1, c2=c2, angle=t.get("angle", 180), top=t["top"],
                  deep=t["deep"], wideTop=t["top"] if two else wide[0], wideEnd=t["deep"] if two else wide[1],
-                 accent=t["accent"], onAccent=on)
+                 **tones)
         for ground in {c1, c2, t["top"], t["deep"]}:
             g = rgb(ground)
             for what, c, least in (("text", WHITE, 7), ("second text", mix(g, WHITE, .66), 4.5), ("hints", mix(g, WHITE, .42), 2.6),
-                                   ("accent", accent, 3.4), ("danger", rgb("#ff6f7d"), 3.4)):
+                                   ("accent", accent, 4.5), ("danger", rgb("#ff6f7d"), 3.4)):
                 k = contrast(c, g)
                 if k < least:
                     bad.append(f"{t['id']}: {what} on {ground} is {k:.2f}, under {least}")
-        if contrast(rgb(on), accent) < 3:
-            bad.append(f"{t['id']}: nothing reads on its accent")
-        r["icon"] = plate(r)
+        if contrast(INK, accent) < 7:
+            bad.append(f"{t['id']}: the ink doesn't read on its accent")
+        r["icon"] = plate(dict(r, accent=t["accent"]))
         out.append(r)
     ids = [t["id"] for t in out]
     if len(set(ids)) != len(ids):
@@ -119,7 +127,7 @@ def swift(ts):
     rows = ",\n".join(
         f'        .init(id: "{t["id"]}", name: "{t["name"]}", sr: "{t["sr"]}", two: {str(t["two"]).lower()}, angle: {t["angle"]}, '
         f'c1: {c(t["c1"])}, c2: {c(t["c2"])}, top: {c(t["top"])}, deep: {c(t["deep"])}, wideTop: {c(t["wideTop"])}, wideEnd: {c(t["wideEnd"])}, '
-        f'accent: {c(t["accent"])}, onAccent: {c(t["onAccent"])}, icon: [{", ".join(map(c, t["icon"]))}])' for t in ts)
+        f'accent: {c(t["accent"])}, soft: {c(t["soft"])}, fill: {c(t["fill"])}, icon: [{", ".join(map(c, t["icon"]))}])' for t in ts)
     return f"""// {NOTE}
 extension Look {{
     static let all: [Look] = [
@@ -134,7 +142,7 @@ def ts_(ts):
     return f"""// {NOTE}
 export interface Theme {{
     id: string, name: string, sr: string, two: boolean, c1: string, c2: string, angle: number
-    top: string, deep: string, wideTop: string, wideEnd: string, accent: string, onAccent: string
+    top: string, deep: string, wideTop: string, wideEnd: string, accent: string, soft: string, fill: string
 }}
 export const themes: Theme[] = [
 {rows},

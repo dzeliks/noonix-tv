@@ -464,7 +464,7 @@ FocusScope {
             for (var q = 0; q < win.profiles.length; ++q)
                 out.push({ label: win.profiles[q].name, detail: qsTr("Name, colour and picture"), checkable: false, value: "›", act: "profile:" + q })
             out.push({ label: qsTr("Add profile"), checkable: false, value: "+", act: "profile-add" })
-            out.push({ label: qsTr("Sign in automatically"), detail: qsTr("Open on the last profile without asking who's watching"),
+            out.push({ label: qsTr("Auto sign in"), detail: qsTr("Open on the last profile without asking who's watching"),
                        checkable: true, checked: win.autoLogin, act: "auto-login" })
             out.push({ header: true, label: qsTr("Another device"), checkable: false })
             out.push({ label: qsTr("Export this profile"), checkable: false, value: "›", act: "profile-export",

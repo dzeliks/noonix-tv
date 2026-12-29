@@ -124,7 +124,7 @@ Item {
                             for (var i = 0; i < parent.children.length; ++i) if (parent.children[i] !== play && parent.children[i].visible) ++n
                             return parent.width - n * (height + parent.spacing)
                         }
-                        white: true
+                        primary: true
                         icon: "play"
                         text: up.host.playLabel
                         loading: up.host.waits === "play"
@@ -229,7 +229,7 @@ Item {
                     height: seasons.height
                     width: sName.implicitWidth + 32 * up.pt
                     radius: height / 2
-                    color: on ? "white" : Qt.rgba(1, 1, 1, 0.12)
+                    color: on ? Theme.accent : Qt.rgba(1, 1, 1, 0.12)
                     Text {
                         id: sName
                         anchors.centerIn: parent
@@ -279,7 +279,7 @@ Item {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 7 * up.pt }
                                 height: 3 * up.pt; radius: height / 2
                                 color: Qt.rgba(1, 1, 1, 0.28)
-                                Rectangle { width: parent.width * still.progress; height: parent.height; radius: parent.radius; color: "white" }
+                                Rectangle { width: parent.width * still.progress; height: parent.height; radius: parent.radius; color: Theme.accent }
                             }
                             Rectangle {
                                 visible: ep.e.watched === true

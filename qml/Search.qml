@@ -513,8 +513,8 @@ FocusScope {
             width: kinds.pickW
             height: kinds.height - 2 * kinds.inset
             radius: height / 2
-            color: "white"
-            opacity: Theme.touch || kinds.activeFocus || !Input.pointing ? 1 : 0.92
+            color: kinds.activeFocus && !Input.pointing ? "white" : Theme.accent
+            Behavior on color { ColorAnimation { duration: 160 } }
             Behavior on x { enabled: kinds.visible; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
             Behavior on width { enabled: kinds.visible; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
         }

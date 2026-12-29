@@ -14,7 +14,7 @@ Item {
         id: pic
         anchors.horizontalCenter: parent.horizontalCenter
         width: lt.icon ? Math.min(lt.width, Theme.upright ? 76 * Theme.pt : 150 * lt.u) : lt.width
-        height: lt.icon ? width : Math.round(width * 0.62)
+        height: lt.icon ? width : Math.round(width * (Theme.upright ? 1.42 : 0.62))
         readonly property real round: lt.icon ? width * 0.225 : (Theme.upright ? 16 * Theme.pt : 24 * lt.u)
         scale: lt.shown ? 1.04 : 1
         Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
@@ -49,20 +49,13 @@ Item {
         Item {
             id: sp
             readonly property var look: lt.cell.look
-            Sky { id: sky; anchors.fill: parent; of: sp.look }
-            Rounded { anchors.fill: parent; from: sky; round: pic.round }
-            // a page in small: a title, a button, a row of covers
-            Rectangle { x: parent.width * 0.09; y: parent.height * 0.17; width: parent.width * 0.34; height: Math.max(3, parent.height * 0.07); radius: height / 2; color: "#ffffff" }
-            Rectangle { x: parent.width * 0.09; y: parent.height * 0.33; width: parent.width * 0.2; height: Math.max(4, parent.height * 0.11); radius: height / 2; color: sp.look.accent }
-            Row {
-                x: sp.width * 0.09
-                y: sp.height * 0.58
-                spacing: sp.width * 0.035
-                Repeater {
-                    model: 4
-                    Rectangle { width: sp.width * 0.178; height: sp.height * 0.27; radius: height * 0.18; color: Qt.rgba(1, 1, 1, 0.13) }
-                }
+            Item {
+                id: whole
+                anchors.fill: parent
+                Sky { anchors.fill: parent; of: sp.look }
+                MiniHome { anchors.fill: parent; look: sp.look }
             }
+            Rounded { anchors.fill: parent; from: whole; round: pic.round }
             Rectangle { anchors.fill: parent; radius: pic.round; color: "transparent"; border { width: 1; color: Qt.rgba(1, 1, 1, 0.12) } }
         }
     }

@@ -662,7 +662,7 @@ struct DetailsView: View {
                     // the sources sheet over the page has the focus (qml: nothing here is lit then)
                     let focused = app.sources == nil && model.zone == .actions && min(model.action, acts.count - 1) == i
                     // tight: smaller buttons rather than the story moving up; a finger: play is the white one
-                    GlassButton(text: a == .info && !infoWord ? "" : label(a), icon: icon(a), primary: a == .play && Theme.touch, focused: focused, u: u * (tight ? 0.85 : 1), loading: model.busy(a))
+                    GlassButton(text: a == .info && !infoWord ? "" : label(a), icon: icon(a), primary: a == .play, focused: focused, u: u * (tight ? 0.85 : 1), loading: model.busy(a))
                         .mouseMoves { phase in
                             if case .active = phase, Input.hoverLive { if model.zone != .actions { model.zone = .actions }; if model.action != i { model.action = i } }
                         }
@@ -719,15 +719,15 @@ struct DetailsView: View {
                 Text(s.name.map { $0.hasPrefix("Season ") && Int($0.dropFirst(7)) != nil } == false ? s.name! : L("Season %1", s.number))
                     .font(Theme.display(25 * u * (tight ? 0.85 : 1), .semibold))
                     .lineLimit(1).fixedSize()
-                    .foregroundStyle(foc ? Theme.focusFg : sel ? Theme.fg : Theme.fg2)
+                    .foregroundStyle(foc || sel ? Theme.focusFg : Theme.fg2)
                     .padding(.horizontal, 22 * u * (tight ? 0.85 : 1))
                     .frame(height: (tight ? 44 : 56) * u)
                     #if os(tvOS)
-                    .background { Capsule().fill(foc ? Color.white : sel ? Color.white.opacity(0.22) : .clear) }
+                    .background { Capsule().fill(foc ? Color.white : sel ? Theme.accent : .clear) }
                     #else
                     // the system's own glass buttons (a finger's press swells them); focused by keys: the white pill
-                    .background { Capsule().fill(Color.white).opacity(foc ? 1 : 0) }
-                    .nxGlass(sel ? .tinted(.white.opacity(0.2)) : .regular, in: Capsule(), interactive: true)
+                    .background { Capsule().fill(foc ? Color.white : Theme.accent).opacity(foc || sel ? 1 : 0) }
+                    .nxGlass(sel ? .identity : .regular, in: Capsule(), interactive: true)
                     #endif
                     .contentShape(.capsule)
                     .mouseMoves { phase in
@@ -938,9 +938,9 @@ struct GlassButton: View {
     private var down: Bool { box.down }
 
     @State private var over = false
-    /// a finger: the main button is the white one, the rest light while pressed; the mouse: the one under it,
+    /// the main one is flat in the accent, never glass. a finger: the rest light while pressed; the mouse: the one under it,
     /// even one the keys can't reach (the player's sync buttons); keys: the focused one (qml lit)
-    private var lit: Bool { Theme.touch ? primary || down : Theme.mouse ? over : focused }
+    private var lit: Bool { Theme.touch ? !primary && down : Theme.mouse ? over : focused }
 
     var body: some View {
         let h = height ?? 76 * u
@@ -959,8 +959,8 @@ struct GlassButton: View {
                 Text(text).font(Theme.display(27 * u, .semibold)).lineLimit(1).fixedSize()
             }
         }
-        .waits(loading, size: 32 * u, color: lit ? Theme.focusFg : Theme.fg)
-        .foregroundStyle(lit ? Theme.focusFg : Theme.fg)
+        .waits(loading, size: 32 * u, color: lit || primary ? Theme.focusFg : Theme.fg)
+        .foregroundStyle(lit || primary ? Theme.focusFg : Theme.fg)
         // qml: the label + 64, + 44 more with an icon (icon 34 + gap 14 leaves 30 a side)
         .padding(.horizontal, text.isEmpty ? 0 : icon == nil ? 32 * u : 30 * u)
         .frame(minWidth: h, minHeight: h, maxHeight: h)
@@ -968,11 +968,11 @@ struct GlassButton: View {
         // the glass stays: the white fades in over it (swapping the glass out pops)
         .background {
             ZStack {
-                if flat { Capsule().fill(Color.white.opacity(primary ? 0.24 : 0.14)) }
+                if flat || primary { Capsule().fill(primary ? Theme.accent : Color.white.opacity(0.14)) }
                 Capsule().fill(Color.white).opacity(lit ? 1 : 0)
             }
         }
-        .overlay { if !Theme.liveGlass { GlassRim(shape: Capsule(), u: u, glint: false).opacity(lit ? 0 : 1) } }
+        .overlay { if !Theme.liveGlass { GlassRim(shape: Capsule(), u: u, glint: false).opacity(lit || primary ? 0 : 1) } }
         .animation(Theme.hoverEase, value: lit)
         // the lift inside the glass: the white grows over it and covers it whole. a finger: it swells a
         // little and lights, and springs back as it lifts (the system's glass buttons)
@@ -980,7 +980,7 @@ struct GlassButton: View {
         // the mouse: the growth eases with the white (a spring after a fade read as two steps); keys keep the spring
         .animation(Theme.mouse ? Theme.hoverEase : Theme.lift, value: lift)
         .animation(down ? Theme.press : Theme.release, value: down)
-        .nxGlass(flat ? .identity : .tinted(.white.opacity(primary ? 0.2 : 0.12)), in: .capsule, interactive: Theme.touch && !flat)
+        .nxGlass(flat || primary ? .identity : .tinted(.white.opacity(0.12)), in: .capsule, interactive: Theme.touch && !flat && !primary)
         .contentShape(.capsule)
         .hover { over = $0 }
         .shadow(color: .black.opacity(lit ? 0.5 : 0), radius: 18 * u, y: 14 * u)

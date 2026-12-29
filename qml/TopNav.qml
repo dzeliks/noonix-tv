@@ -153,7 +153,7 @@ FocusScope {
                 required property int index
                 readonly property bool on: nav.index === index
                 readonly property bool hovered: !ink && Theme.hover(tabPt)
-                readonly property color tint: ink ? Theme.focusFg : on || hovered ? Theme.fg : Theme.fg2
+                readonly property color tint: ink ? Theme.focusFg : on ? Theme.accent : hovered ? Theme.fg : Theme.fg2
                 // the mouse lights a tab up; only a click switches to it
                 Rectangle {
                     anchors.centerIn: parent
@@ -355,14 +355,14 @@ FocusScope {
                         width: 40 * nav.u; height: width
                         name: railTab.modelData.glyph
                         weight: railTab.on ? 2.6 : 2.1
-                        color: railTab.focusLit ? Theme.focusFg : railTab.on ? Theme.fg : Theme.fg2
+                        color: railTab.focusLit ? Theme.focusFg : railTab.on ? Theme.accent : Theme.fg2
                     }
                     Text {
                         x: Theme.railW * nav.u + 4 * nav.u
                         anchors.verticalCenter: parent.verticalCenter
                         text: railTab.modelData.label || (railTab.modelData.id === "search" ? qsTr("Search") : qsTr("Settings"))
                         font.family: Theme.display; font.pixelSize: Theme.fs(32 * nav.u); font.weight: railTab.on ? Font.DemiBold : Font.Medium
-                        color: railTab.focusLit ? Theme.focusFg : railTab.on ? Theme.fg : Theme.fg2
+                        color: railTab.focusLit ? Theme.focusFg : railTab.on ? Theme.accent : Theme.fg2
                         opacity: nav.railWords ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: nav.railWords ? 180 : 110 } }
                     }

@@ -6,11 +6,11 @@ import UIKit
 import SwiftUI
 
 /// who's watching (qml Main's profile picker): the profiles in a line, then "add profile", and
-/// "sign in automatically" under them; menu on a profile edits it
+/// "auto sign in" under them; menu on a profile edits it
 @MainActor @Observable
 final class PickerModel {
     var index = 0
-    /// the focus is on "sign in automatically"
+    /// the focus is on "auto sign in"
     var onAuto = false
 
     init(app: AppModel) {
@@ -85,7 +85,7 @@ struct ProfilePicker: View {
                             Circle().stroke(.white, lineWidth: 6 * u).opacity(foc ? 1 : 0)
                                 .animation(.easeOut(duration: 0.14), value: foc)
                             if let p, p.id == app.profiles?.current {
-                                Circle().fill(.white).frame(width: 52 * u, height: 52 * u)
+                                Circle().fill(Theme.accent).frame(width: 52 * u, height: 52 * u)
                                     .overlay { Image(systemName: "checkmark").font(.system(size: 24 * u, weight: .bold)).foregroundStyle(Theme.focusFg) }
                                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                                     .padding(4 * u)
@@ -132,11 +132,9 @@ struct ProfilePicker: View {
                     .alignmentGuide(.top) { $0[.bottom] + (app.short ? 72 : 96) * u }
             }
             .overlay(alignment: .bottom) {
-                SettingsRow(line: .init(label: L("Sign in automatically"), detail: L("Open on the last profile without asking"),
-                                        checkable: true, checked: app.autoLogin),
-                            focused: model.onAuto && !editing, u: u * 1.25)
-                    .frame(width: app.fit(800))
-                    .fixedSize(horizontal: false, vertical: true)
+                SettingsRow(line: .init(label: L("Auto sign in"), checkable: true, checked: app.autoLogin),
+                            focused: model.onAuto && !editing, u: u * (app.upright ? 1.75 : 1.5))
+                    .fixedSize()
                     .alignmentGuide(.bottom) { $0[.top] - (app.short ? 24 : 64) * u }
                     .mouseMoves { phase in if case .active = phase, Input.hoverLive, !editing { if !model.onAuto { model.onAuto = true } } }
                     .onTap(.select) { app.setAutoLogin(!app.autoLogin) }

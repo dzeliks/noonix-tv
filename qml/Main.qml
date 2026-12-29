@@ -1581,7 +1581,7 @@ Window {
                         visible: parent.parent.current
                         anchors { right: parent.right; bottom: parent.bottom; margins: 4 * win.u }
                         width: 52 * win.u; height: width; radius: width / 2
-                        color: "white"
+                        color: Theme.accent
                         Symbol { anchors.centerIn: parent; width: 30 * win.u; height: width; name: "check"; weight: 3; color: Theme.focusFg }
                     }
                 }
@@ -1626,10 +1626,9 @@ Window {
         Toggle {
             id: autoLoginLine
             anchors { horizontalCenter: parent.horizontalCenter; top: profList.bottom; topMargin: (Theme.short ? 24 : 64) * win.u }
-            u: Theme.upright ? win.u : win.u * 1.25
-            width: Theme.fit(800)
-            label: qsTr("Sign in automatically")
-            detail: qsTr("Open on the last profile without asking")
+            u: win.u * (Theme.upright ? 1.75 : 1.5)
+            width: Math.min(parent.width - 2 * Theme.margin, hug)
+            label: qsTr("Auto sign in")
             checked: win.autoLogin
             focused: activeFocus
             Keys.onUpPressed: profList.forceActiveFocus()

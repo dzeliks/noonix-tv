@@ -248,11 +248,9 @@ struct UprightHero: View {
                         Button { go() } label: {
                             Label(plays ? L("Play") : L("Details"), systemImage: plays ? "play.fill" : "info.circle")
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(plays ? Theme.focusFg : Theme.fg)
+                                .foregroundStyle(Theme.focusFg)
                                 .frame(maxWidth: .infinity).frame(height: 46)
-                                .background { Capsule().fill(.white).opacity(plays ? 1 : 0) }
-                                // white is for play alone
-                                .nxGlass(plays ? .identity : .regular, in: .capsule, interactive: !plays)
+                                .background(Capsule().fill(Theme.accent))
                                 .contentShape(.capsule)
                         }
                         if plays {
@@ -360,7 +358,7 @@ struct UprightTile: View {
                         .frame(width: width, height: width * 1.5)
                     if let p = item.progress, p > 0.01, p < 0.97 {
                         Capsule().fill(.white.opacity(0.28)).frame(height: 4)
-                            .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * p) } }
+                            .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(Theme.accent).frame(width: g.size.width * p) } }
                             .padding(10)
                     }
                 }
@@ -405,6 +403,40 @@ struct UprightGrid: View {
     }
 }
 
+#if os(iOS)
+/// the system's segmented control with the pick in the theme's accent (swiftui's takes no colour)
+private struct Segments: UIViewRepresentable {
+    let names: [String]
+    let at: Int
+    let tint: Color
+    let pick: (Int) -> Void
+
+    func makeCoordinator() -> Picked { Picked() }
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let c = UISegmentedControl(items: names)
+        c.addTarget(context.coordinator, action: #selector(Picked.changed), for: .valueChanged)
+        let font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        c.setTitleTextAttributes([.font: font, .foregroundColor: UIColor.white], for: .normal)
+        c.setTitleTextAttributes([.font: font, .foregroundColor: UIColor(Theme.focusFg)], for: .selected)
+        return c
+    }
+    func updateUIView(_ c: UISegmentedControl, context: Context) {
+        context.coordinator.pick = pick
+        for (i, n) in names.enumerated() where c.titleForSegment(at: i) != n { c.setTitle(n, forSegmentAt: i) }
+        c.selectedSegmentTintColor = UIColor(tint)
+        if c.selectedSegmentIndex != at { c.selectedSegmentIndex = at }
+    }
+    func sizeThatFits(_ p: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
+        CGSize(width: p.width ?? uiView.intrinsicContentSize.width, height: p.height ?? 40)
+    }
+
+    final class Picked: NSObject {
+        var pick: (Int) -> Void = { _ in }
+        @objc func changed(_ c: UISegmentedControl) { pick(c.selectedSegmentIndex) }
+    }
+}
+#endif
+
 /// the library upright: its lists as a segmented control over their grids, side by side: a finger slides from one
 /// to the next
 struct UprightLibrary: View {
@@ -420,13 +452,14 @@ struct UprightLibrary: View {
     var body: some View {
         let m = app.library, W = app.size.width - Upright.strip
         VStack(spacing: 6) {
-            Picker("", selection: Binding(get: { m.section }, set: { s in withAnimation(.easeOut(duration: 0.34)) { m.pick(s) } })) {
-                ForEach(LibraryModel.tall, id: \.self) { Text(LibraryModel.name($0)).tag($0) }
+            #if os(iOS)
+            Segments(names: LibraryModel.tall.map(LibraryModel.name), at: LibraryModel.tall.firstIndex(of: m.section) ?? 0, tint: Theme.accent) { i in
+                withAnimation(.easeOut(duration: 0.34)) { m.pick(LibraryModel.tall[i]) }
             }
-            .pickerStyle(.segmented)
-            .controlSize(.large)
+            .frame(height: 40)
             .padding(.horizontal, Upright.margin)
             .padding(.top, 8)
+            #endif
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
                     ForEach(LibraryModel.tall, id: \.self) { s in
@@ -856,7 +889,7 @@ struct UprightDetails: View {
                     .waits(model.busy(.play), size: 20, color: Theme.focusFg)
                     .foregroundStyle(Theme.focusFg)
                     .frame(maxWidth: .infinity).frame(height: 48)
-                    .background(Capsule().fill(.white))
+                    .background(Capsule().fill(Theme.accent))
             }
             if model.startOver { round("arrow.counterclockwise") { model.act(.over) } }
             // the trailer (play already is it for a show nobody started)
@@ -890,7 +923,7 @@ struct UprightDetails: View {
                         Text(s.name.map { $0.hasPrefix("Season ") && Int($0.dropFirst(7)) != nil } == false ? s.name! : L("Season %1", s.number)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                             .foregroundStyle(on ? Theme.focusFg : Theme.fg)
                             .padding(.horizontal, 16).frame(height: 36)
-                            .background { Capsule().fill(.white.opacity(on ? 1 : 0.12)) }
+                            .background { Capsule().fill(on ? Theme.accent : .white.opacity(0.12)) }
                     }
                     .buttonStyle(.plain)
                 }
@@ -925,7 +958,7 @@ struct UprightDetails: View {
                             .frame(width: W * 0.36, height: W * 0.36 * 9 / 16)
                         if let p = e.progress, p > 0.01, p < 0.97 {
                             Capsule().fill(.white.opacity(0.28)).frame(height: 3)
-                                .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * p) } }
+                                .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(Theme.accent).frame(width: g.size.width * p) } }
                                 .padding(6)
                         }
                     }
