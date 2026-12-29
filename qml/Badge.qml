@@ -7,7 +7,7 @@ Rectangle {
     property bool strong: false
     property color tint: "white"
     property bool onLight: false        // sits on a focused (white) row
-    readonly property real u: Theme.u
+    property real u: Theme.u
     width: label.implicitWidth + 18 * u
     height: 34 * u
     radius: 8 * u

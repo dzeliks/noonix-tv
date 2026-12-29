@@ -428,7 +428,7 @@ FocusScope {
         anchors.fill: parent
         contentWidth: width
         // the last buttons clear a phone's gesture bar
-        contentHeight: Math.max(height, col.height + (Theme.upright ? Theme.safeTop + 36 * Theme.pt : 40 * setup.u) + Math.max(40 * setup.u, Theme.safeBottom + 28 * setup.u))
+        contentHeight: Math.max(height, (Theme.upright ? col.y + col.height + col.under : col.height + 40 * setup.u + Math.max(40 * setup.u, Theme.safeBottom + 28 * setup.u)))
         interactive: contentHeight > height + 1
         boundsBehavior: Flickable.StopAtBounds
         clip: interactive
@@ -455,28 +455,42 @@ FocusScope {
     Column {
         id: col
         x: (scroller.width - width) / 2
-        y: Theme.upright ? Theme.safeTop + 36 * Theme.pt : Math.max(40 * setup.u, (scroller.height - height) / 2)
+        // upright: a step starts where a thumb reaches, its lines a bit over half the screen (a short one lower
+        // still), and takes the whole screen as it's scrolled
+        readonly property real under: Math.max(24 * Theme.pt, Theme.safeBottom + 14 * Theme.pt)
+        readonly property real low: Math.max(Theme.safeTop + 36 * Theme.pt,
+                                             scroller.height * 0.42 - words.height - spacing, scroller.height - height - under)
+        property real rest: low
+        Behavior on rest { enabled: Theme.upright && pane.opacity === 1 && !scroller.moving; NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+        y: Theme.upright ? rest : Math.max(40 * setup.u, (scroller.height - height) / 2)
         width: Theme.fit(1100)
         spacing: 22 * setup.u
-        Text {
-            visible: !setup.termsOnly
-            text: qsTr("Step %1 of %2").arg(setup.step + 1).arg(setup.steps.length)
-            color: Theme.fg3
-            font { family: Theme.text; pixelSize: Theme.fs(23 * setup.u); weight: Font.Medium }
-        }
-        Text {
+        Column {
+            id: words
             width: parent.width
-            text: setup.title[setup.name] || ""
-            color: Theme.fg
-            wrapMode: Text.WordWrap
-            font { family: Theme.display; pixelSize: Theme.fs(56 * setup.u); weight: Font.Bold }
-        }
-        Text {
-            width: parent.width
-            text: setup.blurb[setup.name] || ""
-            color: Theme.fg2
-            wrapMode: Text.WordWrap
-            font { family: Theme.text; pixelSize: Theme.fs(28 * setup.u) }
+            spacing: parent.spacing
+            // upright: they fade on their way out of the screen, before they'd run under the clock
+            opacity: Theme.upright ? Math.max(0, Math.min(1, 1 - (scroller.contentY - (col.y - Theme.safeTop - 12 * Theme.pt)) / Math.max(1, height * 0.7))) : 1
+            Text {
+                visible: !setup.termsOnly
+                text: qsTr("Step %1 of %2").arg(setup.step + 1).arg(setup.steps.length)
+                color: Theme.fg3
+                font { family: Theme.text; pixelSize: Theme.fs(23 * setup.u); weight: Font.Medium }
+            }
+            Text {
+                width: parent.width
+                text: setup.title[setup.name] || ""
+                color: Theme.fg
+                wrapMode: Text.WordWrap
+                font { family: Theme.display; pixelSize: Theme.fs(56 * setup.u); weight: Font.Bold }
+            }
+            Text {
+                width: parent.width
+                text: setup.blurb[setup.name] || ""
+                color: Theme.fg2
+                wrapMode: Text.WordWrap
+                font { family: Theme.text; pixelSize: Theme.fs(28 * setup.u) }
+            }
         }
         Item { width: 1; height: 8 * setup.u }
         Item {
@@ -647,7 +661,7 @@ FocusScope {
             width: parent.width
             height: buttonRow.height
             z: 1
-            readonly property real lift: Theme.upright ? scroller.contentY + scroller.height - Math.max(24 * Theme.pt, Theme.safeBottom + 14 * Theme.pt) - (col.y + y + height) : !Theme.touch || !scroller.interactive ? 0
+            readonly property real lift: Theme.upright ? scroller.contentY + scroller.height - col.under - (col.y + y + height) : !Theme.touch || !scroller.interactive ? 0
                 : Math.min(0, scroller.contentY + scroller.height - Math.max(40 * setup.u, Theme.safeBottom + 28 * setup.u) - (col.y + y + height))
             transform: Translate { y: buttons.lift }
             Rectangle {

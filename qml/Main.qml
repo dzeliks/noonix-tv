@@ -552,6 +552,17 @@ Window {
     }
     // the bar takes no focus upright: the page keeps it
     function focusBar() { if (Theme.pagesUp) focusPage(); else nav.forceActiveFocus() }
+    // settings, open at one of its sections
+    function openSettings(id) {
+        Desktop.mark("page settings"); win.page = "settings"
+        Qt.callLater(function () {
+            var s = settingsL.item
+            if (!s) return
+            s.showSection(Math.max(1, s.sectionIds.indexOf(id)))
+            if (s.up) s.opened = true
+            win.focusPage()
+        })
+    }
     function focusPage() { var l = currentPage(); if (l) l.forceActiveFocus() }
     onPageChanged: {
         if (!nav.activeFocus) focusPage()
@@ -562,7 +573,7 @@ Window {
     Binding { target: Player; property: "lowMemory"; value: Theme.lowMemory }
 
     function back() {
-        if (sources.visible) { sources.close(); return }
+        if (sources.up) { sources.close(); return }
         if (menuPopup.visible) { menuPopup.visible = false; focusPage(); return }
         if (profileAdd.visible) { profileAdd.visible = false; profileReturn.forceActiveFocus(); return }
         if (profilePicker.visible) { profilePicker.close(); win.focusBar(); return }
@@ -831,7 +842,7 @@ Window {
         var f = playFrom || {}
         var label = d ? (d.title || d.showTitle || "") : (f.showTitle || f.title || "")
         if (t.season) label += (label ? "  ·  " : "") + "S" + t.season + " · E" + t.episode
-        sources.visible = true
+        sources.up = true
         sources.start(t, label, known)
     }
 
@@ -1172,7 +1183,7 @@ Window {
     // the glass can't frost this picture: a sheet over it would show the line through it
     SubText {
         anchors.fill: parent
-        covered: (timing.visible && timing.ear) || tracks.visible || subPick.visible || sources.visible || matchSheet.visible || matchTip.visible || switching.visible || problem.visible
+        covered: (timing.visible && timing.ear) || tracks.visible || subPick.visible || sources.up || matchSheet.visible || matchTip.visible || switching.visible || problem.visible
     }
 
     Osd {
@@ -1265,7 +1276,7 @@ Window {
         id: tipTimer
         interval: 2500
         onTriggered: {
-            if (Player.state !== "playing" || matchSheet.visible || timing.visible || tracks.visible || sources.visible) return
+            if (Player.state !== "playing" || matchSheet.visible || timing.visible || tracks.visible || sources.up) return
             win.matchTipShown = true
             win.tipPaused = !Player.paused
             if (win.tipPaused) Player.setPaused(true)
@@ -1351,10 +1362,9 @@ Window {
     Sources {
         id: sources
         anchors.fill: parent
-        visible: false
-        function close() { visible = false; win.focusPage() }
+        function close() { up = false; win.focusPage() }
         onPick: function (s) {
-            visible = false
+            up = false
             win.sourceAddon = sources.only
             win.retried = true
             win.begin(s)
@@ -1687,7 +1697,7 @@ Window {
     }
 
     // the page the wheel scrolls in pixels: nothing over it, and it knows how
-    readonly property bool pageClear: !(win.videoUp || win.playing || finder.visible || sources.visible || profilePicker.visible || profileAdd.visible
+    readonly property bool pageClear: !(win.videoUp || win.playing || finder.visible || sources.up || profilePicker.visible || profileAdd.visible
                                         || setupView.visible || exitPrompt.visible || splash.visible || Theme.shields > 0)
     function wheelPage() {
         if (!pageClear) return null

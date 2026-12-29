@@ -707,6 +707,49 @@
         </message>
     </context>
     <context>
+        <name>LibraryPage</name>
+        <message>
+            <source>Couldn't load Library</source>
+            <translation>Biblioteka nije učitana</translation>
+        </message>
+        <message>
+            <source>No videos from this PC yet</source>
+            <translation>Još nema snimaka sa ovog računara</translation>
+        </message>
+        <message>
+            <source>No videos from this device yet</source>
+            <translation>Još nema snimaka sa ovog uređaja</translation>
+        </message>
+        <message>
+            <source>Try again</source>
+            <translation>Pokušaj ponovo</translation>
+        </message>
+        <message>
+            <source>Nothing watched yet</source>
+            <translation>Još ništa nije odgledano</translation>
+        </message>
+        <message>
+            <source>What you watch shows up here.</source>
+            <translation>Ovde stoji ono što odgledaš.</translation>
+        </message>
+        <message>
+            <source>Pick the folders your movies and shows are in.</source>
+            <translation>Izaberi foldere u kojima su ti filmovi i serije.</translation>
+        </message>
+        <message>
+            <source>Your watchlist is empty</source>
+            <translation>Lista za gledanje je prazna</translation>
+        </message>
+        <message>
+            <source>Open a title's options and choose Add to Library to keep it here.</source>
+            <translation>Otvori opcije naslova i izaberi Dodaj u biblioteku da ostane ovde.</translation>
+        </message>
+        <message>
+            <source>Choose Folders</source>
+            <translation>Izaberi foldere</translation>
+        </message>
+    </context>
+    <context>
         <name>Library</name>
         <message>
             <source>Play</source>
@@ -739,38 +782,6 @@
         <message>
             <source>Recently watched</source>
             <translation>Nedavno gledano</translation>
-        </message>
-        <message>
-            <source>Couldn't load Library</source>
-            <translation>Biblioteka nije učitana</translation>
-        </message>
-        <message>
-            <source>Your watched movies and episodes will appear here</source>
-            <translation>Ovde će se pojaviti filmovi i epizode koje odgledaš</translation>
-        </message>
-        <message>
-            <source>Save something for later</source>
-            <translation>Sačuvaj nešto za kasnije</translation>
-        </message>
-        <message>
-            <source>No videos from this PC yet</source>
-            <translation>Još nema snimaka sa ovog računara</translation>
-        </message>
-        <message>
-            <source>No videos from this device yet</source>
-            <translation>Još nema snimaka sa ovog uređaja</translation>
-        </message>
-        <message>
-            <source>Open a title's options and choose Add to Library</source>
-            <translation>Otvori opcije naslova i izaberi Dodaj u biblioteku</translation>
-        </message>
-        <message>
-            <source>Add the folders your movies and shows are in: Settings › Sources</source>
-            <translation>Dodaj foldere u kojima su ti filmovi i serije: Podešavanja › Izvori</translation>
-        </message>
-        <message>
-            <source>Try again</source>
-            <translation>Pokušaj ponovo</translation>
         </message>
         <message>
             <source>Options</source>
@@ -3006,10 +3017,6 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Tražim još izvora</translation>
         </message>
         <message>
-            <source>Nothing here yet: add a video folder or a source in Settings › Sources</source>
-            <translation>Ovde još nema ničega: dodaj folder sa snimcima ili izvor u Podešavanja › Izvori</translation>
-        </message>
-        <message>
             <source>No sources found</source>
             <translation>Nema izvora</translation>
         </message>
@@ -3024,6 +3031,18 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>%1 torrents (off in Settings › Sources)</source>
             <translation>%1 torenata (isključeno u Podešavanja › Izvori)</translation>
+        </message>
+        <message>
+            <source>No sources set up yet</source>
+            <translation>Još nema podešenih izvora</translation>
+        </message>
+        <message>
+            <source>Add a video folder or a source in Settings › Sources.</source>
+            <translation>Dodaj folder sa snimcima ili izvor u Podešavanja › Izvori.</translation>
+        </message>
+        <message>
+            <source>Nothing you've added has this one.</source>
+            <translation>Nijedan od tvojih izvora ga nema.</translation>
         </message>
     </context>
     <context>

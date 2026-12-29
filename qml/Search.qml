@@ -382,65 +382,27 @@ FocusScope {
         running: visible && search.visible
     }
     // no network: that, not "no results" (the page picks up again once it's back)
-    Column {
+    Empty {
         // offline titles on this pc still come up: the note only when nothing did
         visible: !Input.online && (search.searching ? search.results.length === 0 && !search.busy : !search.popularKnown) && !search.tight
         x: (search.areaRight - width) / 2
-        y: search.areaTop + (search.squeezed ? 40 : 160) * search.u
-        spacing: 22 * search.u
-        Symbol {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 96 * search.u; height: width
-            name: "wifioff"; weight: 1.6
-            color: Theme.fg3
-        }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: qsTr("You're offline")
-            color: Theme.fg
-            font { family: Theme.display; pixelSize: Theme.fs(34 * search.u); weight: Font.DemiBold }
-        }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(implicitWidth, search.areaRight - 2 * Theme.margin)
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            text: qsTr("Search needs the internet. It picks up again once you're back online.")
-            color: Theme.fg2
-            font { family: Theme.text; pixelSize: Theme.fs(25 * search.u) }
-        }
+        y: search.areaTop + (search.squeezed ? 40 : 130) * search.u
+        symbol: "wifioff"
+        title: qsTr("You're offline")
+        detail: qsTr("Search needs the internet. It picks up again once you're back online.")
     }
     // nothing found: say so where the results would be
-    Column {
+    Empty {
         visible: Input.online && search.searching && !search.busy && (search.squeezed ? search.shown.length : search.results.length) === 0 && !search.tight
         x: (search.areaRight - width) / 2
-        y: search.areaTop + (search.squeezed ? 40 : 160) * search.u
-        spacing: 22 * search.u
-        Symbol {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 96 * search.u; height: width
-            name: "search"; weight: 1.6
-            color: Theme.fg3
-        }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(implicitWidth, search.areaRight - 2 * Theme.margin)
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            text: (search.squeezed && search.kind === "show" && search.results.length ? qsTr("No shows for “%1”")
-                   : search.squeezed && search.kind === "movie" && search.results.length ? qsTr("No movies for “%1”")
-                   : qsTr("No results for “%1”")).arg(search.query.trim())
-            color: Theme.fg
-            font { family: Theme.display; pixelSize: Theme.fs(34 * search.u); weight: Font.DemiBold }
-        }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: qsTr("Check the spelling, or try the original title")
-            color: Theme.fg2
-            font { family: Theme.text; pixelSize: Theme.fs(25 * search.u) }
-        }
+        y: search.areaTop + (search.squeezed ? 40 : 130) * search.u
+        maxWidth: Math.min(330 * s, search.areaRight - 2 * Theme.margin)
+        symbol: "search"
+        title: (search.squeezed && search.kind === "show" && search.results.length ? qsTr("No shows for “%1”")
+                : search.squeezed && search.kind === "movie" && search.results.length ? qsTr("No movies for “%1”")
+                : qsTr("No results for “%1”")).arg(search.query.trim())
+        detail: qsTr("Check the spelling, or try the original title")
     }
-
     // the right column takes the focus back at the height it came from
     function focusColumn(y) {
         if (suggestions.length && y < sugBox.y + sugBox.height - areaTop) { zone = "suggestions"; sugBox.forceActiveFocus() }

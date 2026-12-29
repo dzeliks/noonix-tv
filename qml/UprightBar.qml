@@ -223,7 +223,8 @@ Item {
             recursive: false
             hideSource: false
             visible: false
-            textureSize: Qt.size(Math.ceil(strip.width * Theme.dpr), Math.ceil(strip.height * Theme.dpr))
+            // finer than the screen: the lens shows it larger
+            textureSize: Qt.size(Math.ceil(strip.width * Theme.dpr * 1.5), Math.ceil(strip.height * Theme.dpr * 1.5))
         }
         Item {
             id: drop
@@ -269,8 +270,8 @@ Item {
                 property size size: Qt.size(width, height)
                 property point center: Qt.point(drop.cx, strip.height / 2)
                 property size srcSize: Qt.size(strip.width, strip.height)
-                property real mag: 1 + 0.14 * drop.lift * drop.k
-                property real bend: 0.3 * drop.k * drop.k
+                property real mag: 1 + 0.26 * drop.lift
+                property real split: 0.014 * drop.k
                 property real lift: drop.k
                 property real fill: 0.16 * (1 - drop.k)
                 property real px: 1 / Theme.dpr

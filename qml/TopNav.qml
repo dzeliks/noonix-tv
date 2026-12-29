@@ -435,7 +435,7 @@ FocusScope {
         hideSource: false
         visible: false
         // one size for the rail's whole widening (no new texture per frame of it)
-        textureSize: Qt.size(Math.ceil(352 * nav.u * Theme.dpr), Math.ceil(rail.height * Theme.dpr))
+        textureSize: Qt.size(Math.ceil(352 * nav.u * Theme.dpr * 1.25), Math.ceil(rail.height * Theme.dpr * 1.25))
     }
     Item {
         id: railDrop
@@ -492,8 +492,8 @@ FocusScope {
             property point center: Qt.point(railDrop.x + width / 2 - rail.x, railDrop.cy - rail.y)
             property size srcSize: Qt.size(rail.width, rail.height)
             // larger and bent late in the lift: early on the copy over the rail is still coming in
-            property real mag: 1 + 0.14 * railDrop.lift * railDrop.k
-            property real bend: 0.3 * railDrop.k * railDrop.k
+            property real mag: 1 + 0.15 * railDrop.lift
+            property real split: 0.014 * railDrop.k
             property real lift: railDrop.k
             // the pill's own white (as the rail draws it), gone as it lifts
             property real fill: 0.16 * rail.opacity * (1 - railDrop.k)

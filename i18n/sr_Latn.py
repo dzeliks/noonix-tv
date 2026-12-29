@@ -6,6 +6,15 @@ import xml.etree.ElementTree as ET
 
 T = {
     # ---- 1.9.1
+    "Nothing watched yet": "Još ništa nije odgledano",
+    "What you watch shows up here.": "Ovde stoji ono što odgledaš.",
+    "Pick the folders your movies and shows are in.": "Izaberi foldere u kojima su ti filmovi i serije.",
+    "Your watchlist is empty": "Lista za gledanje je prazna",
+    "Open a title's options and choose Add to Library to keep it here.": "Otvori opcije naslova i izaberi Dodaj u biblioteku da ostane ovde.",
+    "Choose Folders": "Izaberi foldere",
+    "No sources set up yet": "Još nema podešenih izvora",
+    "Add a video folder or a source in Settings › Sources.": "Dodaj folder sa snimcima ili izvor u Podešavanja › Izvori.",
+    "Nothing you've added has this one.": "Nijedan od tvojih izvora ga nema.",
     "Selected languages, first choice on top": "Izabrani jezici, prvi izbor na vrhu",
     "More languages": "Još jezika",
     "The languages you like to hear. Drag them into order: Noonix TV picks the audio track by it.": "Jezici koje voliš da slušaš. Prevuci ih u željeni redosled: Noonix TV po njemu bira zvuk.",
