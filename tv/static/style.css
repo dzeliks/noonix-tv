@@ -499,6 +499,9 @@ body.pad .forpad { display: inline; }
     transition: background-color 0.14s ease, opacity 0.2s ease, -webkit-transform 0.18s ease, transform 0.18s ease;
 }
 .sitem .go { float: right; color: rgba(255, 255, 255, 0.66); }
+.sitem .ico { display: inline-block; vertical-align: top; margin: 27px 20px 0 -2px; width: 30px; height: 30px; color: rgba(255, 255, 255, 0.66); }
+.sitem .ico svg { display: block; }
+.sitem.sel .ico { color: inherit; }
 .sitem.sel { background: rgba(255, 255, 255, 0.14); }
 .sitem.lit { background: rgba(255, 255, 255, 0.24); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.22); -webkit-transform: scale(1.02); transform: scale(1.02); }
 .low .sitem.lit { -webkit-transform: none; transform: none; }
@@ -1069,10 +1072,10 @@ body.finger .card:active { -webkit-transform: scale(0.97); transform: scale(0.97
 .low .card, .low .card.wide .art { -webkit-transition-timing-function: ease-out; transition-timing-function: ease-out; }
 
 /* more info (ui/info.ts): the trailer beside the story, the cast, the details */
-.infopage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #08080c; color: #fff; }
+.infopage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--deep); color: #fff; }
 .infopage .ibg { position: absolute; left: 0; top: 0; width: 1920px; height: 760px; object-fit: cover; opacity: 0.22; }
 .infopage .ishade { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
-    background: -webkit-linear-gradient(top, rgba(8, 8, 12, 0.55) 0%, #08080c 60%); background: linear-gradient(to bottom, rgba(8, 8, 12, 0.55) 0%, #08080c 60%); }
+    background: -webkit-linear-gradient(top, rgba(var(--deep-rgb), 0.55) 0%, var(--deep) 60%); background: linear-gradient(to bottom, rgba(var(--deep-rgb), 0.55) 0%, var(--deep) 60%); }
 .infopage .ibody { position: absolute; left: 96px; top: 160px; width: 1728px; transition: -webkit-transform 0.26s ease-out, transform 0.26s ease-out; }
 .infopage .ihead { display: -webkit-box; display: -webkit-flex; display: flex; }
 .infopage .itile { position: relative; width: 795px; height: 447px; border-radius: 30px; background: rgba(255, 255, 255, 0.08);

@@ -53,7 +53,7 @@ let latestSeen: string | null | undefined
 // the speed check running: mbit/s so far (-1: not yet)
 let checking: number | null = null
 
-interface Section { id: string; label: string; rows(): Row[] }
+interface Section { id: string; label: string; icon: string; rows(): Row[] }
 
 /** again: the lines are drawn again when something they wait for came */
 function sections(app: App, again: () => void): Section[] {
@@ -335,17 +335,17 @@ function sections(app: App, again: () => void): Section[] {
     }
 
     return [
-        { id: "sources", label: tr("Sources"), rows: sourceRows },
-        { id: "quality", label: tr("Quality"), rows: qualityRows },
-        { id: "accounts", label: tr("Accounts"), rows: accountRows },
-        { id: "profiles", label: tr("Profiles"), rows: profileRows },
-        { id: "look", label: tr("Appearance"), rows: lookRows },
-        { id: "audio", label: tr("Audio"), rows: function () { return languageRows(false) } },
-        { id: "subtitles", label: tr("Subtitles"), rows: subtitleRows },
-        { id: "playback", label: tr("Playback"), rows: playbackRows },
-        { id: "controls", label: tr("Controls"), rows: controlRows },
-        { id: "system", label: tr("System"), rows: systemRows },
-        { id: "about", label: tr("About"), rows: aboutRows },
+        { id: "sources", label: tr("Sources"), icon: "puzzle", rows: sourceRows },
+        { id: "quality", label: tr("Quality"), icon: "tv", rows: qualityRows },
+        { id: "accounts", label: tr("Accounts"), icon: "key", rows: accountRows },
+        { id: "profiles", label: tr("Profiles"), icon: "person", rows: profileRows },
+        { id: "look", label: tr("Appearance"), icon: "palette", rows: lookRows },
+        { id: "audio", label: tr("Audio"), icon: "audio", rows: function () { return languageRows(false) } },
+        { id: "subtitles", label: tr("Subtitles"), icon: "subtitles", rows: subtitleRows },
+        { id: "playback", label: tr("Playback"), icon: "playcircle", rows: playbackRows },
+        { id: "controls", label: tr("Controls"), icon: "pad", rows: controlRows },
+        { id: "system", label: tr("System"), icon: "settings", rows: systemRows },
+        { id: "about", label: tr("About"), icon: "info", rows: aboutRows },
     ]
 }
 
@@ -390,7 +390,7 @@ export function settingsPage(app: App): Page {
     const view = rowsView(function () { return open < 0 ? findRows(all, query) : all[open].rows() }, 1080 - pageTop)
     const word = h("span.text")
     const field = h("div.field.find", null, icon("search", 26), word)
-    const items = all.map(function (s) { return h("div.sitem", null, h("span", { text: s.label }), h("span.go", { text: "›" })) })
+    const items = all.map(function (s) { return h("div.sitem", null, icon(s.icon, 30), h("span", { text: s.label }), h("span.go", { text: "›" })) })
     const track = h("div.strack", null, ...items)
     const menu = h("div.smenu", null, h("div.sbox", null, track), field)
     const el = h("div.settingspage.wall", null, menu, h("div.spage", null, view.el))

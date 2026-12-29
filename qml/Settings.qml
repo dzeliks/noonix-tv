@@ -26,6 +26,8 @@ FocusScope {
                                       .filter(function (s) { return !(hideControls && s === "controls") })
     readonly property var sectionNames: ({ search: qsTr("Search"), sources: qsTr("Sources"), quality: qsTr("Quality"), accounts: qsTr("Accounts"), profiles: qsTr("Profiles"), look: qsTr("Appearance"), audio: qsTr("Audio"),
                                            subtitles: qsTr("Subtitles"), playback: qsTr("Playback"), controls: qsTr("Controls"), system: qsTr("System"), about: qsTr("About") })
+    readonly property var sectionIcons: ({ sources: "puzzle", quality: "tv", accounts: "key", profiles: "person", look: "palette", audio: "audio",
+                                           subtitles: "subtitles", playback: "playcircle", controls: "pad", system: "gear", about: "info" })
     readonly property var sections: sectionIds.map(function (s) { return sectionNames[s] })
     // what search looks for, typed in its field (a remote or pad: on the glass keyboard's card, live too)
     property string query: ""
@@ -206,6 +208,7 @@ FocusScope {
                 gone: index === 0
                 visible: index > 0
                 label: modelData
+                symbol: settings.sectionIcons[settings.sectionIds[index]] || ""
                 checkable: false
                 value: "›"
                 focused: ListView.isCurrentItem && menu.activeFocus

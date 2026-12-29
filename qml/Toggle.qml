@@ -125,7 +125,7 @@ Item {
         anchors { left: parent.left; leftMargin: 28 * t.u; verticalCenter: parent.verticalCenter }
         width: visible ? 36 * t.u : 0; height: 36 * t.u
         weight: 1.9
-        color: t.lit ? Theme.fg : t.selected ? Theme.accent : Theme.fg2
+        color: t.lit || t.selected ? Theme.fg : Theme.fg2
         opacity: t.dim && !t.lit ? 0.45 : 1
         // a plus in a disc for a line that adds, a green dot for one that's in use
         Rectangle {
