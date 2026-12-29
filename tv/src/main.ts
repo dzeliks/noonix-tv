@@ -1,6 +1,8 @@
 // noonix tv for lg webOS and samsung tizen: boot
 import { platform, registerKeys, exitApp } from "./platform"
 import { listen, Action } from "./keys"
+import * as pads from "./pads"
+import { made, used } from "./ui/hints"
 import { setLanguage, tr } from "./i18n"
 import * as settings from "./data/settings"
 import * as updates from "./data/updates"
@@ -213,8 +215,10 @@ function boot(): void {
         // the library's folders on network shares: new videos, every start
         if (library.on() && library.folders().length) setTimeout(function () { library.scan().catch(function () { /* a toast is too much here */ }) }, 4000)
     })
-    function onAction(a: Action): void {
+    function onAction(a: Action, repeat?: boolean): void {
         if (!ready) return
+        // held, they wind the video; the tabs and the seasons go one a press
+        if (repeat && (a === "rewind" || a === "forward") && screens[screens.length - 1] !== player) return
         if (a === "leave") { exitApp(); return }
         // ok held while a note with undo is up takes it back
         if (undoing && a === "menu" && Date.now() < undoUntil) { takeBack(); return }
@@ -226,7 +230,7 @@ function boot(): void {
         // back with nothing left to close: ask first
         push(exitPrompt(exitApp, pop), true)
     }
-    listen(onAction)
+    pads.watch(listen(onAction, used), made)
     // samsung's remote has no pointer in apps
     if (platform.os !== "tizen") pointer.install(stage, function () { return screens[screens.length - 1] }, onAction)
     if (platform.os === "browser") {

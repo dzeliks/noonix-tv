@@ -1,14 +1,14 @@
 // the library (qml Library): files on network shares, the watchlist and what was watched, in a grid
 import { indexIn } from "./pointer"
 import { h, clear } from "./dom"
+import { optionsHint } from "./hints"
 import { tr } from "../i18n"
 import { Action } from "../keys"
-import { platform } from "../platform"
 import * as look from "./look"
 import { makeCard, pageBox, StripKind } from "./strip"
 import { posterKind, wideKind } from "./cards"
 import { emptyEl } from "./empty"
-import { titleMenu } from "./titlemenu"
+import { titleMenu, playNext } from "./titlemenu"
 import { App, Page } from "./app"
 import * as home from "../data/home"
 import * as tmdb from "../data/tmdb"
@@ -36,8 +36,7 @@ export function libraryPage(app: App): Page {
     const track = h("div.gtrack")
     const ring = look.lowMemory ? h("div.ring") : null
     const empty = h("div.gempty")
-    const hint = h("div.hint", null, platform.os === "browser" ? h("span", { text: tr("Right-click for options") }) : h("span.cap", { text: "HOLD OK" }),
-        platform.os === "browser" ? null : h("span", { text: tr("Options") }))
+    const hint = optionsHint()
     const el = h("div.librarypage.wall", null, h("div.pagetitle", { text: tr("Library") }), h("div.gtabs", null, ...tabEls),
         h("div.grid", null, track, empty), hint)
     if (ring) track.appendChild(ring)
@@ -158,7 +157,9 @@ export function libraryPage(app: App): Page {
             else if (a === "right") { if (at % n < n - 1 && at < items.length - 1) at++ }
             else if (a === "up") { if (at >= n) at -= n; else zone = "tabs" }
             else if (a === "down") { if (Math.floor(at / n) < Math.floor((items.length - 1) / n)) at = Math.min(items.length - 1, at + n) }
+            else if (a === "pageup" || a === "pagedown") at = Math.max(at % n, Math.min(items.length - 1, at + (a === "pageup" ? -2 : 2) * n))
             else if (a === "ok") { app.open(items[at]); return true }
+            else if (a === "playpause" || a === "play") { playNext(app, items[at]); return true }
             else if (a === "menu") { options(); return true }
             else return false
         }

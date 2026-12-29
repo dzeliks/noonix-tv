@@ -112,6 +112,8 @@ export interface RowsView {
     focus(on: boolean): void
     /** false at the ends */
     move(d: number): boolean
+    /** a screenful up or down */
+    jump(d: number): void
     /** left/right on a slider; false: not one */
     slide(d: number): boolean
     ok(): void
@@ -281,6 +283,10 @@ export function rowsView(rows: () => Row[], tall: number): RowsView {
             draw()
             return true
         },
+        jump(d: number): void {
+            for (let i = 0; i < 6; i++) { const n = next(at + d, d); if (n < 0) break; at = n }
+            draw()
+        },
         slide,
         ok,
         to(i: number): void { at = Math.max(0, next(i, 1)); draw() },
@@ -331,6 +337,7 @@ export function listScreen(title: string, rows: () => Row[]): ListScreen {
             else if (a === "right") view.slide(1)
             else if (a === "ok") view.ok()
             else if (a === "menu") view.menu()
+            else if (a === "pageup" || a === "pagedown") view.jump(a === "pageup" ? -1 : 1)
             else return a !== "back"
             return true
         },

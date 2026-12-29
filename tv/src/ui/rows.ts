@@ -2,6 +2,7 @@
 import { platform } from "../platform"
 import { indexIn, touching } from "./pointer"
 import { h, clear } from "./dom"
+import { optionsHint } from "./hints"
 import { tr } from "../i18n"
 import { Action } from "../keys"
 import * as look from "./look"
@@ -68,9 +69,7 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
     const emptyEl = h("div.homeempty")
     // a phone's browser: no keys, no mouse, a hold brings the options (like the apps say it)
     const finger = platform.os === "browser" && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches
-    const hint = finger ? h("div.hint", null, h("span", { text: tr("Hold an item for options") }))
-        : platform.os === "browser" ? h("div.hint", null, h("span", { text: tr("Right-click for options") }))
-            : h("div.hint", null, h("span.cap", { text: "HOLD OK" }), h("span", { text: tr("Options") }))
+    const hint = optionsHint(finger)
 
     const auto = roam(function () { const r = rows[current]; return r && r.strip.current() || null }, function () { place() })
     const el = h("div.home", null, h("div.backdrops", null, backA, backB), h("div.shade"), hero, auto.el, rowsEl, emptyEl, hint)
@@ -386,7 +385,9 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
             }
             current = n
         }
+        else if (a === "pageup" || a === "pagedown") { if (!step(r.strip, a === "pageup" ? -5 : 5, true)) return true }
         else if (a === "ok") { const it = r.strip.current(); if (it) open(r, it); return true }
+        else if (a === "playpause" || a === "play") { const it = r.strip.current(); if (it) playNext(app, it); return true }
         else if (a === "menu") { const it = r.strip.current(); if (it) options(r, it); return true }
         else return false
         place()
@@ -397,6 +398,7 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
     function infoAction(a: Action): boolean {
         if (a === "ok") { const it = auto.read(); if (it) app.open(it); return true }
         if (a === "left" || a === "right") { auto.turn(a === "left" ? -1 : 1); return true }
+        if (a === "playpause" || a === "play") { const it = auto.read(); if (it) playNext(app, it); return true }
         if (a === "menu") return true
         if (a !== "up" && a !== "down" && a !== "back") return false
         onInfo = false

@@ -1,5 +1,6 @@
 // on-screen keyboard (qml Keyboard, KeyCap): the remote moves a focus over the keys
 import { h, clear } from "./dom"
+import { source } from "./hints"
 import { tr } from "../i18n"
 import { Action } from "../keys"
 import { icon } from "./icons"
@@ -162,6 +163,9 @@ export function keyboard(width: number, enter: string, typed: (s: string) => voi
             col = nearest(n, x(row, col))
             row = n
         } else if (a === "ok") press()
+        // a controller's two buttons that would do nothing here
+        else if (a === "playpause" && source() === "pad") { special("backspace"); return true }
+        else if (a === "menu" && source() === "pad" && all[page][row][col].v !== "backspace") { typed(" "); return true }
         // ok held on backspace: all of it
         else if (a === "menu" && all[page][row][col].v === "backspace") special("clear")
         else if (a === "back") return false

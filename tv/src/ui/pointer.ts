@@ -5,6 +5,7 @@
 import { Action, holdMs } from "../keys"
 import { platform } from "../platform"
 import { Screen } from "./app"
+import { used } from "./hints"
 import { byTrack, slide, Strip } from "./strip"
 
 /** which of els holds t; -1 none */
@@ -17,12 +18,9 @@ export function indexIn(t: Node | null, els: ArrayLike<Node>): number {
 export let touching = false
 
 export function install(stage: HTMLElement, top: () => Screen | undefined, act: (a: Action) => void): void {
-    // which of them was used last: a list that's put in order shows grips to drag or numbers (body.pointer)
-    const used = function (pointer: boolean): void { document.body.classList.toggle("pointer", pointer) }
-    window.addEventListener("mousemove", function (e: MouseEvent) { if (e.movementX || e.movementY) used(true) }, true)
-    window.addEventListener("mousedown", function () { used(true) }, true)
-    window.addEventListener("touchstart", function () { used(true) }, true)
-    window.addEventListener("keydown", function () { used(false) }, true)
+    window.addEventListener("mousemove", function (e: MouseEvent) { if (e.movementX || e.movementY) used("pointer") }, true)
+    window.addEventListener("mousedown", function () { used("pointer") }, true)
+    window.addEventListener("touchstart", function () { used("pointer") }, true)
 
     const ask = function (e: MouseEvent, how: "click" | "menu"): boolean {
         const s = top()

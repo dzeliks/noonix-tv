@@ -1,6 +1,7 @@
 // the bar over every page (qml TopNav): the tabs in a glass pill, who's watching on the left, the clock on the right
 import { indexIn } from "./pointer"
-import { h } from "./dom"
+import { h, append } from "./dom"
+import { padCap } from "./hints"
 import { icon } from "./icons"
 import { tr } from "../i18n"
 import { hhmm } from "./meta"
@@ -37,6 +38,8 @@ export function navBar(): Nav {
     const clock = h("div.clock")
     const pill = h("div.pill", null, ...els)
     const avatar = face(profiles.current(), "avatar")
+    // the shoulder buttons go through the tabs
+    append(pill, [padCap("rewind"), padCap("forward")])
     const el = h("div.nav", null, avatar, pill, clock)
     const shade = textShade(el, function () { return [clock] }, 0.17, CLOCK_SHADE)
     frost.glass(pill)

@@ -27,6 +27,10 @@ const paths: { [name: string]: string } = {
     fit: "M5 5.5 H19 A2 2 0 0 1 21 7.5 V16.5 A2 2 0 0 1 19 18.5 H5 A2 2 0 0 1 3 16.5 V7.5 A2 2 0 0 1 5 5.5 Z M6.5 12 H10.5 M13.5 12 H17.5 M8.5 10 L10.5 12 L8.5 14 M15.5 10 L13.5 12 L15.5 14",
     // the match button: help (a speech bubble read as subtitles, user)
     feedback: "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 M9.3 9.4 A2.8 2.8 0 1 1 13.4 11.9 C12.5 12.4 12 13 12 13.9 V14.2 M12 17 H12.05",
+    pscross: "M7 7 L17 17 M17 7 L7 17",
+    pscircle: "M6.5 12 A5.5 5.5 0 1 0 17.5 12 A5.5 5.5 0 1 0 6.5 12",
+    pssquare: "M7 7 H17 V17 H7 Z",
+    pstriangle: "M12 6 L18 16.5 H6 Z",
     warning: "M12 4 L21 19.5 H3 Z M12 10 V14.5 M12 17 H12.05",
     wifioff: "M2.5 9 A14 14 0 0 1 21.5 9 M5.5 12.3 A9.5 9.5 0 0 1 18.5 12.3 M8.6 15.6 A5 5 0 0 1 15.4 15.6 M11.9 19.3 L12.1 19.3 M4 3.5 L20 20.5",
     info: "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 M12 11 V16.5 M12 7.5 H12.05",

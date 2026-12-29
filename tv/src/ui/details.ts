@@ -1,6 +1,7 @@
 // a movie or a show (qml Details): backdrop, logo, meta, the story, actions, seasons + episodes, more like this
 import { indexIn } from "./pointer"
-import { h, clear, nextFrame } from "./dom"
+import { h, append, clear, nextFrame } from "./dom"
+import { padCap } from "./hints"
 import { tr } from "../i18n"
 import { Action } from "../keys"
 import * as look from "./look"
@@ -12,7 +13,7 @@ import { wordsSkeleton } from "./empty"
 import { metaLine, length, day } from "./meta"
 import { strip, step } from "./strip"
 import { posterKind } from "./cards"
-import { nextOf, titleMenu, toggleLibrary, Next } from "./titlemenu"
+import { nextOf, playNext, titleMenu, toggleLibrary, Next } from "./titlemenu"
 import { App, PlayReq, Screen, MenuEntry } from "./app"
 import * as tmdb from "../data/tmdb"
 import * as progress from "../data/progress"
@@ -318,6 +319,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
             seasonsEl.appendChild(p)
             return p
         })
+        if (list.length > 1) append(seasonsEl, [padCap("rewind"), padCap("forward")])
         seasonsEl.style.display = ""
     }
 
@@ -442,6 +444,19 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
                 const s = list[seasonIndex() + dir]
                 if (s) loadSeason(s.number, dir < 0 ? -1 : 0)
             } else if (part === "more") step(more, dir)
+        } else if (a === "rewind" || a === "forward") {
+            const list = (details && details.seasons) || []
+            seasonAt = Math.max(0, Math.min(list.length - 1, seasonIndex() + (a === "rewind" ? -1 : 1)))
+            if (!list[seasonAt] || list[seasonAt].number === seasonNo) return true
+            loadSeason(list[seasonAt].number, 0)
+        } else if (a === "pageup" || a === "pagedown") {
+            if (part === "episodes") step(episodes, a === "pageup" ? -4 : 4, true)
+            else if (part === "more") step(more, a === "pageup" ? -5 : 5, true)
+        } else if (a === "playpause" || a === "play") {
+            const e = part === "episodes" ? episodes.current() : null
+            const it = part === "more" ? more.current() : null
+            if (e) app.play(episodeReq(e)); else if (it) playNext(app, it); else if (shownActs[0]) shownActs[0].run()
+            return true
         } else if (a === "menu") {
             if (part === "episodes") { const e = episodes.current(); if (e) episodeOptions(e) }
             else if (part === "more") { const it = more.current(); if (it) titleMenu(app, it, more.box(), "", again) }

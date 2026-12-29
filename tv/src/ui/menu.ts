@@ -1,6 +1,7 @@
 // the options menu at a card (ok held), one of a few in the middle (qml Choices), and short notes top right (qml Toast)
 import { indexIn } from "./pointer"
 import { h, clear } from "./dom"
+import { padCap } from "./hints"
 import { tr } from "../i18n"
 import { platform } from "../platform"
 import { Action } from "../keys"
@@ -122,7 +123,7 @@ export function toast(stage: HTMLElement, text: string, ms: number, undo?: () =>
     clear(t)
     t.appendChild(h("span.ttext", { text: text }))
     if (undo) {
-        const way = h("span.undo", null, platform.os === "browser" ? null : h("span.cap", { text: "HOLD OK" }), h("span", { text: tr("Undo") }))
+        const way = h("span.undo", null, padCap("menu"), platform.os === "browser" ? null : h("span.cap.forkeys", { text: "HOLD OK" }), h("span", { text: tr("Undo") }))
         way.addEventListener("click", function (e) { e.stopPropagation(); undo() })
         t.appendChild(way)
     }

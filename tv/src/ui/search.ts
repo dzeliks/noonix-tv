@@ -9,7 +9,7 @@ import { emptyEl } from "./empty"
 import { keyboard, keyboardHeight } from "./keyboard"
 import { strip, step, Strip, StripKind } from "./strip"
 import { posterKind } from "./cards"
-import { titleMenu } from "./titlemenu"
+import { titleMenu, playNext } from "./titlemenu"
 import { App, Page } from "./app"
 import * as tmdb from "../data/tmdb"
 
@@ -196,6 +196,7 @@ export function searchPage(app: App): Page {
             else if (a === "up") return false
             else if (a === "down" && rowAt === 0 && rows[1].items.length) rowAt = 1
             else if (a === "ok") { const it = r.current(); if (it) app.open(it); return true }
+            else if (a === "playpause" || a === "play") { const it = r.current(); if (it) playNext(app, it); return true }
             else if (a === "menu") { const it = r.current(); if (it) titleMenu(app, it, r.box(), "", redraw); return true }
             // back to typing
             else if (a === "back") zone = "keys"

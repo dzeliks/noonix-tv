@@ -201,8 +201,9 @@ export function slide<T>(s: Strip<T>, n: number): void {
 }
 
 /** a step left or right; false at the ends */
-export function step<T>(s: Strip<T>, dir: number): boolean {
-    const n = s.at + dir
+export function step<T>(s: Strip<T>, dir: number, far?: boolean): boolean {
+    // a jump stops at the end instead
+    const n = far ? Math.max(0, Math.min(s.items.length - 1, s.at + dir)) : s.at + dir
     if (n < 0 || n >= s.items.length) return false
     s.at = n
     return true

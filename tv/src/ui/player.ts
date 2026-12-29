@@ -3,6 +3,7 @@
 import { indexIn } from "./pointer"
 import * as pointer from "./pointer"
 import { h, clear } from "./dom"
+import { padCap, source } from "./hints"
 import { textShade, CLOCK_SHADE } from "./textshade"
 import { tr, trn } from "../i18n"
 import { Action } from "../keys"
@@ -134,7 +135,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     const nextTitle = h("div.ntitle")
     const nextCount = h("div.ncount")
     const nextCard = h("div.nextcard", null, h("div.nlabel", { text: tr("Up Next") }), nextTitle, nextCount,
-        h("div.nhint", { text: tr("OK to play now, Back to stay") }))
+        h("div.nhint", null, h("span.forkeys", { text: tr("OK to play now, Back to stay") }),
+            h("span.forpad", null, padCap("ok"), h("span", { text: tr("Play now") }), padCap("back"), h("span", { text: tr("Stay") }))))
     // while it loads: a way back in the controls' place, and once it's slow what might help (qml Finder)
     const loadBack = h("div.oback.loadback", null, icon("chevronleft", 34))
     const slowTitle = h("div.slowtitle", { text: tr("Your connection might be the issue") })
@@ -819,6 +821,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         else if (a === "pause") { if (!video.paused()) toggle() }
         else if (a === "rewind") seek(-1, 30)
         else if (a === "forward") seek(1, 30)
+        // the channel keys go up into the video, a controller's left trigger back
+        else if (a === "pageup" || a === "pagedown") seek((a === "pageup") === (source() === "pad") ? -1 : 1, 30)
         else if (a === "next") upNextNow()
         else if (a === "stop") app.pop()
         else if (a === "menu") options()

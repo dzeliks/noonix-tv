@@ -100,6 +100,16 @@ export function homeScreen(app: App): Shell {
         }), true)
     }
 
+    /** the tab beside it, the focus where it was: up in the bar or in the page */
+    function turnTab(d: number): void {
+        const n = Math.max(0, Math.min(nav.tabs.length - 1, tab + d))
+        if (n === tab && !onFace) return
+        if (!inNav) page().leave()
+        tab = n
+        onFace = false
+        if (inNav) { draw(); open(nav.tabs[tab]) } else enter()
+    }
+
     function navAction(a: Action): boolean {
         if (a === "left") {
             if (tab > 0) tab--
@@ -134,6 +144,7 @@ export function homeScreen(app: App): Shell {
             enter()
         },
         action(a: Action): boolean {
+            if (a === "rewind" || a === "forward") { turnTab(a === "rewind" ? -1 : 1); return true }
             if (inNav) return navAction(a)
             if (page().action(a)) return true
             if (a !== "up" && a !== "back") return false

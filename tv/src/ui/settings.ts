@@ -5,6 +5,8 @@ import { themes } from "../data/themes"
 import { indexIn } from "./pointer"
 import { h } from "./dom"
 import { icon } from "./icons"
+import { pad } from "./hints"
+import { buttonOf, wordOf, Family } from "../pads"
 import { tr, trn, language } from "../i18n"
 import { Action } from "../keys"
 import { platform } from "../platform"
@@ -248,12 +250,31 @@ function sections(app: App, again: () => void): Section[] {
     }
 
     function controlRows(): Row[] {
-        if (platform.os === "browser") return [
+        const f = pad()
+        return f ? padRows(f).concat(keyRows()) : keyRows()
+    }
+
+    function padRows(f: Family): Row[] {
+        const b = function (...a: Action[]): string { return a.map(function (x) { return wordOf(f, buttonOf(f, x)) }).join("  ·  ") }
+        return [
+            header(tr("Controller")),
+            note(tr("Moving around"), tr("The d-pad or the left stick"), "← ↑ ↓ →"),
+            note(tr("Select"), "", b("ok")), note(tr("Back"), "", b("back")),
+            note(tr("Options"), tr("On a title, an episode or a source"), b("menu")),
+            note(tr("Play / Pause"), tr("On a title it starts playing"), b("playpause")),
+            note(tr("Previous or next tab, or season"), tr("While playing: back or forward 30 seconds"), b("rewind", "forward")),
+            note(tr("Jump through a list"), "", b("pageup", "pagedown")),
+            note(tr("While typing"), tr("Backspace and space"), b("playpause", "menu")),
+        ]
+    }
+
+    function keyRows(): Row[] {
+        if (platform.os === "browser") return (pad() ? [header(tr("Keyboard"))] : []).concat([
             note(tr("Moving around"), tr("The arrow keys"), "← ↑ ↓ →"),
             note(tr("Select"), "", "Enter"), note(tr("Options"), tr("On a title, an episode or a source"), "M"), note(tr("Back"), "", "Esc"),
             note(tr("Play / Pause"), "", tr("Space")),
             note(tr("Mouse"), tr("Click to select, right click for options, the wheel scrolls")),
-        ]
+        ])
         return [
             header(tr("Remote")),
             note(tr("Moving around"), "", "← ↑ ↓ →"),
@@ -423,6 +444,7 @@ export function settingsPage(app: App): Page {
             else if (a === "right") view.slide(1)
             else if (a === "ok") view.ok()
             else if (a === "menu") view.menu()
+            else if (a === "pageup" || a === "pagedown") view.jump(a === "pageup" ? -1 : 1)
             else if (a === "back") zone = "menu"
             draw()
             return true
