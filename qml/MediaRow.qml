@@ -166,6 +166,33 @@ FocusScope {
     // a new list that isn't the old one changed (a new search): from its first title
     function fromStart() { keepKey = ""; keepIndex = 0 }
     function remember() { if (!restoring && items.length) { keepIndex = list.currentIndex; keepKey = keyOf(items[list.currentIndex]) } }
+    // wide tiles under a finger: the first tap picks one (a ring, the page shows it), the next one is ok
+    property bool picks: false
+    property string pickedKey: ""
+    signal pick(var item, string key)
+    signal unpick()
+    readonly property bool asks: picks && Theme.touch && look !== "poster"
+    function tapped(it) {
+        if (pickedKey === keyOf(it) || (undoable && win.removalOf(it))) { Desktop.haptic("soft"); activate(); return }
+        Desktop.haptic("select")
+        pick(it, keyOf(it))
+        // half out at an edge: it comes in whole
+        var c = list.currentItem
+        if (!c) return
+        var x = c.x - list.contentX, to = list.contentX
+        if (x < side) to -= side - x
+        else if (x + c.width > width - sideR) to += x + c.width - (width - sideR)
+        intoView.to = Math.max(list.originX - list.leftMargin, Math.min(to, list.originX + list.contentWidth + list.rightMargin - list.width))
+        if (Math.abs(intoView.to - list.contentX) > 1) intoView.restart()
+    }
+    NumberAnimation { id: intoView; target: list; property: "contentX"; duration: 260; easing.type: Easing.OutCubic }
+    // swiped out of sight: it isn't picked any more
+    onMovingChanged: {
+        if (moving) { intoView.stop(); return }
+        if (!pickedKey) return
+        var c = list.currentItem
+        if (!c || c.x + c.width / 2 < list.contentX || c.x + c.width / 2 > list.contentX + width) unpick()
+    }
     signal activated(var item)
     function activate() {
         if (!row.current) return
@@ -285,6 +312,9 @@ FocusScope {
             up: row.up
             away: row.flown !== null && row.flown[row.keyOf(media)] !== undefined
             undoable: row.undoable
+            tellsTap: row.asks
+            onTapped: row.tapped(media)
+            outlined: row.asks && row.pickedKey !== "" && row.pickedKey === row.keyOf(media)
             ListView.onReused: leaveT = 0
             focused: ListView.isCurrentItem && (list.activeFocus || row.menuItem === media)
             z: focused ? 1 : 0

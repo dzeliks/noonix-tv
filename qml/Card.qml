@@ -12,6 +12,8 @@ Item {
     property bool outlined: false
     // phones' episodes: a tap or a hold is told to the page (tapped, held), nothing takes the focus
     property bool ownTap: false
+    // a tap takes the focus and is told to the row (tapped), ok isn't pressed
+    property bool tellsTap: false
     signal tapped()
     signal held()
     // a poster with its name under it (upright: no hero says it)
@@ -202,7 +204,7 @@ Item {
     Pointer {
         id: point
         menuOnHold: true
-        okKey: !card.ownTap
+        okKey: !card.ownTap && !card.tellsTap
         takesFocus: !card.ownTap
         holdMenuKey: !card.ownTap
         onTapped: card.tapped()

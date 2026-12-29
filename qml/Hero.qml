@@ -8,6 +8,8 @@ Item {
     property var details: null
     property var known: ({})              // details home fetched ahead of the focus
     property int knownVersion: 0
+    // nobody is choosing: one title goes over into the next slowly
+    property bool slow: false
     readonly property real u: Theme.u
     // grid units between the top bar (with air under it) and the info's bottom: a short screen
     // gets a smaller logo and fewer lines of story instead of text running into the bar
@@ -47,10 +49,10 @@ Item {
     property real textOpacity: 1
     SequentialAnimation {
         id: swap
-        NumberAnimation { target: hero; property: "textOpacity"; to: 0; duration: 120; easing.type: Easing.InQuad }
-        PauseAnimation { duration: 60 }
+        NumberAnimation { target: hero; property: "textOpacity"; to: 0; duration: hero.slow ? 420 : 120; easing.type: Easing.InQuad }
+        PauseAnimation { duration: hero.slow ? 160 : 60 }
         ScriptAction { script: hero.swapIn() }
-        NumberAnimation { target: hero; property: "textOpacity"; to: 1; duration: 260; easing.type: Easing.OutCubic }
+        NumberAnimation { target: hero; property: "textOpacity"; to: 1; duration: hero.slow ? 620 : 260; easing.type: Easing.OutCubic }
     }
     readonly property bool curEpisode: cur && cur.kind === "episode"
     Timer {
@@ -97,7 +99,7 @@ Item {
             asynchronous: true
             sourceSize.width: Math.round(hero.width * Theme.dpr * Theme.backdropScale)
             opacity: front ? 1 : 0
-            Behavior on opacity { enabled: !hero.snap; NumberAnimation { duration: 520; easing.type: Easing.InOutQuad } }
+            Behavior on opacity { enabled: !hero.snap; NumberAnimation { duration: hero.slow ? 1100 : 520; easing.type: Easing.InOutQuad } }
             onStatusChanged: if (status === Image.Ready && !front && source == hero.wanted) hero.show(index)
             Component.onCompleted: index === 0 ? hero.b0 = layer : hero.b1 = layer
         }

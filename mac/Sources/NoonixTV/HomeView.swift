@@ -30,7 +30,22 @@ struct RailsPage: View {
         ZStack(alignment: .topLeading) {
             ScrollShift(scroll: rails.scroll, base: 0, slides: false) {
                 VStack(spacing: 0) {
-                    Hero(item: current, u: u, size: size, band: max(size.height * 0.475, rowsH))
+                    Hero(item: rails.hero, slow: rails.roaming, u: u, size: size, band: max(size.height * 0.475, rowsH))
+                        // the big picture opens its title (or plays on), between the bar and the rows
+                        .overlay(alignment: .bottom) {
+                            let top = Theme.top(app.short ? 135 : 165, u)
+                            Color.clear.contentShape(.rect)
+                                .frame(height: max(0, rowsTop - top))
+                                .padding(.leading, Theme.margin(u))
+                                .onTapGesture { openHero() }
+                                .padding(.bottom, rowsH)
+                                .allowsHitTesting(PointerMode.shared.on)
+                        }
+                        .overlay(alignment: .bottomTrailing) {
+                            RoamLine(rails: rails, u: u)
+                                .padding(.trailing, Theme.rightMargin(u))
+                                .padding(.bottom, rowsH + (app.short ? 4 : 14) * u)
+                        }
                     // scrolled up, the hero's purple foot eases into the page under it instead of ending on a line
                     LinearGradient(stops: [.init(color: Dusk.deep, location: 0), .init(color: Dusk.deep.opacity(0.55), location: 0.35),
                                            .init(color: Dusk.deep.opacity(0), location: 1)],
@@ -46,6 +61,10 @@ struct RailsPage: View {
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
                 let y = rowsTop + heights.prefix(i).reduce(0, +)
                 MediaRowView(model: row, active: pageActive && i == cur, u: u, width: size.width,
+                             pick: { idx in
+                                 rails.picked = idx.flatMap { row.items.indices.contains($0) ? Rails.Pick(row: row.id, item: row.items[$0].id) : nil }
+                             },
+                             pickedId: rails.picked.flatMap { $0.row == row.id ? $0.item : nil },
                              point: { idx in
                                  // a row behind the hero or fading out under the bar doesn't take the pointer
                                  let wheelY = rails.scroll.y
@@ -82,6 +101,7 @@ struct RailsPage: View {
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .clipped()
+        .background { Roamer(rails: rails) }
         .animation(Theme.slide, value: top)
         .onChange(of: rails.current) { old, new in
             held = Input.pointerHolds ? min(held ?? old, new) : nil
@@ -92,6 +112,7 @@ struct RailsPage: View {
         .onChange(of: current?.id) { aheadOfFocus() }
         // back online: the rows that didn't come
         .onChange(of: Net.shared.online) { _, on in
+            if on { Task { await rails.loadMix() } }
             if on { for r in rails.rows where !r.loaded { Task { await r.load(); rails.keepFocus() } } }
         }
         .onAppear { aheadOfFocus() }
@@ -108,6 +129,12 @@ struct RailsPage: View {
         .onChange(of: keyed, initial: true) { _, k in rails.scroll.start = k }
     }
 
+    private func openHero() {
+        guard !PageScroll.caught, (rails.scroll.y ?? 0) < 4, let it = rails.hero else { return }
+        Haptics.soft()
+        if let s = rails.started(it) { app.playOn(s) } else { app.open(it) }
+    }
+
     /// details of the next 3 cards each way and of the rows around, so the hero is instant
     private func aheadOfFocus() {
         let shown = rails.shown
@@ -121,6 +148,91 @@ struct RailsPage: View {
                 if shown.indices.contains(r) { app.prefetch(shown[r].current) }
             }
         }
+    }
+}
+
+/// runs the hero while nothing is selected (qml Home's roam): its own view, so what it watches (the mouse
+/// on and off the cards) doesn't lay the page out again
+private struct Roamer: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
+    let rails: Rails
+    private static let secs = 11.0
+    @State private var before = false
+
+    var body: some View {
+        let here = app.page == rails.page && app.detailStack.isEmpty
+        let idle = here && PointerMode.shared.on && app.menu == nil && (Theme.touch ? rails.picked == nil : !PointerMode.shared.onCard)
+        let runs = idle && rails.roaming && rails.mix.count > 1 && app.pageOnTop && phase == .active
+        Color.clear
+            .task(id: [here, idle]) {
+                guard idle else { if here { rails.roaming = false }; return }
+                if !rails.roaming {
+                    // from one card to the next is no pause
+                    if !Theme.touch { try? await Task.sleep(for: .milliseconds(1200)) }
+                    if Task.isCancelled { return }
+                    if before { rails.go(rails.mixAt + 1) }
+                    rails.roaming = true
+                }
+                before = true
+            }
+            .task(id: runs) { if runs { await run() } }
+            // a pick ends by itself, with the page moving on, or with a key
+            .task(id: rails.picked) {
+                guard rails.picked != nil else { return }
+                try? await Task.sleep(for: .seconds(30))
+                if !Task.isCancelled { rails.picked = nil }
+            }
+            .onChange(of: rails.scroll.free) { _, free in if free { rails.picked = nil } }
+            .onChange(of: here) { _, on in if !on { rails.picked = nil } }
+            .onChange(of: PointerMode.shared.on) { _, on in if !on { rails.picked = nil } }
+    }
+
+    /// the clock behind the line. it steps: an animation would keep the screen at its full rate for as long
+    /// as nobody touches anything
+    private func run() async {
+        var last = Date(), waited = 0.0, asked: String?
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+            if Task.isCancelled { return }
+            let d = min(0.25, Date().timeIntervalSince(last))
+            last = Date()
+            // the page is scrolled on: the hero is out of sight
+            if (rails.scroll.y ?? 0) > 4 { continue }
+            // the next one whole before its turn, at the hero's own sizes
+            let next = rails.mixNext, key = AppModel.key(next)
+            if let next, let key, asked != key {
+                app.prefetch(next)
+                if let got = app.heroCache[key] {
+                    asked = key
+                    let urls = [(got.item.backdrop ?? next.backdrop, 1920), (got.item.logo, 1200)]
+                    Task {
+                        for (s, px) in urls { if let s, let u = URL(string: s) { _ = await ImageStore.shared.load(u, px: px) } }
+                        rails.clock.ready = key
+                    }
+                }
+            }
+            if rails.clock.t < 1 { rails.clock.t = min(1, rails.clock.t + d / Self.secs); continue }
+            // not all here yet: a slow line gets a few seconds more
+            waited += d
+            if rails.clock.ready == key || waited > 5 { waited = 0; rails.go(rails.mixAt + 1) }
+        }
+    }
+}
+
+/// when the next one comes
+private struct RoamLine: View {
+    let rails: Rails
+    let u: CGFloat
+
+    var body: some View {
+        let w = 132 * u, h = max(3, 5 * u)
+        Capsule().fill(.white.opacity(0.24))
+            .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(h, w * rails.clock.t)) }
+            .frame(width: w, height: h)
+            .opacity(rails.roaming && rails.mix.count > 1 ? 1 : 0)
+            .animation(.easeOut(duration: 0.26), value: rails.roaming)
+            .allowsHitTesting(false)
     }
 }
 
@@ -155,6 +267,8 @@ private struct ScrollFade: View {
 struct Hero: View {
     @Environment(AppModel.self) private var app
     let item: Item?
+    /// nobody is choosing: one title goes over into the next slowly
+    var slow = false
     let u: CGFloat
     let size: CGSize
     /// the rows' share of the page (home makes it larger on a short screen)
@@ -182,7 +296,7 @@ struct Hero: View {
         // screen (iphone duo's outer one, its island at a side) so they never run into each other
         let col = min(size.width * 0.42, (size.width - margin - Theme.rightMargin(u) - 40 * u) / 2)
         ZStack(alignment: .bottomLeading) {
-            Backdrop(url: wanted)
+            Backdrop(url: wanted, fade: slow ? 1.1 : 0.52)
                 .frame(width: size.width, height: size.height)
 
             // legibility: dark from the left and towards the rows
@@ -303,11 +417,11 @@ struct Hero: View {
         if item.id == cur?.id { return }
         swap?.cancel()
         swap = Task {
-            withAnimation(.easeIn(duration: 0.12)) { textOpacity = 0 }
-            try? await Task.sleep(for: .milliseconds(180))
+            withAnimation(.easeIn(duration: slow ? 0.42 : 0.12)) { textOpacity = 0 }
+            try? await Task.sleep(for: .milliseconds(slow ? 580 : 180))
             if Task.isCancelled { return }
             cur = item
-            withAnimation(.easeOut(duration: 0.26)) { textOpacity = 1 }
+            withAnimation(.easeOut(duration: slow ? 0.62 : 0.26)) { textOpacity = 1 }
         }
         // details after the focus rests a moment
         let it = item
@@ -321,6 +435,7 @@ struct Hero: View {
 /// two layers take turns so a new backdrop fades over the old one (520 ms)
 struct Backdrop: View {
     let url: String?
+    var fade = 0.52
     @State private var shown: NSImage?
     /// the one before, whole under the new one while it fades in (qml's two layers): no dip to black
     @State private var under: NSImage?
@@ -349,7 +464,7 @@ struct Backdrop: View {
             let snap = Date().timeIntervalSince(last) < 0.52
             last = Date()
             withTransaction(Transaction(animation: nil)) { under = shown }
-            withAnimation(snap ? nil : .easeInOut(duration: 0.52)) { shown = img }
+            withAnimation(snap ? nil : .easeInOut(duration: fade)) { shown = img }
         }
     }
 }

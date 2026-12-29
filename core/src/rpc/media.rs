@@ -42,6 +42,7 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
             let page = args.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
             home::row(current_profile().await.unwrap_or(0), arg_str(args, "id")?, page).await
         }
+        "home.mix" => home::mix(args.get("page").and_then(Value::as_str).unwrap_or("home")).await,
         "home.dismiss" => {
             let Dismiss { item, undo } = parse(args)?;
             home::dismiss(request_profile(args).await?, &item, undo).await?;

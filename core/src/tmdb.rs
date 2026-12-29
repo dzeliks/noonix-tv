@@ -152,6 +152,7 @@ pub fn item(kind: &str, v: &Value) -> Value {
         "poster": img(v.get("poster_path").and_then(Value::as_str), "w500"),
         "backdrop": img(v.get("backdrop_path").and_then(Value::as_str), "w1280"),
         "rating": v.get("vote_average").and_then(Value::as_f64).map(|r| (r * 10.0).round() / 10.0),
+        "votes": v.get("vote_count"),
         "genres": genres,
         "originalLanguage": v.get("original_language"),
     })

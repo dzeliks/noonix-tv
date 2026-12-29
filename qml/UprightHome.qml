@@ -1,6 +1,6 @@
 import QtQuick
 
-// home, movies and shows on a phone held upright: the first title as a tall card, then the rows sideways.
+// home, movies and shows on a phone held upright: ten popular titles as tall cards side by side, then the rows.
 // the lists, their paging and the titles' details are Home's
 Item {
     id: uh
@@ -30,10 +30,13 @@ Item {
     function dropList() { opened.active = false; listed = null }
     // another tab: the page comes back as it was
     Connections { target: win; function onPageChanged() { uh.dropList() } }
+    // without them (offline): the first row's first title
     readonly property var leadRow: host.shown.length ? host.shown[0] : null
     readonly property var lead: (host.version, leadRow && host.cache[leadRow.id] ? host.cache[leadRow.id][0] || null : null)
-    onLeadChanged: if (lead) host.prefetch(lead)
-    Component.onCompleted: if (lead) host.prefetch(lead)
+    readonly property var leads: host.mix.length ? host.mix.slice(0, 10) : host.mixKnown && lead ? [lead] : []
+    onLeadsChanged: ahead(0)
+    Component.onCompleted: ahead(0)
+    function ahead(i) { for (var k = i - 1; k <= i + 2; ++k) if (leads[k]) host.prefetch(leads[k]) }
     function rowOf(id) {
         for (var i = 0; i < host.shown.length; ++i) if (host.shown[i].id === id) return list.itemAtIndex(i)
         return null
@@ -68,19 +71,66 @@ Item {
         highlightFollowsCurrentItem: false
         header: Item {
             width: list.width
-            height: Theme.headH + 8 * uh.pt + hero.height + 26 * uh.pt
-            UprightHero {
+            height: Theme.headH + 8 * uh.pt + hero.height + (uh.leads.length > 1 ? 34 : 26) * uh.pt
+            ListView {
                 id: hero
-                x: 20 * uh.pt
+                readonly property real side: 20 * uh.pt
+                readonly property real cardW: width - 2 * side
                 y: Theme.headH + 8 * uh.pt
-                width: parent.width - 2 * x
-                height: Math.min(uh.height * 0.5, width * 1.25)
-                item: uh.lead
-                rowId: uh.leadRow ? uh.leadRow.id : ""
-                details: (uh.host.detailsVersion, uh.host.details[uh.host.keyOf(uh.lead)] || null)
-                onOpen: uh.host.open(uh.lead)
-                onPlay: uh.host.play(uh.lead)
-                onMenu: function (at) { uh.host.menu(uh.lead, rowId, at) }
+                width: parent.width
+                height: Math.min(uh.height * 0.5, cardW * 1.25)
+                orientation: ListView.Horizontal
+                spacing: 12 * uh.pt
+                cacheBuffer: cardW
+                keyNavigationEnabled: false
+                interactive: count > 1
+                // one card a swipe, the middle one is the current one
+                snapMode: ListView.SnapOneItem
+                highlightRangeMode: ListView.StrictlyEnforceRange
+                preferredHighlightBegin: side
+                preferredHighlightEnd: side + cardW
+                highlightMoveDuration: 0
+                boundsBehavior: Flickable.DragOverBounds
+                model: Math.max(1, uh.leads.length)
+                onCurrentIndexChanged: { uh.ahead(currentIndex); if (uh.host.up && uh.host.mix.length) uh.host.goMix(currentIndex) }
+                delegate: UprightHero {
+                    required property int index
+                    readonly property var title: uh.leads[index] || null
+                    width: hero.cardW; height: hero.height
+                    front: index === hero.currentIndex
+                    // watched before: that episode, or the film where it stopped
+                    item: (uh.host.version, title ? uh.host.started(title) || title : null)
+                    rowId: (uh.host.version, title ? uh.host.startedRow(title) : "")
+                    details: (uh.host.detailsVersion, uh.host.details[uh.host.keyOf(title)] || null)
+                    onOpen: uh.host.open(item)
+                    onPlay: uh.host.play(item)
+                    onMenu: function (at) { uh.host.menu(item, rowId, at) }
+                }
+                // the phone turned back: the title the other layout was at, if it's one of these
+                Connections {
+                    target: uh.host
+                    function onUpChanged() {
+                        if (!uh.host.up || !uh.host.mix.length) return
+                        if (uh.host.mixAt < hero.count) hero.positionViewAtIndex(uh.host.mixAt, ListView.SnapPosition)
+                        else uh.host.goMix(hero.currentIndex)
+                    }
+                }
+            }
+            Row {
+                anchors { horizontalCenter: parent.horizontalCenter; top: hero.bottom; topMargin: 11 * uh.pt }
+                spacing: 6 * uh.pt
+                visible: uh.leads.length > 1
+                Repeater {
+                    model: uh.leads.length
+                    Rectangle {
+                        required property int index
+                        readonly property bool on: index === hero.currentIndex
+                        width: (on ? 18 : 6) * uh.pt; height: 6 * uh.pt; radius: height / 2
+                        color: Qt.rgba(1, 1, 1, on ? 0.95 : 0.28)
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        Behavior on color { ColorAnimation { duration: 220 } }
+                    }
+                }
             }
         }
         footer: Item { width: 1; height: Theme.barH + 16 * uh.pt }

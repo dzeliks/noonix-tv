@@ -1,16 +1,19 @@
 import QtQuick
 import QtQuick.Effects
 
-// the first title of a page, upright: its backdrop as a tall card with the logo, one line about it and
-// play (or details)
+// one of the page's big titles, upright: its backdrop as a tall card with the logo, one line about it and
+// play (watched before) or details. a tap on it does the same
 Item {
     id: hero
     property var item: null
     property var details: null
+    // up next or continue watching has it: it plays on
     property string rowId: ""
+    // the one in the middle: the piece that moves as the phone turns
+    property bool front: true
     readonly property real pt: Theme.pt
     readonly property bool episode: !!item && item.kind === "episode"
-    readonly property bool next: rowId === "upnext"
+    readonly property bool next: ["upnext", "continue", "continue-movie"].indexOf(rowId) >= 0
     signal open()
     signal play()
     signal menu(rect at)
@@ -18,7 +21,7 @@ Item {
     Item {
         id: art
         anchors.fill: parent
-        TurnMark { key: "hero" }
+        TurnMark { key: hero.front ? "hero" : "" }
         Art {
             anchors.fill: parent
             radius: 28 * hero.pt
@@ -39,7 +42,8 @@ Item {
     }
     Pointer {
         okKey: false; takesFocus: false; menuOnHold: true; holdMenuKey: false
-        onTapped: if (hero.item) hero.open()
+        tick: "soft"
+        onTapped: if (hero.item) { if (hero.next) hero.play(); else hero.open() }
         onHeld: {
             if (!hero.item) return
             var p = hero.mapToItem(null, 0, 0)
@@ -53,7 +57,7 @@ Item {
         Logo {
             width: parent.width * 0.74; height: 84 * hero.pt
             align: Qt.AlignLeft
-            TurnMark { key: "herologo" }
+            TurnMark { key: hero.front ? "herologo" : "" }
             bottomAligned: true
             source: hero.details && hero.details.logo ? hero.details.logo : ""
             loading: !hero.details

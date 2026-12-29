@@ -56,19 +56,64 @@ struct UprightShell: View {
     }
 }
 
-/// home, movies, shows upright: the first title as a tall card, then the rows sideways
+/// home, movies, shows upright: ten popular titles as tall cards side by side, then the rows sideways
 struct UprightRails: View {
     @Environment(AppModel.self) private var app
     let rails: Rails
+    /// the card in the middle
+    @State private var at: String?
+
+    /// one card a swipe, a dot for each under them
+    private func big(_ W: CGFloat) -> some View {
+        let w = W - 2 * Upright.margin, h = min(app.size.height * 0.5, w * 1.25)
+        let leads = rails.leads, now = leads.firstIndex { $0.id == at } ?? 0
+        return VStack(spacing: 11) {
+            if leads.isEmpty {
+                UprightHero(item: nil, width: w, height: h)
+            } else {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(Array(leads.enumerated()), id: \.element.id) { i, it in
+                            let on = rails.started(it)
+                            UprightHero(item: on ?? it, plays: on != nil, front: i == now, width: w, height: h)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .contentMargins(.horizontal, Upright.margin, for: .scrollContent)
+                .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+                .scrollPosition(id: $at)
+                .scrollIndicators(.hidden)
+                .frame(width: W, height: h)
+            }
+            if leads.count > 1 {
+                HStack(spacing: 6) {
+                    ForEach(leads.indices, id: \.self) { i in
+                        Capsule().fill(.white.opacity(i == now ? 0.95 : 0.28)).frame(width: i == now ? 18 : 6, height: 6)
+                    }
+                }
+                .animation(.easeOut(duration: 0.22), value: now)
+                .accessibilityHidden(true)
+            }
+        }
+        .frame(width: W)
+        // the title the other layout was at, if it's one of these
+        .onChange(of: rails.mix.isEmpty, initial: true) { _, none in
+            if !none, at == nil { at = rails.leads[rails.mixAt < rails.leads.count ? rails.mixAt : 0].id }
+        }
+        .onChange(of: at) { _, id in
+            guard !rails.mix.isEmpty, let i = rails.leads.firstIndex(where: { $0.id == id }) else { return }
+            if rails.mixAt != i { rails.go(i) }
+            for k in i - 1...i + 2 where rails.leads.indices.contains(k) { app.prefetch(rails.leads[k]) }
+        }
+    }
 
     var body: some View {
         let W = app.size.width
         let shown = rails.shown
-        let lead = shown.first?.items.first
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 26) {
-                UprightHero(item: lead, row: shown.first, width: W - 2 * Upright.margin, height: min(app.size.height * 0.5, (W - 2 * Upright.margin) * 1.25))
-                    .padding(.horizontal, Upright.margin)
+                big(W)
                 ForEach(shown) { row in
                     UprightRow(row: row, width: W)
                 }
@@ -78,16 +123,24 @@ struct UprightRails: View {
         }
         .scrollIndicators(.hidden)
         .task { await rails.load() }
+        .onChange(of: Net.shared.online) { _, on in if on { Task { await rails.loadMix() } } }
     }
 }
 
-/// the lead title: its backdrop, logo, one meta line, play (or open) and details
+/// a big title: its backdrop, logo, one meta line, play (watched before) or details. a tap on it does the same
 struct UprightHero: View {
     @Environment(AppModel.self) private var app
     let item: Item?
-    let row: RowModel?
+    var plays = false
+    /// the one in the middle: the piece that moves as the phone turns
+    var front = true
     let width: CGFloat
     let height: CGFloat
+
+    private func go() {
+        guard let item else { return }
+        if plays { app.playOn(item) } else { app.open(item) }
+    }
 
     var body: some View {
         let details = AppModel.key(item).flatMap { app.heroCache[$0] }
@@ -101,21 +154,21 @@ struct UprightHero: View {
                 VStack(alignment: .leading, spacing: 10) {
                     LogoBox(url: details?.item.logo, title: (episode ? item.showTitle : item.title) ?? "", titleSize: 30, leading: true, bottom: true)
                         .frame(width: width * 0.7, height: 84, alignment: .bottomLeading)
-                        .turnMark("herologo")
+                        .turnMark(front ? "herologo" : "herologo:" + item.id)
                     if episode, let code = item.episodeCode {
                         Text(code + (item.episodeTitle.map { "  " + $0 } ?? ""))
                             .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
                     }
                     MetaLine(item: item, details: details, u: 0.5, maxWidth: width - 40)
                     HStack(spacing: 10) {
-                        Button { if let row { app.activate(row, item) } else { app.open(item) } } label: {
-                            Label(row?.id == "upnext" ? L("Play") : L("Details"), systemImage: row?.id == "upnext" ? "play.fill" : "info.circle")
+                        Button { go() } label: {
+                            Label(plays ? L("Play") : L("Details"), systemImage: plays ? "play.fill" : "info.circle")
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Theme.focusFg)
                                 .frame(maxWidth: .infinity).frame(height: 46)
                                 .background(Capsule().fill(.white))
                         }
-                        if row?.id == "upnext" {
+                        if plays {
                             Button { app.open(item) } label: {
                                 Image(systemName: "info.circle").font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.fg)
                                     .frame(width: 46, height: 46)
@@ -131,7 +184,7 @@ struct UprightHero: View {
         .frame(width: width, height: height)
         .clipShape(.rect(cornerRadius: 28, style: .continuous))
         .contentShape(.rect(cornerRadius: 28))
-        .onTapGesture { if let item { app.open(item) } }
+        .onTapGesture { if item != nil { Haptics.soft(); go() } }
         .task(id: item?.id) { app.prefetch(item) }
     }
 }

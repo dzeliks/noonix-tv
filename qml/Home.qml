@@ -18,6 +18,90 @@ FocusScope {
     function settle() { shownItem = current; Qt.callLater(preloadAround) }
     onCurrentChanged: if (wheel.running) settleLater.restart(); else settle()
     Timer { id: settleLater; interval: 160; onTriggered: if (wheel.running) restart(); else home.settle() }
+    // ---- nothing selected (the mouse on no card, no tile tapped): the hero goes through popular titles by
+    // itself. a remote, a pad or a keyboard always has something selected
+    property var mix: []
+    property bool mixKnown: false
+    property int mixAt: 0
+    property var mixItem: null
+    property var picked: null            // a finger's: { row, key, item }
+    readonly property bool idle: Input.pointing && menuItem === null && (Theme.touch ? picked === null : win.pointedCard === null)
+    property bool roaming: false
+    readonly property var heroItem: roaming && !(mixKnown && !mix.length) ? mixItem : Theme.touch && picked ? picked.item : shownItem
+    onIdleChanged: if (!idle) { roamSoon.stop(); roaming = false } else if (Theme.touch) roam(); else roamSoon.restart()
+    // from one card to the next is no pause
+    Timer { id: roamSoon; interval: 1200; onTriggered: home.roam() }
+    function roam() { if (roaming) return; roaming = true; if (mixItem) goMix(mixAt + 1) }
+    function loadMix() {
+        Api.call("home.mix", { page: page }, function (ok, d) {
+            home.mixKnown = true
+            if (!ok || !d || home.mix.length) return
+            home.mix = d
+            home.goMix(0)
+        })
+    }
+    function goMix(i) {
+        if (!mix.length) return
+        mixAt = i % mix.length
+        mixItem = started(mix[mixAt]) || mix[mixAt]
+        roamT = 0; roamWait = 0
+        prefetch(mixItem)
+        prefetch(mix[(mixAt + 1) % mix.length])
+    }
+    // watched before: its place in up next or continue watching (the hero plays it on)
+    readonly property var startedRows: ["upnext", "continue", "continue-movie"]
+    function startedRow(it) {
+        var k = win.itemKey(it)
+        for (var i = 0; i < startedRows.length; ++i)
+            if ((cache[startedRows[i]] || []).some(function (x) { return win.itemKey(x) === k })) return startedRows[i]
+        return ""
+    }
+    function started(it) {
+        var r = startedRow(it), k = win.itemKey(it)
+        return r ? cache[r].filter(function (x) { return win.itemKey(x) === k })[0] : null
+    }
+    function spotOf(it) { return it ? [it.kind, it.id, it.show, it.season, it.episode].join(":") : "" }
+    // the page's big picture tapped or clicked
+    function openHero() {
+        var it = hero.cur
+        if (!it) return
+        var s = started(it)
+        if (s) play(s); else open(it)
+    }
+    // the clock behind the line in the hero's corner. it steps: an animation would draw every frame for as
+    // long as nobody touches anything
+    readonly property int roamMs: 11000
+    property real roamT: 0
+    property int roamWait: 0
+    property double roamAt: 0
+    readonly property bool roamRuns: roaming && mix.length > 1 && visible && !up && !scrolled && win.pageClear && Qt.application.state === Qt.ApplicationActive
+    onRoamRunsChanged: roamAt = Date.now()
+    Timer {
+        interval: 50; repeat: true; running: home.roamRuns
+        onTriggered: {
+            var now = Date.now(), d = Math.min(250, now - home.roamAt)
+            home.roamAt = now
+            if (home.roamT < 1) { home.roamT = Math.min(1, home.roamT + d / home.roamMs); return }
+            // the next one isn't all here yet: a slow line gets a few seconds more
+            home.roamWait += d
+            if (nextUp.ready || home.roamWait > 5000) home.goMix(home.mixAt + 1)
+        }
+    }
+    // the next one whole before its turn, at the hero's own sizes
+    Item {
+        id: nextUp
+        visible: false
+        readonly property var it: home.roaming && home.visible && !home.up && home.mix.length ? home.mix[(home.mixAt + 1) % home.mix.length] : null
+        readonly property var d: (home.detailsVersion, it ? home.details[home.keyOf(it)] || null : null)
+        function there(i) { return String(i.source) === "" || i.status === Image.Ready || i.status === Image.Error }
+        readonly property bool ready: d !== null && there(nextLogo) && there(nextBack)
+        Image { id: nextLogo; asynchronous: true; source: nextUp.d ? nextUp.d.logo || "" : ""; sourceSize.height: Math.ceil(hero.logoHeight * Theme.dpr) }
+        Image { id: nextBack; asynchronous: true; source: nextUp.d ? nextUp.d.backdrop || nextUp.it.backdrop || "" : ""; sourceSize.width: Math.round(hero.width * Theme.dpr * Theme.backdropScale) }
+    }
+    // a pick ends by itself, with the page moving on, or with its title gone
+    Timer { id: pickEnds; interval: 30000; onTriggered: home.picked = null }
+    onScrolledChanged: if (scrolled) picked = null
+    onVisibleChanged: if (!visible) picked = null
     signal open(var item)
     signal play(var item)               // up next: straight into the next episode
     signal menu(var item, string rowId, rect at)
@@ -60,6 +144,7 @@ FocusScope {
         target: Input
         function onPointingChanged() {
             if (Input.pointing) { home.free = true; return }
+            home.picked = null
             var i = home.rowInView()
             if (rows.activeFocus && !win.pointedCard) Input.holdKey()
             rows.currentIndex = i
@@ -170,6 +255,7 @@ FocusScope {
         target: Input
         function onOnlineChanged() {
             if (!Input.online) return
+            if (!home.mix.length) home.loadMix()
             for (var i = 0; i < home.specs.length; ++i) if (home.cache[home.specs[i].id] === undefined) home.loadRow(home.specs[i].id)
         }
     }
@@ -203,7 +289,7 @@ FocusScope {
             removeLocal(id, item)
         })
     }
-    Component.onCompleted: { free = Input.pointing; load() }
+    Component.onCompleted: { free = Input.pointing; roaming = idle; load(); loadMix() }
 
     // ---- ahead of the focus: details of the 3 next items in every direction (same row both ways, the
     // focused card of the 3 rows above and below), the logo and backdrop of the next one each way
@@ -248,7 +334,11 @@ FocusScope {
         ahead = out
         near = close
     }
-    onVersionChanged: Qt.callLater(preloadAround)
+    onVersionChanged: {
+        Qt.callLater(preloadAround)
+        if (mix.length) { var it = started(mix[mixAt]) || mix[mixAt]; if (spotOf(it) !== spotOf(mixItem)) mixItem = it }
+        if (picked && !(cache[picked.row] || []).some(function (x) { return spotOf(x) === picked.key })) picked = null
+    }
     // a hidden page keeps none
     readonly property var aheadDetails: {
         var v = detailsVersion, out = []
@@ -279,12 +369,32 @@ FocusScope {
     Hero {
         id: hero
         anchors.fill: parent
-        item: home.shownItem
+        item: home.heroItem
+        slow: home.roaming
         known: home.details
         knownVersion: home.detailsVersion
         band: Math.max(height * 0.475, rows.height)
         visible: home.heroY < height
         transform: Translate { y: -home.heroY }
+    }
+
+    // the big picture opens its title (or plays on), between the bar and the rows
+    Item {
+        anchors { left: parent.left; leftMargin: Theme.marginL; right: parent.right; bottom: rows.top }
+        height: Math.max(0, rows.y - (Theme.short ? 100 : 165) * home.u)
+        visible: !home.scrolled && Input.pointing && hero.cur !== null
+        Pointer { okKey: false; takesFocus: false; sinks: false; tick: "soft"; onTapped: home.openHero() }
+    }
+    // when the next one comes
+    Rectangle {
+        id: roamLine
+        anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: rows.top; bottomMargin: (Theme.short ? 4 : 14) * home.u }
+        width: 132 * home.u; height: Math.max(3, 5 * home.u); radius: height / 2
+        color: Qt.rgba(1, 1, 1, 0.24)
+        opacity: home.roaming && home.mix.length > 1 && !home.scrolled ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 260 } }
+        Rectangle { width: Math.max(height, parent.width * home.roamT); height: parent.height; radius: parent.radius; color: "white" }
     }
 
     ListView {
@@ -366,6 +476,10 @@ FocusScope {
                 opacity = above ? 0 : 1
                 if (home.cache[modelData.id] === undefined) home.loadRow(modelData.id)
             }
+            picks: true
+            pickedKey: home.picked && home.picked.row === modelData.id ? home.picked.key : ""
+            onPick: function (item, key) { home.picked = { row: modelData.id, key: key, item: item }; home.prefetch(item); pickEnds.restart() }
+            onUnpick: home.picked = null
             onActivated: function (item) { if (modelData.id === "upnext") home.play(item); else home.open(item) }
             onMenu: function (item, index, at) { home.menu(item, modelData.id, at) }
         }

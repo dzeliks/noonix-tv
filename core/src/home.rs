@@ -108,6 +108,66 @@ pub async fn row(profile: i64, id: &str, page: u32) -> Result<Value> {
     })
 }
 
+/// the big picture's own titles while nothing is picked: what's popular and trending in a new order every
+/// time. home mixes films and shows, the other two pages keep to their kind
+pub async fn mix(page: &str) -> Result<Value> {
+    let kinds: &[&str] = match page {
+        "movies" => &["movie"],
+        "shows" => &["show"],
+        _ => &["show", "movie"],
+    };
+    let lists = futures::future::join_all(kinds.iter().map(|k| async move {
+        let (t, a, b, c, d) = tokio::join!(tmdb::trending(k, 1), tmdb::popular(k, 1), tmdb::popular(k, 2), tmdb::popular(k, 3), tmdb::popular(k, 4));
+        [t, a, b, c, d]
+    }))
+    .await;
+    let mut mixed = Vec::new();
+    for l in lists {
+        // one page missing is fine, none at all is an error
+        if l.iter().all(Result::is_err) {
+            return l.into_iter().next().unwrap();
+        }
+        let mut l = worth_showing(l.into_iter().flatten().filter_map(|v| v.as_array().cloned()).flatten().collect());
+        shuffle(&mut l);
+        mixed.push(l);
+    }
+    Ok(Value::Array(take_turns(mixed)))
+}
+
+/// a title once, with a wide picture and a story, that enough people know (tmdb's popular lists hold plenty
+/// nobody has heard of); no talk shows, news or soaps
+fn worth_showing(list: Vec<Value>) -> Vec<Value> {
+    let mut seen = std::collections::HashSet::new();
+    list.into_iter()
+        .filter(|v| {
+            let text = |k: &str| v.get(k).and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+            let daily = v.get("genres").and_then(Value::as_array).is_some_and(|g| g.iter().any(|g| matches!(g.as_str(), Some("Talk" | "News" | "Soap"))));
+            let known = v.get("votes").and_then(Value::as_i64).unwrap_or(0) >= 100;
+            known && text("backdrop") && text("overview") && !daily && v.get("id").and_then(Value::as_i64).is_some_and(|id| seen.insert(id))
+        })
+        .collect()
+}
+
+fn shuffle<T>(l: &mut [T]) {
+    for i in (1..l.len()).rev() {
+        let r = getrandom::u32().unwrap_or(0) as usize;
+        l.swap(i, r % (i + 1));
+    }
+}
+
+/// one of each list after the other, what's left of the longer one at the end
+fn take_turns(lists: Vec<Vec<Value>>) -> Vec<Value> {
+    let mut its: Vec<_> = lists.into_iter().map(Vec::into_iter).collect();
+    let mut out = Vec::new();
+    loop {
+        let had = out.len();
+        out.extend(its.iter_mut().filter_map(Iterator::next));
+        if out.len() == had {
+            return out;
+        }
+    }
+}
+
 /// still, show art and runtime for an episode card
 async fn enrich_episode(mut e: Value) -> Value {
     let Some(show) = e.get("show").and_then(Value::as_i64) else { return e };
@@ -480,6 +540,19 @@ fn merge_library(mut items: Vec<Value>, history: bool) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mix_keeps_good_pictures_and_takes_turns() {
+        let v = |id: i64, back: &str, genre: &str| json!({"id": id, "backdrop": back, "overview": "x", "genres": [genre], "votes": 500});
+        let shows = worth_showing(vec![v(1, "a", "Drama"), v(1, "a", "Drama"), v(2, "", "Drama"), v(3, "a", "Talk"), v(4, "a", "Crime")]);
+        assert_eq!(shows.len(), 2);
+        let mut films = vec![v(5, "a", "War"), v(6, "a", "War"), v(7, "a", "War")];
+        shuffle(&mut films);
+        assert_eq!(films.len(), 3);
+        let ids: Vec<i64> = take_turns(vec![shows, films]).iter().map(|x| x["id"].as_i64().unwrap()).collect();
+        assert_eq!((ids[0], ids[2], ids.len()), (1, 4, 5));
+        assert!(ids[1] > 4 && ids[3] > 4 && ids[4] > 4);
+    }
 
     #[test]
     fn offline_search_matches_titles_loosely() {

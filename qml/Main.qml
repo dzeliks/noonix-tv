@@ -1668,10 +1668,10 @@ Window {
     }
 
     // the page the wheel scrolls in pixels: nothing over it, and it knows how
+    readonly property bool pageClear: !(win.videoUp || win.playing || finder.visible || sources.visible || profilePicker.visible || profileAdd.visible
+                                        || setupView.visible || exitPrompt.visible || splash.visible || Theme.shields > 0)
     function wheelPage() {
-        if (win.videoUp || win.playing || finder.visible || sources.visible || profilePicker.visible || profileAdd.visible
-                || setupView.visible || exitPrompt.visible || splash.visible || Theme.shields > 0)
-            return null
+        if (!pageClear) return null
         var l = currentPage()
         return l && l.item && l.item.wheelScroll ? l.item : null
     }

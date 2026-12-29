@@ -146,7 +146,53 @@ final class Rails {
         for r in rows where !Rails.personal.contains(r.id) { r.pages = true }
         known = true
         focusedId = rows.first?.id
+        Task { await loadMix() }
         for r in rows { Task { await r.load(); self.keepFocus() } }
+    }
+
+    // ---- nothing selected (the mouse on no card, no tile tapped): the hero goes through popular titles by
+    // itself (qml Home). a remote, a pad or a keyboard always has something selected
+    private(set) var mix: [Item] = []
+    /// home.mix answered
+    private(set) var mixKnown = false
+    private(set) var mixAt = 0
+    var roaming = false
+    /// a finger's: the row and the title's id
+    struct Pick: Equatable { var row: String; var item: String }
+    var picked: Pick?
+    let clock = RoamClock()
+
+    func loadMix() async {
+        guard mix.isEmpty else { return }
+        let got = (try? await Core.shared.call("home.mix", ["page": page.rawValue], as: [Item].self)) ?? []
+        if mix.isEmpty { mix = got }
+        mixKnown = true
+    }
+    func go(_ i: Int) {
+        guard !mix.isEmpty else { return }
+        clock.t = 0
+        mixAt = i % mix.count
+    }
+    var mixNext: Item? { mix.count > 1 ? mix[(mixAt + 1) % mix.count] : nil }
+    /// watched before: its place in up next or continue watching (it plays on)
+    func started(_ it: Item) -> Item? {
+        let k = AppModel.removalKey(it)
+        for id in ["upnext", "continue", "continue-movie"] {
+            if let hit = rows.first(where: { $0.id == id })?.items.first(where: { AppModel.removalKey($0) == k }) { return hit }
+        }
+        return nil
+    }
+    /// what the hero shows
+    var hero: Item? {
+        if roaming, !mix.isEmpty { return started(mix[mixAt]) ?? mix[mixAt] }
+        if roaming, !mixKnown { return nil }
+        if let p = picked, let it = rows.first(where: { $0.id == p.row })?.items.first(where: { $0.id == p.item }) { return it }
+        return focusedRow?.current
+    }
+    /// upright: the big cards side by side
+    var leads: [Item] {
+        if !mix.isEmpty { return Array(mix.prefix(10)) }
+        return mixKnown ? (shown.first?.items.first).map { [$0] } ?? [] : []
     }
 
     func refreshPersonal() {
@@ -182,6 +228,14 @@ final class Rails {
         }
         return active && !PointerMode.shared.onCard
     }
+}
+
+/// how far the hero's title is through its time (its own object: only the line reads it)
+@MainActor @Observable
+final class RoamClock {
+    var t = 0.0
+    /// the title whose pictures are here
+    @ObservationIgnored var ready: String?
 }
 
 @MainActor @Observable
@@ -849,9 +903,13 @@ final class AppModel {
     /// ok or a click on a tile: undo if it's leaving; next plays, the rest open the title
     func activate(_ row: RowModel, _ it: Item) {
         if Rails.undoable.contains(row.id), undoRemoval(it) { return }
-        if row.id == "upnext", it.isMovie, let id = it.tmdb {
+        if row.id == "upnext" { playOn(it) } else { open(it) }
+    }
+    /// straight into it, where it stopped
+    func playOn(_ it: Item) {
+        if it.isMovie, let id = it.tmdb {
             play(PlayTarget(kind: "movie", tmdb: id, title: it.title ?? ""))
-        } else if row.id == "upnext", let show = it.show, let season = it.season, let episode = it.episode {
+        } else if let show = it.show, let season = it.season, let episode = it.episode {
             play(PlayTarget(kind: "show", tmdb: show, season: season, episode: episode,
                             title: it.showTitle ?? it.title ?? "", episodeTitle: it.episodeTitle))
         } else {
@@ -1284,7 +1342,7 @@ final class AppModel {
         return rails[page]?.scroll
     }
     /// nothing over the page
-    private var pageOnTop: Bool {
+    var pageOnTop: Bool {
         splash == nil && !entry.isOpen && help == nil && folderPicker == nil && extSheet == nil && profileSheet == nil
             && profileEdit == nil && trakt == nil && traktChoice == nil && site == nil && setup == nil && picker == nil && exitChoice == nil && confirm == nil && !playing
             && finder == nil && sources == nil && menu == nil

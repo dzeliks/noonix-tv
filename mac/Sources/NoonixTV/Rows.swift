@@ -195,6 +195,10 @@ struct CardStrip: View {
     /// phones' episodes: a finger's scroll comes to rest on a card's edge and that leftmost card is the
     /// lit one (point), outlined once it stands still; the last one can come to the left edge too
     var snaps = false
+    /// wide tiles under a finger: the first tap picks one (a ring, the page shows it), the next one opens it.
+    /// nil: it isn't picked any more
+    var pick: ((Int?) -> Void)?
+    var pickedId: String?
     let point: (Int) -> Void
     let activate: (Int) -> Void
 
@@ -253,6 +257,13 @@ struct CardStrip: View {
     private var page: Int { max(1, Int(((width - margin - cardW) / step).rounded(.down)) + 1) }
     private var visible: Int { Int((width / step).rounded(.up)) + 1 }
 
+    /// picked half out at an edge: it comes in whole
+    private func bringIn(_ i: Int, from: CGFloat) {
+        let x = CGFloat(i) * step
+        if x < from { side.go(to: x) }
+        else if margin + x + cardW - from > width - rightMargin { side.go(to: min(endPx, margin + x + cardW + rightMargin - width)) }
+    }
+
     /// a page arrow: the cards on the way are built off screen first, then the row slides
     private func jump(_ from: Int, _ to: Int) {
         trail = max(0, min(from, to) - 3)..<min(items.count, max(from, to) + visible + 3)
@@ -307,7 +318,7 @@ struct CardStrip: View {
                 let l = labels?(it)
                 Card(media: it, style: style, focused: focused && i == index, u: u, label: l?.0, sublabel: l?.1,
                      posterW: posterW, removal: undoable ? AppModel.current?.removal(it) : nil,
-                     outlined: snaps && !moving && i == index)
+                     outlined: snaps && !moving && i == index || pick != nil && Theme.touch && it.id == pickedId)
                     .turnMark("card:" + it.id)
                     .overlay(alignment: .topTrailing) {
                         if badge?(it) == true {
@@ -328,6 +339,16 @@ struct CardStrip: View {
                         Dev.mark("tap")
                         // a phone's episodes: a tap brings one to the left (the lit one), that one plays
                         if snaps, Theme.touch, i != index { Haptics.select(); side.go(to: CGFloat(i) * step); return }
+                        if let pick, Theme.touch {
+                            if it.id != pickedId, !(undoable && AppModel.current?.removal(it) != nil) {
+                                Haptics.select()
+                                point(i)
+                                pick(i)
+                                bringIn(i, from: side.y ?? slide(keyed))
+                                return
+                            }
+                            Haptics.soft()
+                        }
                         point(i)
                         activate(i)
                     }
@@ -361,6 +382,11 @@ struct CardStrip: View {
             }
         }
         .frame(width: width, height: cardH + 30 * u, alignment: .topLeading)
+        }
+        // swiped out of sight: it isn't picked any more
+        .onChange(of: first) { _, f in
+            guard let pick, let pickedId, let i = items.firstIndex(where: { $0.id == pickedId }) else { return }
+            if i < f || i > f + page { pick(nil) }
         }
         // the end coming into view asks for the next page before it gets there
         .onChange(of: more && range.upperBound >= items.count - 2, initial: true) { _, near in if near { loadMore?() } }
@@ -552,6 +578,9 @@ struct MediaRowView: View {
     /// a tile after the last card (the episodes: the next season), and what tapping it does
     var tail: String? = nil
     var tailTap: (() -> Void)? = nil
+    /// home's rows of stills: CardStrip.pick
+    var pick: ((Int?) -> Void)? = nil
+    var pickedId: String? = nil
     let point: (Int) -> Void
     let activate: (Int) -> Void
 
@@ -609,7 +638,7 @@ struct MediaRowView: View {
                     CardStrip(items: model.items, style: style, index: model.index, focused: active, u: u, width: width,
                               restSlot: model.restSlot, spacing: spacing, undoable: Rails.undoable.contains(model.id),
                               posterW: posterW, fadeEnd: fadeEnd, more: model.more, loadMore: { model.loadMore() },
-                              point: point, activate: activate)
+                              pick: style == "poster" ? nil : pick, pickedId: pickedId, point: point, activate: activate)
                 }
             }
             .frame(width: width, height: MediaRowView.height(style, u: u, posterW: posterW) - 31 * u * 1.2 - Self.gap(u, style, posterW: posterW), alignment: .topLeading)
