@@ -8,10 +8,10 @@ Item {
     property string icon: ""
     property bool focused: activeFocus
     property bool primary: false
-    // the main one is flat in the accent, never glass. a finger: the rest light while pressed (no remote focus look)
+    // a finger: the main button is always the white one, the rest light while pressed (no remote focus look)
     readonly property bool touch: Theme.touch
     // the mouse lights what it's on, focus or not (a button that leaves the focus where it is too)
-    readonly property bool lit: touch ? !primary && gbPt.down : Theme.pointing ? Theme.hover(gbPt) : focused
+    readonly property bool lit: touch ? primary || gbPt.down : Theme.pointing ? Theme.hover(gbPt) : focused
     property bool glass: false           // real liquid glass at rest (over video), flat fill otherwise
     property GlassSource source: null    // glass inside the scene: what it refracts (never the scene itself)
     property real iconSize: 34 * u
@@ -56,9 +56,9 @@ Item {
         }
         Glass {
             anchors.fill: parent
-            visible: b.glass && !b.primary && b.k < 1
+            visible: b.glass && b.k < 1
             kind: "chip"
-            tint: 0.12
+            tint: b.primary ? 0.2 : 0.12
             backdrop: b.source ? b.source.tex : win.glassTex(b)
             frostTex: b.source ? b.source.frost : win.glassFrost(b)
             backdropOn: b.source ? 1 : win.glassHold ? -1 : win.backdropOn ? 1 : win.videoThrough ? 0.25 : 0
@@ -67,8 +67,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            visible: !b.glass || b.primary
-            color: b.primary ? Theme.accent : Qt.rgba(1, 1, 1, 0.14)
+            visible: !b.glass
+            color: Qt.rgba(1, 1, 1, b.primary ? 0.24 : 0.14)
         }
         Rectangle {
             id: bg
@@ -105,7 +105,7 @@ Item {
             }
         }
     }
-    readonly property color ink: primary ? Theme.focusFg : Qt.tint(Theme.fg, Qt.rgba(Theme.focusFg.r, Theme.focusFg.g, Theme.focusFg.b, k))
+    readonly property color ink: Qt.tint(Theme.fg, Qt.rgba(Theme.focusFg.r, Theme.focusFg.g, Theme.focusFg.b, k))
 
     Pointer {
         id: gbPt

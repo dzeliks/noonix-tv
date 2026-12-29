@@ -42,7 +42,7 @@ Item {
                 }
                 Bit { x: 6 * m.s; y: 29 * m.s; width: 42 * m.s; height: 5 * m.s }
                 Bit { x: 6 * m.s; y: 37 * m.s; width: 58 * m.s; height: 2.6 * m.s; color: Qt.rgba(1, 1, 1, 0.45) }
-                Bit { x: 6 * m.s; y: 44 * m.s; width: 74 * m.s; height: 11 * m.s; color: m.accent }
+                Bit { x: 6 * m.s; y: 44 * m.s; width: 74 * m.s; height: 11 * m.s }
             }
             Dots { anchors.horizontalCenter: parent.horizontalCenter; y: 85 * m.s; d: 2.2 * m.s }
             Row {
@@ -57,7 +57,7 @@ Item {
                 Row {
                     anchors.centerIn: parent
                     spacing: 11 * m.s
-                    Repeater { model: 4; Bit { required property int index; width: 5.5 * m.s; height: width; color: index === 0 ? m.accent : Qt.rgba(1, 1, 1, 0.5) } }
+                    Repeater { model: 4; Bit { required property int index; width: 5.5 * m.s; height: width; color: index === 0 ? "white" : Qt.rgba(1, 1, 1, 0.5) } }
                 }
             }
             Bit {
@@ -85,12 +85,12 @@ Item {
                 Row {
                     anchors.centerIn: parent
                     spacing: 3.6 * m.s
-                    Repeater { model: 4; Bit { required property int index; width: 6.6 * m.s; height: 2 * m.s; color: index === 0 ? m.accent : Qt.rgba(1, 1, 1, 0.5) } }
+                    Repeater { model: 4; Bit { required property int index; width: 6.6 * m.s; height: 2 * m.s; color: index === 0 ? "white" : Qt.rgba(1, 1, 1, 0.5) } }
                 }
             }
             Bit { x: 6 * m.s; y: 16.5 * m.s; width: 29 * m.s; height: 4.6 * m.s }
             Bit { x: 6 * m.s; y: 23.6 * m.s; width: 22 * m.s; height: 1.8 * m.s; color: Qt.rgba(1, 1, 1, 0.45) }
-            Bit { x: 6 * m.s; y: 28.6 * m.s; width: 15 * m.s; height: 6.2 * m.s; color: m.accent }
+            Bit { x: 6 * m.s; y: 28.6 * m.s; width: 15 * m.s; height: 6.2 * m.s; color: Qt.rgba(1, 1, 1, 0.34) }
             Dots { x: 24 * m.s; y: 30.9 * m.s }
             Row {
                 x: 6 * m.s; y: 40 * m.s

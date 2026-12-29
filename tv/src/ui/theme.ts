@@ -1,5 +1,5 @@
 // the colours picked in settings › appearance (themes/themes.json): variables on <html>, style.css has the rest.
-// the accent is for the main button, what's picked and how far something is; white stays the focus
+// the accent is for what's picked and how far something is; white stays the focus
 import { themes, Theme } from "../data/themes"
 import * as settings from "../data/settings"
 import { language } from "../i18n"
@@ -50,10 +50,10 @@ export function miniHome(t: Theme, w: number, tall: number): HTMLElement {
     el.style.height = tall + "px"
     bit(0, 0, 100, 40, "linear-gradient(to bottom, " + white(0.13) + ", " + white(0) + ")", 0.01)
     bit(28, 4, 44, 6.4, white(0.16))
-    for (let i = 0; i < 4; i++) bit(31.4 + i * 10.2, 6.2, 6.6, 2, i ? white(0.5) : t.accent)
+    for (let i = 0; i < 4; i++) bit(31.4 + i * 10.2, 6.2, 6.6, 2, white(i ? 0.5 : 1))
     bit(6, 16.5, 29, 4.6, "#fff")
     bit(6, 23.6, 22, 1.8, white(0.45))
-    bit(6, 28.6, 15, 6.2, t.accent)
+    bit(6, 28.6, 15, 6.2, white(0.34))
     bit(24, 30.9, 7.2, 1.8, t.accent)
     for (let i = 0; i < 4; i++) bit(32.8 + i * 3.4, 30.9, 1.8, 1.8, white(0.3))
     for (let i = 0; i < 5; i++) bit(6 + i * 23.6, 40, 21, 13.5, white(0.16), 2.4)

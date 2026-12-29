@@ -121,8 +121,8 @@ QtObject {
     // the small lines under a story: solid (a see-through grey dimmed to nothing over a light backdrop)
     readonly property color meta: "#cecfd3"
     property color accent: look.accent
-    // the accent says what's on, picked or how far something is, and the main button wears it, always flat. a
-    // switch takes the fill. white says where the focus is
+    // the accent says what's picked or how far something is, always flat: no words, icons or main buttons in
+    // it. a switch takes the fill. white says where the focus is
     property color accentSoft: look.soft
     property color accentFill: look.fill
     Behavior on accentSoft { enabled: easeLook; ColorAnimation { duration: 320 } }

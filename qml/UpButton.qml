@@ -1,6 +1,6 @@
 import QtQuick
 
-// the upright layouts' buttons: a capsule or a circle in points. the main one in the accent, glass over a picture (source:
+// the upright layouts' buttons: a capsule or a circle in points. the main one white, glass over a picture (source:
 // what it refracts), or a quiet fill
 Item {
     id: b
@@ -33,7 +33,7 @@ Item {
         anchors.fill: parent
         visible: b.primary || !(b.source !== null || b.glass)
         radius: height / 2
-        color: b.primary ? Theme.accent : Qt.rgba(1, 1, 1, 0.13)
+        color: b.primary ? "white" : Qt.rgba(1, 1, 1, 0.13)
     }
     Rectangle {
         anchors.fill: parent

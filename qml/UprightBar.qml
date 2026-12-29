@@ -173,14 +173,14 @@ Item {
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: 23 * bar.pt; height: width
                             name: tab.modelData.icon; weight: tab.on ? 2.3 : 1.9
-                            color: tab.on ? Theme.accent : Theme.fg2
+                            color: tab.on ? Theme.fg : Theme.fg2
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: Math.min(implicitWidth, tab.width - 6 * bar.pt)
                             elide: Text.ElideRight
                             text: tab.modelData.label
-                            color: tab.on ? Theme.accent : Theme.fg2
+                            color: tab.on ? Theme.fg : Theme.fg2
                             font { family: Theme.text; pixelSize: 11 * bar.pt; weight: Font.DemiBold }
                         }
                     }
@@ -292,7 +292,7 @@ Item {
                 anchors.centerIn: parent
                 width: 24 * bar.pt; height: width
                 name: "search"; weight: bar.page === "search" ? 2.4 : 2
-                color: bar.page === "search" ? Theme.accent : Theme.fg2
+                color: bar.page === "search" ? Theme.fg : Theme.fg2
             }
             Pointer { okKey: false; takesFocus: false; tick: "select"; onTapped: bar.chosen("search") }
         }

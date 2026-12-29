@@ -185,7 +185,7 @@ private struct MiniHome: View {
     }
     private func tabs(_ w: CGFloat, _ h: CGFloat, gap: CGFloat) -> some View {
         HStack(spacing: gap * s) {
-            ForEach(0..<4, id: \.self) { i in Capsule().fill(i == 0 ? accent : .white.opacity(0.5)).frame(width: w * s, height: h * s) }
+            ForEach(0..<4, id: \.self) { i in Capsule().fill(.white.opacity(i == 0 ? 1 : 0.5)).frame(width: w * s, height: h * s) }
         }
     }
 
@@ -202,7 +202,7 @@ private struct MiniHome: View {
                 .frame(width: 86 * s, height: 60 * s).offset(x: 7 * s, y: 21 * s)
             bit(13, 50, 42, 5)
             bit(13, 58, 58, 2.6, .white.opacity(0.45))
-            bit(13, 65, 74, 11, accent)
+            bit(13, 65, 74, 11)
             dots(2.2).frame(width: 100 * s).offset(y: 85 * s)
             covers(3, 27, 40, gap: 4).offset(x: 7 * s, y: 93 * s)
             Group {
@@ -224,7 +224,7 @@ private struct MiniHome: View {
                 .overlay { tabs(6.6, 2, gap: 3.6) }.offset(x: 28 * s, y: 4 * s)
             bit(6, 16.5, 29, 4.6)
             bit(6, 23.6, 22, 1.8, .white.opacity(0.45))
-            bit(6, 28.6, 15, 6.2, accent)
+            bit(6, 28.6, 15, 6.2, .white.opacity(0.34))
             dots(1.8).offset(x: 24 * s, y: 30.9 * s)
             covers(4, 21, 13.5, gap: 2.6).offset(x: 6 * s, y: 40 * s)
             bit(6, 57.6, 16, 1.8, .white.opacity(0.45))

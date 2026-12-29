@@ -250,7 +250,7 @@ struct UprightHero: View {
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Theme.focusFg)
                                 .frame(maxWidth: .infinity).frame(height: 46)
-                                .background(Capsule().fill(Theme.accent))
+                                .background(Capsule().fill(.white))
                                 .contentShape(.capsule)
                         }
                         if plays {
@@ -887,7 +887,7 @@ struct UprightDetails: View {
                     .waits(model.busy(.play), size: 20, color: Theme.focusFg)
                     .foregroundStyle(Theme.focusFg)
                     .frame(maxWidth: .infinity).frame(height: 48)
-                    .background(Capsule().fill(Theme.accent))
+                    .background(Capsule().fill(.white))
             }
             if model.startOver { round("arrow.counterclockwise") { model.act(.over) } }
             // the trailer (play already is it for a show nobody started)

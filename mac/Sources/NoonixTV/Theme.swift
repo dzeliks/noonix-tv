@@ -20,8 +20,8 @@ enum Theme {
     static let story = Font.Weight.regular
     #endif
     static let fg3 = Color.white.opacity(0.42)
-    /// the theme's: what's on, picked or how far something is, and the main button, always flat. a switch takes
-    /// the fill. white says where the focus is; glass is never coloured
+    /// the theme's: what's picked or how far something is, always flat: no words, icons or main buttons in it.
+    /// a switch takes the fill. white says where the focus is; glass is never coloured
     static var accent: Color { Color(rgb: Look.now.accent) }
     static var accentSoft: Color { Color(rgb: Look.now.soft) }
     static var accentFill: Color { Color(rgb: Look.now.fill) }

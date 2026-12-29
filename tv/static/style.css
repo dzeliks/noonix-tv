@@ -107,10 +107,9 @@ html.static body { font-family: "Inter Static", "Inter", "Samsung One", "LG Smar
     color: rgba(255, 255, 255, 0.66);
     transition: background-color 0.18s ease, color 0.18s ease;
 }
-.tab.on { background: rgba(255, 255, 255, 0.16); color: var(--accent); }
+.tab.on { background: rgba(255, 255, 255, 0.16); color: #fff; }
 .tab.lit { background: #fff; color: #1c1c1e; }
 .tab.icon { width: 76px; padding: 0; color: #fff; text-align: center; }
-.tab.icon.on { color: var(--accent); }
 .tab.icon.lit { color: #1c1c1e; }
 .tab.icon svg { display: inline-block; vertical-align: top; margin-top: 15px; }
 .clock {
@@ -372,11 +371,14 @@ body.pad .forpad { display: inline; }
     border-radius: 50%; border: 3px solid; border-color: currentColor transparent currentColor currentColor; opacity: 0.8;
     -webkit-animation: spin 0.9s linear infinite; animation: spin 0.9s linear infinite;
 }
-/* the main one: flat in the accent, never glass */
-.gbutton.main, .blur .gbutton.main, .gbutton.sel, .blur .gbutton.sel {
+/* the main one: a touch brighter glass */
+.gbutton.main { background: rgba(255, 255, 255, 0.24); }
+.blur .gbutton.main { background: rgba(255, 255, 255, 0.2); }
+/* the picked one: flat in the accent */
+.gbutton.sel, .blur .gbutton.sel {
     background: var(--accent); color: #1c1c1e; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-.gbutton.main > canvas.frostglass, .gbutton.sel > canvas.frostglass { display: none; }
+.gbutton.sel > canvas.frostglass { display: none; }
 .gbutton.lit, .blur .gbutton.lit { background: #fff; color: #1c1c1e; -webkit-transform: scale(1.06); transform: scale(1.06); }
 
 .details .seasons { height: 60px; margin: 34px 0 0 96px; white-space: nowrap; }
