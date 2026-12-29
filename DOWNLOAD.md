@@ -7,22 +7,22 @@ The buttons download the files of the [latest release](https://github.com/dzelik
 
 ## Linux
 
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-x86_64.AppImage"><img src="docs/badges/linux.svg" height="44" alt="Download the AppImage"></a>
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-aarch64.AppImage"><img src="docs/badges/linux-arm.svg" height="44" alt="Download the AppImage for ARM"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-x86_64.AppImage"><img src="docs/badges/linux.svg" height="44" alt="Download the AppImage"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-aarch64.AppImage"><img src="docs/badges/linux-arm.svg" height="44" alt="Download the AppImage for ARM"></a>
 
 For Ubuntu 22.04, Debian 12, Fedora 36 or newer; on ARM, Ubuntu 24.04, Debian 13 or newer. `chmod +x` it and run it.
 
 ## Windows
 
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-windows-x64-setup.exe"><img src="docs/badges/windows.svg" height="44" alt="Download the Windows setup"></a>
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-windows-x64.zip"><img src="docs/badges/windows-zip.svg" height="44" alt="Download the portable Windows version"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-windows-x64-setup.exe"><img src="docs/badges/windows.svg" height="44" alt="Download the Windows setup"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-windows-x64.zip"><img src="docs/badges/windows-zip.svg" height="44" alt="Download the portable Windows version"></a>
 
 For Windows 10 and 11. The setup installs per user without admin rights, the portable version runs without installing.
 
 ## macOS
 
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/noonix-tv-1.8.6-macos-arm64.zip"><img src="docs/badges/macos-arm.svg" height="44" alt="Download for a Mac with Apple silicon"></a>
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/noonix-tv-1.8.6-macos-x86_64.zip"><img src="docs/badges/macos-intel.svg" height="44" alt="Download for an Intel Mac"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/noonix-tv-1.9.0-macos-arm64.zip"><img src="docs/badges/macos-arm.svg" height="44" alt="Download for a Mac with Apple silicon"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/noonix-tv-1.9.0-macos-x86_64.zip"><img src="docs/badges/macos-intel.svg" height="44" alt="Download for an Intel Mac"></a>
 
 For macOS 14 or newer. Not notarised yet: on the first launch click Done, then System Settings › Privacy & Security ›
 Open Anyway.
@@ -31,7 +31,7 @@ Open Anyway.
 
 <a href="https://altstore.io"><img src="docs/badges/altstore.svg" height="44" alt="Get AltStore"></a>
 <a href="https://sidestore.io"><img src="docs/badges/sidestore.svg" height="44" alt="Get SideStore"></a>
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-ios.ipa"><img src="docs/badges/ipa.svg" height="44" alt="Download the .ipa for iPhone and iPad"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-ios.ipa"><img src="docs/badges/ipa.svg" height="44" alt="Download the .ipa for iPhone and iPad"></a>
 
 For iOS and iPadOS 17 or newer. **AltStore** and **SideStore** install the app and offer every new version. Add this
 source in either one:
@@ -44,15 +44,15 @@ https://github.com/dzeliks/noonix-tv/releases/latest/download/altstore-source.js
 
 ## Apple TV
 
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-tvos.ipa"><img src="docs/badges/ipa.svg" height="44" alt="Download the .ipa for Apple TV"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-tvos.ipa"><img src="docs/badges/ipa.svg" height="44" alt="Download the .ipa for Apple TV"></a>
 
 For tvOS 26 or newer. Unsigned: install it with a sideloading tool such as Sideloadly.
 
 ## Android
 
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-android-arm64.apk"><img src="docs/badges/android.svg" height="44" alt="Download the .apk for most Android devices"></a>
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-android-armv7.apk"><img src="docs/badges/android-32.svg" height="44" alt="Download the .apk for 32-bit TV boxes"></a>
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-android-x86_64.apk"><img src="docs/badges/android-x86.svg" height="44" alt="Download the .apk for Chromebooks"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-android-arm64.apk"><img src="docs/badges/android.svg" height="44" alt="Download the .apk for most Android devices"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-android-armv7.apk"><img src="docs/badges/android-32.svg" height="44" alt="Download the .apk for 32-bit TV boxes"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-android-x86_64.apk"><img src="docs/badges/android-x86.svg" height="44" alt="Download the .apk for Chromebooks"></a>
 
 For TVs, tablets and phones with Android 9 or newer.
 
@@ -81,12 +81,12 @@ curl -fsSL https://raw.githubusercontent.com/dzeliks/noonix-tv/main/installer/ph
 **Homebrew and other tools** ([how](tv/README.md#other-ways)): LG's Homebrew Channel, webOS Dev Manager, Apps2Samsung and
 TizenBrew Installer take these files:
 
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-webos-preview.ipk"><img src="docs/badges/lg.svg" height="44" alt="Download for LG TVs"></a>
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-tizen-unsigned-preview.wgt"><img src="docs/badges/samsung.svg" height="44" alt="Download for Samsung TVs"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-webos-preview.ipk"><img src="docs/badges/lg.svg" height="44" alt="Download for LG TVs"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-tizen-unsigned-preview.wgt"><img src="docs/badges/samsung.svg" height="44" alt="Download for Samsung TVs"></a>
 
 ## Browser
 
-<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-web.zip"><img src="docs/badges/browser.svg" height="44" alt="Download the browser version"></a>
+<a href="https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-web.zip"><img src="docs/badges/browser.svg" height="44" alt="Download the browser version"></a>
 
 The TV app as a page for any static https host. Or run it with Node.js: `cd tv && npm run web`
 ([more](tv/README.md#in-a-browser)).

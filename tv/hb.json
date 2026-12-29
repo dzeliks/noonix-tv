@@ -8,18 +8,18 @@
       "shortDescription": "Movies and shows from your own library and the addons you add. Unofficial preview for LG TVs.",
       "manifest": {
         "id": "io.github.dzeliks.noonixtv",
-        "version": "1.8.6",
+        "version": "1.9.0",
         "type": "web",
         "title": "Noonix TV",
         "appDescription": "Movies and shows from your own library and the addons you add. Unofficial preview for LG TVs.",
         "iconUri": "https://raw.githubusercontent.com/dzeliks/noonix-tv/main/tv/static/icons/icon-130.png",
         "sourceUrl": "https://github.com/dzeliks/noonix-tv",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/dzeliks/noonix-tv/releases/download/v1.8.6/Noonix-TV-1.8.6-webos-preview.ipk",
+        "ipkUrl": "https://github.com/dzeliks/noonix-tv/releases/download/v1.9.0/Noonix-TV-1.9.0-webos-preview.ipk",
         "ipkHash": {
-          "sha256": "2b35dc62bbee63869446f3a0e1404a3f39a50f56e643746a32fdf3011202b15b"
+          "sha256": "9dc791ba521882e9296de639a4fa046dffe78fb269abafa60351d066e668ad0c"
         },
-        "ipkSize": 839634
+        "ipkSize": 1105540
       }
     }
   ]
