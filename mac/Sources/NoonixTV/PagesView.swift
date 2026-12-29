@@ -13,7 +13,8 @@ struct Wallpaper: View {
     var body: some View {
         ZStack {
             Dusk()
-            if let img {
+            // a plain theme (dark, oled) is only its own colour
+            if let img, !Look.now.plain {
                 Image(nsImage: img).resizable().scaledToFill()
                     .blur(radius: 70)
                     .saturation(1.3)

@@ -24,7 +24,8 @@ void main() {
     float a = lift > 0.5 ? mix(1.0, 1.0 - sink * 1.1, clamp((p.y - 0.3) / 0.7, 0.0, 1.0)) : p.y * sink;
     vec3 c = mix(mix(c1.rgb, c2.rgb, t), deep.rgb, clamp(a, 0.0, 1.0));
     // dark slopes this long show their steps: under one step of noise hides them
-    c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+    // (black stays black: its pixels are off on an oled)
+    if (c.r + c.g + c.b > 0.001) c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     float y = qt_TexCoord0.y;
     float o = y < fade.y ? mix(fade.x, fade.z, y / max(fade.y, 0.001)) : mix(fade.z, fade.w, (y - fade.y) / max(1.0 - fade.y, 0.001));
     fragColor = vec4(c, 1.0) * o * qt_Opacity;

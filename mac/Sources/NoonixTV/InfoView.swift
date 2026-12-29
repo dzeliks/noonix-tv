@@ -8,7 +8,7 @@ struct InfoView: View {
     @State private var overTrailer = false
     /// scrolled off its top: read only by the fade (TopFade), so a scroll doesn't lay the page out again
     @State private var scrolled = Scrolled()
-    private static let ground = Color(red: 0.03, green: 0.03, blue: 0.05)
+    private static var ground: Color { Dusk.deep }
 
     private var d: Details? { model.details }
 

@@ -3,7 +3,7 @@
 tells whether they're up to date. the first theme is the default (and what an unknown id falls back to).
 
 a theme: top and deep (the backdrop, top to bottom), the accent's hue (a full colour: the app icon wears it,
-the apps get pastels of it), and for a gradient its two hues with the css angle. noonix wears the app's own
+the apps get pastels of it), and for a gradient its two hues with the css angle. plain: no desktop picture shows through it. noonix wears the app's own
 icon, the others get one in their hues. they fail here when text on them wouldn't read."""
 import json, math, re, sys
 from pathlib import Path
@@ -84,7 +84,7 @@ def load():
         two = "hues" in t
         wide = t.get("wide") or [hexa(mix(deep, top, .68)), hexa(mix((0, 0, 0), deep, .28))]
         c1, c2 = t["hues"] if two else (t["top"], t["top"])
-        r = dict(id=t["id"], name=t["name"], sr=t["sr"], two=two, c1=c1, c2=c2, angle=t.get("angle", 180), top=t["top"],
+        r = dict(id=t["id"], name=t["name"], sr=t["sr"], two=two, plain=t.get("plain", False), c1=c1, c2=c2, angle=t.get("angle", 180), top=t["top"],
                  deep=t["deep"], wideTop=t["top"] if two else wide[0], wideEnd=t["deep"] if two else wide[1],
                  **tones)
         for ground in {c1, c2, t["top"], t["deep"]}:
@@ -125,7 +125,7 @@ def swift(ts):
     def c(h):
         return "0x" + h[1:]
     rows = ",\n".join(
-        f'        .init(id: "{t["id"]}", name: "{t["name"]}", sr: "{t["sr"]}", two: {str(t["two"]).lower()}, angle: {t["angle"]}, '
+        f'        .init(id: "{t["id"]}", name: "{t["name"]}", sr: "{t["sr"]}", two: {str(t["two"]).lower()}, plain: {str(t["plain"]).lower()}, angle: {t["angle"]}, '
         f'c1: {c(t["c1"])}, c2: {c(t["c2"])}, top: {c(t["top"])}, deep: {c(t["deep"])}, wideTop: {c(t["wideTop"])}, wideEnd: {c(t["wideEnd"])}, '
         f'accent: {c(t["accent"])}, soft: {c(t["soft"])}, fill: {c(t["fill"])}, icon: [{", ".join(map(c, t["icon"]))}])' for t in ts)
     return f"""// {NOTE}
@@ -138,7 +138,7 @@ extension Look {{
 
 
 def ts_(ts):
-    rows = ",\n".join("    " + json.dumps({k: v for k, v in t.items() if k != "icon"}, ensure_ascii=False) for t in ts)
+    rows = ",\n".join("    " + json.dumps({k: v for k, v in t.items() if k not in ("icon", "plain")}, ensure_ascii=False) for t in ts)
     return f"""// {NOTE}
 export interface Theme {{
     id: string, name: string, sr: string, two: boolean, c1: string, c2: string, angle: number

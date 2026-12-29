@@ -5,6 +5,8 @@ import QtQuick
 Item {
     id: wg
     property bool running: true
+    // a plain theme (dark, oled) is only its own colour
+    readonly property bool plain: Theme.look.plain
     // the stream stays up while this is merely hidden: closing it tears pipewire down on the gui
     // thread (~30 ms), so it only goes where nobody sees (playback starts under the cover)
     property bool hold: false
@@ -41,7 +43,7 @@ Item {
     GlassBackdrop {
         id: wall
         width: wg.width; height: wg.height
-        uuid: wg.running || wg.hold ? wg.wallId : ""
+        uuid: (wg.running || wg.hold) && !wg.plain ? wg.wallId : ""
         place: Remote.wallRect
     }
     // no live tv wallpaper: the desktop's own picture (windows), frosted the same way
@@ -56,7 +58,7 @@ Item {
             id: pic
             x: wg.placed ? Remote.wallRect.x : 0; y: wg.placed ? Remote.wallRect.y : 0
             width: wg.placed ? Remote.wallRect.width : wg.width; height: wg.placed ? Remote.wallRect.height : wg.height
-            source: wg.running ? wg.stillUrl : ""
+            source: wg.running && !wg.plain ? wg.stillUrl : ""
             fillMode: Image.PreserveAspectCrop
             sourceSize: Qt.size(Math.max(1, Math.round(width * Theme.dpr / 2)), Math.max(1, Math.round(height * Theme.dpr / 2)))
             asynchronous: true

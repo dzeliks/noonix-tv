@@ -70,7 +70,7 @@ FocusScope {
     Item {
         id: ground
         anchors.fill: parent
-        Rectangle { anchors.fill: parent; color: "#08080c" }
+        Rectangle { anchors.fill: parent; color: Theme.deep }
         Art {
             anchors { left: parent.left; right: parent.right; top: parent.top }
             height: parent.height * 0.7
@@ -81,8 +81,8 @@ FocusScope {
         Rectangle {
             anchors.fill: parent
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(0.03, 0.03, 0.05, 0.55) }
-                GradientStop { position: 0.6; color: "#08080c" }
+                GradientStop { position: 0.0; color: Qt.alpha(Theme.deep, 0.55) }
+                GradientStop { position: 0.6; color: Theme.deep }
             }
         }
     }
@@ -339,17 +339,17 @@ FocusScope {
         }
     }
 
-    MoreBelow { view: flick; ground: "#08080c" }
+    MoreBelow { view: flick; ground: Theme.deep }
     // scrolled: the page fades out under the back button
     Rectangle {
         width: parent.width
         height: 200 * info.u
         opacity: Math.min(1, flick.contentY / (60 * info.u))
         gradient: Gradient {
-            GradientStop { position: 0; color: "#d908080c" }
-            GradientStop { position: 0.3; color: "#9908080c" }
-            GradientStop { position: 0.62; color: "#4008080c" }
-            GradientStop { position: 1; color: "#0008080c" }
+            GradientStop { position: 0; color: Qt.alpha(Theme.deep, 0.85) }
+            GradientStop { position: 0.3; color: Qt.alpha(Theme.deep, 0.6) }
+            GradientStop { position: 0.62; color: Qt.alpha(Theme.deep, 0.25) }
+            GradientStop { position: 1; color: Qt.alpha(Theme.deep, 0) }
         }
     }
 

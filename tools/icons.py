@@ -31,6 +31,11 @@ def pink_kitty():
     return s
 
 
+def black(plate):
+    """oled's: no light on it"""
+    return set(plate) == {"#000000"}
+
+
 def icons():
     """id, plate, plate at night, kitty"""
     ts = T.load()
@@ -149,16 +154,16 @@ def adaptive(plate, front):
 def android():
     res = root / "android/res"
     files = {"drawable/ic_kitty.xml": vector(kitty, "#2E000000"), "drawable/ic_kitty_pink.xml": vector(pink_kitty(), "#14000000"),
-             "drawable/ic_plate_dark.xml": plate_xml(DARK, "#29FFFFFF")}
+             "drawable/ic_plate_night.xml": plate_xml(DARK, "#29FFFFFF")}
     names = []
     for id, day, night, front in icons():
         dyn = id.startswith("dyn_")
         if not dyn:
-            files[f"drawable/ic_plate_{id}.xml"] = plate_xml(day, "#59FFFFFF")
+            files[f"drawable/ic_plate_{id}.xml"] = plate_xml(day, "#00FFFFFF" if black(day) else "#59FFFFFF")
         name = "ic_launcher" if id == "noonix" else "ic_" + id
         files[f"mipmap-anydpi-v26/{name}.xml"] = adaptive(id.replace("dyn_", ""), front)
         if dyn:
-            files[f"mipmap-night-anydpi-v26/{name}.xml"] = adaptive("dark", front)
+            files[f"mipmap-night-anydpi-v26/{name}.xml"] = adaptive("night", front)
         names.append((id, name))
     # what an earlier list left
     for d, pat in (("drawable", "ic_plate_*.xml"), ("drawable", "ic_kitty*.xml"), ("mipmap-anydpi-v26", "*.xml"), ("mipmap-night-anydpi-v26", "*.xml")):
@@ -231,6 +236,8 @@ def svg(plate, front, round=230):
     for a, b in zip(PINK, plate):
         s = s.replace(f'<stop offset="0" stop-color="{a}"/>\n      <stop offset="0.55"', f'<stop offset="0" stop-color="{b}"/>\n      <stop offset="0.55"', 1)
         s = s.replace(f'offset="0.55" stop-color="{a}"', f'offset="0.55" stop-color="{b}"').replace(f'offset="1" stop-color="{a}"', f'offset="1" stop-color="{b}"')
+    if black(plate):
+        s = s.replace('stop-opacity="0.35"', 'stop-opacity="0"')
     at = s.index("</defs>") + len("</defs>")
     return s[:at] + f'\n  <rect width="1024" height="1024" rx="{round}" fill="url(#bg)"/>\n  <rect width="1024" height="1024" rx="{round}" fill="url(#shine)"/>' + s[at:]
 

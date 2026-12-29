@@ -7,7 +7,10 @@ import UIKit
 struct Look: Identifiable, Equatable {
     let id: String, name: String, sr: String
     /// two hues at a css angle, else one colour down to its deep one
-    let two: Bool, angle: Double
+    let two: Bool
+    /// no desktop picture shows through it (dark, oled)
+    let plain: Bool
+    let angle: Double
     let c1: UInt32, c2: UInt32, top: UInt32, deep: UInt32, wideTop: UInt32, wideEnd: UInt32, accent: UInt32, soft: UInt32, fill: UInt32
     /// the app icon's plate in its colours, light to dark
     let icon: [UInt32]
@@ -197,12 +200,12 @@ private struct MiniHome: View {
         ZStack(alignment: .topLeading) {
             bit(7, 9, 30, 6)
             bit(84, 7.5, 9, 9, .white.opacity(0.3))
-            RoundedRectangle(cornerRadius: 6 * s, style: .continuous)
+            RoundedRectangle(cornerRadius: 11.5 * s, style: .continuous)
                 .fill(LinearGradient(colors: [.white.opacity(0.24), .white.opacity(0.07)], startPoint: .top, endPoint: .bottom))
                 .frame(width: 86 * s, height: 60 * s).offset(x: 7 * s, y: 21 * s)
             bit(13, 50, 42, 5)
             bit(13, 58, 58, 2.6, .white.opacity(0.45))
-            bit(13, 65, 74, 11)
+            bit(13, 64, 74, 11)
             dots(2.2).frame(width: 100 * s).offset(y: 85 * s)
             covers(3, 27, 40, gap: 4).offset(x: 7 * s, y: 93 * s)
             Group {
