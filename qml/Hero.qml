@@ -96,42 +96,47 @@ Item {
         lastSwap = now
         shown = i
     }
-    Repeater {
-        model: 2
-        Image {
-            id: layer
-            readonly property bool front: hero.shown === index
-            anchors.fill: parent
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            sourceSize.width: Math.round(hero.width * Theme.dpr * Theme.backdropScale)
-            opacity: front ? 1 : 0
-            Behavior on opacity { enabled: !hero.snap; NumberAnimation { duration: hero.slow ? 1100 : 520; easing.type: Easing.InOutQuad } }
-            onStatusChanged: if (status === Image.Ready && !front && source == hero.wanted) hero.show(index)
-            Component.onCompleted: index === 0 ? hero.b0 = layer : hero.b1 = layer
-        }
-    }
     property Image b0
     property Image b1
-
-    // legibility: dark from the left and towards the rows
-    Rectangle {
+    // the picture and its shade: also what glass on the page refracts
+    readonly property alias picture: art
+    Item {
+        id: art
         anchors.fill: parent
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.85) }
-            GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 0.52) }
-            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.2) }
+        Repeater {
+            model: 2
+            Image {
+                id: layer
+                readonly property bool front: hero.shown === index
+                anchors.fill: parent
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                sourceSize.width: Math.round(hero.width * Theme.dpr * Theme.backdropScale)
+                opacity: front ? 1 : 0
+                Behavior on opacity { enabled: !hero.snap; NumberAnimation { duration: hero.slow ? 1100 : 520; easing.type: Easing.InOutQuad } }
+                onStatusChanged: if (status === Image.Ready && !front && source == hero.wanted) hero.show(index)
+                Component.onCompleted: index === 0 ? hero.b0 = layer : hero.b1 = layer
+            }
         }
-    }
-    Rectangle {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: parent.height * 0.72
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0) }
-            GradientStop { position: 0.45; color: Qt.rgba(0.07, 0.059, 0.129, 0.55) }
-            GradientStop { position: 0.75; color: Qt.rgba(0.07, 0.059, 0.129, 0.9) }
-            GradientStop { position: 1.0; color: Theme.deep }
+        // legibility: dark from the left and towards the rows
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.85) }
+                GradientStop { position: 0.45; color: Qt.rgba(0, 0, 0, 0.52) }
+                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.2) }
+            }
+        }
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: parent.height * 0.72
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0) }
+                GradientStop { position: 0.45; color: Qt.rgba(0.07, 0.059, 0.129, 0.55) }
+                GradientStop { position: 0.75; color: Qt.rgba(0.07, 0.059, 0.129, 0.9) }
+                GradientStop { position: 1.0; color: Theme.deep }
+            }
         }
     }
     // scrolled up, the purple foot eases into the page under it instead of ending on a line

@@ -38,7 +38,7 @@ FocusScope {
     readonly property var current: items.length ? items[Math.min(list.currentIndex, items.length - 1)] : null
     readonly property real u: Theme.u
     // a poster's width on the 1080 grid (search's two rows draw them smaller)
-    // upright: about 2.3 posters across, or a wide card and a piece of the next one
+    // upright: about 2.6 posters across, or a wide card and a piece of the next one
     property bool up: false
     readonly property real side: up ? 20 * Theme.pt : Theme.marginL
     // the camera's side comes in after a turn: the cards move with the margin, not under the rail

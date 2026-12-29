@@ -167,9 +167,12 @@ struct UprightHero: View {
                         Button { go() } label: {
                             Label(plays ? L("Play") : L("Details"), systemImage: plays ? "play.fill" : "info.circle")
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Theme.focusFg)
+                                .foregroundStyle(plays ? Theme.focusFg : Theme.fg)
                                 .frame(maxWidth: .infinity).frame(height: 46)
-                                .background(Capsule().fill(.white))
+                                .background { Capsule().fill(.white).opacity(plays ? 1 : 0) }
+                                // white is for play alone
+                                .nxGlass(plays ? .identity : .regular, in: .capsule, interactive: !plays)
+                                .contentShape(.capsule)
                         }
                         if plays {
                             Button { app.open(item) } label: {
@@ -192,7 +195,7 @@ struct UprightHero: View {
     }
 }
 
-/// one row sideways: its name, then covers about 2.3 across
+/// one row sideways: its name, then covers about 2.6 across
 struct UprightRow: View {
     @Environment(AppModel.self) private var app
     let row: RowModel
