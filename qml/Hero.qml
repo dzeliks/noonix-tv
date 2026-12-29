@@ -10,7 +10,7 @@ Item {
     property int knownVersion: 0
     // nobody is choosing: one title goes over into the next slowly
     property bool slow: false
-    // room kept under the story (home's line and button)
+    // room kept under it (home's button)
     property real foot: 0
     readonly property real u: Theme.u
     // grid units between the top bar (with air under it) and the info's bottom: a short screen
@@ -163,7 +163,7 @@ Item {
     }
     // the rows' share of the page (home makes it larger on a short screen)
     property real band: height * 0.475
-    readonly property real infoBottom: parent ? band + (Theme.short ? 16 : 34) * u : 0
+    readonly property real infoBottom: parent ? band + (Theme.short ? 16 : 34) * u + foot : 0
     // the info left, the story right: each 42 %, or half the room between the margins on a narrow
     // screen, so they never run into each other
     readonly property real col: Math.min(width * 0.42, (width - Theme.marginL - Theme.sideMarginL - 40 * u) / 2)
@@ -173,7 +173,7 @@ Item {
     FontMetrics { id: smallFm; font: castText.font }
     readonly property real storyStep: storyFm.height * overviewText.lineHeight
     readonly property real smallH: smallFm.height + story.spacing
-    readonly property real storyRoom: (room - 16) * u - foot
+    readonly property real storyRoom: (room - 16) * u
     readonly property bool storyExtras: storyRoom - (cast ? smallH : 0) - (facts ? smallH : 0) >= 2 * storyStep
     readonly property int storyLines: Math.max(0, Math.min(7, Math.floor((storyRoom - (storyExtras ? (cast ? smallH : 0) + (facts ? smallH : 0) : 0)) / storyStep)))
 
@@ -242,7 +242,7 @@ Item {
     }
     Column {
         id: story
-        anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: parent.bottom; bottomMargin: hero.infoBottom + hero.foot }
+        anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: parent.bottom; bottomMargin: hero.infoBottom }
         width: hero.col
         spacing: 14 * hero.u
         opacity: hero.cur && hero.overview && hero.storyLines > 0 ? hero.textOpacity : 0

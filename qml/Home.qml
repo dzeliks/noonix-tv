@@ -76,7 +76,7 @@ FocusScope {
         var s = started(it)
         if (s) play(s); else open(it)
     }
-    // the clock behind the line in the hero's corner. it steps: an animation would draw every frame for as
+    // the clock behind the dots on the hero. it steps: an animation would draw every frame for as
     // long as nobody touches anything
     readonly property int roamMs: 11000
     property real roamT: 0
@@ -379,7 +379,7 @@ FocusScope {
         anchors.fill: parent
         item: home.heroItem
         slow: home.roaming && !home.byHand
-        foot: infoButton.height + (Theme.short ? 14 : 22) * home.u
+        foot: infoButton.height + (Theme.short ? 12 : 22) * home.u
         known: home.details
         knownVersion: home.detailsVersion
         band: Math.max(height * 0.475, rows.height)
@@ -398,7 +398,7 @@ FocusScope {
     // they go straight to the rows): left and right turn the titles over by hand
     GlassButton {
         id: infoButton
-        anchors { right: parent.right; rightMargin: Theme.sideMarginL; bottom: rows.top; bottomMargin: (Theme.short ? 10 : 24) * home.u }
+        anchors { left: parent.left; leftMargin: Theme.marginL; bottom: rows.top; bottomMargin: (Theme.short ? 14 : 30) * home.u }
         height: (Theme.short ? 50 : 56) * home.u
         u: home.u * 0.8
         icon: "info"
@@ -434,16 +434,30 @@ FocusScope {
             else if (!opening && !home.activeFocus && home.visible) rows.focus = true
         }
     }
-    // when the next one comes
-    Rectangle {
-        id: roamLine
-        anchors { right: infoButton.left; rightMargin: 22 * home.u; verticalCenter: infoButton.verticalCenter }
-        width: 132 * home.u; height: Math.max(3, 5 * home.u); radius: height / 2
-        color: Qt.rgba(1, 1, 1, 0.24)
-        opacity: home.roaming && home.mix.length > 1 && !home.scrolled ? 1 : 0
+    // where it is among the others, the current dot filling up until the next one comes
+    Row {
+        id: roamDots
+        readonly property real dot: Math.max(4, 8 * home.u)
+        anchors { left: infoButton.right; leftMargin: 26 * home.u; verticalCenter: infoButton.verticalCenter }
+        spacing: dot
+        opacity: home.roaming && home.mix.length > 1 && infoButton.here ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 260 } }
-        Rectangle { width: Math.max(height, parent.width * home.roamT); height: parent.height; radius: parent.radius; color: "white" }
+        Repeater {
+            model: Math.min(5, home.mix.length)
+            Rectangle {
+                required property int index
+                readonly property bool on: index === home.mixAt % 5
+                width: roamDots.dot * (on ? 7 : 1); height: roamDots.dot; radius: height / 2
+                color: Qt.rgba(1, 1, 1, 0.3)
+                Behavior on width { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+                Rectangle {
+                    visible: parent.on
+                    width: Math.min(parent.width, Math.max(height, parent.width * home.roamT)); height: parent.height; radius: parent.radius
+                    color: "white"
+                }
+            }
+        }
     }
 
     ListView {
