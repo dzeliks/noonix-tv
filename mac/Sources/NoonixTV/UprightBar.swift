@@ -85,7 +85,7 @@ struct UprightHeader: View {
             ZStack(alignment: .leading) {
                 Text(root).font(.system(size: 32, weight: .bold)).foregroundStyle(Theme.fg).lineLimit(1)
                     .textShade(.clock(u: 0.6))
-                    .opacity(1 - k)
+                    .opacity((1 - k) * (app.page == .settings ? app.settings.fold.list : 1))
                 if let inner {
                     let from = app.listed.flatMap { $0.flies ? $0.title : nil }
                     HStack(spacing: 12) {
@@ -98,7 +98,7 @@ struct UprightHeader: View {
                         // a row's name goes up here from its row and back
                         Text(inner).font(.system(size: 24, weight: .bold)).foregroundStyle(Theme.fg).lineLimit(1)
                             .textShade(.clock(u: 0.6))
-                            .opacity(from == nil ? k : 1)
+                            .opacity(from == nil ? k * (app.listed == nil ? app.settings.fold.page : 1) : 1)
                             .visualEffect { c, g in
                                 let f = g.frame(in: .global), t = from == nil ? 0 : 1 - k
                                 return c.scaleEffect(1 + (20.0 / 24 - 1) * t, anchor: .leading)
@@ -152,10 +152,12 @@ struct UprightBar: View {
                     Text(L(p.title)).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .foregroundStyle(on ? Theme.fg : Theme.fg2)
+                // the sign changes at once: a fade had the plain and the filled one over each other under the lens
+                .animation(nil, value: on)
                 .frame(maxWidth: .infinity)
                 .frame(height: 48)
                 .contentShape(.capsule)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("bar")) } action: { if measure, tabs[i] != $0 { tabs[i] = $0; rail.mids[i] = $0.midX } }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("bar")) } action: { if measure, tabs[i] != $0 { tabs[i] = $0; rail.mids[i] = $0.midX; rail.mids[i] = $0.midX } }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { Self.go(p, app) }

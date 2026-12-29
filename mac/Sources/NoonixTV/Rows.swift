@@ -566,6 +566,7 @@ private struct StripBar: View {
 
 /// a titled row (qml MediaRow): title, then the strip; skeleton cards while it loads
 struct MediaRowView: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.railRoom) private var railRoom
     let model: RowModel
     let active: Bool
@@ -613,7 +614,13 @@ struct MediaRowView: View {
                 }
                 Spacer()
                 // the options are one key away: say so on the focused row
-                KeyHint(key: "MENU", label: L("Options"), u: u * 0.82, labelColor: Theme.fg3, pointLabel: Platform.ios && !Platform.phone ? L("Hold an item for options") : "")
+                HStack(spacing: 36 * u) {
+                    // (where ok opens the title)
+                    if app.padHints, !["upnext", "continue", "continue-movie"].contains(model.row.id) {
+                        KeyHint(key: "PLAYPAUSE", label: L("Play"), u: u * 0.82, labelColor: Theme.fg3)
+                    }
+                    KeyHint(key: "MENU", label: L("Options"), u: u * 0.82, labelColor: Theme.fg3, pointLabel: Platform.ios && !Platform.phone ? L("Hold an item for options") : "")
+                }
                     .opacity(active && !model.items.isEmpty ? 1 : 0)
                     .animation(.easeOut(duration: 0.22), value: active)
             }
@@ -670,9 +677,13 @@ struct SkeletonCard: View {
 /// a placeholder only for a real wait: it comes in once the wait has gone on a moment, so an answer
 /// from memory or the cache (a tab switched back, a title opened again) never flashes it (qml SkeletonBar)
 private struct SkeletonWait: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var shown = false
     func body(content: Content) -> some View {
+        // it breathes while something is on its way: offline nothing is
+        let on = shown && !still && Net.shared.online
         content
+            .animation(on ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : .easeOut(duration: 0.2)) { $0.opacity(on ? 0.45 : 1) }
             .opacity(shown ? 1 : 0)
             .task {
                 try? await Task.sleep(for: .milliseconds(150))
@@ -684,6 +695,21 @@ private struct SkeletonWait: ViewModifier {
 
 extension View {
     func skeletonWait() -> some View { modifier(SkeletonWait()) }
+}
+
+/// a text's place until it's here: a bar per line, each a share of the width
+struct WaitLines: View {
+    let widths: [CGFloat]
+    let width: CGFloat
+    let height: CGFloat
+    let gap: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: gap) {
+            ForEach(widths, id: \.self) { w in Capsule().fill(Theme.skeleton).frame(width: width * w, height: height) }
+        }
+        .skeletonWait()
+    }
 }
 
 /// placeholder cards in a grid's cells (library, search) while it loads, laid out like PosterGrid

@@ -102,7 +102,7 @@ struct UprightRails: View {
         .background { CardClock(rails: rails, rest: rest, turn: turn) }
         // the title the other layout was at, if it's one of these
         .onChange(of: rails.mix.isEmpty, initial: true) { _, none in
-            if !none, at == nil { at = rails.leads[rails.mixAt < rails.leads.count ? rails.mixAt : 0].id }
+            if !none, at == nil || !rails.leads.contains(where: { $0.id == at }) { at = rails.leads[rails.mixAt < rails.leads.count ? rails.mixAt : 0].id }
         }
         .onChange(of: middle) { _, id in
             guard app.upright, !rails.mix.isEmpty, let i = rails.leads.firstIndex(where: { $0.id == id }) else { return }
@@ -116,7 +116,7 @@ struct UprightRails: View {
         guard rails.leads.indices.contains(i) else { return }
         // where it really is first: an id it already holds wouldn't move it
         at = middle
-        // after the last one the first is there again, not all ten flying back
+        // after the last one the first is there again, not all of them flying back
         if i == 0 || UIAccessibility.isReduceMotionEnabled {
             withAnimation(.easeOut(duration: 0.18)) { gone = true }
             try? await Task.sleep(for: .milliseconds(200))
@@ -133,7 +133,7 @@ struct UprightRails: View {
         let shown = rails.shown
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 26) {
-                big(W)
+                if app.turns { big(W) }
                 ForEach(shown) { row in
                     UprightRow(row: row, width: W)
                 }
@@ -165,7 +165,7 @@ private struct CardClock: View {
     let turn: (Int) async -> Void
 
     var body: some View {
-        let runs = app.upright && app.page == rails.page && app.detailStack.isEmpty && app.listed == nil && app.pageOnTop
+        let runs = app.upright && app.turns && app.page == rails.page && app.detailStack.isEmpty && app.listed == nil && app.pageOnTop
             && phase == .active && !spoken && rails.mix.count > 1
         Color.clear.task(id: runs) { if runs { await run() } }
     }
@@ -212,8 +212,20 @@ struct UprightHero: View {
         let details = AppModel.key(item).flatMap { app.heroCache[$0] }
         let episode = item?.kind == "episode"
         ZStack(alignment: .bottomLeading) {
-            Art(url: details?.item.backdrop ?? item?.backdrop ?? item?.still, radius: 0, px: 1100)
-                .frame(width: width, height: height)
+            if item == nil {
+                Theme.skeleton
+                VStack(alignment: .leading, spacing: 14) {
+                    RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: width * 0.56, height: 58)
+                    Capsule().fill(Theme.skeleton).frame(width: width * 0.42, height: 13)
+                    ForEach([0.94, 0.88, 0.5], id: \.self) { f in Capsule().fill(Theme.skeleton).frame(width: (width - 36) * f, height: 12) }
+                    Capsule().fill(Theme.skeleton).frame(height: 46)
+                }
+                .padding(18)
+                .skeletonWait()
+            } else {
+                Art(url: details?.item.backdrop ?? item?.backdrop ?? item?.still, radius: 0, px: 1100)
+                    .frame(width: width, height: height)
+            }
             if let item {
                 let story = item.overview.flatMap { $0.isEmpty ? nil : $0 } ?? item.showOverview ?? ""
                 VStack(alignment: .leading, spacing: 10) {
@@ -306,8 +318,11 @@ struct UprightRow: View {
                 LazyHStack(alignment: .top, spacing: 12) {
                     if !row.loaded {
                         ForEach(0..<4, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.08))
-                                .frame(width: cw, height: cw * 1.5)
+                            VStack(alignment: .leading, spacing: 8) {
+                                RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: cw, height: cw * 1.5)
+                                Capsule().fill(Theme.skeleton).frame(width: cw * 0.66, height: 11)
+                            }
+                            .skeletonWait()
                         }
                     }
                     ForEach(Array(row.items.enumerated()), id: \.element.id) { i, it in
@@ -389,32 +404,106 @@ struct UprightGrid: View {
     }
 }
 
-/// the library upright: its lists as a segmented control over the grid
+/// the library upright: its lists as a segmented control over their grids, side by side: a finger slides from one
+/// to the next
 struct UprightLibrary: View {
     @Environment(AppModel.self) private var app
+    /// the page in the middle, by where it is, and where the pages were sent (the picked tab can change before
+    /// they're laid out: the position alone then says one and shows another)
+    @State private var seen = 0
+    @State private var sent: String?
+    @State private var fresh = true
+    /// a picked tab is on its way until then: the pages it passes aren't picks
+    @State private var led = Date().addingTimeInterval(0.6)
 
     var body: some View {
-        let m = app.library
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 16) {
-                Picker("", selection: Binding(get: { m.section }, set: { m.pickSection($0) })) {
-                    ForEach(GridModel.librarySections, id: \.self) { s in
-                        Text(s == "history" ? L("History") : s == "files" ? L("On This Mac") : L("Watchlist")).tag(s)
+        let m = app.library, W = app.size.width - Upright.strip
+        VStack(spacing: 6) {
+            Picker("", selection: Binding(get: { m.section }, set: { s in withAnimation(.easeOut(duration: 0.34)) { m.pick(s) } })) {
+                ForEach(LibraryModel.tall, id: \.self) { Text(LibraryModel.name($0)).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .padding(.horizontal, Upright.margin)
+            .padding(.top, 8)
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(LibraryModel.tall, id: \.self) { s in
+                        page(m.grid(s), W).frame(width: W)
                     }
                 }
-                .pickerStyle(.segmented)
-                .controlSize(.large)
-                .padding(.horizontal, Upright.margin)
-                if m.items.isEmpty && !m.loading {
-                    Text(L("Nothing here yet")).font(.system(size: 15)).foregroundStyle(Theme.fg2)
-                        .frame(maxWidth: .infinity).padding(.top, 60)
+                .scrollTargetLayout()
+                .onGeometryChange(for: Int.self) { Int((-$0.frame(in: .scrollView).minX / max(1, W)).rounded()) } action: { n in
+                    seen = n
+                    if Date() > led, let s = LibraryModel.tall[safe: n], s != m.section { Haptics.select(); m.pick(s) }
                 }
-                // files have no card options
-                UprightGrid(items: m.items, width: app.size.width - Upright.strip, options: m.section != "files") { i in m.activate(i, app: app) }
             }
-            .padding(.vertical, 8)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: Binding(get: { sent ?? m.section }, set: { sent = $0 }))
+            .onChange(of: m.section) { _, s in
+                if LibraryModel.tall[safe: seen] != s { led = Date().addingTimeInterval(0.5) }
+                if sent != s, LibraryModel.tall[safe: seen] != s { sent = s }
+            }
+            .task(id: m.section) {
+                try? await Task.sleep(for: .milliseconds(fresh ? 60 : 450))
+                fresh = false
+                guard !Task.isCancelled, !FingerDown.shared.held, LibraryModel.tall[safe: seen] != m.section else { return }
+                led = Date().addingTimeInterval(0.5)
+                sent = LibraryModel.tall[safe: seen]
+                try? await Task.sleep(for: .milliseconds(30))
+                sent = m.section
+            }
+            .scrollIndicators(.hidden)
+            // the grids go on under the tab bar
+            .ignoresSafeArea(edges: .bottom)
         }
-        .scrollIndicators(.hidden)
+    }
+
+    @ViewBuilder private func page(_ g: GridModel, _ W: CGFloat) -> some View {
+        let under = 64 + max(Theme.safeBottom, 12)
+        if g.items.isEmpty, g.loaded || g.failed {
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                EmptyLibrary(model: g)
+                Spacer(minLength: 0)
+                Spacer(minLength: 0).frame(maxHeight: 40)
+            }
+            .padding(.bottom, under)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView(.vertical) {
+                Group {
+                    if g.items.isEmpty {
+                        UprightWait(width: W)
+                    } else {
+                        // files have no card options
+                        UprightGrid(items: g.items, width: W, options: g.section != "files") { i in g.activate(i, app: app) }
+                    }
+                }
+                .padding(.top, 10)
+                .padding(.bottom, under)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+}
+
+/// the covers' places while a grid is on its way
+private struct UprightWait: View {
+    let width: CGFloat
+    var body: some View {
+        let cw = (width - 2 * Upright.margin - 2 * 10) / 3
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(cw), spacing: 10), count: 3), alignment: .leading, spacing: 16) {
+            ForEach(0..<12, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 8) {
+                    RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: cw, height: cw * 1.5)
+                    Capsule().fill(Theme.skeleton).frame(width: cw * 0.66, height: 11)
+                }
+                .skeletonWait()
+            }
+        }
+        .padding(.horizontal, Upright.margin)
+        .allowsHitTesting(false)
     }
 }
 
@@ -455,14 +544,12 @@ struct UprightSearch: View {
                 .padding(.horizontal, Upright.margin)
                 // still coming: the tiles' places
                 if s.busy && s.grid.items.isEmpty {
-                    let cw = (app.size.width - Upright.strip - 2 * Upright.margin - 2 * 10) / 3
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(cw), spacing: 10), count: 3), alignment: .leading, spacing: 16) {
-                        ForEach(0..<9, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: cw, height: cw * 1.5).skeletonWait()
-                        }
-                    }
-                    .padding(.horizontal, Upright.margin)
-                    .allowsHitTesting(false)
+                    UprightWait(width: app.size.width - Upright.strip)
+                } else if s.grid.items.isEmpty, !Net.shared.online {
+                    Empty(symbol: "wifi.slash", title: L("You're offline"), detail: L("Search needs the internet. It picks up again once you're back online."))
+                        .frame(maxWidth: .infinity).padding(.top, 60)
+                } else if s.grid.items.isEmpty, s.typing {
+                    SearchNone().frame(maxWidth: .infinity).padding(.top, 60)
                 }
                 UprightGrid(items: s.grid.items, width: app.size.width - Upright.strip) { i in
                     if let it = s.grid.items[safe: i] { field = false; app.open(it) }
@@ -506,9 +593,17 @@ struct UprightSettings: View {
         .onDisappear { if app.page != .settings { m.reset() } }
     }
 
+    /// where the lines start: as far down as setup's, in a thumb's reach. looking something up they get the room
+    private var low: CGFloat { max(0, app.size.height * 0.42 - Self.head) }
+    fileprivate static var head: CGFloat { max(Theme.safeTop, 20) + 52 }
+    /// the lines are at least this tall: a short page folds its name away too
+    private var least: CGFloat { max(0, app.size.height - Self.head - 64 - max(Theme.safeBottom, 12)) }
+
     private func list(_ m: SettingsModel, _ u: CGFloat) -> some View {
         let found = !m.query.trimmingCharacters(in: .whitespaces).isEmpty
+        let big = found || app.keyboardTop < app.size.height ? 0 : low
         return ScrollView(.vertical) {
+            BigName(text: L("Settings"), height: big, fold: \.list)
             Group {
                 if found { rows(m.searchLines(app: app), m, u) }
                 else {
@@ -529,7 +624,10 @@ struct UprightSettings: View {
             .padding(.horizontal, Upright.margin - 10)
             .padding(.vertical, 12)
             .padding(.bottom, 60)
+            .frame(minHeight: big > 0 ? least : 0, alignment: .top)
         }
+        .scrollTargetBehavior(Folds(height: big))
+        .animation(.smooth(duration: 0.3), value: big)
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)
         // the field at the thumb: over the tab bar, over the keyboard while it's up
@@ -545,7 +643,8 @@ struct UprightSettings: View {
 
     private func rows(_ lines: [SettingsModel.Line], _ m: SettingsModel, _ u: CGFloat) -> some View {
         LazyVStack(spacing: 6 * u) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+            ForEach(SettingsModel.Line.placed(lines)) { p in
+                let i = p.i, l = p.line
                 Group {
                     if l.header {
                         SettingsHeader(text: l.label, height: (i == 0 ? 52 : 90) * u, u: u).padding(.horizontal, 30 * u)
@@ -553,11 +652,14 @@ struct UprightSettings: View {
                         BrandRow(version: l.value, focused: false, u: u)
                             .onTap(l.act.isEmpty ? nil : .soft) { m.index = i; m.run(l, app: app) }
                     } else {
-                        SettingsRow(line: l, focused: false, u: u, inert: l.act.isEmpty && !l.checkable, slid: { m.index = i; m.slide(l, $0, app: app) })
-                            .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) { Platform.hideKeyboard(); m.index = i; m.run(l, app: app) }
+                        SettingsRow(line: l, focused: false, u: u, inert: l.act.isEmpty && !l.checkable, slid: { m.index = i; m.slide(l, $0, app: app) }, mover: m.mover, at: i)
+                            .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) {
+                                if m.mover.quiet { return }
+                                Platform.hideKeyboard(); m.index = i; m.run(l, app: app)
+                            }
                     }
                 }
-                .id(i)
+                .modifier(Carried(mover: m.mover, line: l, i: i, gap: 6 * u))
             }
         }
     }
@@ -566,20 +668,58 @@ struct UprightSettings: View {
         let lines = m.lines(app: app)
         return ScrollViewReader { proxy in
             ScrollView(.vertical) {
+                BigName(text: SettingsModel.sections[safe: m.section]?.name ?? "", height: low, fold: \.page)
                 rows(lines, m, u)
                 .padding(.horizontal, Upright.margin - 10)
                 .padding(.vertical, 12)
+                .frame(minHeight: least, alignment: .top)
             }
+            .scrollTargetBehavior(Folds(height: low))
             .scrollIndicators(.hidden)
             // something just added: into view
             .onChange(of: lines.count) {
                 if !app.flow.focusAct.isEmpty, let i = lines.firstIndex(where: { $0.act == app.flow.focusAct }) {
                     m.index = i
                     app.flow.focusAct = ""
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(i, anchor: .center) }
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(lines[i].place(i), anchor: .center) }
                 }
             }
         }
+    }
+}
+
+/// a settings page's name, big in the middle over its lines. scrolled it goes, and stands in the header instead
+private struct BigName: View {
+    @Environment(AppModel.self) private var app
+    let text: String
+    let height: CGFloat
+    let fold: ReferenceWritableKeyPath<SettingsModel.Fold, CGFloat>
+
+    var body: some View {
+        let head = UprightSettings.head, height = height, f = app.settings.fold
+        Text(text).font(.system(size: 42, weight: .bold)).foregroundStyle(Theme.fg)
+            .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 24)
+            // the middle of what's over the lines, the header's row counted in
+            .offset(y: -20)
+            .visualEffect { c, g in
+                let mid = g.frame(in: .global).midY
+                return c.opacity(height < 1 ? 0 : min(1, max(0, (mid - head - 24) / (height * 0.25))))
+            }
+            .frame(maxWidth: .infinity).frame(height: height)
+            .accessibilityHidden(true)
+            .onGeometryChange(for: CGFloat.self) { g in
+                height < 1 ? 1 : min(1, max(0, ((head - g.frame(in: .global).minY) / height - 0.45) / 0.3))
+            } action: { if f[keyPath: fold] != $0 { f[keyPath: fold] = $0 } }
+    }
+}
+
+/// let go halfway, the big name is either all there or gone
+private struct Folds: ScrollTargetBehavior {
+    let height: CGFloat
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        let y = target.rect.minY, most = context.contentSize.height - context.containerSize.height
+        guard height > 1, y > 0, y < height, most >= height else { return }
+        target.rect.origin.y = y < height / 2 ? 0 : height
     }
 }
 
@@ -620,9 +760,13 @@ struct UprightDetails: View {
                     .frame(height: W * 9 / 16 + Theme.safeTop * 0.6)
 
                     VStack(alignment: .leading, spacing: 12) {
-                        LogoBox(url: d?.item.logo, title: (episode ? model.item.showTitle : model.item.title) ?? "", titleSize: 30, leading: true, bottom: true)
+                        LogoBox(url: d?.item.logo, title: (episode ? model.item.showTitle : model.item.title) ?? "", loading: d == nil && !model.failed,
+                                titleSize: 30, leading: true, bottom: true)
                             .frame(width: W * 0.72, height: 80, alignment: .bottomLeading)
                             .turnMark("logo")
+                            .overlay(alignment: .bottomLeading) {
+                                if d == nil, !model.failed { RoundedRectangle(cornerRadius: 14).fill(Theme.skeleton).frame(width: W * 0.5, height: 56).skeletonWait() }
+                            }
                         MetaLine(item: it, details: d, u: 0.5, maxWidth: W - 40)
                         buttons
                         if let o = it.overview, !o.isEmpty {
@@ -641,13 +785,15 @@ struct UprightDetails: View {
                             }
                             .contentShape(.rect)
                             .onTapGesture { if long { withAnimation(.easeOut(duration: 0.24)) { story.toggle() } } }
+                        } else if d == nil, !model.failed {
+                            WaitLines(widths: [1, 0.96, 0.7], width: W - 40, height: 12, gap: 9)
                         }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, -60)
 
                     if model.hasSeasons { seasons; episodes }
-                    if let cast = d?.cast, !cast.isEmpty { castRow(cast) }
+                    if let cast = d?.cast, !cast.isEmpty { castRow(cast) } else if d == nil, !model.failed { castWait }
                     if !model.more.items.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(L("More Like This")).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.fg).padding(.horizontal, 20)
@@ -703,6 +849,7 @@ struct UprightDetails: View {
             Button { Haptics.soft(0.6); model.act(.play) } label: {
                 Label(model.playLabel, systemImage: "play.fill")
                     .font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    .waits(model.busy(.play), size: 20, color: Theme.focusFg)
                     .foregroundStyle(Theme.focusFg)
                     .frame(maxWidth: .infinity).frame(height: 48)
                     .background(Capsule().fill(.white))
@@ -710,16 +857,17 @@ struct UprightDetails: View {
             if model.startOver { round("arrow.counterclockwise") { model.act(.over) } }
             // the trailer (play already is it for a show nobody started)
             if model.canTrailer && !model.trailerFirst { round("film") { model.playTrailer() } }
-            round("list.bullet") { model.act(.sources) }
-            round(model.inLibrary ? "checkmark" : "plus") { Haptics.soft(0.5); model.act(.library) }
+            round("list.bullet", waits: model.busy(.sources)) { model.act(.sources) }
+            round(model.inLibrary ? "checkmark" : "plus", waits: model.busy(.library)) { Haptics.soft(0.5); model.act(.library) }
         }
         .buttonStyle(.plain)
     }
 
-    private func round(_ icon: String, _ tap: @escaping () -> Void) -> some View {
+    private func round(_ icon: String, waits: Bool = false, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.fg)
                 .contentTransition(.symbolEffect(.replace))
+                .waits(waits, size: 20)
                 .frame(width: 48, height: 48)
         }
         .buttonStyle(RoundGlass(look: .tinted(.white.opacity(0.12))))
@@ -754,7 +902,16 @@ struct UprightDetails: View {
         return LazyVStack(alignment: .leading, spacing: 14) {
             if eps.isEmpty {
                 ForEach(0..<3, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.06)).frame(height: 76)
+                    HStack(alignment: .top, spacing: 12) {
+                        RoundedRectangle(cornerRadius: 10).fill(Theme.skeleton).frame(width: W * 0.36, height: W * 0.36 * 9 / 16)
+                        VStack(alignment: .leading, spacing: 9) {
+                            Capsule().fill(Theme.skeleton).frame(width: W * 0.34, height: 13)
+                            Capsule().fill(Theme.skeleton).frame(height: 11)
+                            Capsule().fill(Theme.skeleton).frame(width: W * 0.28, height: 11)
+                        }
+                        .padding(.top, 4)
+                    }
+                    .skeletonWait()
                 }
             }
             ForEach(Array(eps.enumerated()), id: \.element.id) { i, e in
@@ -816,6 +973,22 @@ struct UprightDetails: View {
             }
             .padding(.horizontal, 20)
         }
+    }
+
+    private var castWait: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(0..<5, id: \.self) { _ in
+                VStack(spacing: 9) {
+                    Circle().fill(Theme.skeleton).frame(width: 72, height: 72)
+                    Capsule().fill(Theme.skeleton).frame(width: 58, height: 10)
+                }
+                .frame(width: 84)
+            }
+        }
+        .padding(.leading, 20)
+        .frame(width: app.size.width, alignment: .leading)
+        .clipped()
+        .skeletonWait()
     }
 
     private func castRow(_ cast: [Details.Person]) -> some View {

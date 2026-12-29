@@ -230,14 +230,18 @@ struct Source: Decodable, Identifiable {
     var warn: String?
     var id: String { (url ?? infoHash.map { "\($0):\(fileIdx ?? -1)" } ?? packed?.kind ?? "") + title + addon }
 
-    var detailLine: String {
-        let gb: String? = size.map { b in
+    var gb: String? {
+        size.map { b in
             let g = Double(b) / 1e9
             if b < 1_000_000_000 { return "\(max(1, Int((Double(b) / 1e6).rounded()))) MB" }
             return (b >= 10_000_000_000 ? String(format: "%.0f", g) : String(format: "%.1f", g)) + " GB"
         }
-        let audio = audio.prefix(2).joined(separator: " ")
-        return [codec, audio.isEmpty ? nil : audio, channels, gb, group, local == true ? Lc(addon == "Network share" ? addon : "This PC") : UILang.addonName(addon)].compactMap { $0 }.joined(separator: "  ·  ")
+    }
+    var from: String { local == true ? Lc(addon == "Network share" ? addon : "This PC") : UILang.addonName(addon) }
+    /// a torrent: how many people share it, when the addon says
+    var sharing: String? {
+        if let p = packed { return p.kind == "nzb" ? L("Usenet") : p.kind.uppercased() }
+        return url != nil || local == true ? nil : seeders.map { L("%1 sharing", "\($0)") } ?? L("Torrent")
     }
 
     var label: String {

@@ -346,7 +346,8 @@ final class PageScroll {
         // a row that rests on a card: where this throw would come to rest (0.998 a ms covers v * 0.5 s),
         // the card's edge nearest it, and straight there with the throw's speed (no slow coast first)
         if snap > 0, let now = y {
-            spring(to: max(0, min(end, ((now - v * 0.5) / snap).rounded() * snap)), from: -v)
+            let near = byOne ? (v < 0 ? (now / snap).rounded(.up) : (now / snap).rounded(.down)) : ((now - v * 0.5) / snap).rounded()
+            spring(to: max(0, min(end, near * snap)), from: -v)
             return
         }
         var vel = -v
@@ -365,6 +366,9 @@ final class PageScroll {
     /// a row that rests on a card (phones' episodes): a card's width apart, and who hears where it landed
     @ObservationIgnored var snap: CGFloat = 0
     @ObservationIgnored var landed: ((CGFloat) -> Void)?
+    /// (the library's pages) a throw goes to the next one, not past it; where it's going, as it sets off
+    @ObservationIgnored var byOne = false
+    @ObservationIgnored var aimed: ((CGFloat) -> Void)?
     /// (dev verbs) what a finger down on the row does
     @ObservationIgnored var touchDown: (() -> Void)?
     /// a glide or a throw is under way
@@ -383,6 +387,7 @@ final class PageScroll {
     private func spring(to: CGFloat, from v: CGFloat) {
         guard let x0 = y else { return }
         goal = to
+        aimed?(to)
         let w: CGFloat = 20, a = x0 - to, b = v + w * a
         var t: CGFloat = 0
         Frames.shared.run(self) { [weak self] dt in
@@ -696,7 +701,8 @@ enum Pads {
         #if !targetEnvironment(simulator)
         PointerMode.shared.keysSeen = true
         #endif
-        Bindings.shared.padKind = Bindings.kind(c)
+        let kind = Bindings.kind(c)
+        Bindings.shared.padKind = kind
         // buttons by position (input.cpp names), through the bindings
         func button(_ b: GCControllerButtonInput?, _ name: String) {
             b?.pressedChangedHandler = { _, _, down in
@@ -714,6 +720,8 @@ enum Pads {
                         }
                     }
                     guard down else { return }
+                    // two connected: the hints are for the one in the hands
+                    if Bindings.shared.padKind != kind { Bindings.shared.padKind = kind }
                     if Bindings.shared.captured("pad", name) { return }
                     if let k = action.flatMap(Bindings.key) { _ = send?(k) }
                 }
@@ -958,6 +966,18 @@ enum DevKeys {
             if p.count == 2 { RailState.shared.moved(p[0], speed: p[1]) }
             return
         }
+        // the same on the upright bar: bar:lens:<i>, bar:x:<x in the bar>:<speed>, bar:land:<i>
+        if line.hasPrefix("bar:") {
+            let p = line.split(separator: ":").map(String.init), b = RailState.bar
+            guard p.count >= 3, let n = Double(p[2]) else { return }
+            Input.touched()
+            switch p[1] {
+            case "lens": b.lift(Int(n), y: b.mids[Int(n)] ?? 0, rest: b.mids[UprightShell.tabs.firstIndex(of: AppModel.current?.page ?? .home) ?? 0] ?? 0)
+            case "x": b.moved(n, speed: Double(p[safe: 3] ?? "") ?? 0)
+            default: b.land(at: b.mids[Int(n)] ?? 0)
+            }
+            return
+        }
         // rail:land:<i> the finger lifts on tab i (it goes there)
         if line.hasPrefix("rail:land:"), let i = Int(line.dropFirst(10)), let p = Page.allCases[safe: i] {
             RailState.shared.land(at: RailState.tabMid(i))
@@ -979,6 +999,27 @@ enum DevKeys {
         if line.hasPrefix("section:"), let app = AppModel.current, let i = SettingsModel.sections.firstIndex(where: { $0.id == line.dropFirst(8) }) {
             Input.touched(); app.choose(.settings); app.settings.section = i; app.settings.showNow(); app.settings.inPage = true; app.settings.opened = true; return
         }
+        // made-up sources from a file, a library tab, setup's steps, a language line dragged by so much
+        if line.hasPrefix("fake:"), let app = AppModel.current, let d = app.detailStack.last,
+           let data = FileManager.default.contents(atPath: String(line.dropFirst(5))) {
+            Input.touched(); app.sources = SourcesModel(target: d.playTarget, known: data); return
+        }
+        if line.hasPrefix("lib:"), let app = AppModel.current { Input.touched(); app.choose(.library); withAnimation(.easeOut(duration: 0.34)) { app.library.pick(String(line.dropFirst(4)), slide: true) }; return }
+        if line == "next", let app = AppModel.current { Input.touched(); app.setup?.next(app: app); return }
+        if line.hasPrefix("carry:") {
+            let p = line.dropFirst(6).split(separator: ":").compactMap { Double($0) }
+            guard p.count == 2, let app = AppModel.current else { return }
+            let m = app.setup?.mover ?? app.settings.mover
+            Input.touched()
+            m.start(Int(p[0]))
+            Task {
+                for k in 1...20 { try? await Task.sleep(for: .milliseconds(25)); m.drag(p[1] * Double(k) / 20) }
+                try? await Task.sleep(for: .milliseconds(1500))
+                m.drop(true)
+            }
+            return
+        }
+        if line.hasPrefix("pad:"), let app = AppModel.current { Bindings.shared.padKind = String(line.dropFirst(4)); app.inputKind = "pad"; return }
         if line.hasPrefix("sheet:"), let app = AppModel.current {
             Input.touched()
             switch line.dropFirst(6) {

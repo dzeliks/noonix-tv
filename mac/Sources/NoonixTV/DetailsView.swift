@@ -8,6 +8,8 @@ final class DetailsModel: Identifiable {
     let item: Item
     @ObservationIgnored weak var app: AppModel?
     var details: Details?
+    /// they didn't come
+    private(set) var failed = false
     var season: Season?
     var seasonNo = 1
     var inLibrary = false
@@ -46,9 +48,13 @@ final class DetailsModel: Identifiable {
 
     func reload() {
         Task {
-            if let d = try? await Core.shared.call("tmdb.details", ["kind": kind, "id": tmdbId], as: Details.self) {
+            failed = false
+            let got = try? await Core.shared.call("tmdb.details", ["kind": kind, "id": tmdbId], as: Details.self)
+            if got == nil { failed = true }
+            if let d = got {
                 Dev.mark("data")
                 details = d
+                if let a = waits { waits = nil; act(a) }
                 more.items = d.more ?? []
                 more.loaded = true
                 if !isMovie {
@@ -56,9 +62,8 @@ final class DetailsModel: Identifiable {
                     await loadSeason(t.season ?? d.seasons?.first(where: { $0.number > 0 })?.number ?? 1)
                 }
             }
-            let st = try? await Core.shared.call("library.state", ["kind": kind, "tmdb": tmdbId], as: [String: Bool].self)
-            inLibrary = st?["inLibrary"] ?? false
-            libraryReady = st != nil
+            if waits != nil { waits = nil; app?.toast(L("Couldn't load this. Try again.")) }
+            await askLibrary()
         }
     }
 
@@ -106,9 +111,9 @@ final class DetailsModel: Identifiable {
 
     /// past the row's end: the next season from its first episode, before the start: the one before from its last
     private var landAt: Bool?
-    @discardableResult func stepSeason(_ dir: Int) -> Bool {
+    @discardableResult func stepSeason(_ dir: Int, first: Bool = false) -> Bool {
         guard let i = seasons.firstIndex(where: { $0.number == seasonNo }), seasons.indices.contains(i + dir) else { return false }
-        landAt = dir < 0
+        landAt = dir < 0 && !first
         seasonIndex = i + dir
         Task { await loadSeason(seasons[i + dir].number) }
         return true
@@ -269,8 +274,17 @@ final class DetailsModel: Identifiable {
     /// the page's layout: a show's seasons and episodes hold their place (skeletons) while its details come
     var seasonsRoom: Bool { !isMovie && (details == nil || !seasons.isEmpty) }
 
+    /// pressed before the title's details were in: done once they are
+    private(set) var waits: Action?
+    /// its button shows the wait instead of its label
+    func busy(_ a: Action) -> Bool {
+        waits == a || (a == .library && libraryBusy) || (a == .play && app?.finder.map { !$0.shown } == true)
+    }
+
     func act(_ a: Action) {
         guard let app else { return }
+        // which episode is next (and whether a trailer leads) comes with the details
+        if details == nil, a == .info || !isMovie && item.kind != "episode" && (a == .play || a == .sources) { waits = waits == a ? nil : a; return }
         switch a {
         case .back: app.back()
         case .play: if trailerFirst { playTrailer() } else { app.play(playTarget) }
@@ -288,7 +302,12 @@ final class DetailsModel: Identifiable {
 
     func toggleLibrary() {
         if libraryBusy { return }
-        guard libraryReady else { reloadLibrary(); return }
+        guard libraryReady else {
+            // asked again, then what was pressed
+            libraryBusy = true
+            Task { await askLibrary(); libraryBusy = false; if libraryReady { toggleLibrary() } else { app?.toast(L("Couldn't update Library. Try again.")) } }
+            return
+        }
         let want = !inLibrary
         libraryBusy = true
         Task {
@@ -298,12 +317,10 @@ final class DetailsModel: Identifiable {
         }
     }
 
-    func reloadLibrary() {
-        Task {
-            let st = try? await Core.shared.call("library.state", ["kind": kind, "tmdb": tmdbId], as: [String: Bool].self)
-            inLibrary = st?["inLibrary"] ?? false
-            libraryReady = st != nil
-        }
+    private func askLibrary() async {
+        let st = try? await Core.shared.call("library.state", ["kind": kind, "tmdb": tmdbId], as: [String: Bool].self)
+        inLibrary = st?["inLibrary"] ?? false
+        libraryReady = st != nil
     }
 
     func playEpisode(_ i: Int) {
@@ -424,7 +441,7 @@ struct DetailsView: View {
 
     var body: some View {
         let u = app.u, W = app.size.width, H = app.size.height
-        let margin = Theme.plainMargin(u), rightM = Theme.rightMargin(u)
+        let margin = Theme.plainMargin(u)
         let sp = self.sp
         let shows = model.seasonsRoom
         let episodesH = 400 * u * 9 / 16 + 150 * u
@@ -558,9 +575,12 @@ struct DetailsView: View {
         return HStack(alignment: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: idSpacing) {
                 LogoBox(url: d?.item.logo, title: d?.item.title ?? model.item.showTitle ?? model.item.title ?? "",
-                        loading: d == nil, titleSize: (tight ? 56 : 72) * u)
+                        loading: d == nil && !model.failed, titleSize: (tight ? 56 : 72) * u)
                     .frame(width: min((tight ? 460 : 600) * u, idW - (backOver ? (72 + 20) * u : 0)), height: logoH - logoPad)
                     .turnMark("logo")
+                    .overlay(alignment: .bottomLeading) {
+                        if d == nil, !model.failed { RoundedRectangle(cornerRadius: 26 * u).fill(Theme.skeleton).frame(width: 420 * u, height: min(120 * u, logoH - logoPad)).skeletonWait() }
+                    }
                     // room under the logo: a tall one doesn't sit on the line below
                     .padding(.bottom, logoPad)
                     .padding(.leading, backOver ? (72 + 20) * u : 0)
@@ -590,6 +610,11 @@ struct DetailsView: View {
                 }
                 PlotBox(text: (ep?.overview).flatMap { $0.isEmpty ? nil : $0 } ?? d?.item.overview ?? "", u: u,
                         head: ep != nil && !epTitleFits ? ep?.episodeTitle ?? "" : "", spare: $plotSpare, lines: plotLines)
+                    .overlay(alignment: .topLeading) {
+                        if d == nil, !model.failed {
+                            WaitLines(widths: Array([1, 0.96, 0.98, 0.9, 0.6].prefix(plotLines)), width: W * 0.36, height: 22 * u, gap: 11.4 * u)
+                        }
+                    }
                 let cast = (d?.cast ?? []).prefix(4).compactMap(\.name)
                 if !cast.isEmpty {
                     Text(L("Starring %1", cast.joined(separator: ", "))).font(Theme.text(21 * u)).foregroundStyle(Theme.meta).lineLimit(1)
@@ -637,8 +662,7 @@ struct DetailsView: View {
                     // the sources sheet over the page has the focus (qml: nothing here is lit then)
                     let focused = app.sources == nil && model.zone == .actions && min(model.action, acts.count - 1) == i
                     // tight: smaller buttons rather than the story moving up; a finger: play is the white one
-                    GlassButton(text: a == .info && !infoWord ? "" : label(a), icon: icon(a), primary: a == .play && Theme.touch, focused: focused, u: u * (tight ? 0.85 : 1))
-                        .opacity(a == .library && (!model.libraryReady || model.libraryBusy) ? 0.5 : 1)
+                    GlassButton(text: a == .info && !infoWord ? "" : label(a), icon: icon(a), primary: a == .play && Theme.touch, focused: focused, u: u * (tight ? 0.85 : 1), loading: model.busy(a))
                         .mouseMoves { phase in
                             if case .active = phase, Input.hoverLive { if model.zone != .actions { model.zone = .actions }; if model.action != i { model.action = i } }
                         }
@@ -680,6 +704,9 @@ struct DetailsView: View {
         ScrollView(.horizontal) {
         GlassGroup(spacing: 16 * u) {
         HStack(spacing: 16 * u * (tight ? 0.85 : 1)) {
+            if app.padHints, model.seasons.count > 1 {
+                HStack(spacing: 10 * u) { KeyHint(key: "RW", label: "", u: u * 0.82); KeyHint(key: "FF", label: "", u: u * 0.82) }.padding(.trailing, 6 * u)
+            }
             // still coming: the pills' places
             if model.seasons.isEmpty {
                 ForEach(0..<3, id: \.self) { _ in
@@ -903,6 +930,8 @@ struct GlassButton: View {
     var flat = false
     /// a set width (the prompts' button pairs) instead of hugging the label
     var width: CGFloat?
+    /// what it does is under way: a spinner where its label is
+    var loading = false
 
     /// a finger down on it (reset when a scroll takes the touch)
     @State private var box = PressRect()
@@ -930,6 +959,7 @@ struct GlassButton: View {
                 Text(text).font(Theme.display(27 * u, .semibold)).lineLimit(1).fixedSize()
             }
         }
+        .waits(loading, size: 32 * u, color: lit ? Theme.focusFg : Theme.fg)
         .foregroundStyle(lit ? Theme.focusFg : Theme.fg)
         // qml: the label + 64, + 44 more with an icon (icon 34 + gap 14 leaves 30 a side)
         .padding(.horizontal, text.isEmpty ? 0 : icon == nil ? 32 * u : 30 * u)
@@ -959,6 +989,28 @@ struct GlassButton: View {
         .pressBox(box)
         #endif
     }
+}
+
+/// a button's label gives its place to a spinner while what it does is under way (from 0.12 s on: a quick
+/// answer never flashes it). the button keeps its size
+private struct Waits: ViewModifier {
+    let on: Bool
+    let size: CGFloat
+    let color: Color
+    @State private var spins = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(spins ? 0 : 1)
+            .overlay { if spins { Spinner(size: size, color: color).transition(.opacity) } }
+            .task(id: on) {
+                if on { guard (try? await Task.sleep(for: .milliseconds(120))) != nil else { return } }
+                withAnimation(.easeOut(duration: 0.14)) { spins = on }
+            }
+    }
+}
+
+extension View {
+    func waits(_ on: Bool, size: CGFloat, color: Color = .white) -> some View { modifier(Waits(on: on, size: size, color: color)) }
 }
 
 /// the tv's subtitles symbol (qml Symbol "subtitles"): a box with two lines of captions; sf has

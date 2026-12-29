@@ -14,7 +14,7 @@ final class Bindings {
 
     static let actions = ["OK", "BACK", "MENU", "PLAYPAUSE", "RW", "FF", "CH_DOWN", "CH_UP", "HOME"]
 
-    /// playstation, xbox, nintendo or generic: the last pad that showed up
+    /// playstation(4), xbox, nintendo, steam, letters (another make with a b x y on it) or generic: the last pad used
     var padKind = "generic"
     /// side ("pad" / "keys") -> action -> the buttons or keys, only what settings changed
     var custom: [String: [String: [String]]] = [:]
@@ -129,23 +129,38 @@ final class Bindings {
     private static let names: [String: [String: String]] = [
         "playstation": ["lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "back": "Create", "start": "Options", "guide": "PS", "ls": "L3", "rs": "R3",
                         "touchpad": "Touchpad", "misc1": "Mute"],
+        "playstation4": ["back": "Share"],
         "xbox": ["lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "back": "View", "start": "Menu", "guide": "Xbox", "ls": "LS", "rs": "RS", "misc1": "Share"],
         "nintendo": ["lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "back": "−", "start": "+", "guide": "Home", "ls": "L3", "rs": "R3", "misc1": "Capture"],
+        "steam": ["lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "back": "View", "start": "Menu", "guide": "Steam", "ls": "L3", "rs": "R3", "misc1": "Quick"],
         "generic": ["lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "back": "Select", "start": "Start", "guide": "Home", "ls": "L3", "rs": "R3",
                     "touchpad": "Touchpad", "misc1": "Misc"],
     ]
+    private static let abxy = ["south": "A", "east": "B", "west": "X", "north": "Y"]
     private static let faces: [String: [String: String]] = [
         "playstation": ["south": "Cross", "east": "Circle", "west": "Square", "north": "Triangle"],
-        "xbox": ["south": "A", "east": "B", "west": "X", "north": "Y"],
+        "xbox": abxy, "steam": abxy, "letters": abxy,
         "nintendo": ["south": "B", "east": "A", "west": "Y", "north": "X"],
     ]
+    private static let shapes = ["south": "xmark", "east": "circle", "west": "square", "north": "triangle"]
+
+    /// how a button is drawn: a playstation shape, a letter, one of four dots, or its name
+    enum Look: Equatable { case shape(String), letter(String), dots(String), pill(String) }
+    func look(_ button: String) -> Look {
+        // playstation4 is a playstation: only what's named differently is its own
+        let family = padKind.trimmingCharacters(in: .decimalDigits)
+        if let shape = Self.shapes[button] {
+            return family == "playstation" ? .shape(shape) : Self.faces[family].flatMap { $0[button] }.map { .letter($0) } ?? .dots(button)
+        }
+        return .pill(Self.names[padKind]?[button] ?? Self.names[family]?[button] ?? Self.names["generic"]![button] ?? button)
+    }
 
     func padText(_ button: String) -> String {
-        if ["south", "east", "west", "north"].contains(button) {
-            if let f = Self.faces[padKind]?[button] { return f }
-            return [ "south": L("Button 1"), "east": L("Button 2"), "west": L("Button 3"), "north": L("Button 4")][button] ?? button
+        switch look(button) {
+        case .shape: Self.faces["playstation"]![button]!
+        case .dots: ["south": L("Button 1"), "east": L("Button 2"), "west": L("Button 3"), "north": L("Button 4")][button] ?? button
+        case .letter(let s), .pill(let s): s
         }
-        return (Self.names[padKind] ?? Self.names["generic"]!)[button] ?? Self.names["generic"]![button] ?? button
     }
 
     static func keyText(_ k: String) -> String {
@@ -215,9 +230,12 @@ final class Bindings {
     /// the pad family from the controller's own name (input.cpp padKind)
     static func kind(_ c: GCController) -> String {
         let n = (c.productCategory + " " + (c.vendorName ?? "")).lowercased()
-        if n.contains("dualsense") || n.contains("dualshock") || n.contains("playstation") { return "playstation" }
+        if n.contains("dualshock") { return "playstation4" }
+        if n.contains("dualsense") || n.contains("playstation") { return "playstation" }
         if n.contains("xbox") { return "xbox" }
         if n.contains("switch") || n.contains("joy-con") || n.contains("nintendo") { return "nintendo" }
-        return "generic"
+        if n.contains("steam") { return "steam" }
+        // apple's own controller class: always a b x y
+        return "letters"
     }
 }

@@ -232,7 +232,7 @@ struct KeyEntryView: View {
                     .animation(.easeOut(duration: 0.18), value: model.status)
             }
             if tvkb {
-                GlassButton(text: L("Done"), primary: true, focused: model.tvOnDone, u: u)
+                GlassButton(text: L("Done"), primary: true, focused: model.tvOnDone, u: u, loading: model.busy)
                 Text(L("OK opens the keyboard, here or on your iPhone. Back closes this."))
                     .font(Theme.text(22 * u)).foregroundStyle(Theme.fg3)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -243,7 +243,7 @@ struct KeyEntryView: View {
                     #if !os(macOS)
                     PasteKey(u: u) { model.text += $0.trimmingCharacters(in: .whitespacesAndNewlines); model.status = "" }
                     #endif
-                    GlassButton(text: L("Done"), primary: true, focused: false, u: u)
+                    GlassButton(text: L("Done"), primary: true, focused: false, u: u, loading: model.busy)
                         .onTap { model.submit() }
                 }
                 if !ime {

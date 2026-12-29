@@ -168,7 +168,12 @@ struct RootView: View {
                 OfflinePill().transition(.opacity).zIndex(1.5)
             }
             if let s = app.sources {
-                SourcesView(model: s).transition(.opacity).zIndex(2)
+                // beside it: closes it, nothing behind it reacts
+                Color.black.opacity(app.upright ? 0.4 : 0.16).contentShape(.rect)
+                    .onTapGesture { app.sources = nil }
+                    .transition(.opacity).zIndex(1.9)
+                SourcesView(model: s)
+                    .transition(.move(edge: app.upright ? .bottom : .trailing)).zIndex(2)
             }
             if app.playing {
                 PlayerView(player: app.player).transition(.opacity).zIndex(3)
@@ -246,7 +251,7 @@ struct RootView: View {
         }
         // a push and a pop like the system's navigation stack (a fade on apple tv)
         .animation(AppModel.slides ? .spring(response: 0.42, dampingFraction: 0.94) : .easeInOut(duration: 0.26), value: app.detailStack.count)
-        .animation(.easeOut(duration: 0.22), value: app.sources == nil)
+        .animation(app.sources == nil ? .easeInOut(duration: 0.28) : .timingCurve(0.22, 1, 0.36, 1, duration: 0.46), value: app.sources == nil)
         .animation(.easeOut(duration: 0.22), value: app.finder?.shown == true)
         .animation(.easeInOut(duration: 0.3), value: app.playing)
         .animation(.easeOut(duration: 0.22), value: app.picker == nil)
@@ -332,6 +337,7 @@ struct TopNav: View {
         // a small window: the avatar clears the window's own buttons
         let top = 44 * u + WindowState.shared.navDrop(u)
         let fit = navFit(u, margin: margin)
+        let shoulders = app.padHints && pillW > 0 && (app.size.width - pillW) / 2 + min(0, fit.shift) - margin - 64 * u > 110 * u
         ZStack(alignment: .top) {
             HStack {
                 if let p = app.currentProfile {
@@ -364,6 +370,9 @@ struct TopNav: View {
 
             pill(u)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillW = $0 }
+                // a controller's shoulder buttons go through the tabs
+                .overlay(alignment: .leading) { if shoulders { KeyHint(key: "RW", label: "", u: u * 0.9).fixedSize().alignmentGuide(.leading) { $0.width + 20 * u } } }
+                .overlay(alignment: .trailing) { if shoulders { KeyHint(key: "FF", label: "", u: u * 0.9).fixedSize().alignmentGuide(.trailing) { _ in -20 * u } } }
                 .scaleEffect(fit.scale, anchor: .top)
                 .offset(x: fit.shift)
                 .padding(.top, top)
@@ -608,7 +617,7 @@ final class RailState {
         stopped = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(90))
             guard let self, !Task.isCancelled else { return }
-            self.lensV = 0
+            withAnimation(.easeOut(duration: 0.2)) { self.lensV = 0 }
         }
     }
     /// where the rail is in the window: a finger landing outside folds it
@@ -820,7 +829,8 @@ struct SideRail: View {
             ForEach(Array(Page.allCases.enumerated()), id: \.element) { i, p in
                 let on = i == sel
                 label(p, on: on, wide: wide)
-                .animation(RailState.spring, value: on)
+                // the sign changes at once: a fade had the plain and the filled one over each other under the lens
+                .animation(nil, value: on)
                 .padding(.leading, 4)
                 .frame(width: w - 8, height: tabH, alignment: .leading)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { if measure, tabs[i] != $0 { tabs[i] = $0; rail.mids[i] = $0.midY } }
@@ -929,10 +939,13 @@ struct SideRail: View {
     return rail.across ? CGPoint(x: p, y: box.height / 2) : CGPoint(x: box.width / 2, y: p)
 }
 
-/// the drop's size: the pill's at rest (lift 0), larger than the rail as it lifts (lift 1: `full`)
+/// the drop's size: the pill's at rest (lift 0), larger than the rail as it lifts (lift 1: `full`), and a liquid
+/// stretch along the way it moves with the finger's speed
 @MainActor private func dropSize(_ rail: RailState, full: CGSize, pill: CGSize) -> CGSize {
-    let l = rail.lift
-    return CGSize(width: pill.width + (full.width - pill.width) * l, height: pill.height + (full.height - pill.height) * l)
+    let l = rail.lift, k = min(1, abs(rail.lensV) / 1600)
+    let along = 1 + 0.10 * k, over = 1 - 0.05 * k
+    return CGSize(width: (pill.width + (full.width - pill.width) * l) * (rail.across ? along : over),
+                  height: (pill.height + (full.height - pill.height) * l) * (rail.across ? over : along))
 }
 
 /// the drop follows a held finger with its own little spring; let go, the landing's spring carries it
@@ -968,11 +981,63 @@ struct LensHole: View {
     }
 }
 
+/// what's under the drop, seen through it: larger in the middle, and at the rim exactly what's beside it. drawn in
+/// rings from the rim in, each a little larger than the one around it (the steps stay under a pixel), so nothing
+/// shows twice or goes missing however slowly it slides
+private struct LensCopy<Copy: View>: View, Animatable {
+    var at: CGPoint
+    var size: CGSize
+    /// how much larger the middle is
+    var mag: CGFloat
+    let box: CGSize
+    let copy: Copy
+    private let rings = 24
+    /// the drop reaches past the rail
+    private let pad: CGFloat = 14
+
+    nonisolated var animatableData: AnimatablePair<CGPoint.AnimatableData, AnimatablePair<CGSize.AnimatableData, CGFloat>> {
+        get { .init(at.animatableData, .init(size.animatableData, mag)) }
+        set { at.animatableData = newValue.first; size.animatableData = newValue.second.first; mag = newValue.second.second }
+    }
+
+    var body: some View {
+        Canvas { ctx, _ in
+            guard let seen = ctx.resolveSymbol(id: 0) else { return }
+            let c = CGPoint(x: at.x + pad, y: at.y + pad), r = min(size.width, size.height) / 2
+            let n = abs(mag - 1) < 0.002 ? 1 : rings
+            for i in 0..<n {
+                // as deep in as the bend (its edge to the 3.5th) has eased off by one more step
+                let depth = r * (1 - pow(1 - CGFloat(i) / CGFloat(n), 1 / 3.5))
+                let w = size.width - 2 * depth, h = size.height - 2 * depth
+                let ring = Capsule().path(in: CGRect(x: c.x - w / 2, y: c.y - h / 2, width: w, height: h))
+                if i > 0 {
+                    ctx.blendMode = .clear
+                    ctx.fill(ring, with: .color(.black))
+                    ctx.blendMode = .normal
+                }
+                let edge = 1 - (CGFloat(i) + 0.5) / CGFloat(n)
+                let k = 1 / (1 / mag + (1 - 1 / mag) * edge)
+                ctx.drawLayer { l in
+                    l.clip(to: ring)
+                    l.translateBy(x: c.x, y: c.y)
+                    l.scaleBy(x: k, y: k)
+                    l.translateBy(x: -c.x, y: -c.y)
+                    l.draw(seen, at: CGPoint(x: pad, y: pad), anchor: .topLeading)
+                }
+            }
+        } symbols: {
+            copy.tag(0)
+        }
+        .frame(width: box.width + 2 * pad, height: box.height + 2 * pad)
+        .padding(-pad)
+    }
+}
+
 /// the held lens: a drop of clear glass of our own (no system material, nothing blurred live). it grows
-/// out of the pill (lift), follows the finger with a little spring and stretches with its speed; the tabs
-/// under it come up larger (a copy of the column scaled around it), a bright rim lit from the top left,
-/// a glint along its top, a shadow: the glass gets thicker as it grows. let go, it lands back on the pill
-/// (lift 0: the pill's size and white, the copy at 1:1). only offsets, scales and a mask move per frame
+/// out of the pill (lift), follows the finger with a little spring and stretches with its speed; what's under
+/// it comes up larger and bends over its shoulder (LensCopy), a hairline rim, a soft sheen along its top, a
+/// shadow: the glass gets thicker as it grows. let go, it lands back on the pill (lift 0: the pill's size and
+/// white, the copy at 1:1)
 struct RailDrop<Copy: View>: View {
     let rail: RailState
     let lo: CGFloat, hi: CGFloat
@@ -984,45 +1049,23 @@ struct RailDrop<Copy: View>: View {
         let c = dropAt(rail, lo: lo, hi: hi, box: box)
         let size = dropSize(rail, full: full, pill: pill)
         let l = rail.lift, g = min(1, max(0, l))
-        let k = min(1, abs(rail.lensV) / 1600)
-        let capsule = Capsule().size(size).offset(x: c.x - size.width / 2, y: c.y - size.height / 2)
-        let anchor = UnitPoint(x: c.x / max(1, box.width), y: c.y / max(1, box.height))
         ZStack(alignment: .topLeading) {
             // the glass body under the copy: from the pill's white to nearly clear (the system lens)
-            capsule
+            Capsule()
                 .fill(Color.black.opacity(0.12 * g))
-                .overlay(capsule.fill(Color.white.opacity(0.16 + (0.05 - 0.16) * g)))
+                .overlay(Capsule().fill(Color.white.opacity(0.16 + (0.05 - 0.16) * g)))
                 .shadow(color: .black.opacity(0.2 * g), radius: 12, y: 5)
-            // what's under it, larger
-            copy
-                .scaleEffect(1 + 0.14 * l, anchor: anchor)
-                .mask { capsule }
-            // its rounded shoulder bends it like the app's other glass: along the rim the same seen squeezed
-            // (less magnified), blended in softly
-            if g > 0.01 {
-                copy
-                    .scaleEffect(1 + 0.14 * l - 0.22 * g, anchor: anchor)
-                    .mask {
-                        Capsule().strokeBorder(lineWidth: 7)
-                            .frame(width: size.width, height: size.height)
-                            .position(c)
-                            .blur(radius: 2.5)
-                            .mask { capsule }
-                    }
-                // the colours part a little where it bends most
-                Capsule()
-                    .strokeBorder(Color(red: 1, green: 0.35, blue: 0.55).opacity(0.16 * g), lineWidth: 2)
-                    .frame(width: size.width, height: size.height)
-                    .position(x: c.x - 0.8, y: c.y - 0.6)
-                    .blur(radius: 1.4)
-                    .blendMode(.plusLighter)
-                Capsule()
-                    .strokeBorder(Color(red: 0.35, green: 0.8, blue: 1).opacity(0.16 * g), lineWidth: 2)
-                    .frame(width: size.width, height: size.height)
-                    .position(x: c.x + 0.8, y: c.y + 0.6)
-                    .blur(radius: 1.4)
-                    .blendMode(.plusLighter)
-            }
+                .frame(width: size.width, height: size.height)
+                .position(c)
+            LensCopy(at: c, size: size, mag: 1 + (rail.across ? 0.26 : 0.15) * l, box: box, copy: copy)
+            // its shoulder takes a little light
+            Capsule()
+                .strokeBorder(.white.opacity(0.12 * g), lineWidth: 5)
+                .blur(radius: 3)
+                .clipShape(.capsule)
+                .frame(width: size.width, height: size.height)
+                .position(c)
+                .blendMode(.plusLighter)
             // a hairline rim, brightest along the top and the bottom, and a soft sheen inside the top
             Capsule()
                 .strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(0.5), location: 0), .init(color: .white.opacity(0.07), location: 0.45),
@@ -1032,16 +1075,13 @@ struct RailDrop<Copy: View>: View {
                 .position(c)
                 .opacity(g)
             Capsule()
-                .fill(LinearGradient(colors: [.white.opacity(0.1), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                .fill(LinearGradient(colors: [.white.opacity(0.08), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
                 .frame(width: max(0, size.width - 16), height: size.height * 0.46)
                 .position(x: c.x, y: c.y - size.height * 0.2)
                 .opacity(g)
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
-        // a liquid stretch along the way it moves
-        .modifier(DropStretch(k: k, across: rail.across, anchor: anchor))
         .modifier(Follow(rail: rail))
-        .animation(.easeOut(duration: 0.16), value: k)
     }
 }
 
@@ -1064,14 +1104,6 @@ struct FlatDrop: View {
             .frame(width: box.width, height: box.height, alignment: .topLeading)
             .modifier(Follow(rail: rail))
             .allowsHitTesting(false)
-    }
-}
-
-/// the drop's stretch: longer along its way and a touch narrower with the finger's speed, around its own middle
-private struct DropStretch: ViewModifier {
-    let k: CGFloat, across: Bool, anchor: UnitPoint
-    func body(content: Content) -> some View {
-        content.scaleEffect(x: across ? 1 + 0.10 * k : 1 - 0.05 * k, y: across ? 1 - 0.05 * k : 1 + 0.10 * k, anchor: anchor)
     }
 }
 

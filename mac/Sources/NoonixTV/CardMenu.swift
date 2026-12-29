@@ -96,7 +96,7 @@ final class CardMenu {
                     row.items.removeAll { $0.id == it.id }
                     row.index = min(row.index, max(0, row.items.count - 1))
                 } else if row == nil, app.page == .library {
-                    app.library.removeLocal(it)
+                    app.library.grid.removeLocal(it)
                 }
             }
             Task {
@@ -146,7 +146,7 @@ final class CardMenu {
             return
         }
         // the library's history counts the tile down too
-        let history = row == nil && app.page == .library && app.detailStack.isEmpty && app.library.counts
+        let history = row == nil && app.page == .library && app.detailStack.isEmpty && app.library.grid.counts
         if history || (row.map { ["upnext", "continue", "continue-movie", "recent"].contains($0.row.id) } ?? false) {
             app.dismiss(item, clear: t)
             return

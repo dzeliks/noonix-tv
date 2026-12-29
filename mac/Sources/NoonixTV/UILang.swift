@@ -111,6 +111,10 @@ final class UILang: @unchecked Sendable {
         "This Mac is the weaker of the two": "Slabija karika je ovaj Mac",
         "this Mac": "ovaj Mac",
         "On This Mac": "Na ovom Mac-u",
+        "On Mac": "Na Mac-u",
+        "Open Settings": "Otvori podešavanja",
+        "Add a network share or a source in Settings › Sources.": "Dodaj mrežni folder ili izvor u Podešavanja › Izvori.",
+        "Couldn't load this. Try again.": "Nije uspelo učitavanje. Probaj ponovo.",
         // the upright phone's title page
         "Cast": "Glumci",
         "May be too much for this Mac": "Možda je previše za ovaj Mac",

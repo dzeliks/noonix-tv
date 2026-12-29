@@ -148,10 +148,16 @@ final class Rails {
         focusedId = rows.first?.id
         Task { await loadMix() }
         for r in rows { Task { await r.load(); self.keepFocus() } }
+        guard page == .home else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            nextLate = true
+            arrange()
+        }
     }
 
     // ---- nothing selected (the mouse on no card, no tile tapped, the keys up on the hero's button): the hero
-    // goes through popular titles by itself (qml Home)
+    // goes through titles by itself: up next's first, popular ones, up next's second as the fifth (qml Home)
     private(set) var mix: [Item] = []
     /// home.mix answered
     private(set) var mixKnown = false
@@ -170,11 +176,39 @@ final class Rails {
     @ObservationIgnored private var before: (item: Item?, at: Date) = (nil, .distantPast)
     let clock = RoamClock()
 
+    static let titles = 15
+    @ObservationIgnored private var popular: [Item]?
+    /// up next took too long to wait for
+    @ObservationIgnored private var nextLate = false
+    private var turns: Bool { AppModel.current?.turns != false }
+
     func loadMix() async {
-        guard mix.isEmpty else { return }
+        guard turns, popular?.isEmpty != false else { return }
         let got = (try? await Core.shared.call("home.mix", ["page": page.rawValue], as: [Item].self)) ?? []
-        if mix.isEmpty { mix = got }
+        if popular?.isEmpty != false { popular = got }
+        arrange()
+    }
+    func arrange() {
+        guard let popular, turns else { return }
+        var next: [Item] = []
+        if page == .home, let r = rows.first(where: { $0.id == "upnext" }) {
+            if !r.loaded, !nextLate { return }
+            next = Array(r.items.prefix(2))
+        }
+        let keys = Set(next.map(AppModel.removalKey))
+        var out = Array(popular.filter { !keys.contains(AppModel.removalKey($0)) }.prefix(Rails.titles - next.count))
+        if let a = next.first { out.insert(a, at: 0) }
+        if next.count > 1 { out.insert(next[1], at: min(4, out.count)) }
+        let was = mix.indices.contains(mixAt) ? AppModel.removalKey(mix[mixAt]) : nil
         mixKnown = true
+        guard out.map(\.id) != mix.map(\.id) else { return }
+        mix = out
+        // the one on screen stays, wherever it is now
+        if let was, let i = out.firstIndex(where: { AppModel.removalKey($0) == was }) { mixAt = i } else { mixAt = 0; clock.t = 0 }
+    }
+    /// the setting went on or off
+    func turnsChanged() {
+        if turns { Task { await loadMix() } } else { roaming = false }
     }
     func go(_ i: Int, hand: Bool = false) {
         guard !mix.isEmpty else { return }
@@ -185,7 +219,7 @@ final class Rails {
     }
     /// nobody is choosing: it starts, each time with the next one
     func roam() {
-        guard !roaming else { return }
+        guard !roaming, turns else { return }
         before = (hero, .now)
         if roamed { go(mixAt + 1) }
         byHand = false
@@ -194,7 +228,7 @@ final class Rails {
     }
     /// left and right on the button
     func turn(_ d: Int) {
-        guard !mix.isEmpty else { return }
+        guard !mix.isEmpty, turns else { return }
         go(roaming ? mixAt + d : mixAt, hand: true)
         roamed = true
         roaming = true
@@ -223,7 +257,7 @@ final class Rails {
     }
     /// upright: the big cards side by side
     var leads: [Item] {
-        if !mix.isEmpty { return Array(mix.prefix(10)) }
+        if !mix.isEmpty { return mix }
         return mixKnown ? (shown.first?.items.first).map { [$0] } ?? [] : []
     }
 
@@ -236,6 +270,8 @@ final class Rails {
         if let id = focusedId, let i = s.firstIndex(where: { $0.id == id }) { current = i }
         current = min(current, max(0, s.count - 1))
         focusedId = focusedRow?.id
+        // up next may have changed with it
+        if page == .home { arrange() }
     }
 
     func move(_ d: Int) {
@@ -359,6 +395,8 @@ final class AppModel {
     var matchTipOff = true
     /// how long a skip button stays up unpressed (0: until its part ends)
     var skipSecs = 10
+    /// titles take turns at the top of home, movies and shows
+    var turns = true { didSet { if turns != oldValue { for r in rails.values { r.turnsChanged() } } } }
     /// the next episode card comes this long after the outro starts (< 0: before it)
     var nextSecs = 10
     /// without a marked outro: this long before the end
@@ -515,7 +553,7 @@ final class AppModel {
     /// the player has faded in over the pages: they come down until it leaves. every change in the player
     /// (the time, four times a second) laid them all out again under it
     private(set) var covered = false
-    let library = GridModel()
+    let library = LibraryModel()
     let search = SearchModel()
     let settings = SettingsModel()
     var setup: SetupModel?
@@ -527,7 +565,8 @@ final class AppModel {
     var autoLogin = false
     /// what was used last, for the key hints: keyboard, pad (and which pad) or the apple tv's remote
     var inputKind = Platform.tv ? "remote" : "keyboard"
-    var padKind = "other"
+    /// a controller in the hands: its buttons are on screen beside what they do
+    var padHints: Bool { inputKind == "pad" && !PointerMode.shared.on }
     var heroCache: [String: Details] = [:]
 
     var currentProfile: Profile? {
@@ -630,7 +669,7 @@ final class AppModel {
         MediaKeys.install { [weak self] k in self?.key(k) ?? false }
         DevKeys.install({ [weak self] k in self?.key(k) ?? false }, typed: { [weak self] t in self?.typed(t) ?? false })
         Pads.install { [weak self] k in
-            if self?.inputKind != "pad" { self?.inputKind = "pad"; self?.padKind = Pads.kind }
+            if self?.inputKind != "pad" { self?.inputKind = "pad" }
             return self?.key(k) ?? false
         }
         // now, on another screen and back in focus (hdr may have been switched meanwhile)
@@ -652,6 +691,7 @@ final class AppModel {
             autoLogin = a["auto_login"] as? Bool == true
             matchTipOff = a["match_tip_off"] as? Bool == true
             if let n = a["skip_secs"] as? NSNumber { skipSecs = n.intValue }
+            turns = a["turns_off"] as? Bool != true
             if let n = a["next_secs"] as? NSNumber { nextSecs = n.intValue }
             if let n = a["next_end_secs"] as? NSNumber { nextEndSecs = n.intValue }
             // the mac's window always has its title bar (user): the old setting is ignored
@@ -874,8 +914,7 @@ final class AppModel {
         detailStack = []
         await loadProfiles()
         rails = [.home: Rails(.home), .movies: Rails(.movies), .shows: Rails(.shows)]
-        library.items = []
-        library.cache = [:]
+        library.clear()
         choose(page)
         navFocused = true
         warm()
@@ -1031,7 +1070,7 @@ final class AppModel {
                 while playing || picker != nil || setup != nil { try? await Task.sleep(for: .seconds(2)); if Task.isCancelled { return } }
                 switch p {
                 case .movies, .shows: await rails[p]?.load()
-                case .library: await library.openLibrary()
+                case .library: await library.open()
                 default: await search.popular()
                 }
                 built.insert(p)
@@ -1049,10 +1088,23 @@ final class AppModel {
         navIndex = Page.allCases.firstIndex(of: p) ?? 1
         switch p {
         case .home, .movies, .shows: Task { await rails[p]?.load() }
-        case .library: Task { await library.openLibrary() }
+        case .library: Task { await library.open() }
         case .search: Task { await search.popular() }
         case .settings: break
         }
+    }
+
+    /// settings, open on one section (its page has the keys)
+    func openSettings(_ id: String) {
+        sources = nil
+        detailStack = []
+        choose(.settings)
+        navFocused = false
+        guard let i = SettingsModel.sections.firstIndex(where: { $0.id == id }) else { return }
+        settings.section = i
+        settings.showNow()
+        settings.inPage = true
+        settings.opened = true
     }
 
     func open(_ item: Item) {
@@ -1371,7 +1423,7 @@ final class AppModel {
     // ---- the wheel: scrolling away from a card's options closes them; home and titles move in pixels
     private var wheelPage: PageScroll? {
         if let d = detailStack.last { return d.scroll }
-        if page == .library { return library.scroll }
+        if page == .library { return library.grid.scroll }
         // search: its rows scroll sideways by themselves
         if page == .search { return nil }
         return rails[page]?.scroll
@@ -1448,7 +1500,7 @@ final class AppModel {
     func leaveMouse() -> Bool {
         guard pageOnTop else { return false }
         if let d = detailStack.last { return d.leaveMouse() }
-        if page == .library { return library.head ? false : library.leaveMouse(!navFocused) }
+        if page == .library { return library.grid.head ? false : library.grid.leaveMouse(!navFocused) }
         if page == .search { return !navFocused && ["rows", "grid"].contains(search.zone) && !PointerMode.shared.onCard }
         return rails[page]?.leaveMouse(!navFocused) ?? false
     }
@@ -1509,6 +1561,9 @@ final class AppModel {
         }
         if playing && tipChoice != nil { tipKey(k); return true }
         if playing && finder == nil { return Osd.shared?.key(k) ?? false }
+        if (k == .rw || k == .ff), padTurn(k == .ff ? 1 : -1) { return true }
+        if k == .playPause, finder == nil, sources == nil, playFocused() { return true }
+        if k == .pageUp || k == .pageDown, finder == nil, skip((k == .pageUp) == (inputKind == "pad") ? 1 : -1) { return true }
         if k.media { return true }
         // home (the guide button, h): the home page from wherever the pages are
         if k == .home {
@@ -1538,6 +1593,82 @@ final class AppModel {
         if k == .back, layerUp { back(); return true }
         if navFocused { return navKey(k) }
         return pageKey(k)
+    }
+
+    /// a pad's shoulder buttons: the tab beside, on a title page the season beside, in the sources the next addon
+    private func padTurn(_ d: Int) -> Bool {
+        guard inputKind == "pad", finder == nil else { return false }
+        if let s = sources { s.turnChip(d); return true }
+        if let t = detailStack.last { if !t.infoOpen { t.stepSeason(d, first: true) }; return true }
+        let tabs: [Page] = upright ? [.home, .movies, .shows, .library, .search] : Page.allCases
+        if let i = tabs.firstIndex(of: page), let to = tabs[safe: i + d] {
+            Dev.mark("page " + to.rawValue)
+            choose(to)
+        }
+        return true
+    }
+    /// play on a card: a show's page opens and plays its next episode once it knows it
+    private func playFocused() -> Bool {
+        if let d = detailStack.last {
+            if d.infoOpen || d.trailerOn { return false }
+            if d.zone == .episodes { d.playEpisode(d.episodeIndex) } else if d.zone == .more, let it = d.more.current { playItem(it) } else { d.act(.play) }
+            return true
+        }
+        guard !navFocused, let it = focusedItem else { return false }
+        if undoRemoval(it) { return true }
+        playItem(it)
+        return true
+    }
+    func playItem(_ it: Item) {
+        if it.kind != "show" { playOn(it); return }
+        open(it)
+        detailStack.last?.act(.play)
+    }
+    /// page up / down (a pad's triggers) in a row or a grid: by a screen of cards at once
+    private func skip(_ d: Int) -> Bool {
+        func by(_ row: RowModel, wide: Bool) {
+            let n = max(1, Int((size.width - Theme.margin(u)) / ((wide ? 444 : 248) * u)) - 1)
+            row.index = max(0, min(row.items.count - 1, row.index + d * n))
+        }
+        func by(_ g: GridModel) -> Bool {
+            guard !g.head || page == .search, !g.items.isEmpty else { return false }
+            g.index = max(0, min(g.items.count - 1, g.index + d * 2 * max(1, g.columns)))
+            return true
+        }
+        if let s = sources { s.zone = .list; s.index = max(0, min(s.shown.count - 1, s.index + d * 5)); return true }
+        if let t = detailStack.last {
+            guard !t.infoOpen else { return false }
+            if t.zone == .episodes, let n = t.season?.episodes.count { t.episodeIndex = max(0, min(n - 1, t.episodeIndex + d * 3)); return true }
+            if t.zone == .more { by(t.more, wide: false); return true }
+            return false
+        }
+        guard !navFocused else { return false }
+        switch page {
+        case .home, .movies, .shows:
+            guard let r = rails[page], !r.onInfo, let row = r.focusedRow else { return false }
+            by(row, wide: row.row.style != "poster")
+            return true
+        case .library: return by(library.grid)
+        case .search:
+            if search.zone == "grid" { return by(search.grid) }
+            guard search.zone == "rows" else { return false }
+            by(search.lastRow == 0 ? search.shows : search.movies, wide: false)
+            return true
+        case .settings: return false
+        }
+    }
+
+    /// what the keys are on
+    private var focusedItem: Item? {
+        switch page {
+        case .home, .movies, .shows:
+            guard let r = rails[page] else { return nil }
+            return r.onInfo ? r.onScreen : r.focusedRow?.current
+        case .library: return library.grid.head || library.section == "files" ? nil : library.grid.items[safe: library.grid.index]
+        case .search:
+            return search.zone == "rows" ? (search.lastRow == 0 ? search.shows : search.movies).current : search.zone == "grid" ? search.grid.items[safe: search.grid.index] : nil
+        case .settings: return nil
+        }
     }
 
     /// back with nothing left: the mac asks first; apple tv goes home like any app (no asking);
@@ -1604,7 +1735,7 @@ final class AppModel {
             default: return false
             }
         case .library:
-            if !library.libraryKey(k, app: self) { navFocused = true }
+            if !library.key(k, app: self) { navFocused = true }
         case .search:
             if !search.key(k, app: self) { navFocused = true }
         case .settings:
@@ -1633,41 +1764,34 @@ final class GridModel {
     var items: [Item] = []
     var index = 0
     var columns = 6
-    var section = "watchlist"
-    var loading = false
+    /// a library tab's list ("": search's)
+    let section: String
     // library: the tabs above the grid have the focus
     var head = true
-    var headIndex = 0
-    /// a library with videos opens on them, until a tab is picked
-    var picked = false
+    /// answered once (empty or not): showing it again never brings placeholders
+    var loaded = false
+    /// it couldn't be loaded, and there's nothing from before
+    var failed = false
     /// the wheel on the grid (rowsTop: a line's height, height: the grid's)
     let scroll = PageScroll()
 
-    /// each tab's last list: switching back shows it at once (no placeholders), then it refreshes
-    @ObservationIgnored var cache: [String: [Item]] = [:]
+    init(_ section: String = "") { self.section = section }
 
-    func load() async { await load(section) }
-
-    /// a tab's list (the shown one fills the grid; another only its cache)
-    func load(_ s: String) async {
-        if s == section { loading = true }
-        let got = (try? await Core.shared.call("library.list", ["section": s], as: LibraryList.self))?.items ?? []
-        cache[s] = got
-        // another tab was picked meanwhile: that one's answer fills the grid
-        guard s == section else { return }
+    /// (a library tab) what it held shows on until the answer is in
+    func load() async {
+        gen += 1
+        let mine = gen
+        let got = (try? await Core.shared.call("library.list", ["section": section], as: LibraryList.self))?.items
+        guard mine == gen else { return }
+        if failed != (got == nil && !loaded) { failed.toggle() }
+        guard let got else { return }
         if got != items { items = got }
         index = min(index, max(0, items.count - 1))
         if items.isEmpty { head = true }
-        loading = false
+        loaded = true
     }
-
-    /// a tab that has been loaded (empty or not): switching to it shows it at once, never placeholders
-    func known(_ s: String) -> Bool { cache[s] != nil }
-
-    /// the other tabs too, once the shown one is in: switching to one shows it at once
-    func prefetch() async {
-        for s in GridModel.librarySections where s != section && cache[s] == nil { await load(s) }
-    }
+    @ObservationIgnored private var gen = 0
+    func clear() { gen += 1; items = []; index = 0; loaded = false; failed = false; head = true; scroll.y = nil }
 
     /// the history counts a cleared title down like the rows do (ok or a click keeps it)
     var counts: Bool { section == "history" }
@@ -1681,7 +1805,6 @@ final class GridModel {
     func removeLocal(_ it: Item) {
         guard section == "watchlist" else { return }
         items.removeAll { $0.id == it.id }
-        cache[section] = items
         index = min(index, max(0, items.count - 1))
         if items.isEmpty { head = true }
     }

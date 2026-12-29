@@ -46,7 +46,7 @@ struct RailsPage: View {
                             // the shown title's page, and the dots. further down the rows the keys can't reach it
                             HStack(spacing: 26 * u) {
                                 InfoButton(rails: rails, u: u, height: infoH)
-                                RoamDots(clock: rails.clock, count: min(5, rails.mix.count), at: rails.mixAt % 5, dot: max(4, 8 * u))
+                                RoamDots(clock: rails.clock, count: rails.mix.count, at: rails.mixAt, dot: max(4, 8 * u))
                                     .opacity(rails.roaming && rails.mix.count > 1 ? 1 : 0)
                                     .animation(.easeOut(duration: 0.26), value: rails.roaming)
                             }
@@ -170,7 +170,7 @@ private struct Roamer: View {
 
     var body: some View {
         let here = app.page == rails.page && app.detailStack.isEmpty
-        let idle = here && app.menu == nil
+        let idle = here && app.turns && app.menu == nil
             && (!PointerMode.shared.on ? rails.onInfo && !app.navFocused : Theme.touch ? rails.picked == nil : !PointerMode.shared.onCard)
         let runs = idle && rails.roaming && rails.mix.count > 1 && !(Theme.mouse && rails.holds) && app.pageOnTop && phase == .active
         Color.clear
