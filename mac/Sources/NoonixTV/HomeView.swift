@@ -31,7 +31,7 @@ struct RailsPage: View {
         ZStack(alignment: .topLeading) {
             ScrollShift(scroll: rails.scroll, base: 0, slides: false) {
                 VStack(spacing: 0) {
-                    Hero(item: rails.hero, slow: rails.roaming && !rails.byHand, foot: infoH + (app.short ? 14 : 22) * u, u: u, size: size, band: max(size.height * 0.475, rowsH))
+                    Hero(item: rails.hero, slow: rails.roaming && !rails.byHand, foot: infoH + (app.short ? 12 : 22) * u, u: u, size: size, band: max(size.height * 0.475, rowsH))
                         // the big picture opens its title (or plays on), between the bar and the rows
                         .overlay(alignment: .bottom) {
                             let top = Theme.top(app.short ? 135 : 165, u)
@@ -42,14 +42,14 @@ struct RailsPage: View {
                                 .padding(.bottom, rowsH)
                                 .allowsHitTesting(PointerMode.shared.on)
                         }
-                        .overlay(alignment: .bottomTrailing) {
-                            // the line, and the shown title's page. further down the rows the keys can't reach it
-                            HStack(spacing: 22 * u) {
-                                RoamLine(rails: rails, u: u)
+                        .overlay(alignment: .bottomLeading) {
+                            // the shown title's page, and the dots. further down the rows the keys can't reach it
+                            HStack(spacing: 26 * u) {
                                 InfoButton(rails: rails, u: u, height: infoH)
+                                RoamDots(rails: rails, u: u)
                             }
-                            .padding(.trailing, Theme.rightMargin(u))
-                            .padding(.bottom, rowsH + (app.short ? 10 : 24) * u)
+                            .padding(.leading, Theme.margin(u))
+                            .padding(.bottom, rowsH + (app.short ? 14 : 30) * u)
                             .opacity(rails.hero != nil && top == 0 ? 1 : 0)
                             .animation(.easeOut(duration: 0.2), value: top == 0)
                             .allowsHitTesting(top == 0)
@@ -191,7 +191,7 @@ private struct Roamer: View {
             .onChange(of: PointerMode.shared.on) { _, on in if on { rails.onInfo = false } else { rails.picked = nil } }
     }
 
-    /// the clock behind the line. it steps: an animation would keep the screen at its full rate for as long
+    /// the clock behind the dots. it steps: an animation would keep the screen at its full rate for as long
     /// as nobody touches anything
     private func run() async {
         var last = Date(), waited = 0.0, asked: String?
@@ -223,19 +223,34 @@ private struct Roamer: View {
     }
 }
 
-/// when the next one comes
-private struct RoamLine: View {
+/// where it is among the others, the current dot filling up until the next one comes
+private struct RoamDots: View {
     let rails: Rails
     let u: CGFloat
 
     var body: some View {
-        let w = 132 * u, h = max(3, 5 * u)
-        Capsule().fill(.white.opacity(0.24))
-            .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(h, w * rails.clock.t)) }
-            .frame(width: w, height: h)
-            .opacity(rails.roaming && rails.mix.count > 1 ? 1 : 0)
-            .animation(.easeOut(duration: 0.26), value: rails.roaming)
-            .allowsHitTesting(false)
+        let dot = max(4, 8 * u), at = rails.mixAt % 5
+        HStack(spacing: dot) {
+            ForEach(0..<min(5, rails.mix.count), id: \.self) { i in
+                Capsule().fill(.white.opacity(0.3))
+                    .frame(width: dot * (i == at ? 7 : 1), height: dot)
+                    .overlay(alignment: .leading) { if i == at { RoamFill(clock: rails.clock, dot: dot) } }
+            }
+        }
+        .animation(.easeOut(duration: 0.38), value: at)
+        .opacity(rails.roaming && rails.mix.count > 1 ? 1 : 0)
+        .animation(.easeOut(duration: 0.26), value: rails.roaming)
+        .allowsHitTesting(false)
+    }
+}
+
+/// its own view: only this one is drawn again as the clock steps
+private struct RoamFill: View {
+    let clock: RoamClock
+    let dot: CGFloat
+
+    var body: some View {
+        Capsule().fill(.white).frame(width: max(dot, 7 * dot * clock.t), height: dot)
     }
 }
 
@@ -287,7 +302,7 @@ struct Hero: View {
     let item: Item?
     /// nobody is choosing: one title goes over into the next slowly
     var slow = false
-    /// room kept under the story (home's line and button)
+    /// room kept under it (home's button)
     var foot: CGFloat = 0
     let u: CGFloat
     let size: CGSize
@@ -305,7 +320,7 @@ struct Hero: View {
 
     var body: some View {
         let margin = Theme.margin(u)
-        let infoBottom = (band ?? size.height * 0.475) + (app.short ? 16 : 34) * u
+        let infoBottom = (band ?? size.height * 0.475) + (app.short ? 16 : 34) * u + foot
         // grid units between the top bar (with air under it) and the info's bottom: a short screen
         // gets a smaller logo and fewer lines of story instead of text running into the bar
         // (a phone's top bar is smaller than the tv's)
@@ -357,7 +372,7 @@ struct Hero: View {
                 .padding(.bottom, infoBottom)
                 .opacity(textOpacity)
 
-                story(cur, col: col, margin: margin, infoBottom: infoBottom + foot, height: (room - 16) * u - foot)
+                story(cur, col: col, margin: margin, infoBottom: infoBottom, height: (room - 16) * u)
             }
         }
         .frame(width: size.width, height: size.height)

@@ -262,7 +262,7 @@ final class Rails {
     }
 }
 
-/// how far the hero's title is through its time (its own object: only the line reads it)
+/// how far the hero's title is through its time (its own object: only the dots read it)
 @MainActor @Observable
 final class RoamClock {
     var t = 0.0
