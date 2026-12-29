@@ -6,6 +6,8 @@ import xml.etree.ElementTree as ET
 
 T = {
     # ---- 1.9.1
+    "On Phone": "Na telefonu",
+    "On Tablet": "Na tabletu",
     "Nothing watched yet": "Još ništa nije odgledano",
     "What you watch shows up here.": "Ovde stoji ono što odgledaš.",
     "Pick the folders your movies and shows are in.": "Izaberi foldere u kojima su ti filmovi i serije.",

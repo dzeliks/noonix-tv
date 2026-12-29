@@ -760,6 +760,14 @@
             <translation>Biblioteka</translation>
         </message>
         <message>
+            <source>On Phone</source>
+            <translation>Na telefonu</translation>
+        </message>
+        <message>
+            <source>On Tablet</source>
+            <translation>Na tabletu</translation>
+        </message>
+        <message>
             <source>On This PC</source>
             <translation>Na ovom računaru</translation>
         </message>

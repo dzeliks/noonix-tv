@@ -10,6 +10,9 @@ FocusScope {
     property var lists: ({})
     property var busy: ({})
     property var failed: ({})
+    // short: a phone's three tabs share its width
+    readonly property string filesName: Theme.deviceWord === "phone" ? qsTr("On Phone") : Theme.deviceWord === "tablet" ? qsTr("On Tablet")
+                                        : Theme.android ? Theme.dev(qsTr("On This Device")) : qsTr("On This PC")
     readonly property var items: lists[section] || []
     property var menuItem: null
     property bool offline: false
@@ -85,7 +88,7 @@ FocusScope {
         visible: library.up
         x: 20 * Theme.pt; y: Theme.headH + 8 * Theme.pt
         width: parent.width - 2 * x
-        options: [{ id: "watchlist", label: qsTr("Watchlist") }, { id: "history", label: qsTr("History") }, { id: "files", label: (Theme.android ? Theme.dev(qsTr("On This Device")) : qsTr("On This PC")) }]
+        options: [{ id: "watchlist", label: qsTr("Watchlist") }, { id: "history", label: qsTr("History") }, { id: "files", label: library.filesName }]
         value: library.section
         place: library.place
         onPicked: function (s) { library.tab(s) }
@@ -104,7 +107,7 @@ FocusScope {
         spacing: 24 * library.u
         GlassButton {
             id: filesTab
-            text: (Theme.android ? Theme.dev(qsTr("On This Device")) : qsTr("On This PC"))
+            text: library.filesName
             primary: library.files
             onClicked: library.tab("files")
             KeyNavigation.right: watchlist

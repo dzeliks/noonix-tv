@@ -154,7 +154,7 @@ Item {
             maximumLineCount: t.wrapLabel ? 99 : Theme.touch ? 2 : 1
             elide: t.wrapLabel ? Text.ElideNone : Text.ElideRight
             color: Theme.fg
-            font { family: Theme.text; pixelSize: Theme.fs(26 * t.u); weight: Font.Medium }
+            font { family: Theme.text; pixelSize: Theme.fs(26 * t.u); weight: t.badge === "1" ? Font.Bold : Font.Medium }
         }
         Text {
             visible: t.detail !== ""
