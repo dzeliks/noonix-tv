@@ -75,6 +75,7 @@ echo '{"colors":[{"color":{"color-space":"srgb","components":{"red":"0","green":
     > "$cat_dir/Launch.colorset/Contents.json"
 for f in "$repo"/qml/assets/kitty/*.svg "$here/Resources/tmdb.pdf"; do
     n=$(basename "${f%.*}"); e=${f##*.}
+    [[ $n == plate ]] && continue      # drawn in Splash.swift
     mkdir -p "$cat_dir/$n.imageset"
     cp "$f" "$cat_dir/$n.imageset/$n.$e"
     printf '{"images":[{"filename":"%s","idiom":"universal"}],"info":{"version":1,"author":"xcode"},"properties":{"preserves-vector-representation":true}}\n' \

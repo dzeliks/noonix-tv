@@ -102,7 +102,7 @@ struct SplashView: View {
 
     private static let parts: [String: NSImage] = {
         var out: [String: NSImage] = [:]
-        for n in ["plate", "antenna-left", "antenna-right", "head", "eye-left", "eye-right", "eye-happy-left",
+        for n in ["antenna-left", "antenna-right", "head", "eye-left", "eye-right", "eye-happy-left",
                   "eye-happy-right", "features", "mouth", "smile", "blush"] {
             if let i = Platform.bundled(n, "svg", in: "kitty") {
                 out[n] = i
@@ -264,7 +264,7 @@ struct SplashView: View {
     /// the icon's parts in its 1024 units (the svgs' viewboxes)
     @ViewBuilder private func kitty(_ v: V) -> some View {
         ZStack(alignment: .topLeading) {
-            part("plate", 0, 0, 1024, 1024)
+            Self.plate
             // mirrored, same beat: they spread apart, swing back together and settle
             part("antenna-left", 312, 100, 400, 312, rotate: v.antenna)
             part("antenna-right", 312, 100, 400, 312, rotate: -v.antenna)
@@ -278,6 +278,15 @@ struct SplashView: View {
             part("smile", 432, 680, 160, 112, scale: v.smileS, anchor: .top, opacity: v.smileO)
             part("blush", 334, 662, 356, 56, opacity: v.blush)
         }
+    }
+
+    /// kitty/plate.svg, drawn: as a picture it was 7 mb of gradient
+    private static var plate: some View {
+        RoundedRectangle(cornerRadius: 230, style: .circular)
+            .fill(LinearGradient(stops: zip(AppIcon.brand, [0, 0.55, 1]).map { .init(color: Color(rgb: $0), location: $1) }, startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(RoundedRectangle(cornerRadius: 230, style: .circular)
+                .fill(RadialGradient(colors: [.white.opacity(0.35), .white.opacity(0)], center: UnitPoint(x: 0.3, y: 0.18), startRadius: 0, endRadius: 768)))
+            .frame(width: 1024, height: 1024)
     }
 
     private func part(_ name: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, rotate: Double = 0,
