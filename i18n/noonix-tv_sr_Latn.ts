@@ -147,6 +147,10 @@
             <source>More Like This</source>
             <translation>Slično ovome</translation>
         </message>
+        <message>
+            <source>Couldn&apos;t load it. Check the connection and try again.</source>
+            <translation>Nije se učitalo. Proveri vezu i pokušaj ponovo.</translation>
+        </message>
     </context>
     <context>
         <name>ExitPrompt</name>
@@ -2467,6 +2471,18 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Show what's new after an update</source>
             <translation>Prikaži šta je novo posle ažuriranja</translation>
+        </message>
+        <message>
+            <source>Titles that take turns</source>
+            <translation>Naslovi koji se smenjuju</translation>
+        </message>
+        <message>
+            <source>The big cards at the top of Home, Movies and Shows. Off: only the rows</source>
+            <translation>Velike kartice na vrhu strana Početna, Filmovi i Serije. Isključeno: samo redovi</translation>
+        </message>
+        <message>
+            <source>Home, Movies and Shows go through titles at the top by themselves. Off: only the one you&apos;re on</source>
+            <translation>Početna, Filmovi i Serije same smenjuju naslove na vrhu. Isključeno: samo onaj na kom si</translation>
         </message>
     </context>
     <context>

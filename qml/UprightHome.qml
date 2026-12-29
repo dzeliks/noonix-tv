@@ -1,6 +1,6 @@
 import QtQuick
 
-// home, movies and shows on a phone held upright: ten popular titles as tall cards side by side, then the rows.
+// home, movies and shows on a phone held upright: titles as tall cards side by side, then the rows.
 // the lists, their paging and the titles' details are Home's
 Item {
     id: uh
@@ -33,7 +33,8 @@ Item {
     // without them (offline): the first row's first title
     readonly property var leadRow: host.shown.length ? host.shown[0] : null
     readonly property var lead: (host.version, leadRow && host.cache[leadRow.id] ? host.cache[leadRow.id][0] || null : null)
-    readonly property var leads: host.mix.length ? host.mix.slice(0, 10) : host.mixKnown && lead ? [lead] : []
+    readonly property bool cards: Theme.turns
+    readonly property var leads: !cards ? [] : host.mix.length ? host.mix : host.mixKnown && lead ? [lead] : []
     onLeadsChanged: ahead(0)
     Component.onCompleted: ahead(0)
     // the page's clock: on to this card
@@ -73,7 +74,7 @@ Item {
         highlightFollowsCurrentItem: false
         header: Item {
             width: list.width
-            height: Theme.headH + 8 * uh.pt + hero.height + (uh.leads.length > 1 ? 34 : 26) * uh.pt
+            height: Theme.headH + 8 * uh.pt + (uh.cards ? hero.height + (uh.leads.length > 1 ? 34 : 26) * uh.pt : 0)
             ListView {
                 id: hero
                 readonly property real side: 20 * uh.pt
@@ -85,6 +86,7 @@ Item {
                 spacing: 12 * uh.pt
                 cacheBuffer: cardW
                 keyNavigationEnabled: false
+                visible: uh.cards
                 interactive: count > 1
                 // one card a swipe, the middle one is the current one
                 snapMode: ListView.SnapOneItem
@@ -94,7 +96,7 @@ Item {
                 highlightMoveDuration: gliding.running ? 550 : 0
                 Timer { id: gliding; interval: 700 }
                 boundsBehavior: Flickable.DragOverBounds
-                model: Math.max(1, uh.leads.length)
+                model: uh.cards ? Math.max(1, uh.leads.length) : 0
                 onCurrentIndexChanged: { uh.ahead(currentIndex); if (uh.host.up && uh.host.mix.length) uh.host.goMix(currentIndex) }
                 delegate: UprightHero {
                     required property int index
@@ -105,7 +107,8 @@ Item {
                     item: (uh.host.version, title ? uh.host.started(title) || title : null)
                     rowId: (uh.host.version, title ? uh.host.startedRow(title) : "")
                     details: (uh.host.detailsVersion, uh.host.details[uh.host.keyOf(title)] || null)
-                    onOpen: uh.host.open(item)
+                    loading: front && uh.host.opens !== null
+                    onOpen: uh.host.openSoon(item)
                     onPlay: uh.host.play(item)
                     onMenu: function (at) { uh.host.menu(item, rowId, at) }
                 }
@@ -118,7 +121,7 @@ Item {
                     target: uh
                     function onTurn(i) { if (i) { gliding.restart(); hero.currentIndex = i } else round.restart() }
                 }
-                // after the last one the first is there again, not all ten flying back
+                // after the last one the first is there again, not all of them flying back
                 SequentialAnimation {
                     id: round
                     NumberAnimation { target: hero; property: "opacity"; to: 0; duration: 180 }
@@ -133,6 +136,8 @@ Item {
                         if (uh.host.mixAt < hero.count) hero.positionViewAtIndex(uh.host.mixAt, ListView.SnapPosition)
                         else uh.host.goMix(hero.currentIndex)
                     }
+                    // the titles changed their places: the one on screen stays there
+                    function onArranged() { if (uh.host.up && uh.host.mixAt !== hero.currentIndex) hero.positionViewAtIndex(uh.host.mixAt, ListView.SnapPosition) }
                 }
             }
             RoamDots {

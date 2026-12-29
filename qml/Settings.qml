@@ -502,6 +502,9 @@ FocusScope {
                 }
             }
             out.push({ label: qsTr("Fast intro"), detail: qsTr("Opens without the launch animation"), checkable: true, checked: app.fast_intro === true, act: "fastintro" })
+            out.push({ label: qsTr("Titles that take turns"), detail: Theme.pagesUp ? qsTr("The big cards at the top of Home, Movies and Shows. Off: only the rows")
+                                                                                  : qsTr("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
+                       checkable: true, checked: app.turns_off !== true, act: "turns" })
             // only a phone with a real haptic engine (an older one would just buzz)
             if (Desktop.canHaptic)
                 out.push({ label: qsTr("Haptics"), detail: qsTr("A light touch you feel on taps and switches"), checkable: true, checked: app.haptics_off !== true, act: "haptics" })
@@ -678,6 +681,9 @@ FocusScope {
             if (app.haptics_off !== true) Desktop.haptic("select")
         } else if (a === "fastintro") {
             setApp("fast_intro", app.fast_intro !== true)
+        } else if (a === "turns") {
+            setApp("turns_off", app.turns_off !== true)
+            Theme.turns = app.turns_off !== true
         } else if (a === "titlebar") {
             var windowed = !Remote.titleBar
             setApp("title_bar", windowed)

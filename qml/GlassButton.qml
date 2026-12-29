@@ -15,6 +15,11 @@ Item {
     property bool glass: false           // real liquid glass at rest (over video), flat fill otherwise
     property GlassSource source: null    // glass inside the scene: what it refracts (never the scene itself)
     property real iconSize: 34 * u
+    // what it asked for is on its way: the player's spinner in the label's place, once it takes a moment
+    property bool loading: false
+    property bool spins: false
+    onLoadingChanged: if (!loading) spins = false
+    Timer { interval: 120; running: b.loading && !b.spins; onTriggered: b.spins = true }
     property real u: Theme.u             // smaller where room is short
     signal clicked()
     signal pointed()
@@ -22,8 +27,9 @@ Item {
     property bool pointerFocus: true     // the mouse focuses it; false: the owner keeps the focus (pointed())
     implicitHeight: 76 * u
     implicitWidth: (text ? label.implicitWidth + 64 * u : 76 * u) + (icon && text ? 44 * u : 0)
-    Keys.onReturnPressed: clicked()
-    Keys.onEnterPressed: clicked()
+    function go() { if (!loading) clicked() }
+    Keys.onReturnPressed: go()
+    Keys.onEnterPressed: go()
 
     // 0 at rest .. 1 lit, eased: the white, its shadow and the ink all ride this one value. the lift
     // springs for keys (tvos' bounce), the mouse and a finger get the same eased step as the white
@@ -72,9 +78,15 @@ Item {
             opacity: b.k
             visible: b.k > 0
         }
+        Loader {
+            anchors.centerIn: parent
+            active: b.spins
+            sourceComponent: Spinner { width: Math.min(b.height * 0.46, 36 * b.u); height: width; color: b.ink }
+        }
         Row {
             anchors.centerIn: parent
             spacing: 14 * b.u
+            opacity: b.spins ? 0 : 1
             Symbol {
                 visible: b.icon !== ""
                 anchors.verticalCenter: parent.verticalCenter
@@ -101,6 +113,6 @@ Item {
         tick: "soft"
         sinks: !Theme.touch
         onPointed: { if (b.pointerFocus) b.forceActiveFocus(); b.pointed() }
-        onTapped: b.clicked()
+        onTapped: b.go()
     }
 }

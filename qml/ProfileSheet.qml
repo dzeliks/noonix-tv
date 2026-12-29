@@ -195,7 +195,7 @@ FocusScope {
                     text: modelData.text
                     focused: sheet.activeFocus && sheet.index === sheet.options.length && sheet.button === index
                     pointerFocus: false
-                    opacity: sheet.busy ? 0.5 : 1
+                    loading: sheet.busy && !!modelData.primary
                     onClicked: sheet.act(modelData.act)
                 }
             }

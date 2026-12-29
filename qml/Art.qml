@@ -22,6 +22,16 @@ Item {
         color: Qt.rgba(1, 1, 1, 0.08)
         visible: !art.ready
     }
+    // on its way: the box breathes
+    Loader {
+        anchors { fill: parent; margins: art.inset }
+        active: art.slow && img.status === Image.Loading
+        sourceComponent: Rectangle {
+            radius: art.radius
+            color: Qt.rgba(1, 1, 1, 0.07 * (breath.k - 0.45) / 0.55)
+            Breath { id: breath; on: art.visible }
+        }
+    }
     Loader {
         anchors.fill: parent
         active: art.slow && !art.ready && art.placeholder !== ""

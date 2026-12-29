@@ -1970,7 +1970,7 @@ Window {
         anchors.fill: parent
         visible: Desktop.splash
         fast: Core.appFlag("fast_intro")
-        Component.onCompleted: Desktop.setHaptics(!Core.appFlag("haptics_off"))
+        Component.onCompleted: { Desktop.setHaptics(!Core.appFlag("haptics_off")); Theme.turns = !Core.appFlag("turns_off") }
         ui: win.launchPicker ? profilePicker : browse
         // never before it's known what it opens on: home flashed by under the picker
         ready: win.launchKnown && (win.homeReady || win.homeLate) || setupView.visible || win.launchLate

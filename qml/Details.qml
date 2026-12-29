@@ -25,6 +25,37 @@ FocusScope {
     property bool ready: false
     property int revision: 0
     property int libraryRequest: 0
+    property bool libraryWanted: false   // pressed before its state was known: done once it is
+    // ---- a button pressed before the details are here waits for them (its spinner): a show's play and sources
+    // need its next episode
+    property string waits: ""
+    property bool failed: false          // the details didn't come
+    property bool seasonFailed: false
+    function press(what) {
+        if (details || what !== "info" && (isMovie || !!item && item.kind === "episode")) { waits = ""; run(what); return }
+        waits = what
+        if (failed) refresh()
+    }
+    function run(what) {
+        if (what === "info") openInfo()
+        else if (what === "sources") sources(playTarget())
+        else if (trailerFirst) playTrailer()
+        else play(playTarget(), null)
+    }
+    onDetailsChanged: {
+        if (!details || !waits) return
+        var what = waits
+        waits = ""
+        // once what's bound to the details caught up
+        Qt.callLater(function () { if (page.visible && page.details) page.run(what) })
+    }
+    onVisibleChanged: if (!visible) { waits = ""; libraryWanted = false }
+    function missing() {
+        failed = !details
+        if (!waits) return
+        waits = ""
+        notice(qsTr("Couldn't load it. Check the connection and try again."))
+    }
     function loadLibrary() {
         libraryReady = false
         var request = ++libraryRequest, want = tmdbId
@@ -33,11 +64,14 @@ FocusScope {
             if (request !== page.libraryRequest) return
             page.libraryReady = ok
             if (ok) page.inLibrary = d.inLibrary
+            if (!page.libraryWanted) return
+            page.libraryWanted = false
+            if (ok) page.toggleLibrary(); else page.notice(qsTr("Couldn't update Library. Try again."))
         })
     }
     function toggleLibrary() {
         if (libraryBusy) return
-        if (!libraryReady) { loadLibrary(); return }
+        if (!libraryReady) { if (!libraryWanted) { libraryWanted = true; loadLibrary() } return }
         var on = !inLibrary, request = ++libraryRequest
         libraryBusy = true
         Api.call("library.set", { kind: isMovie ? "movie" : "show", tmdb: tmdbId, on: on }, function (ok) {
@@ -148,8 +182,10 @@ FocusScope {
         var request = revision
         loadLibrary()
         if (!tmdbId) return
+        failed = false
         Api.call("tmdb.details", { kind: isMovie ? "movie" : "show", id: tmdbId }, function (ok, d) {
-            if (!ok || request !== page.revision) return
+            if (request !== page.revision) return
+            if (!ok) { page.missing(); return }
             page.details = d
             if (!page.isMovie) page.loadSeason(page.seasonNo)
         })
@@ -157,10 +193,12 @@ FocusScope {
     function reload() {
         var request = ++revision
         details = null; season = null; libraryBusy = false
+        waits = ""; libraryWanted = false; failed = false; seasonFailed = false
         loadLibrary()
         if (!tmdbId) return
         Api.call("tmdb.details", { kind: isMovie ? "movie" : "show", id: tmdbId }, function (ok, d) {
-            if (!ok || request !== page.revision) return
+            if (request !== page.revision) return
+            if (!ok) { page.missing(); return }
             var back = page.comeBack
             if (back) { more.keepKey = back.key; more.keepIndex = back.index }
             page.details = d
@@ -177,7 +215,9 @@ FocusScope {
         var swap = page.season && page.season.number !== n
         if (swap) { epIn.stop(); epOut.restart() }
         Api.call("tmdb.season", { show: tmdbId, season: n }, function (ok, d) {
-            if (!ok || request !== page.revision || n !== page.seasonNo) return
+            if (request !== page.revision || n !== page.seasonNo) return
+            page.seasonFailed = !ok
+            if (!ok) return
             if (swap) { epOut.stop(); episodes.opacity = 0 }
             page.season = d
             var t = page.playTarget()
@@ -385,18 +425,10 @@ FocusScope {
                                                                  - identity.spacing - metaLine.height))
                         bottomPad: (page.tight ? 8 : 16) * page.u
                         source: page.details && page.details.logo ? page.details.logo : ""
-                        loading: !page.details
+                        loading: !page.details && !page.failed
+                        holdsPlace: true
                         title: page.details ? page.details.title : (page.item ? page.item.showTitle || page.item.title || "" : "")
                         titleSize: (page.tight ? 56 : 72) * page.u
-                        // the details still coming: the logo's place
-                        SkeletonBar {
-                            visible: !page.details
-                            x: (parent.width - width) / 2
-                            y: (parent.height - parent.bottomPad - height) / 2
-                            width: parent.width * 0.72
-                            height: Math.min(120 * page.u, (parent.height - parent.bottomPad) * 0.6)
-                            radius: 26 * page.u
-                        }
                     }
                     MetaLine {
                         id: metaLine
@@ -405,7 +437,7 @@ FocusScope {
                         // up to the story
                         maxWidth: story.x - identity.x - 24 * page.u
                         SkeletonBar {
-                            visible: !page.details
+                            visible: !page.details && !page.failed
                             anchors.verticalCenter: parent.verticalCenter
                             width: 380 * page.u; height: 24 * page.u; radius: height / 2
                         }
@@ -578,7 +610,7 @@ FocusScope {
                     }
                     // the details still coming: the story's lines
                     Column {
-                        visible: !page.details
+                        visible: !page.details && !page.failed
                         width: parent.width
                         spacing: 14 * page.u
                         Repeater {
@@ -623,7 +655,8 @@ FocusScope {
                         icon: "play"
                         text: page.playLabel
                         KeyNavigation.right: overBtn.visible ? overBtn : srcBtn
-                        onClicked: if (page.trailerFirst) page.playTrailer(); else page.play(page.playTarget(), null)
+                        loading: page.waits === "play"
+                        onClicked: page.press("play")
                     }
                     GlassButton {
                         id: overBtn
@@ -646,7 +679,8 @@ FocusScope {
                         text: qsTr("Sources")
                         KeyNavigation.left: overBtn.visible ? overBtn : playBtn
                         KeyNavigation.right: wlBtn
-                        onClicked: page.sources(page.playTarget())
+                        loading: page.waits === "sources"
+                        onClicked: page.press("sources")
                     }
                     GlassButton {
                         id: wlBtn
@@ -655,7 +689,7 @@ FocusScope {
                         u: page.bu
                         icon: page.inLibrary ? "check" : "plus"
                         text: qsTr("Library")
-                        opacity: page.libraryBusy || !page.libraryReady ? 0.5 : 1
+                        loading: page.libraryBusy || page.libraryWanted
                         KeyNavigation.left: srcBtn
                         KeyNavigation.right: infoBtn
                         onClicked: page.toggleLibrary()
@@ -683,10 +717,9 @@ FocusScope {
                             text: qsTr("Info")
                             font { family: Theme.display; pixelSize: Theme.fs(27 * page.bu); weight: Font.DemiBold }
                         }
-                        enabled: !!page.details
-                        opacity: page.details ? 1 : 0.5
+                        loading: page.waits === "info"
                         KeyNavigation.left: wlBtn
-                        onClicked: page.openInfo()
+                        onClicked: page.press("info")
                     }
                 }
                 Keys.onDownPressed: (seasonsRow.visible ? seasonsRow : more).forceActiveFocus()
@@ -697,7 +730,7 @@ FocusScope {
             ListView {
                 id: seasonsRow
                 // a show's details still coming: the row already holds its place (skeleton pills), nothing jumps
-                visible: !page.isMovie && !!page.item && (!page.details || (page.details.seasons || []).length > 0)
+                visible: !page.isMovie && !!page.item && (!page.details && !page.failed || !!page.details && (page.details.seasons || []).length > 0)
                 x: Theme.marginL
                 width: page.width - Theme.marginL
                 height: visible ? (page.tight ? 46 : 60) * page.u : 0
@@ -843,7 +876,7 @@ FocusScope {
                     // on the view itself (an empty list's content isn't moved by its margin)
                     parent: episodes
                     x: episodes.leftMargin
-                    visible: episodes.count === 0
+                    visible: episodes.count === 0 && !page.seasonFailed
                     spacing: episodes.spacing
                     Repeater {
                         model: Math.max(0, Math.ceil(episodes.width / (page.cardW + episodes.spacing)))

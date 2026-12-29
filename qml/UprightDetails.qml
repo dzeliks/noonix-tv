@@ -8,6 +8,7 @@ Item {
     property var host
     readonly property real pt: Theme.pt
     readonly property var d: host.details
+    readonly property bool loading: !d && !host.failed
     readonly property var it: host.item
     readonly property var eps: host.season && host.season.number === host.seasonNo ? host.season.episodes || [] : []
     readonly property real side: 20 * pt
@@ -106,7 +107,8 @@ Item {
                     bottomAligned: true
                     TurnMark { key: "logo:" + up.host.tmdbId }
                     source: up.d && up.d.logo ? up.d.logo : ""
-                    loading: !up.d
+                    loading: up.loading
+                    holdsPlace: true
                     title: up.d ? up.d.title : up.it ? up.it.showTitle || up.it.title || "" : ""
                     titleSize: 30 * up.pt
                 }
@@ -115,6 +117,7 @@ Item {
                     details: up.d
                     maxWidth: parent.width
                     height: 16 * up.pt
+                    SkeletonBar { visible: up.loading; width: up.width * 0.52; height: 14 * up.pt; radius: height / 2 }
                 }
                 Row {
                     width: parent.width
@@ -131,7 +134,8 @@ Item {
                         white: true
                         icon: "play"
                         text: up.host.playLabel
-                        onClicked: if (up.host.trailerFirst) up.host.playTrailer(); else up.host.play(up.host.playTarget(), null)
+                        loading: up.host.waits === "play"
+                        onClicked: up.host.press("play")
                     }
                     UpButton {
                         visible: up.host.isMovie && !!up.d && up.d.position > 60
@@ -144,9 +148,9 @@ Item {
                         icon: "film"
                         onClicked: up.host.playTrailer()
                     }
-                    UpButton { icon: "list"; onClicked: up.host.sources(up.host.playTarget()) }
+                    UpButton { icon: "list"; loading: up.host.waits === "sources"; onClicked: up.host.press("sources") }
                     UpButton {
-                        enabled: up.host.libraryReady && !up.host.libraryBusy
+                        loading: up.host.libraryBusy || up.host.libraryWanted
                         icon: up.host.inLibrary ? "check" : "plus"
                         onClicked: up.host.toggleLibrary()
                     }
@@ -186,7 +190,7 @@ Item {
                     }
                 }
                 Column {
-                    visible: !up.d
+                    visible: up.loading
                     width: parent.width
                     spacing: 8 * up.pt
                     Repeater {
@@ -206,7 +210,7 @@ Item {
 
             ListView {
                 id: seasons
-                visible: !up.host.isMovie && all.length > 0
+                visible: !up.host.isMovie && (all.length > 0 || up.loading)
                 width: parent.width
                 height: 36 * up.pt
                 orientation: ListView.Horizontal
@@ -218,6 +222,13 @@ Item {
                 function find() { for (var i = 0; i < all.length; ++i) if (all[i].number === up.host.seasonNo) { positionViewAtIndex(i, ListView.Contain); return } }
                 onCountChanged: Qt.callLater(find)
                 Connections { target: up.host; function onSeasonNoChanged() { seasons.find() } }
+                Row {
+                    x: up.side
+                    parent: seasons
+                    visible: up.loading
+                    spacing: seasons.spacing
+                    Repeater { model: 3; SkeletonBar { width: 96 * up.pt; height: seasons.height; radius: height / 2 } }
+                }
                 delegate: Rectangle {
                     required property int index
                     readonly property var s: seasons.all[index] || ({})
@@ -245,7 +256,7 @@ Item {
                 spacing: 14 * up.pt
                 readonly property real artW: Math.round(up.width * 0.36)
                 Repeater {
-                    model: up.eps.length ? 0 : 4
+                    model: up.eps.length || up.host.seasonFailed ? 0 : 4
                     SkeletonBar { width: episodes.width; height: episodes.artW * 9 / 16; radius: 12 * up.pt }
                 }
                 Repeater {

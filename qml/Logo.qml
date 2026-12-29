@@ -14,6 +14,19 @@ Item {
     property bool loading: false              // the details that carry the logo aren't here yet
     readonly property bool noLogo: !loading && (String(source) === "" || img.status === Image.Error)
 
+    // its place while it's on its way
+    property bool holdsPlace: false
+    Loader {
+        active: box.holdsPlace && (box.loading || img.status === Image.Loading)
+        anchors { left: box.align === Qt.AlignLeft ? parent.left : undefined; horizontalCenter: box.align === Qt.AlignLeft ? undefined : parent.horizontalCenter
+                  bottom: box.bottomAligned ? parent.bottom : undefined; bottomMargin: box.bottomPad
+                  verticalCenter: box.bottomAligned ? undefined : parent.verticalCenter; verticalCenterOffset: -box.bottomPad / 2 }
+        sourceComponent: SkeletonBar {
+            width: box.width * 0.72; height: (box.height - box.bottomPad) * 0.62
+            radius: Math.min(26 * Theme.u, height / 3)
+        }
+    }
+
     Image {
         id: img
         anchors.fill: parent

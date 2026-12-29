@@ -4,7 +4,8 @@ import QtQuick
 // answer from memory or the cache (a tab switched back, a title opened again) never flashes it
 Rectangle {
     id: bar
-    color: Theme.skeleton
+    color: Qt.rgba(1, 1, 1, Theme.skeleton.a * breath.k)
+    Breath { id: breath; on: bar.visible && bar.shown }
     property bool shown: false
     opacity: shown ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 160 } }

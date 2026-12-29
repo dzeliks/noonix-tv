@@ -14,6 +14,7 @@ Item {
     readonly property real pt: Theme.pt
     readonly property bool episode: !!item && item.kind === "episode"
     readonly property bool next: ["upnext", "continue", "continue-movie"].indexOf(rowId) >= 0
+    property bool loading: false         // its page was asked for
     signal open()
     signal play()
     signal menu(rect at)
@@ -64,6 +65,7 @@ Item {
             bottomAligned: true
             source: hero.details && hero.details.logo ? hero.details.logo : ""
             loading: !hero.details
+            holdsPlace: true
             title: hero.item ? (hero.episode ? hero.item.showTitle : hero.item.title) || "" : ""
             titleSize: 30 * hero.pt
         }
@@ -98,6 +100,7 @@ Item {
                 white: true
                 icon: hero.next ? "play" : "info"
                 text: hero.next ? qsTr("Play") : qsTr("Details")
+                loading: hero.loading && !hero.next
                 onClicked: if (hero.next) hero.play(); else hero.open()
             }
             UpButton {
@@ -105,6 +108,7 @@ Item {
                 visible: hero.next
                 width: 46 * hero.pt; height: width
                 icon: "info"
+                loading: hero.loading
                 onClicked: hero.open()
             }
         }

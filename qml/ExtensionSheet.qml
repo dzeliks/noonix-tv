@@ -9,6 +9,7 @@ FocusScope {
     property var info: null
     property string mode: "preview"      // preview | extension | addon
     property bool busy: false
+    property string doing: ""            // the button that has it busy
     property bool confirmRemove: false
     signal closed()
     signal installed(var result)
@@ -77,6 +78,7 @@ FocusScope {
         var d = info
         if (a === "close") { close(); return }
         if (a === "key") { close(); wantKey(d.missingKeys[0].key); return }
+        doing = a
         if (a === "install") {
             busy = true
             Api.call("extensions.install", { token: d.token }, function (ok, r) {
@@ -168,7 +170,7 @@ FocusScope {
                     onPointed: row.currentIndex = index
                     focused: sheet.activeFocus && row.currentIndex === index
                     pointerFocus: false
-                    opacity: sheet.busy ? 0.5 : 1
+                    loading: sheet.busy && sheet.doing === modelData.act
                     onClicked: sheet.act(modelData.act)
                 }
             }

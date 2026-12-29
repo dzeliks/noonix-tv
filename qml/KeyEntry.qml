@@ -243,7 +243,7 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 20 * ke.u
             GlassButton { text: qsTr("Paste"); pointerFocus: false; onClicked: { ke.text += Desktop.paste(); ke.status = "" } }
-            GlassButton { text: qsTr("Done"); primary: true; pointerFocus: false; onClicked: ke.submit() }
+            GlassButton { text: qsTr("Done"); primary: true; pointerFocus: false; loading: ke.busy; onClicked: ke.submit() }
         }
         Row {
             id: phoneRow

@@ -66,6 +66,8 @@ QtObject {
     // built ahead, artwork let go sooner, less looked ahead, a lighter backdrop, playback up to 1080p
     property string lowMode: "auto"
     readonly property bool lowMemory: lowMode === "on" || (lowMode !== "off" && Desktop.lowRam)
+    // titles that take turns at the top of home, movies and shows (settings)
+    property bool turns: true
     readonly property real backdropScale: lowMemory ? 0.75 : 1
     // posters and stills, many at once: low memory decodes them a little under the screen's density
     readonly property real artDpr: lowMemory ? Math.min(dpr, 1.5) : dpr

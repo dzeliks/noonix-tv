@@ -222,6 +222,7 @@ Item {
             bottomPad: 16 * hero.u
             source: hero.curDetails && hero.curDetails.logo ? hero.curDetails.logo : ""
             loading: !hero.curDetails
+            holdsPlace: true
             title: hero.cur ? (hero.curEpisode ? hero.cur.showTitle : hero.cur.title) || "" : ""
         }
         Text {

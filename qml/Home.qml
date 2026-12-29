@@ -19,31 +19,68 @@ FocusScope {
     onCurrentChanged: if (wheel.running) settleLater.restart(); else settle()
     Timer { id: settleLater; interval: 160; onTriggered: if (wheel.running) restart(); else home.settle() }
     // ---- nothing selected (the mouse on no card, no tile tapped, the keys up on the hero's button): the hero
-    // goes through popular titles by itself
+    // goes through titles by itself. home's first is what to watch next, its fifth the one after that in up next,
+    // the rest are popular
+    readonly property int titles: 15
+    property var popular: null           // home.mix's answer
     property var mix: []
     property bool mixKnown: false
     property int mixAt: 0
     property var mixItem: null
     property var picked: null            // a finger's: { row, key, item }
-    readonly property bool idle: menuItem === null && (!Input.pointing ? infoButton.activeFocus : Theme.touch ? picked === null : win.pointedCard === null)
+    readonly property bool idle: Theme.turns && menuItem === null && (!Input.pointing ? infoButton.activeFocus : Theme.touch ? picked === null : win.pointedCard === null)
     property bool roaming: false
     readonly property var heroItem: roaming && !(mixKnown && !mix.length) ? mixItem : Theme.touch && picked ? picked.item : shownItem
     onIdleChanged: if (!idle) { roamSoon.stop(); if (!infoButton.opening) roaming = false } else if (Theme.touch) roam(); else roamSoon.restart()
     // from one card to the next, or past the button to the bar, is no pause
     Timer { id: roamSoon; interval: 1200; onTriggered: home.roam() }
-    function roam() { if (roaming) return; roaming = true; if (mixItem) goMix(mixAt + 1) }
+    function roam() { if (roaming || !Theme.turns) return; roaming = true; if (mixItem) goMix(mixAt + 1) }
     function loadMix() {
+        if (!Theme.turns) return
         Api.call("home.mix", { page: page }, function (ok, d) {
-            home.mixKnown = true
-            if (!ok || !d || home.mix.length) return
-            home.mix = d
-            home.goMix(0)
+            if (home.popular && home.popular.length) return
+            home.popular = ok && d ? d : []
+            home.arrange()
         })
+    }
+    // up next of this profile is here (its generation), or took too long to wait for
+    property int upNextOf: -1
+    property bool upNextLate: false
+    Timer { id: upNextWait; interval: 3000; running: Theme.turns && home.page === "home"; onTriggered: { home.upNextLate = true; home.arrange() } }
+    function arrange() {
+        if (!popular || !Theme.turns) return
+        var next = []
+        if (page === "home") {
+            if (upNextOf !== generation && !upNextLate) return
+            if (upNextOf === generation) next = (cache.upnext || []).slice(0, 2)
+        }
+        var keys = next.map(win.itemKey)
+        var out = popular.filter(function (x) { return keys.indexOf(win.itemKey(x)) < 0 }).slice(0, titles - next.length)
+        if (next.length) out.unshift(next[0])
+        if (next.length > 1) out.splice(Math.min(4, out.length), 0, next[1])
+        var was = mixKnown ? win.itemKey(mix[mixAt]) : ""
+        mixKnown = true
+        if (out.map(spotOf).join() === mix.map(spotOf).join()) return
+        // the one on screen stays, wherever it is now
+        var at = out.findIndex(function (x) { return win.itemKey(x) === was })
+        mix = out
+        if (was && at >= 0) { mixAt = at; mixItem = started(mix[at]) || mix[at]; arranged() }
+        else { goMix(0); arranged() }
+    }
+    // the titles changed their places: the cards follow
+    signal arranged()
+    Connections {
+        target: Theme
+        function onTurnsChanged() {
+            if (!Theme.turns) { roamSoon.stop(); home.roaming = false; return }
+            if (home.popular) home.arrange(); else home.loadMix()
+            if (home.idle) home.roam()
+        }
     }
     // by hand (left and right on the button) it's there at once
     property bool byHand: false
     function goMix(i, hand) {
-        if (!mix.length) return
+        if (!mix.length) { mixItem = null; return }
         byHand = hand === true
         mixAt = (i + mix.length) % mix.length
         mixItem = started(mix[mixAt]) || mix[mixAt]
@@ -115,7 +152,25 @@ FocusScope {
     // a pick ends by itself, with the page moving on, or with its title gone
     Timer { id: pickEnds; interval: 30000; onTriggered: home.picked = null }
     onScrolledChanged: if (scrolled) picked = null
-    onVisibleChanged: if (!visible) picked = null
+    onVisibleChanged: if (!visible) { picked = null; letGo() }
+    // details pressed: its page opens whole. one that isn't here yet gets a moment (the button's spinner), then the
+    // page comes with its placeholders. moving on lets go of it
+    property var opens: null
+    function openSoon(it) {
+        opens = it
+        prefetch(it)
+        if (details[keyOf(it)] !== null) openNow(); else openLate.restart()
+    }
+    function openNow() {
+        var it = opens
+        if (!it) return
+        letGo()
+        infoButton.opening = infoButton.activeFocus
+        open(it)
+    }
+    function letGo() { opens = null; openLate.stop() }
+    Timer { id: openLate; interval: 700; onTriggered: home.openNow() }
+    onDetailsVersionChanged: if (opens && details[keyOf(opens)] !== null) openNow()
     signal open(var item)
     signal play(var item)               // up next: straight into the next episode
     signal menu(var item, string rowId, rect at)
@@ -250,16 +305,21 @@ FocusScope {
             if (!ok || request !== home.generation) return
             if (!home.marked && d && d.length) { home.marked = true; Desktop.mark("first row: " + home.page) }
             Desktop.mark("row " + id)
+            if (id === "upnext") home.upNextOf = request
             home.paging[id] = { page: 1, more: home.personal.indexOf(id) < 0 && !!d && d.length > 0, busy: false }
             var c = home.cache
             c[id] = d
             home.cache = c
             home.version++
             home.updateShown()
+            if (id === "upnext") home.arrange()
         })
     }
     onProfileIdChanged: {
         generation++
+        // someone else's titles: from the first one again
+        mixKnown = false; mix = []; mixItem = null; mixAt = 0; upNextLate = false
+        upNextWait.restart()
         for (var i = 0; i < specs.length; ++i) loadRow(specs[i].id)
         details = {}; detailsVersion++
         Qt.callLater(preloadAround)
@@ -269,7 +329,7 @@ FocusScope {
         target: Input
         function onOnlineChanged() {
             if (!Input.online) return
-            if (!home.mix.length) home.loadMix()
+            if (!home.popular || !home.popular.length) home.loadMix()
             for (var i = 0; i < home.specs.length; ++i) if (home.cache[home.specs[i].id] === undefined) home.loadRow(home.specs[i].id)
         }
     }
@@ -291,6 +351,7 @@ FocusScope {
         })
         cache = c
         version++
+        if (rowId === "upnext") arrange()
         // the row's last title first plays out its exit
         if (c[rowId].length) updateShown(); else emptied.restart()
     }
@@ -419,11 +480,11 @@ FocusScope {
         Behavior on opacity { NumberAnimation { duration: 200 } }
         // back from that page lands here again, on the same title
         property bool opening: false
+        loading: home.opens !== null
         onClicked: {
             var it = home.onScreen()
             if (!it) return
-            opening = activeFocus
-            home.open(it)
+            home.openSoon(it)
         }
         function landed() { opening = false; if (!home.idle) home.roaming = false }
         Keys.onUpPressed: { rows.focus = true; home.upFromTop() }
@@ -431,7 +492,7 @@ FocusScope {
         Keys.onLeftPressed: step(-1)
         Keys.onRightPressed: step(1)
         function step(d) {
-            if (!home.mix.length) return
+            if (!home.mix.length || !Theme.turns) return
             var on = home.roaming
             roamSoon.stop()
             home.roaming = true
@@ -440,14 +501,17 @@ FocusScope {
         // the page left any other way (back, a tab): the rows have the focus when it's back
         onActiveFocusChanged: {
             if (activeFocus) Qt.callLater(landed)
-            else if (!opening && !home.activeFocus && home.visible) rows.focus = true
+            else {
+                if (!opening) home.letGo()
+                if (!opening && !home.activeFocus && home.visible) rows.focus = true
+            }
         }
     }
     RoamDots {
         anchors { left: infoButton.right; leftMargin: 26 * home.u; verticalCenter: infoButton.verticalCenter }
         dot: Math.max(4, 8 * home.u)
-        count: Math.min(5, home.mix.length)
-        at: home.mixAt % 5
+        count: home.mix.length
+        at: home.mixAt
         t: home.roamT
         opacity: home.roaming && home.mix.length > 1 && infoButton.here ? 1 : 0
         visible: opacity > 0

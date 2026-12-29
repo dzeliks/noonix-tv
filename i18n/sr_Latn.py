@@ -5,6 +5,11 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- 1.9.1
+    "Couldn't load it. Check the connection and try again.": "Nije se učitalo. Proveri vezu i pokušaj ponovo.",
+    "Titles that take turns": "Naslovi koji se smenjuju",
+    "The big cards at the top of Home, Movies and Shows. Off: only the rows": "Velike kartice na vrhu strana Početna, Filmovi i Serije. Isključeno: samo redovi",
+    "Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on": "Početna, Filmovi i Serije same smenjuju naslove na vrhu. Isključeno: samo onaj na kom si",
     # ---- rows
     "Disney+": "Disney+",
     "Disney+ Shows": "Disney+ serije",

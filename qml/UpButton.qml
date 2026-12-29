@@ -10,6 +10,11 @@ Item {
     property GlassSource source: null
     property bool glass: false            // glass over the page itself (never inside the scene)
     property real iconSize: 20 * Theme.pt
+    // what it asked for is on its way (GlassButton)
+    property bool loading: false
+    property bool spins: false
+    onLoadingChanged: if (!loading) spins = false
+    Timer { interval: 120; running: b.loading && !b.spins; onTriggered: b.spins = true }
     signal clicked()
     readonly property color ink: white ? Theme.focusFg : Theme.fg
     implicitHeight: 48 * Theme.pt
@@ -37,9 +42,15 @@ Item {
         opacity: pt.down ? 0.14 : 0
         Behavior on opacity { NumberAnimation { duration: pt.down ? 80 : 240 } }
     }
+    Loader {
+        anchors.centerIn: parent
+        active: b.spins
+        sourceComponent: Spinner { width: 22 * Theme.pt; height: width; color: b.ink }
+    }
     Row {
         id: row
         anchors.centerIn: parent
+        opacity: b.spins ? 0 : 1
         spacing: 8 * Theme.pt
         Symbol {
             visible: b.icon !== ""
@@ -57,5 +68,5 @@ Item {
             font { family: Theme.display; pixelSize: 16 * Theme.pt; weight: Font.DemiBold }
         }
     }
-    Pointer { id: pt; okKey: false; takesFocus: false; tick: "soft"; onTapped: b.clicked() }
+    Pointer { id: pt; okKey: false; takesFocus: false; tick: "soft"; onTapped: if (!b.loading) b.clicked() }
 }
