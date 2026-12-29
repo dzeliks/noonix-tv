@@ -62,7 +62,7 @@ function put(html, focus) {
 }
 // on a phone every title stays on one row: a long one gets smaller
 function fit() {
-  const e = L.phone && view.querySelector('h1')
+  const e = view.querySelector('h1')
   if (!e) return
   e.style.cssText = 'white-space:nowrap'
   for (let n = parseFloat(getComputedStyle(e).fontSize); e.scrollWidth > e.clientWidth && n > 13; n -= .5) e.style.fontSize = n + 'px'
