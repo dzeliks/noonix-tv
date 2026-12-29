@@ -5,8 +5,8 @@ import UIKit
 #endif
 import SwiftUI
 
-/// the frosted wallpaper the tv app puts behind library, search and settings: here the mac's own
-/// desktop picture
+/// behind library, search and settings: the mac's own desktop picture, frosted, in the theme's colours
+/// (qml WallGlass)
 struct Wallpaper: View {
     @State private var img: NSImage?
 
@@ -17,7 +17,8 @@ struct Wallpaper: View {
                 Image(nsImage: img).resizable().scaledToFill()
                     .blur(radius: 70)
                     .saturation(1.3)
-                    .overlay { Color.black.opacity(0.55) }
+                    .overlay { Color.black.opacity(0.5) }
+                    .overlay { Dusk().opacity(0.8) }
                     .transition(.opacity)
             }
         }

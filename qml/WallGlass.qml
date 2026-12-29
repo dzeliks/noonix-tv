@@ -82,4 +82,6 @@ Item {
         frostTex: wall.ready ? wall.frostTex : still.frost
         backdropOn: 1
     }
+    // the theme shows through any picture, and a bright one stays dark enough to read on
+    Sky { anchors.fill: parent; wide: !Theme.upright; opacity: 0.8 * look.opacity; visible: opacity > 0 }
 }
