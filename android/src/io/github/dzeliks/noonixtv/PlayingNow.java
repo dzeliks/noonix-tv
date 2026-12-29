@@ -65,7 +65,7 @@ final class PlayingNow {
                 @Override public void onStop() { act("pause", 0); }
             });
             session.setSessionActivity(PendingIntent.getActivity(a, 0,
-                    new Intent(a, NoonixActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE));
+                    new Intent(a, NoonixMain.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE));
         }
         if (!url.equals(artUrl)) {
             artUrl = url;

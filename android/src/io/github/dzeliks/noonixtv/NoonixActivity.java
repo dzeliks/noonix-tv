@@ -3,6 +3,7 @@ package io.github.dzeliks.noonixtv;
 import android.Manifest;
 import android.app.PictureInPictureParams;
 import android.content.res.Configuration;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
@@ -741,6 +742,31 @@ public class NoonixActivity extends QtActivity {
             hapticOk = ok;
         }
         return hapticOk;
+    }
+
+    // the launcher's icon: the manifest has an entry for each (tools/icons.py), only the picked one is on.
+    // the new one first, or the app would be gone from the launcher in between
+    public boolean canIcon() { return !leanback(); }
+    public void setIcon(final String id) {
+        PackageManager pm = getPackageManager();
+        String own = getPackageName();
+        ComponentName to = new ComponentName(own, id.isEmpty() ? own + ".NoonixActivity" : own + ".icon." + id);
+        try {
+            ActivityInfo[] all = pm.getPackageInfo(own, PackageManager.GET_ACTIVITIES | PackageManager.MATCH_DISABLED_COMPONENTS).activities;
+            boolean known = false;
+            for (ActivityInfo a : all) known |= a.name.equals(to.getClassName());
+            // one that's gone since: the app's own
+            if (!known) to = new ComponentName(own, own + ".NoonixActivity");
+            iconOn(pm, to, true);
+            for (ActivityInfo a : all)
+                if (a.targetActivity != null && !a.name.equals(to.getClassName())) iconOn(pm, new ComponentName(own, a.name), false);
+        } catch (PackageManager.NameNotFoundException e) { /* it's this app */ }
+    }
+    private void iconOn(PackageManager pm, ComponentName c, boolean on) {
+        int now = pm.getComponentEnabledSetting(c);
+        boolean was = now == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ? c.getClassName().endsWith(".NoonixActivity") : now == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        if (was != on)
+            pm.setComponentEnabledSetting(c, on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
     }
 
     // a light touch under the finger (src/remote.cpp Desktop::haptic), the view's own: it follows the
