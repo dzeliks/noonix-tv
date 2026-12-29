@@ -10,6 +10,12 @@ Item {
     property bool checked: false
     property bool dot: false             // the one that's on, in a list to pick from
     property string badge: ""            // a rank number for ordered choices
+    // the mouse or a finger drags it into another place by a grip where the number stands (Reorder)
+    property bool grip: false
+    property bool lifted: false
+    signal gripped()
+    signal dragged(real dy)
+    signal dropped(bool ok)
     property url icon: ""                // a wide logo before the label (credits)
     property string symbol: ""           // a line icon before the label: what the line does at a glance
     property string mark: ""             // on the icon's corner: "plus" adds one, "on" is one in use
@@ -88,11 +94,11 @@ Item {
     // lit: grey frosted glass over what's behind (low memory: a plain grey wash, no blur)
     Item {
         anchors.fill: parent
-        scale: t.lit && !(Theme.android && tPt.down) ? t.grow : 1
+        scale: t.lifted ? 1.015 : t.lit && !(Theme.android && tPt.down) ? t.grow : 1
         Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
         RowGlass {
             anchors.fill: parent
-            lit: t.lit
+            lit: t.lit || t.lifted
             dim: t.dim
             radius: t.radius
             rest: Qt.rgba(1, 1, 1, t.selected ? 0.14 : 0)
@@ -205,7 +211,18 @@ Item {
             anchors { right: sw.visible ? sw.left : parent.right; rightMargin: sw.visible ? 18 * t.u : 0; verticalCenter: parent.verticalCenter }
             width: 40 * t.u; height: width; radius: width / 2
             color: Theme.accent
+            opacity: t.grip && Input.pointing ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: 140 } }
             Text { anchors.centerIn: parent; text: t.badge; color: "white"; font { family: Theme.rounded; pixelSize: Theme.fs(22 * t.u); weight: Font.Bold } }
+        }
+        Symbol {
+            visible: opacity > 0
+            anchors.centerIn: rank
+            width: 40 * t.u; height: width
+            name: "grip"
+            weight: 2.1
+            color: t.lit || t.lifted ? Theme.fg : Theme.fg2
+            opacity: t.grip ? 1 - rank.opacity : 0
         }
         Rectangle {
             id: sw
@@ -225,6 +242,22 @@ Item {
     }
 
     Pointer { id: tPt; tick: t.inert ? "" : t.checkable ? "select" : "soft" }
+    MouseArea {
+        id: handle
+        property real from: 0
+        enabled: t.grip && Input.pointing
+        visible: t.grip
+        width: Math.max(76 * t.u, 48 * Theme.pt)
+        height: t.height
+        x: side.x + rank.x + rank.width / 2 - width / 2
+        preventStealing: true
+        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        onPressed: function (e) { from = mapToItem(null, e.x, e.y).y; t.gripped() }
+        onPositionChanged: function (e) { if (pressed) t.dragged(mapToItem(null, e.x, e.y).y - from) }
+        onReleased: t.dropped(true)
+        onCanceled: t.dropped(false)
+        Component.onDestruction: if (pressed) t.dropped(false)
+    }
     // the track takes the mouse or a finger itself, over the row's pointer: no ok, no list flick
     MouseArea {
         id: drag

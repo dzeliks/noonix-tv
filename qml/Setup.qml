@@ -16,10 +16,8 @@ FocusScope {
     property bool busy: false
     property var langs: ({ languages: ["en", "original"], subtitles: ["en"] })
     property var langOptions: null
-    // the languages' order as the step opened (the chosen ones first): a line doesn't jump away
-    // from the focus while it's ticked
-    property var langSnap: null
-    onStepChanged: langSnap = { languages: langs.languages.slice(), subtitles: langs.subtitles.slice() }
+    property var dropped: ({ languages: [], subtitles: [] })     // turned off on this step, the last one first
+    onStepChanged: dropped = { languages: [], subtitles: [] }
     property var quality: null               // quality.options
     // termsOnly: set up before, the terms are new (or changed): just them
     property bool termsOnly: false
@@ -59,9 +57,12 @@ FocusScope {
         })
     }
     function toggleLang(list, code) {
-        var l = langs[list].slice(), i = l.indexOf(code)
-        if (i >= 0) { if (l.length > 1) l.splice(i, 1) } else l.push(code)
-        var n = Object.assign({}, langs); n[list] = l; langs = n
+        var r = Theme.langToggled(langs[list], dropped[list], code)
+        var d = Object.assign({}, dropped), n = Object.assign({}, langs)
+        d[list] = r.dropped; n[list] = r.chosen
+        settle = Input.pointing ? "" : "lang:" + list + ":" + code
+        dropped = d
+        langs = n
     }
     function firstLine() {
         for (var i = 0; i < lines.length; ++i) if (!lines[i].header) return i
@@ -105,8 +106,8 @@ FocusScope {
         profiles: qsTr("Everyone gets their own Up Next, progress and language choices."),
         videos: (Theme.android ? Theme.dev(qsTr("Noonix TV plays the videos on this device and the sources you add yourself. Pick the folders your movies and shows are in; an addon or extension is optional.")) : qsTr("Noonix TV plays the videos on this PC and the sources you add yourself. Pick the folders your movies and shows are in; an addon or extension is optional.")),
         trakt: Theme.say(qsTr("Optional: Trakt keeps what you watched in sync. OK on a profile signs it in or out, or skip it for now."), qsTr("Optional: Trakt keeps what you watched in sync. Tap a profile to sign it in or out, or skip it for now."), qsTr("Optional: Trakt keeps what you watched in sync. Click a profile to sign it in or out, or skip it for now.")),
-        audio: Theme.pointing ? qsTr("The languages you like to hear, best first. Noonix TV picks the audio track in this order.") : qsTr("The languages you like to hear, best first. Noonix TV picks the audio track in this order. Right jumps to Continue."),
-        subtitles: Theme.pointing ? qsTr("Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't.") : qsTr("Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't. Right jumps to Continue."),
+        audio: Theme.pointing ? qsTr("The languages you like to hear. Drag them into order: Noonix TV picks the audio track by it.") : qsTr("The languages you like to hear, best first. Noonix TV picks the audio track in this order. Right jumps to Continue."),
+        subtitles: Theme.pointing ? qsTr("The subtitle languages you want. Drag them into order: Noonix TV turns on the first one a video has and can find the ones it doesn't.") : qsTr("Subtitle languages, best first. Noonix TV turns on the first one a video has and can find the ones it doesn't. Right jumps to Continue."),
         background: qsTr("Logins expire when nothing uses them for a while. Noonix TV can check them once a day."),
         playback: qsTr("These can be changed any time in Settings."),
         benchmark: Theme.dev(qsTr("How fast this internet connection and this device are. The next step picks a picture quality from it.")),
@@ -123,7 +124,7 @@ FocusScope {
             out.push({ label: "English", checkable: true, checked: Desktop.language === "en", act: "uilang:en" })
             out.push({ label: "Srpski", checkable: true, checked: Desktop.language === "sr", act: "uilang:sr" })
         } else if (name === "profiles") {
-            (s.profiles || []).forEach(function (p, i) { out.push({ label: p.name, symbol: "person", detail: setup.modeName(p.trakt), checkable: false, value: "›", act: "edit:" + i }) })
+            (s.profiles || []).forEach(function (p, i) { out.push({ label: p.name, symbol: "person", detail: p.trakt === "own" ? setup.modeName(p.trakt) : "", checkable: false, value: "›", act: "edit:" + i }) })
             out.push({ label: qsTr("Add Profile"), symbol: "plus", checkable: false, value: "+", act: "add" })
         } else if (name === "videos") {
             out = out.concat(flow.lines, flow.debridLines, flow.torrentLines)
@@ -138,20 +139,13 @@ FocusScope {
                 out.push({ label: p.name, detail: waiting ? qsTr("Waiting for the code below") : setup.modeName(p.trakt), checkable: false, value: "›", act: "trakt:" + p.id + ":" + p.trakt })
             })
         } else if (name === "audio" && langOptions) {
-            Theme.preferredFirst(langOptions.audio, (langSnap || langs).languages).forEach(function (o) {
-                var r = setup.langs.languages.indexOf(o.code)
-                out.push({ label: qsTranslate("core", o.name), checkable: true, checked: r >= 0, badge: r >= 0 ? String(r + 1) : "", act: "lang:languages:" + o.code })
-            })
+            out = Theme.langLines("languages", langOptions.audio, langs.languages, dropped.languages)
         } else if (name === "subtitles" && langOptions) {
             // the free sources need nothing; an opensubtitles.com key or titlovi.com account stays in settings › accounts
             out.push({ label: qsTr("Find extra subtitles"), detail: qsTr("For languages the video doesn't have: free, from several subtitle sites"), checkable: true, checked: appOn("extra_subs"), act: "app:extra_subs" })
             out.push({ label: qsTr("Balkan mode"), detail: qsTr("Treats Serbian, Croatian and Bosnian as one choice and always picks the best of them"),
                        checkable: true, checked: !!s.balkanOn, act: "balkan" })
-            out.push({ header: true, label: qsTr("Languages") })
-            Theme.preferredFirst(langOptions.subtitles, (langSnap || langs).subtitles).forEach(function (o) {
-                var r = setup.langs.subtitles.indexOf(o.code)
-                out.push({ label: qsTranslate("core", o.name), checkable: true, checked: r >= 0, badge: r >= 0 ? String(r + 1) : "", act: "lang:subtitles:" + o.code })
-            })
+            out = out.concat(Theme.langLines("subtitles", langOptions.subtitles, langs.subtitles, dropped.subtitles))
         } else if (name === "background") {
             var k = s.keepalive || {}
             // on by default: a fresh setup gets the timer when it finishes, unless turned off here
@@ -187,8 +181,11 @@ FocusScope {
 
     // the row to land on when the lines are rebuilt (-1: the step's first)
     property int keepIndex: -1
+    property real keepY: 0
+    property string settle: ""               // the language just turned on or off by the keys
     function run(l) {
         keepIndex = list.currentIndex
+        keepY = list.contentY
         var a = l.act || ""
         if (flow.run(a)) return
         if (a.indexOf("uilang:") === 0) {
@@ -504,9 +501,13 @@ FocusScope {
                     // something just added: the focus goes to its row
                     var added = flow.focusAct ? setup.lines.findIndex(function (l) { return l.act === flow.focusAct }) : -1
                     if (added >= 0) { i = added; setup.keepIndex = added; flow.focusAct = "" }
+                    if (setup.settle) { i = Theme.langNext(setup.lines, setup.settle, i); setup.keepIndex = i; setup.settle = "" }
                     while (i > 0 && setup.lines[i] && setup.lines[i].header) i--
                     currentIndex = i
-                    Qt.callLater(function () { list.positionViewAtIndex(list.currentIndex, ListView.Contain) })
+                    Qt.callLater(function () {
+                        if (setup.keepIndex >= 0) list.contentY = Math.max(0, Math.min(setup.keepY, list.contentHeight - list.height))
+                        list.positionViewAtIndex(list.currentIndex, ListView.Contain)
+                    })
                 }
                 keyNavigationEnabled: true
                 // two lines stay in view above and below the focus (except at the ends), and it keeps up
@@ -515,10 +516,27 @@ FocusScope {
                 preferredHighlightEnd: height - 2 * 92 * setup.u
                 highlightMoveDuration: 140
                 highlightMoveVelocity: -1
+                Reorder {
+                    id: mover
+                    view: list
+                    grips: function (i) { return !!setup.lines[i] && !!setup.lines[i].grip }
+                    onMoved: function (a, b) {
+                        var p = setup.lines[a].act.split(":"), n = Object.assign({}, setup.langs)
+                        n[p[1]] = Theme.langMoved(n[p[1]], p[2], setup.lines[b].code)
+                        setup.keepIndex = b
+                        setup.keepY = list.contentY
+                        setup.langs = n
+                    }
+                }
                 delegate: Loader {
+                    id: lineItem
                     required property var modelData
                     required property int index
                     width: list.width
+                    z: mover.from === index ? 2 : 0
+                    property real shift: mover.shift(index)
+                    Behavior on shift { enabled: !mover.still; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    transform: Translate { y: mover.from === lineItem.index ? mover.dy : lineItem.shift }
                     sourceComponent: modelData.header ? headLine : toggleLine
                     Component {
                         id: headLine
@@ -541,6 +559,11 @@ FocusScope {
                             checkable: !!modelData.checkable
                             checked: !!modelData.checked
                             badge: modelData.badge || ""
+                            grip: !!modelData.grip
+                            lifted: mover.from === index
+                            onGripped: mover.start(index)
+                            onDragged: function (dy) { mover.drag(dy) }
+                            onDropped: function (ok) { mover.drop(ok) }
                             symbol: modelData.symbol || ""
                             mark: modelData.mark || ""
                             dim: !!modelData.dim

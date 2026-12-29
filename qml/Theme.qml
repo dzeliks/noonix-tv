@@ -169,15 +169,51 @@ QtObject {
         return h ? h + "h " + (m ? m + "m" : "") : m + "m"
     }
     // a counted line in english, which has no translation file to settle "(s)" in qsTr("%n season(s)", "", n)
-    // language options with the chosen ones first, in the order chosen; the rest as they come
-    function preferredFirst(opts, chosen) {
-        var top = [], rest = []
-        opts.forEach(function (o) { (chosen.indexOf(o.code) >= 0 ? top : rest).push(o) })
-        top.sort(function (a, b) { return chosen.indexOf(a.code) - chosen.indexOf(b.code) })
-        return top.concat(rest)
-    }
     function escapeHtml(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
     function counted(t, n) { return t.replace("(s)", n === 1 ? "" : "s") }
+    // a language list's lines: the chosen ones in their order, then the rest, what was just turned off on top
+    function langLines(list, opts, chosen, dropped) {
+        function line(o) {
+            var r = chosen.indexOf(o.code)
+            return { label: qsTranslate("core", o.name), checkable: true, checked: r >= 0, badge: r >= 0 ? String(r + 1) : "",
+                     grip: r >= 0 && chosen.length > 1, code: o.code, act: "lang:" + list + ":" + o.code,
+                     detail: o.code === "balkan" ? qsTr("Whichever fits the release best, Serbian first on a tie") : "" }
+        }
+        function at(codes) { return codes.map(function (c) { return opts.filter(function (o) { return o.code === c })[0] }).filter(function (o) { return !!o }) }
+        var off = dropped.filter(function (c) { return chosen.indexOf(c) < 0 })
+        var rest = at(off).concat(opts.filter(function (o) { return chosen.indexOf(o.code) < 0 && off.indexOf(o.code) < 0 }))
+        var out = [{ header: true, checkable: false, label: qsTr("Selected languages, first choice on top") }].concat(at(chosen).map(line))
+        return rest.length ? out.concat([{ header: true, checkable: false, label: qsTr("More languages") }], rest.map(line)) : out
+    }
+    // on or off (the last one stays on): {chosen, dropped}
+    function langToggled(chosen, dropped, code) {
+        var on = chosen.indexOf(code) >= 0
+        if (on && chosen.length < 2) return { chosen: chosen, dropped: dropped }
+        var others = function (l) { return l.filter(function (c) { return c !== code }) }
+        return { chosen: on ? others(chosen) : chosen.concat([code]), dropped: on ? [code].concat(others(dropped)) : others(dropped) }
+    }
+    // where the keys go on: one turned off is on top of the rest (ok again puts it back), one turned on leaves
+    // them on the next
+    function langNext(lines, act, i) {
+        var at = lines.findIndex(function (l) { return l.act === act })
+        return at < 0 || lines[at].checked ? Math.min(i + 1, lines.length - 1) : at
+    }
+    function langMoved(chosen, code, to) {
+        var a = chosen.indexOf(code), b = chosen.indexOf(to), l = chosen.slice()
+        if (a >= 0 && b >= 0) l.splice(b, 0, l.splice(a, 1)[0])
+        return l
+    }
+    readonly property bool padHints: Remote.inputKind === "pad" && !Input.pointing
+    // page up / down (a pad's triggers) in a row or a grid: by items at once. the right trigger goes on,
+    // a remote's channel up goes back up
+    function skip(e, view, by) {
+        if (e.key !== Qt.Key_PageUp && e.key !== Qt.Key_PageDown) return false
+        var on = (e.key === Qt.Key_PageUp) === (Remote.inputKind === "pad")
+        if (view.count > 0) view.currentIndex = Math.max(0, Math.min(view.count - 1, view.currentIndex + (on ? by : -by)))
+        e.accepted = true
+        return true
+    }
+    function playKey(e) { return e.key === Qt.Key_MediaTogglePlayPause || e.key === Qt.Key_MediaPlay }
     // "today", "tomorrow", "Sat 25 Oct"
     function day(iso) {
         if (!iso) return ""

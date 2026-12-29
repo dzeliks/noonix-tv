@@ -32,12 +32,8 @@ FocusScope {
     property var patterns: null
     property var desktop: null
     property var prefs: null
-    // the languages' order as the section opened (the chosen ones first): a line doesn't jump away
-    // from the focus while it's ticked
-    property var langSnap: null
-    function takeSnap() { langSnap = prefs ? { languages: prefs.languages.slice(), subtitles: prefs.subtitles.slice() } : null }
-    onSectionIdChanged: takeSnap()
-    onPrefsChanged: if (!langSnap) takeSnap()
+    property var dropped: ({ languages: [], subtitles: [] })     // turned off while here, the last one first
+    onSectionIdChanged: dropped = { languages: [], subtitles: [] }
     property var langOptions: null
     property var quality: null
     property var app: ({})
@@ -104,11 +100,13 @@ FocusScope {
         Api.call("sources.setPrefs", p)
     }
     function toggleLang(listName, code) {
-        var p = JSON.parse(JSON.stringify(prefs)), l = p[listName] || []
-        var i = l.indexOf(code)
-        if (i >= 0) { if (l.length > 1) l.splice(i, 1) } else l.push(code)
-        p[listName] = l
+        var p = JSON.parse(JSON.stringify(prefs)), d = Object.assign({}, dropped), at = page.currentIndex
+        var r = Theme.langToggled(p[listName] || [], d[listName], code)
+        d[listName] = r.dropped
+        p[listName] = r.chosen
+        dropped = d
         savePrefs(p)
+        if (!Input.pointing) page.currentIndex = Theme.langNext(lines, "lang:" + listName + ":" + code, at)
     }
     function appOn(key) { return app[key] !== false }
     // the row says it short, the choices in full (the default marked)
@@ -444,24 +442,13 @@ FocusScope {
             out.push({ label: qsTr("Import a profile"), checkable: false, value: "+", act: "profile-import",
                        detail: qsTr("A .noonix file from another device, as a new profile") })
         } else if (sid === "audio" && prefs && langOptions) {
-            out.push({ label: qsTr("In order of preference: the first one a source has plays"), checkable: false, header: true })
-            var opts = Theme.preferredFirst(langOptions.audio, (langSnap || prefs).languages)
-            for (var j = 0; j < opts.length; ++j) {
-                var r = prefs.languages.indexOf(opts[j].code)
-                out.push({ label: qsTranslate("core", opts[j].name), checkable: true, checked: r >= 0, badge: r >= 0 ? String(r + 1) : "", act: "lang:languages:" + opts[j].code })
-            }
+            out = out.concat(Theme.langLines("languages", langOptions.audio, prefs.languages, dropped.languages))
         } else if (sid === "subtitles" && prefs && langOptions) {
             out.push({ label: qsTr("Subtitle size"), detail: qsTr("For every video; the player's subtitles menu changes it for one title"), checkable: false,
                        value: tracks.sizeName(app.sub_size || 100), act: "subsize" })
             out.push({ label: qsTr("Balkan mode"), detail: qsTr("Treats Serbian, Croatian and Bosnian subtitles as one choice and always picks the best of them; sources that have them come first"),
                        checkable: true, checked: app.balkan_subs === true, act: "balkan" })
-            out.push({ label: qsTr("In order of preference"), checkable: false, header: true })
-            var so = Theme.preferredFirst(langOptions.subtitles, (langSnap || prefs).subtitles)
-            for (var k = 0; k < so.length; ++k) {
-                var r2 = prefs.subtitles.indexOf(so[k].code)
-                out.push({ label: qsTranslate("core", so[k].name), checkable: true, checked: r2 >= 0, badge: r2 >= 0 ? String(r2 + 1) : "", act: "lang:subtitles:" + so[k].code,
-                           detail: so[k].code === "balkan" ? qsTr("Whichever fits the release best, Serbian first on a tie") : "" })
-            }
+            out = out.concat(Theme.langLines("subtitles", langOptions.subtitles, prefs.subtitles, dropped.subtitles))
         } else if (sid === "playback") {
             if (!Theme.android || Desktop.tv)
                 out.push({ label: qsTr("Match the TV's refresh rate"), detail: qsTr("Switches the TV to 24 / 25 / 50 / 60 Hz for each video (never the resolution or HDR)"), checkable: true, checked: app.refresh_match === true, act: "app:refresh_match" })
@@ -780,7 +767,7 @@ FocusScope {
     }
     function norm(l) {
         return { label: l.label || "", detail: l.detail || "", value: l.value || "", checkable: !!l.checkable, checked: !!l.checked,
-                 badge: l.badge || "", act: l.act || "", header: !!l.header, icon: l.icon || "", symbol: l.symbol || "", mark: l.mark || "", dim: !!l.dim, kind: l.kind || "",
+                 badge: l.badge || "", grip: !!l.grip, act: l.act || "", header: !!l.header, icon: l.icon || "", symbol: l.symbol || "", mark: l.mark || "", dim: !!l.dim, kind: l.kind || "",
                  slider: !!l.slider, from: l.from || 0, to: l.to || 0, num: l.num || 0, stepBy: l.stepBy || 1 }
     }
     function syncRows() {
@@ -849,11 +836,27 @@ FocusScope {
         Keys.onDownPressed: step(1)
         onActiveFocusChanged: if (activeFocus && settings.lines[currentIndex] && settings.lines[currentIndex].header) step(1)
         // the view puts its delegates at x 0: the inset (room for the lift) goes on the line inside
+        Reorder {
+            id: mover
+            view: page
+            grips: function (i) { return !!settings.lines[i] && !!settings.lines[i].grip }
+            onMoved: function (a, b) {
+                var l = settings.lines[a].act.split(":"), p = JSON.parse(JSON.stringify(settings.prefs))
+                p[l[1]] = Theme.langMoved(p[l[1]], l[2], settings.lines[b].code)
+                page.currentIndex = b
+                settings.savePrefs(p)
+            }
+        }
         delegate: Item {
+            id: lineItem
             required property var model
             required property int index
             width: page.width
             height: line.height
+            z: mover.from === index ? 2 : 0
+            property real shift: mover.shift(index)
+            Behavior on shift { enabled: !mover.still; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            transform: Translate { y: mover.from === lineItem.index ? mover.dy : lineItem.shift }
             Loader {
                 id: line
                 x: page.pad
@@ -938,6 +941,11 @@ FocusScope {
                     checkable: model.checkable
                     checked: model.checked
                     badge: model.badge
+                    grip: model.grip
+                    lifted: mover.from === index
+                    onGripped: mover.start(index)
+                    onDragged: function (dy) { mover.drag(dy) }
+                    onDropped: function (ok) { mover.drop(ok) }
                     icon: model.icon
                     symbol: model.symbol
                     mark: model.mark

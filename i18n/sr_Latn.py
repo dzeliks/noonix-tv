@@ -6,6 +6,10 @@ import xml.etree.ElementTree as ET
 
 T = {
     # ---- 1.9.1
+    "Selected languages, first choice on top": "Izabrani jezici, prvi izbor na vrhu",
+    "More languages": "Još jezika",
+    "The languages you like to hear. Drag them into order: Noonix TV picks the audio track by it.": "Jezici koje voliš da slušaš. Prevuci ih u željeni redosled: Noonix TV po njemu bira zvuk.",
+    "The subtitle languages you want. Drag them into order: Noonix TV turns on the first one a video has and can find the ones it doesn't.": "Jezici titlova koje želiš. Prevuci ih u željeni redosled: Noonix TV uključuje prvi koji video ima, a može i da nađe one kojih nema.",
     "Couldn't load it. Check the connection and try again.": "Nije se učitalo. Proveri vezu i pokušaj ponovo.",
     "Titles that take turns": "Naslovi koji se smenjuju",
     "The big cards at the top of Home, Movies and Shows. Off: only the rows": "Velike kartice na vrhu strana Početna, Filmovi i Serije. Isključeno: samo redovi",

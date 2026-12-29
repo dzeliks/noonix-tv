@@ -709,6 +709,10 @@
     <context>
         <name>Library</name>
         <message>
+            <source>Play</source>
+            <translation>Pusti</translation>
+        </message>
+        <message>
             <source>Library</source>
             <translation>Biblioteka</translation>
         </message>
@@ -1290,6 +1294,10 @@ Ono što ne valja sređuje se automatski.</translation>
     </context>
     <context>
         <name>MediaRow</name>
+        <message>
+            <source>Play</source>
+            <translation>Pusti</translation>
+        </message>
         <message>
             <source>Options</source>
             <translation>Opcije</translation>
@@ -2488,6 +2496,14 @@ Ono što ne valja sređuje se automatski.</translation>
     <context>
         <name>Setup</name>
         <message>
+            <source>The subtitle languages you want. Drag them into order: Noonix TV turns on the first one a video has and can find the ones it doesn&apos;t.</source>
+            <translation>Jezici titlova koje želiš. Prevuci ih u željeni redosled: Noonix TV uključuje prvi koji video ima, a može i da nađe one kojih nema.</translation>
+        </message>
+        <message>
+            <source>The languages you like to hear. Drag them into order: Noonix TV picks the audio track by it.</source>
+            <translation>Jezici koje voliš da slušaš. Prevuci ih u željeni redosled: Noonix TV po njemu bira zvuk.</translation>
+        </message>
+        <message>
             <source>Choose your language</source>
             <translation>Izaberi jezik</translation>
         </message>
@@ -3445,6 +3461,18 @@ Ono što ne valja sređuje se automatski.</translation>
     </context>
     <context>
         <name>Theme</name>
+        <message>
+            <source>Whichever fits the release best, Serbian first on a tie</source>
+            <translation>Oni koji najbolje leže verziji, srpski prvi kad su jednaki</translation>
+        </message>
+        <message>
+            <source>More languages</source>
+            <translation>Još jezika</translation>
+        </message>
+        <message>
+            <source>Selected languages, first choice on top</source>
+            <translation>Izabrani jezici, prvi izbor na vrhu</translation>
+        </message>
         <message>
             <source>today</source>
             <translation>danas</translation>
