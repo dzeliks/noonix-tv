@@ -8,6 +8,7 @@ Item {
     property string page: "home"
     property string title: ""
     property bool canBack: false          // a step inside a page (a settings section)
+    property real nameK: 1                // the page shows its name large itself: the small one fades in as that goes
     property var profile: null
     property real scrolled: 0             // how far the page under the header has gone, in points
     // a row open as a list: only the way back and its name up here
@@ -64,6 +65,7 @@ Item {
             anchors { left: bar.canBack ? backBtn.right : parent.left; leftMargin: (bar.canBack ? 12 : 20) * bar.pt; right: bar.bare ? parent.right : gearBtn.left; rightMargin: (bar.bare ? 20 : 12) * bar.pt; verticalCenter: parent.verticalCenter }
             elide: Text.ElideRight
             text: bar.title
+            opacity: bar.nameK
             color: Theme.fg
             font { family: Theme.display; pixelSize: (bar.canBack ? 24 : 32) * bar.pt; weight: Font.Bold }
         }

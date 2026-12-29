@@ -18,7 +18,19 @@ Window {
     title: "Noonix TV"
 
     // dev: NOONIX_DEBUG=1 logs where the focus goes
-    onActiveFocusItemChanged: if (Desktop.debug) console.log("focus:", activeFocusItem, "active:", active)
+    onActiveFocusItemChanged: {
+        if (Desktop.debug) console.log("focus:", activeFocusItem, "active:", active)
+        if (cardUp && inPages(activeFocusItem)) Qt.callLater(keepCard)
+    }
+    // a card over the pages keeps the keys until it's answered: a page that's done loading under it
+    // asks for the focus too, and the selection moved about behind the card
+    readonly property var cardUp: exitPrompt.up ? exitPrompt : whatsNew.up ? whatsNew : confirmClear.up ? confirmClear : trailerQr.up ? trailerQr
+        : profilePicker.visible && pickerFade.to === 1 ? profList : menuPopup.visible ? menuList : sources.up ? sources : null
+    function inPages(i) {
+        for (; i; i = i.parent) if (i === scene || i === nav) return true
+        return false
+    }
+    function keepCard() { if (cardUp && inPages(activeFocusItem)) cardUp.forceActiveFocus() }
     // the 1920x1080 grid fits either way: a 4:3 or 16:10 tablet gets more height, not a narrower page.
     // a narrow window keeps the size until the grid is Theme.minGridW wide (compact layouts below 1200)
     // a desktop window smaller than 960x540 keeps u at 0.5 (text stays readable) and gets a shorter or
@@ -506,6 +518,7 @@ Window {
                 canBack: open !== ""
                 title: open || ({ home: qsTr("Home"), movies: qsTr("Movies"), shows: qsTr("Shows"), library: qsTr("Library"), search: qsTr("Search"), settings: qsTr("Settings") })[win.page] || ""
                 scrolled: { var l = win.currentPage(); return l && l.item && l.item.upScroll || 0 }
+                nameK: { var o = win.currentPage(); return win.page === "settings" && o && o.item ? o.item.nameK : 1 }
                 onBack: win.back()
                 onFace: profilePicker.open()
                 onSettings: win.page = "settings"
@@ -1972,13 +1985,13 @@ Window {
         id: notesCheck
         interval: 5000
         property int tries: 0
+        // home with nothing over it. the notes take a moment to come, so it's asked again once they're here
+        function free() { return !win.videoUp && !win.playing && !splash.visible && !setupView.visible && !win.cardUp && win.page === "home" && !win.detailStack.length }
         onTriggered: {
-            if (win.videoUp || splash.visible || setupView.visible || profilePicker.visible || win.page !== "home" || win.detailStack.length) {
-                if (++tries < 60) restart()
-                return
-            }
+            if (!free()) { if (++tries < 60) restart(); return }
             Api.call("update.notes", {}, function (ok, d) {
-                if (ok && d.fresh && d.blocks && d.blocks.length && !win.videoUp) whatsNew.show(d)
+                if (!ok || !d.fresh || !d.blocks || !d.blocks.length) return
+                if (free()) whatsNew.show(d); else if (++tries < 60) restart()
             })
         }
     }

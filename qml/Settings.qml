@@ -12,6 +12,10 @@ FocusScope {
     property bool opened: false
     readonly property string openTitle: opened ? sections[section] || "" : ""
     function leaveSection() { opened = false }
+    // upright the lines start as far down as setup's, the page's name large over them
+    readonly property real reach: up && !finding && !field.kbUp ? Math.max(0, height * 0.42 - page.y) : 0
+    // how much of the small name in the header shows: none while the large one's there
+    readonly property real nameK: { var h = !up ? null : opened || finding ? page.headerItem : menu.headerItem; return h ? h.fold : 1 }
     // upright: what the search found stands where the sections are
     readonly property bool finding: up && !opened && liveQuery !== ""
     property bool copied: false
@@ -160,8 +164,11 @@ FocusScope {
             Behavior on opacity { enabled: settings.up; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
             height: menuBox.height - y
             // the last section keeps room under it (it sat on the window's edge)
-            bottomMargin: settings.up ? field.room : field.below ? 0 : Math.max(48 * settings.u, Theme.safeBottom + 24 * settings.u)
+            // upright: enough under a short list for the large name to fold away
+            bottomMargin: settings.up ? Math.max(field.room, headerItem ? height - contentHeight + headerItem.height : 0) : field.below ? 0 : Math.max(48 * settings.u, Theme.safeBottom + 24 * settings.u)
             focus: true
+            header: settings.up ? menuTop : null
+            Component { id: menuTop; BigTitle { view: menu; text: qsTr("Settings"); tall: settings.reach } }
             model: settings.sections
             spacing: 8 * settings.u
             keyNavigationEnabled: true
@@ -799,7 +806,9 @@ FocusScope {
         height: (field.kbUp ? (field.below && settings.up ? field.y - 8 * Theme.pt : field.kbTop) : settings.height) - y
         enabled: !settings.up || settings.opened || settings.finding
         topMargin: 12 * settings.u
-        bottomMargin: settings.finding && !field.kbUp ? field.room : settings.up && settings.opened ? Theme.barH + 8 * Theme.pt : 40 * settings.u
+        bottomMargin: settings.finding && !field.kbUp ? field.room : settings.up && settings.opened ? Math.max(Theme.barH + 8 * Theme.pt, headerItem ? height - topMargin - contentHeight + headerItem.height : 0) : 40 * settings.u
+        header: settings.up ? pageTop : null
+        Component { id: pageTop; BigTitle { view: page; text: settings.openTitle; tall: settings.reach } }
         // a scroll through what it found puts the phone's keyboard away
         onMovementStarted: if (ime.activeFocus) settings.dropIme()
         clip: true
