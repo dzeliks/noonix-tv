@@ -70,7 +70,7 @@ FocusScope {
         Api.call("sources.prefs", {}, function (ok, d) { if (ok) settings.prefs = d })
         Api.call("languages.options", {}, function (ok, d) { if (ok) settings.langOptions = d })
         Api.call("quality.options", {}, function (ok, d) { if (ok) settings.quality = d })
-        Api.call("settings.app", {}, function (ok, d) { if (ok) settings.app = d })
+        Api.call("settings.app", {}, function (ok, d) { if (ok) { settings.app = d; settings.putIcon() } })
         Api.call("display.state", {}, function (ok, d) { if (ok) settings.screen = d })
         Api.call("addons.formatter", {}, function (ok, d) { if (ok) settings.template = d })
         Api.call("ping", {}, function (ok, d) { if (ok) settings.version = d.version })
@@ -84,7 +84,6 @@ FocusScope {
     Timer { id: readyLate; property bool ran: false; interval: 1500; running: true; onTriggered: ran = true }
     onVisibleChanged: {
         if (visible) { load(); return }
-        if (iconLate || iconSoon.running) putIcon()
         // the next visit starts at the top, like a fresh page
         swap.stop()
         opened = false
@@ -394,18 +393,11 @@ FocusScope {
     function themeName(t) { return Desktop.language === "sr" ? t.sr : t.name }
     property int col: 0
     function cellAt(line) { return line && line.cells ? line.cells[Math.min(col, line.cells.length - 1)] : null }
-    // the launcher's icon follows a moment after the last pick. one that goes with the theme waits until
-    // you're done here: every change makes the launcher (and ios, with a note) redraw it
-    property bool iconLate: false
-    Timer { id: iconSoon; interval: 900; onTriggered: settings.putIcon() }
+    // the launcher's icon follows once you leave the app (NoonixActivity.setIcon)
     function putIcon() {
-        iconSoon.stop(); iconLate = false
         var ic = app.app_icon || ""
         Desktop.setIcon(ic === "dynamic" ? "dyn_" + Theme.look.id : ic)
     }
-    onSectionChanged: if (iconLate) putIcon()
-    onOpenedChanged: if (!opened && iconLate) putIcon()
-    Connections { target: Qt.application; function onStateChanged() { if (settings.iconLate && Qt.application.state !== Qt.ApplicationActive) settings.putIcon() } }
     function linesFor(sid) {
         var out = []
         if (sid === "sources") {
@@ -598,10 +590,10 @@ FocusScope {
             Theme.easeLook = true
             Theme.themeId = a.slice(6)
             setApp("theme", Theme.themeId)
-            if (app.app_icon === "dynamic") iconLate = true
+            if (app.app_icon === "dynamic") putIcon()
             return
         }
-        if (a.indexOf("icon:") === 0) { setApp("app_icon", a.slice(5)); iconSoon.restart(); return }
+        if (a.indexOf("icon:") === 0) { setApp("app_icon", a.slice(5)); putIcon(); return }
         if (a.indexOf("patterns:") === 0) {
             var which = a.slice(9), pt = patterns || { preferred: [], excluded: [] }
             entry.open({ title: which === "preferred" ? qsTr("Preferred release patterns") : qsTr("Hidden release patterns"),

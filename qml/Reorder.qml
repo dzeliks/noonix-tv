@@ -29,7 +29,7 @@ QtObject {
         to = i
         from = i
         still = false
-        if (Theme.touch) Desktop.haptic("pop")
+        if (Theme.touch) Desktop.haptic("grab")
     }
     function row(i) { return tops.filter(function (r) { return r.index === i })[0] }
     function drag(d) {
@@ -45,7 +45,7 @@ QtObject {
         })
         if (n === to) return
         to = n
-        if (Theme.touch) Desktop.haptic("select")
+        if (Theme.touch) Desktop.haptic("step")
     }
     function drop(ok) {
         if (!on || land.running) return

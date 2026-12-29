@@ -17,6 +17,7 @@ import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.OpenableColumns;
@@ -483,6 +484,7 @@ public class NoonixActivity extends QtActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        leftFor();
         if (!playingNow.playing())
             return;
         try {
@@ -502,6 +504,7 @@ public class NoonixActivity extends QtActivity {
     protected void onResume() {
         super.onResume();
         pipLeft = false;
+        opening = false;
     }
 
     @Override
@@ -747,7 +750,24 @@ public class NoonixActivity extends QtActivity {
     // the launcher's icon: the manifest has an entry for each (tools/icons.py), only the picked one is on.
     // the new one first, or the app would be gone from the launcher in between
     public boolean canIcon() { return !leanback(); }
-    public void setIcon(final String id) {
+    // android closes an app whose icon goes, so it waits until you've left: not for a page of ours in
+    // another app (a sign in, a file picker), a video that plays on or the screen going off
+    private volatile String nextIcon;
+    private boolean opening;
+    public void setIcon(final String id) { nextIcon = id; }
+    @Override
+    public void startActivityForResult(Intent intent, int code, Bundle options) {
+        opening = true;
+        super.startActivityForResult(intent, code, options);
+    }
+    private void leftFor() {
+        String id = nextIcon;
+        if (id == null || opening || inPip || isChangingConfigurations() || playingNow.playing()) return;
+        if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) return;
+        nextIcon = null;
+        putIcon(id);
+    }
+    private void putIcon(String id) {
         PackageManager pm = getPackageManager();
         String own = getPackageName();
         ComponentName to = new ComponentName(own, id.isEmpty() ? own + ".NoonixActivity" : own + ".icon." + id);
@@ -772,14 +792,15 @@ public class NoonixActivity extends QtActivity {
     // a light touch under the finger (src/remote.cpp Desktop::haptic), the view's own: it follows the
     // phone's touch feedback setting. soft a button, select a switch or tab, pop a held card's menu,
     // done something added
+    // grab and step: a line dragged into its place, felt on every phone
     public void haptic(final String kind) {
-        if (!canHaptic()) return;
+        if (!canHaptic() && !kind.equals("grab") && !kind.equals("step")) return;
         runOnUiThread(() -> {
             View v = getWindow().getDecorView();
             int c;
             switch (kind) {
-                case "select": c = Build.VERSION.SDK_INT >= 34 ? HapticFeedbackConstants.SEGMENT_TICK : HapticFeedbackConstants.CLOCK_TICK; break;
-                case "pop": c = HapticFeedbackConstants.LONG_PRESS; break;
+                case "select": case "step": c = Build.VERSION.SDK_INT >= 34 ? HapticFeedbackConstants.SEGMENT_TICK : HapticFeedbackConstants.CLOCK_TICK; break;
+                case "pop": case "grab": c = HapticFeedbackConstants.LONG_PRESS; break;
                 case "done": c = Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY; break;
                 default: c = Build.VERSION.SDK_INT >= 27 ? HapticFeedbackConstants.KEYBOARD_TAP : HapticFeedbackConstants.VIRTUAL_KEY;
             }
