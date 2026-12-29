@@ -38,7 +38,7 @@ Item {
     property real to: 1
     property real num: 0
     property real stepBy: 1
-    // phones and tablets: the track gets the row's width, under the words
+    // phones and tablets: the track gets the row's width, under the words, the value beside the name
     readonly property bool wideSlider: slider && Theme.android && !Desktop.tv
     // as wide as its own words and switch, for a line that stands alone
     readonly property real hug: words.implicitWidth + 100 * u + side.width
@@ -145,12 +145,12 @@ Item {
     }
     Column {
         id: texts
-        anchors { left: ic.visible ? ic.right : sy.visible ? sy.right : parent.left; leftMargin: (ic.visible ? 26 : sy.visible ? 22 : 30) * t.u; right: side.left; rightMargin: 20 * t.u; verticalCenter: parent.verticalCenter }
+        anchors { left: ic.visible ? ic.right : sy.visible ? sy.right : parent.left; leftMargin: (ic.visible ? 26 : sy.visible ? 22 : 30) * t.u; right: t.wideSlider ? parent.right : side.left; rightMargin: (t.wideSlider ? 30 : 20) * t.u; verticalCenter: parent.verticalCenter }
         spacing: 4 * t.u
         opacity: t.dim && !t.lit ? 0.45 : 1
         Text {
             id: words
-            width: parent.width
+            width: parent.width - (t.wideSlider ? val.implicitWidth + 24 * t.u : 0)
             text: t.label
             // a finger lights nothing: on a touch screen a long name gets a second line instead of an end cut
             wrapMode: t.wrapLabel || Theme.touch ? Text.WordWrap : Text.NoWrap
@@ -189,7 +189,8 @@ Item {
             id: val
             visible: !t.checkable && t.value !== ""
             Appear { target: val; key: val.text }
-            anchors { right: track.visible ? track.left : parent.right; rightMargin: track.visible ? 24 * t.u : 0; verticalCenter: parent.verticalCenter }
+            anchors { right: track.visible ? track.left : parent.right; rightMargin: track.visible ? 24 * t.u : 0 }
+            y: t.wideSlider ? texts.y + 1.5 * t.u : (parent.height - height) / 2
             text: t.value
             color: t.lit ? Theme.fg : Theme.fg2
             font { family: Theme.text; pixelSize: Theme.fs(24 * t.u) }
@@ -261,7 +262,8 @@ Item {
         onCanceled: t.dropped(false)
         Component.onDestruction: if (pressed) t.dropped(false)
     }
-    // the track takes the mouse or a finger itself, over the row's pointer: no ok, no list flick
+    // the track takes the mouse or a finger itself, over the row's pointer: no ok. a finger has to move
+    // sideways first (or tap): passing over it on the way down the list changes nothing
     MouseArea {
         id: drag
         readonly property Item tk: wideTrack.visible ? wideTrack : track
@@ -270,11 +272,17 @@ Item {
         y: tk === wideTrack ? texts.y + tk.y - 24 * t.u : 0
         width: tk.width + 32 * t.u
         height: tk === wideTrack ? tk.height + 48 * t.u : t.height
-        preventStealing: true
+        property bool live: false
+        property real x0: 0
+        preventStealing: live
         cursorShape: Qt.PointingHandCursor
         function at(mx) { t.slideTo((mx - 16 * t.u - 16 * t.u) / (tk.width - 32 * t.u)) }
-        onPressed: function (e) { at(e.x) }
-        onPositionChanged: function (e) { if (pressed) at(e.x) }
-        onPressedChanged: tk.held = pressed
+        onPressed: function (e) { x0 = e.x; live = !Theme.touch; if (live) at(e.x) }
+        onPositionChanged: function (e) {
+            if (!live && Math.abs(e.x - x0) > 8 * Theme.pt) live = true
+            if (live) at(e.x)
+        }
+        onClicked: function (e) { at(e.x) }
+        onPressedChanged: { if (!pressed) live = false; tk.held = pressed }
     }
 }
