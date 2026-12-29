@@ -60,13 +60,15 @@ struct UprightShell: View {
 struct UprightRails: View {
     @Environment(AppModel.self) private var app
     let rails: Rails
-    /// the card in the middle
+    /// where the cards start out
     @State private var at: String?
+    /// the card in the middle, by where it is: scrollPosition's id can go stale or nil
+    @State private var middle: String?
 
     /// one card a swipe, a dot for each under them
     private func big(_ W: CGFloat) -> some View {
         let w = W - 2 * Upright.margin, h = min(app.size.height * 0.5, w * 1.25)
-        let leads = rails.leads, now = leads.firstIndex { $0.id == at } ?? 0
+        let leads = rails.leads, now = leads.firstIndex { $0.id == middle } ?? 0
         return VStack(spacing: 11) {
             if leads.isEmpty {
                 UprightHero(item: nil, width: w, height: h)
@@ -76,6 +78,7 @@ struct UprightRails: View {
                         ForEach(Array(leads.enumerated()), id: \.element.id) { i, it in
                             let on = rails.started(it)
                             UprightHero(item: on ?? it, plays: on != nil, front: i == now, width: w, height: h)
+                                .onGeometryChange(for: Bool.self) { abs($0.frame(in: .global).midX - W / 2) < w / 2 } action: { if $0 { middle = it.id } }
                         }
                     }
                     .scrollTargetLayout()
@@ -101,8 +104,8 @@ struct UprightRails: View {
         .onChange(of: rails.mix.isEmpty, initial: true) { _, none in
             if !none, at == nil { at = rails.leads[rails.mixAt < rails.leads.count ? rails.mixAt : 0].id }
         }
-        .onChange(of: at) { _, id in
-            guard !rails.mix.isEmpty, let i = rails.leads.firstIndex(where: { $0.id == id }) else { return }
+        .onChange(of: middle) { _, id in
+            guard app.upright, !rails.mix.isEmpty, let i = rails.leads.firstIndex(where: { $0.id == id }) else { return }
             if rails.mixAt != i { rails.go(i, hand: true) }
             for k in i - 1...i + 2 where rails.leads.indices.contains(k) { app.prefetch(rails.leads[k]) }
         }
