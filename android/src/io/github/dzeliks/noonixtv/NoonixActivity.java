@@ -368,7 +368,7 @@ public class NoonixActivity extends QtActivity {
         if (d == null)
             return "generic";
         switch (d.getVendorId()) {
-            case 0x054c: return "playstation";
+            case 0x054c: return d.getProductId() == 0x05c4 || d.getProductId() == 0x09cc ? "playstation4" : "playstation";
             case 0x045e: return "xbox";
             case 0x057e: return "nintendo";
             case 0x28de: return "steam";
