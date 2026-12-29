@@ -13,16 +13,18 @@ FocusScope {
     property var onNo: null              // cancel, back or a click outside
     property int choice: 1               // 0 yes, 1 cancel
     signal closed()
+    property bool up: false              // open (visible: on its way out too)
     visible: opacity > 0
     opacity: 0
     Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
     function open(o) {
         title = o.title || ""; detail = o.detail || ""; okText = o.ok || ""; noText = o.cancel || qsTr("Cancel"); onYes = o.yes || null; onNo = o.no || null
         choice = 1
+        up = true
         opacity = 1
         forceActiveFocus()
     }
-    function close() { var n = onNo; onNo = null; opacity = 0; closed(); if (n) n() }
+    function close() { var n = onNo; onNo = null; up = false; opacity = 0; closed(); if (n) n() }
     function yes() { var f = onYes; onYes = null; onNo = null; close(); if (f) f() }
 
     Glass { anchors.fill: parent; kind: "panel"; radius: 0; refraction: 0; dim: Theme.veil }

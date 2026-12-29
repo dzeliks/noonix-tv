@@ -634,8 +634,11 @@ final class AppModel {
             for _ in 0..<60 {
                 try? await Task.sleep(for: .seconds(5))
                 guard let self else { return }
-                if self.playing || self.page != .home || self.setup != nil || self.picker != nil || !self.detailStack.isEmpty || self.pageCovered { continue }
-                if let d = await WhatsNewModel.fetch(), d["fresh"] as? Bool == true, !((d["blocks"] as? [Any]) ?? []).isEmpty, !self.playing {
+                // home with nothing over it. the notes take a moment to come, so it's asked again once they're here
+                var free: Bool { self.page == .home && self.detailStack.isEmpty && !self.pageCovered }
+                if !free { continue }
+                if let d = await WhatsNewModel.fetch(), d["fresh"] as? Bool == true, !((d["blocks"] as? [Any]) ?? []).isEmpty {
+                    if !free { continue }
                     withAnimation(.easeOut(duration: 0.22)) { self.whatsNew = WhatsNewModel(d) }
                 }
                 return

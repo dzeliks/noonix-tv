@@ -8,17 +8,19 @@ FocusScope {
     property string title: ""
     property string svg: ""
     signal closed()
+    property bool up: false              // open (visible: on its way out too)
     visible: opacity > 0
     opacity: 0
     Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
     function open(link, name) {
         url = link; title = name || link; svg = ""
+        up = true
         opacity = 1
         openBtn.forceActiveFocus()
         Api.call("qr", { text: link }, function (ok, d) { if (ok) sc.svg = d.svg })
     }
-    function close() { opacity = 0; closed() }
+    function close() { up = false; opacity = 0; closed() }
     Keys.onEscapePressed: close()
 
     Rectangle { anchors.fill: parent; color: "black"; opacity: 0.4 }

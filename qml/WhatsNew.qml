@@ -12,6 +12,8 @@ FocusScope {
     // they come up by themselves after an update
     property bool auto: true
     readonly property real pad: (Theme.upright ? 44 : 60) * u
+    // open (visible: on its way out too)
+    property bool up: false
     signal closed()
     signal autoSet()
     visible: opacity > 0
@@ -22,6 +24,7 @@ FocusScope {
         version = d.version || ""; blocks = d.blocks || []; error = ""; busy = false
         flick.contentY = 0
         Api.call("settings.app", {}, function (ok, d) { if (ok) wn.auto = d.notes_auto !== false })
+        up = true
         opacity = 1
         closeBtn.forceActiveFocus()
     }
@@ -30,6 +33,7 @@ FocusScope {
         blocks = []; error = ""; busy = true; version = ""
         flick.contentY = 0
         Api.call("settings.app", {}, function (ok, d) { if (ok) wn.auto = d.notes_auto !== false })
+        up = true
         opacity = 1
         closeBtn.forceActiveFocus()
         Api.call("update.notes", {}, function (ok, d) {
@@ -39,7 +43,8 @@ FocusScope {
         })
     }
     function close() {
-        if (opacity === 0) return
+        if (!up) return
+        up = false
         opacity = 0
         Api.call("update.notesSeen", {})
         closed()
