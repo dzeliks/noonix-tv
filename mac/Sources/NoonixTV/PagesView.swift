@@ -49,123 +49,6 @@ struct Wallpaper: View {
     }
 }
 
-/// the videos on this mac, the watchlist and what was watched, in a grid (qml Library)
-struct LibraryPage: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        let u = app.u, W = app.size.width, H = app.size.height
-        let m = app.library
-        let margin = Theme.margin(u)
-        let history = m.section == "history", files = m.section == "files"
-        let cellW = (history ? 440 : 254) * u, cellH = (history ? 370 : 380) * u
-        // the rail's room is on the left only
-        let gridW = W - (margin - 20 * u) - (Theme.rightMargin(u) - 20 * u)
-        let cols = max(1, Int(gridW / cellW))
-        let active = !app.navFocused && app.detailStack.isEmpty
-        ZStack(alignment: .topLeading) {
-            Wallpaper()
-            Text(L("Library")).font(Theme.display(52 * u, .bold)).foregroundStyle(Theme.fg)
-                .offset(x: margin, y: Theme.top(174, u))
-            GlassGroup(spacing: 24 * u) {
-                HStack(spacing: 24 * u) {
-                    ForEach(Array(GridModel.librarySections.enumerated()), id: \.offset) { i, s in
-                        GlassButton(text: s == "history" ? L("History") : s == "files" ? L("On This Mac") : L("Watchlist"), primary: m.section == s,
-                                    focused: active && m.head && m.headIndex == i, u: u)
-                            .mouseMoves { phase in
-                                if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if !m.head { m.head = true }; if m.headIndex != i { m.headIndex = i } }
-                            }
-                            .onTap(.select) { m.pickSection(s) }
-                    }
-                }
-            }
-            .offset(x: margin, y: Theme.top(260, u))
-            if history {
-                Text(L("Recently watched")).font(Theme.text(23 * u)).foregroundStyle(Theme.fg3)
-                    .frame(width: W - Theme.rightMargin(u), alignment: .trailing)
-                    .offset(y: Theme.top(260, u) + 25 * u)
-            }
-
-            if m.items.isEmpty && m.loading && !m.known(m.section) {
-                // loading with nothing to show yet: placeholder cards where the grid will be
-                SkeletonGrid(style: history ? "landscape" : "poster", cols: cols, cellW: cellW, cellH: cellH,
-                             height: H - Theme.top(380, u) - 40 * u, cardW: (history ? 400 : 214) * u, u: u)
-                    .offset(x: margin - 20 * u, y: Theme.top(380, u))
-                    .transition(.opacity)
-            } else if m.items.isEmpty {
-                VStack(spacing: 28 * u) {
-                    Text(history ? L("Your watched movies and episodes will appear here")
-                         : files ? (Platform.tv ? L("No videos from your network yet") : L("No videos from this Mac yet")) : L("Save something for later"))
-                        .font(Theme.display(32 * u, .medium)).foregroundStyle(Theme.fg2)
-                    if !history {
-                        Text(files ? (Platform.tv ? L("Add a network share from a NAS or computer: Settings › Sources") : Platform.ios ? L("Copy them into the Files app › Noonix TV") : L("Add the folders your movies and shows are in: Settings › Sources")) : L("Open a title's options and choose Add to Library"))
-                            .font(Theme.text(24 * u)).foregroundStyle(Theme.fg3)
-                    }
-                }
-                .frame(width: W)
-                .offset(y: Theme.top(380, u) + 100 * u)
-            } else {
-                PosterGrid(model: m, style: history ? "landscape" : "poster", cols: cols, cellW: cellW, cellH: cellH,
-                           height: H - Theme.top(380, u) - 40 * u, active: active && !m.head)
-                    .offset(x: margin - 20 * u, y: Theme.top(380, u))
-                KeyHint(key: "MENU", label: L("Options"), u: u * 0.82, pointLabel: Platform.ios && !Platform.phone ? L("Hold an item for options") : "")
-                    .frame(width: W - Theme.rightMargin(u), alignment: .trailing)
-                    .offset(y: Theme.top(190, u))
-                    .opacity(active && !m.head && !files ? 1 : 0)
-            }
-        }
-        .frame(width: W, height: H, alignment: .topLeading)
-        .clipped()
-        .onChange(of: cols, initial: true) { m.columns = cols }
-    }
-}
-
-extension GridModel {
-    static let librarySections = ["files", "watchlist", "history"]
-
-    /// the library page: on the videos on this mac when there are any, until a tab is picked
-    func openLibrary() async {
-        if !picked, section != "files", let d = try? await Core.shared.raw("library.status"),
-           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], ((o["files"] as? NSNumber)?.intValue ?? 0) > 0 {
-            section = "files"
-            headIndex = 0
-        }
-        if !picked { headIndex = Self.librarySections.firstIndex(of: section) ?? 1 }
-        await load()
-        await prefetch()
-    }
-
-    func pickSection(_ s: String) {
-        picked = true
-        guard section != s else { return }
-        section = s
-        items = cache[s] ?? []
-        index = 0
-        Task { await load() }
-    }
-
-    /// library: the tabs over the grid; false = up into the top bar
-    func libraryKey(_ k: Key, app: AppModel) -> Bool {
-        if head {
-            switch k {
-            case .left: headIndex = max(0, headIndex - 1)
-            case .right: headIndex = min(Self.librarySections.count - 1, headIndex + 1)
-            case .ok: pickSection(Self.librarySections[headIndex])
-            case .down: if !items.isEmpty { head = false }
-            case .up, .back: return false
-            default: break
-            }
-            return true
-        }
-        // files have no card options
-        if k == .menu, section == "files" { return true }
-        if key(k, app: app) { return true }
-        if k == .back { return false }
-        head = true
-        return true
-    }
-}
-
 /// a scrolling grid of cards with the focused cell kept in view
 struct PosterGrid: View {
     @Environment(AppModel.self) private var app
@@ -195,7 +78,7 @@ struct PosterGrid: View {
             ForEach(first..<last, id: \.self) { i in
                 let it = model.items[i]
                 Card(media: it, style: style, focused: active && model.index == i, u: u, posterW: posterW,
-                     removal: model.counts && model === app.library ? app.removal(it) : nil)
+                     removal: model.counts ? app.removal(it) : nil)
                     .turnMark("card:" + it.id)
                     .contentShape(.rect)
                     .mouseMoves { phase in
@@ -280,6 +163,19 @@ struct KindPill: View {
                     .overlay { Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1 * u) }
             }
         }
+    }
+}
+
+/// no results: for what, and what to try
+struct SearchNone: View {
+    @Environment(AppModel.self) private var app
+    var width: CGFloat = .infinity
+    var body: some View {
+        let s = app.search, q = s.query.trimmingCharacters(in: .whitespaces)
+        let none = s.shows.items.isEmpty && s.movies.items.isEmpty
+        Empty(symbol: "magnifyingglass",
+              title: none || s.kind == "all" ? L("No results for “%1”", q) : s.kind == "show" ? L("No shows for “%1”", q) : L("No movies for “%1”", q),
+              detail: L("Check the spelling, or try the original title"), width: width)
     }
 }
 
@@ -428,26 +324,14 @@ struct SearchPage: View {
             // offline titles on this mac still come up: the note only when nothing did
             if offline && none && !s.busy && !tight {
                 // no network: that, not "no results" (the page picks up again once it's back)
-                VStack(spacing: 22 * u) {
-                    Image(systemName: "wifi.slash").font(.system(size: 64 * u, weight: .light)).foregroundStyle(Theme.fg3)
-                    Text(L("You're offline")).font(Theme.display(34 * u, .semibold)).foregroundStyle(Theme.fg)
-                    Text(L("Search needs the internet. It picks up again once you're back online."))
-                        .font(Theme.text(25 * u)).foregroundStyle(Theme.fg2).multilineTextAlignment(.center)
-                        .frame(maxWidth: areaRight - 2 * margin)
-                }
-                .frame(width: areaRight)
-                .offset(y: areaTop + (squeezed ? 40 : 160) * u)
+                Empty(symbol: "wifi.slash", title: L("You're offline"), detail: L("Search needs the internet. It picks up again once you're back online."),
+                      width: areaRight - 2 * margin)
+                    .frame(width: areaRight)
+                    .offset(y: areaTop + (squeezed ? 40 : 130) * u)
             } else if s.typing && !s.busy && (squeezed ? s.grid.items.isEmpty : none) && !tight {
-                let q = s.query.trimmingCharacters(in: .whitespaces)
-                VStack(spacing: 22 * u) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 64 * u, weight: .light)).foregroundStyle(Theme.fg3)
-                    Text(none || s.kind == "all" ? L("No results for “%1”", q) : s.kind == "show" ? L("No shows for “%1”", q) : L("No movies for “%1”", q))
-                        .font(Theme.display(34 * u, .semibold)).foregroundStyle(Theme.fg).lineLimit(1)
-                        .frame(maxWidth: areaRight - 2 * margin)
-                    Text(L("Check the spelling, or try the original title")).font(Theme.text(25 * u)).foregroundStyle(Theme.fg2)
-                }
-                .frame(width: areaRight)
-                .offset(y: areaTop + (squeezed ? 40 : 160) * u)
+                SearchNone(width: areaRight - 2 * margin)
+                    .frame(width: areaRight)
+                    .offset(y: areaTop + (squeezed ? 40 : 130) * u)
             }
 
             // the query: the column's top with the keyboard, the full width without it; on a small

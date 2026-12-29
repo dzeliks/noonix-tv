@@ -353,6 +353,8 @@ final class ExtensionSheetModel {
     /// preview | extension | addon
     var mode: String
     var busy = false
+    /// the button it's busy with
+    private(set) var doing = ""
     var confirmRemove = false
     var button = 0
     @ObservationIgnored private var removeTask: Task<Void, Never>?
@@ -434,6 +436,7 @@ final class ExtensionSheetModel {
 
     func act(_ a: String, app: AppModel) {
         guard !busy else { return }
+        doing = a
         let d = info
         func close() { app.extSheet = nil }
         switch a {
@@ -538,8 +541,8 @@ struct ExtensionSheetView: View {
                 FlowLayout(spacing: 24 * u) {
                     ForEach(Array(model.buttons.enumerated()), id: \.offset) { i, b in
                         GlassButton(text: b.text, icon: b.act == "close" && model.mode != "preview" ? "arrow.left" : nil, primary: b.primary,
-                                    focused: model.button == i, u: u, flat: true)
-                            .opacity(model.busy ? 0.5 : 1)
+                                    focused: model.button == i, u: u, flat: true, loading: model.busy && model.doing == b.act)
+                            .opacity(model.busy && model.doing != b.act ? 0.5 : 1)
                             .contentShape(.capsule)
                             .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.button != i { model.button = i } } }
                             .onTap { model.act(b.act, app: app) }

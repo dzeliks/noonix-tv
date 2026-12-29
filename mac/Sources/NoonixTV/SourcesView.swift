@@ -16,7 +16,7 @@ struct AddonState: Decodable, Hashable {
 /// every source for one title, ranked, filling in while the addons answer (qml Sources)
 @MainActor @Observable
 final class SourcesModel {
-    enum Zone { case chips, torrents, advanced, copy, list }
+    enum Zone { case back, chips, torrents, advanced, copy, list }
 
     let target: PlayTarget
     var streams: [Source] = []
@@ -117,8 +117,15 @@ final class SourcesModel {
     /// a pick returns the stream as the core sent it
     func key(_ k: Key, app: AppModel) -> [String: Any]? {
         switch zone {
+        case .back:
+            switch k {
+            case .ok: app.sources = nil
+            case .down, .right: zone = addons.count > 1 ? .chips : askTorrents ? .torrents : unsupported.isEmpty ? .list : .advanced
+            default: break
+            }
         case .chips:
             switch k {
+            case .up: zone = .back
             case .left: chip = max(0, chip - 1)
             case .right: chip = min(tabs.count - 1, chip + 1)
             case .down: zone = askTorrents ? .torrents : unsupported.isEmpty ? .list : .advanced
@@ -129,14 +136,14 @@ final class SourcesModel {
             switch k {
             case .ok: askTorrentsNow(app: app)
             case .down: zone = unsupported.isEmpty ? .list : .advanced
-            case .up: if addons.count > 1 { zone = .chips }
+            case .up: zone = addons.count > 1 ? .chips : .back
             default: break
             }
         case .advanced:
             switch k {
             case .ok: toggleTemplate()
             case .down: zone = showTemplate && !Platform.tv ? .copy : .list
-            case .up: zone = askTorrents ? .torrents : addons.count > 1 ? .chips : .advanced
+            case .up: zone = askTorrents ? .torrents : addons.count > 1 ? .chips : .back
             default: break
             }
         case .copy:
@@ -152,7 +159,7 @@ final class SourcesModel {
                 if index > 0 { index -= 1 }
                 else if !unsupported.isEmpty { zone = showTemplate && !Platform.tv ? .copy : .advanced }
                 else if askTorrents { zone = .torrents }
-                else if addons.count > 1 { zone = .chips }
+                else { zone = addons.count > 1 ? .chips : .back }
             case .down: index = min(max(0, shown.count - 1), index + 1)
             case .ok: return pick(index)
             default: break
@@ -191,6 +198,13 @@ final class SourcesModel {
         index = 0
     }
 
+    /// a pad's shoulder buttons: the addon beside, the focus stays in the list
+    func turnChip(_ d: Int) {
+        guard addons.count > 1, let at = tabs.firstIndex(where: { only.isEmpty ? $0.id == -1 : $0.name == only }), tabs.indices.contains(at + d) else { return }
+        toggleChip(at + d)
+        zone = .list
+    }
+
     func pick(_ i: Int) -> [String: Any]? {
         // a torrent plays too once they're allowed (the core resolves it)
         guard let s = shown[safe: i], s.url != nil || s.infoHash != nil || s.packed != nil else { return nil }
@@ -198,101 +212,194 @@ final class SourcesModel {
     }
 }
 
+/// where an upright sheet stands: how far its list is scrolled from its rest (less than nothing: pulled down)
+@MainActor @Observable
+private final class SheetPlace {
+    var gone: CGFloat = 0
+}
+
 struct SourcesView: View {
     @Environment(AppModel.self) private var app
     let model: SourcesModel
+    @State private var place = SheetPlace()
+    @State private var headH: CGFloat = 0
+
+    /// its lines and gaps: the page's scale, upright a phone's points
+    private var e: CGFloat { app.upright ? 0.62 : app.u }
 
     var body: some View {
-        let u = app.u, W = app.size.width, H = app.size.height
-        let up = app.upright
-        ZStack(alignment: up ? .bottom : .trailing) {
-            // a click beside the panel closes it
-            Color.black.opacity(up ? 0.5 : 0.001)
-                .onTapGesture { app.sources = nil }
-            VStack(alignment: .leading, spacing: 24 * u) {
-                head(u: u)
-                    .padding([.horizontal, .top], (up ? 48 : 56) * u)
-                list(u: u)
-            }
-            // upright: a sheet from the bottom, most of the screen
-            .frame(width: up ? W - 16 : W * 0.5, height: up ? H * 0.8 : H - 80 * u, alignment: .top)
-            .panelGlass(56 * u, u: u)
-            .padding(up ? 8 : 40 * u)
-            .transition(up ? .move(edge: .bottom) : .opacity)
-        }
-        .frame(width: W, height: H)
+        if app.upright { tall } else { wide }
     }
 
-    private func head(u: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 14 * u) {
-            Text(L("Sources")).font(Theme.display(46 * u, .bold)).foregroundStyle(Theme.fg)
-            Text(title).font(Theme.text(25 * u)).foregroundStyle(Theme.fg2).lineLimit(1)
-            FlowLayout(spacing: 12 * u) {
-                ForEach(Array(model.tabs.enumerated()), id: \.offset) { i, a in
-                    AddonChip(addon: a, count: model.count(a), spin: model.addons.count > 1, on: model.only == a.name && model.addons.count > 1,
-                              focused: model.zone == .chips && model.chip == i && (!PointerMode.shared.on || model.hoverChip == i), u: u)
-                        .mouseMoves { phase in
-                            if case .active = phase, Input.hoverLive { if model.zone != .chips { model.zone = .chips }; if model.chip != i { model.chip = i }; if model.hoverChip != i { model.hoverChip = i } }
-                            else if case .ended = phase, model.hoverChip == i { model.hoverChip = nil }
-                        }
-                        .onTapGesture { model.toggleChip(i) }
+    // ---- a panel on the right
+    private var wide: some View {
+        let u = app.u, W = app.size.width, H = app.size.height
+        let w = W * 0.5, h = H - 80 * u, pad = 44 * u
+        return VStack(alignment: .leading, spacing: 0) {
+            head(pad: pad).padding(.top, 40 * u).padding(.bottom, 6 * u)
+            GeometryReader { g in
+                list(height: g.size.height, top: 20 * u, pad: pad, side: 24 * u, radius: 32 * u, bottom: 30 * u)
+                    // the rows sink away under the head and keep inside the panel's round corners
+                    .mask {
+                        UnevenRoundedRectangle(bottomLeadingRadius: 56 * u, bottomTrailingRadius: 56 * u, style: .continuous)
+                            .fill(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: min(0.4, 20 * u / max(1, g.size.height))),
+                                                         .init(color: .black, location: 1 - min(0.4, 44 * u / max(1, g.size.height))), .init(color: .clear, location: 1)],
+                                                 startPoint: .top, endPoint: .bottom))
+                    }
+            }
+        }
+        .frame(width: w, height: h, alignment: .topLeading)
+        .panelGlass(56 * u, u: u)
+        .padding(40 * u)
+        .frame(width: W, height: H, alignment: .trailing)
+    }
+
+    // ---- upright: a sheet from the bottom, a bit over half the screen. it grows as its list is scrolled, and
+    // pulled down past its top it goes
+    private var tall: some View {
+        let W = app.size.width, H = app.size.height
+        let full = max(Theme.safeTop, 20) + 10, gap = max(0, H * 0.4 - full)
+        return ZStack(alignment: .top) {
+            Color.clear.frame(width: W, height: H + 80)
+                .panelGlass(34, u: 0.5, lift: -0.5)
+                .overlay(alignment: .top) { Capsule().fill(.white.opacity(0.3)).frame(width: 36, height: 5).padding(.top, 7) }
+                .modifier(SheetTop(place: place, full: full, gap: gap))
+            list(height: H - full, top: headH + gap + 14, pad: 24, side: 12, radius: 22, bottom: max(Theme.safeBottom, 12) + 12, closes: gap)
+                .mask(alignment: .top) {
+                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 14 / H)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: H)
+                        .modifier(SheetTop(place: place, full: headH, gap: gap))
+                }
+                .padding(.top, full)
+            head(pad: 24)
+                .padding(.top, 20).padding(.bottom, 4)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headH = $0 }
+                .modifier(SheetTop(place: place, full: full, gap: gap))
+        }
+        .frame(width: W, height: H, alignment: .top)
+        // the glass runs on past the screen's bottom
+        .clipped()
+        #if os(iOS)
+        .onChange(of: FingerDown.shared.held) { _, on in
+            if !on, place.gone < -64 { Haptics.soft(0.5); app.sources = nil }
+        }
+        #endif
+    }
+
+    /// the sheet's top edge (its glass, its head, the rows' upper end), wherever the list has it
+    private struct SheetTop: ViewModifier {
+        let place: SheetPlace
+        let full: CGFloat, gap: CGFloat
+        func body(content: Content) -> some View { content.offset(y: full + max(0, gap - place.gone)) }
+    }
+
+    // ---- the head: back, what it's for, the addons
+    private func head(pad: CGFloat) -> some View {
+        let up = app.upright, u = app.u
+        return VStack(alignment: .leading, spacing: 16 * e) {
+            HStack(spacing: 18 * e) {
+                RoundButton(icon: "chevron.left", u: up ? 1 : u, size: up ? 40 : 60, lit: model.zone == .back && !Input.pointing) { app.sources = nil }
+                    .accessibilityLabel(L("Back"))
+                    .padding(.leading, up ? -8 : -12 * u)
+                VStack(alignment: .leading, spacing: 2 * e) {
+                    Text(L("Sources")).font(up ? .system(size: 22, weight: .bold) : Theme.display(36 * u, .bold)).foregroundStyle(Theme.fg)
+                    Text(title).font(up ? .system(size: 14) : Theme.text(22 * u)).foregroundStyle(Theme.fg2)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                if app.padHints, !up, model.addons.count > 1 {
+                    HStack(spacing: 10 * u) { KeyHint(key: "RW", label: "", u: u * 0.82); KeyHint(key: "FF", label: "", u: u * 0.82) }
                 }
             }
-            if model.askTorrents { torrentAsk(u: u) }
-            if !model.unsupported.isEmpty { unsupported(u: u) }
-            if model.showTemplate { templateBox(u: u) }
+            .padding(.horizontal, pad)
+            // (its place is kept while nothing has answered: the rows don't move when it comes)
+            if model.addons.count > 1 || (!model.done && model.addons.isEmpty) { chips(pad: pad) }
+            Group {
+                if model.askTorrents { torrentAsk }
+                if !model.unsupported.isEmpty { unsupported }
+                if model.showTemplate { templateBox }
+            }
+            .padding(.horizontal, pad)
         }
     }
 
+    /// one chip per addon: answering / count / error. one line, more of them slide under the panel's edge
+    private func chips(pad: CGFloat) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 10 * e) {
+                    if model.addons.isEmpty {
+                        ForEach([92, 150, 128], id: \.self) { w in Capsule().fill(Theme.skeleton).frame(width: w * e, height: 48 * e).skeletonWait() }
+                    }
+                    ForEach(Array(model.tabs.enumerated()), id: \.element.id) { i, a in
+                        let foc = model.zone == .chips && model.chip == i && !Theme.touch && (!PointerMode.shared.on || model.hoverChip == i)
+                        AddonChip(addon: a, count: model.count(a), on: a.id == -1 ? model.only.isEmpty : model.only == a.name, focused: foc, e: e)
+                            .mouseMoves { phase in
+                                if case .active = phase, Input.hoverLive { if model.zone != .chips { model.zone = .chips }; if model.chip != i { model.chip = i }; if model.hoverChip != i { model.hoverChip = i } }
+                                else if case .ended = phase, model.hoverChip == i { model.hoverChip = nil }
+                            }
+                            .onTap(.select) { model.toggleChip(i) }
+                            .id(i)
+                    }
+                }
+                .padding(.horizontal, pad)
+                .padding(.vertical, 4 * e)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDisabled(model.addons.isEmpty)
+            .onChange(of: model.chip) { _, i in if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.22)) { proxy.scrollTo(i, anchor: .center) } } }
+        }
+        .frame(height: 56 * e)
+        // they fade out at the panel's edges (a scroll view beside the notch draws on past its own)
+        .mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: pad * 0.5)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: pad * 0.5)
+            }
+        }
+    }
+
+    /// a line about what was found, and its button
+    private func note(_ text: String, _ colour: Color, _ button: String, _ zone: SourcesModel.Zone, _ act: @escaping () -> Void) -> some View {
+        HStack(spacing: 16 * e) {
+            Text(text).font(app.upright ? .system(size: 14, weight: .semibold) : Theme.text(23 * e, .semibold)).foregroundStyle(colour).lineLimit(app.upright ? 2 : 1)
+            Spacer(minLength: 0)
+            GlassButton(text: button, focused: model.zone == zone, u: e, height: 60 * e, flat: true)
+                .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.zone != zone { model.zone = zone } } }
+                .onTap { model.zone = zone; act() }
+        }
+        .frame(height: 64 * e)
+    }
     // torrents found, never decided: what they are, then yes or no
-    private func torrentAsk(u: CGFloat) -> some View {
-        HStack {
-            Text(Ln("%n torrent source(s) hidden", model.torrents))
-                .font(Theme.text(23 * u, .semibold)).foregroundStyle(Theme.fg2).lineLimit(1)
-            Spacer()
-            GlassButton(text: L("Torrents?"), focused: model.zone == .torrents, u: u, height: 60 * u, flat: true)
-                .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.zone != .torrents { model.zone = .torrents } } }
-                .onTap { model.zone = .torrents; model.askTorrentsNow(app: app) }
-        }
-        .frame(height: 64 * u)
+    private var torrentAsk: some View {
+        note(Ln("%n torrent source(s) hidden", model.torrents), Theme.fg2, L("Torrents?"), .torrents) { model.askTorrentsNow(app: app) }
     }
-
     // a custom manifest whose stream text noonix tv can't read
-    private func unsupported(u: CGFloat) -> some View {
-        HStack {
-            Text(L("Unsupported formatting") + "  ·  " + model.unsupported.map(\.name).joined(separator: ", "))
-                .font(Theme.text(23 * u, .semibold)).foregroundStyle(Theme.cached).lineLimit(1)
-            Spacer()
-            GlassButton(text: L("Advanced"), focused: model.zone == .advanced, u: u, height: 60 * u, flat: true)
-                .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.zone != .advanced { model.zone = .advanced } } }
-                .onTap { model.zone = .advanced; model.toggleTemplate() }
-        }
-        .frame(height: 64 * u)
+    private var unsupported: some View {
+        note(L("Unsupported formatting") + "  ·  " + model.unsupported.map(\.name).joined(separator: ", "), Theme.cached, L("Advanced"), .advanced) { model.toggleTemplate() }
     }
 
     // the template to paste into aiostreams > formatter > custom
-    private func templateBox(u: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 10 * u) {
+    private var templateBox: some View {
+        VStack(alignment: .leading, spacing: 10 * e) {
             Text(L("In AIOStreams open Formatter, choose Custom and paste these as Name and Description. Noonix TV then reads every detail exactly."))
-                .font(Theme.text(20 * u)).foregroundStyle(Theme.fg2)
+                .font(app.upright ? .system(size: 13) : Theme.text(20 * e)).foregroundStyle(Theme.fg2)
                 .fixedSize(horizontal: false, vertical: true)
             Text(model.template.map { $0.name + "\n" + $0.description } ?? "…")
-                .font(.system(size: 17 * u, design: .monospaced)).foregroundStyle(Theme.fg)
+                .font(.system(size: max(17 * e, app.upright ? 11 : 0), design: .monospaced)).foregroundStyle(Theme.fg)
                 .lineLimit(6)
-        }
-        .padding(24 * u)
-        .padding(.bottom, 96 * u - 24 * u)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { RoundedRectangle(cornerRadius: 24 * u).fill(Color.black.opacity(0.35)) }
-        .overlay(alignment: .bottomTrailing) {
             // apple tv: nothing to copy to, the text is there to read
             if !Platform.tv {
-                GlassButton(text: model.copied ? L("Copied") : L("Copy"), icon: "doc.on.doc", focused: model.zone == .copy, u: u, height: 56 * u, flat: true)
-                    .padding(18 * u)
+                GlassButton(text: model.copied ? L("Copied") : L("Copy"), icon: "doc.on.doc", focused: model.zone == .copy, u: e, height: 56 * e, flat: true)
                     .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.zone != .copy { model.zone = .copy } } }
                     .onTap { model.zone = .copy; model.copyTemplate() }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+        .padding(24 * e)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { RoundedRectangle(cornerRadius: 24 * e, style: .continuous).fill(Color.black.opacity(0.35)) }
     }
 
     private var title: String {
@@ -301,85 +408,103 @@ struct SourcesView: View {
         return "\(t.title)  ·  S\(s) · E\(e)"
     }
 
-    @ViewBuilder private func list(u: CGFloat) -> some View {
-        let shown = model.shown
-        if shown.isEmpty && !model.done {
-            // nothing in yet: the rows' places (qml Sources)
-            GeometryReader { g in
-                VStack(alignment: .leading, spacing: 10 * u) {
-                    ForEach(0..<max(1, min(6, Int(g.size.height / ((app.upright ? 178 : 126) * u)))), id: \.self) { i in
-                        HStack(spacing: 26 * u) {
-                            RoundedRectangle(cornerRadius: 10 * u).fill(Theme.skeleton).frame(width: 78 * u, height: 34 * u).skeletonWait()
-                                .frame(width: 104 * u, alignment: .leading)
-                            VStack(alignment: .leading, spacing: 12 * u) {
-                                Capsule().fill(Theme.skeleton).frame(width: (g.size.width - 260 * u) * 0.62, height: 22 * u).skeletonWait()
-                                Capsule().fill(Theme.skeleton).frame(width: (g.size.width - 260 * u) * 0.34, height: 16 * u).skeletonWait()
+    // ---- the list
+    /// top: the first row's own air (upright also the head's height and what the sheet has yet to grow).
+    /// closes: that much of it is beside the sheet, a tap there closes it
+    private func list(height: CGFloat, top: CGFloat, pad: CGFloat, side: CGFloat, radius: CGFloat, bottom: CGFloat, closes: CGFloat = 0) -> some View {
+        let shown = model.shown, up = app.upright
+        return ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: top)
+                        .overlay(alignment: .top) { if closes > 0 { Color.clear.frame(height: closes).contentShape(.rect).onTapGesture { app.sources = nil } } }
+                    if shown.isEmpty && !model.done {
+                        waiting(height: height - (up ? headH : 0), radius: radius, pad: pad - side).padding(.horizontal, side)
+                    } else if shown.isEmpty {
+                        none.padding(.horizontal, pad).frame(maxWidth: .infinity).padding(.top, max(0, (height - top - 300 * (up ? 1 : e * 1.6)) * 0.4))
+                    } else {
+                        LazyVStack(spacing: 8 * e) {
+                            ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
+                                SourceRow(s: s, focused: model.zone == .list && model.index == i, e: e, up: up, pad: pad - side, radius: radius)
+                                    .mouseMoves { phase in
+                                        if case .active = phase, Input.hoverLive { if model.zone != .list { model.zone = .list }; if model.index != i { model.index = i } }
+                                    }
+                                    .onTap { if let pick = model.pick(i) { app.sources = nil; app.play(model.target, stream: pick) } }
+                                    .contextMenu {
+                                        Button(L("Open in Another Player")) { if let raw = s.url, let url = URL(string: raw) { HandOff.open(url) } }
+                                    }
+                                    .transition(.opacity)
                             }
                         }
-                        .padding(.leading, 54 * u)
-                        .frame(height: (app.upright ? 168 : 116) * u)
-                        .opacity(1 - Double(i) * 0.14)
+                        .padding(.horizontal, side)
+                        footer(pad: pad)
                     }
+                    Color.clear.frame(height: bottom)
                 }
-                .padding(.top, 8 * u)
+                // upright a short list still lets the sheet grow
+                .frame(minHeight: up ? height + closes : 0, alignment: .top)
+                .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .named("sources")).minY } action: { if up, place.gone != $0 { place.gone = $0 } }
             }
-            .transition(.opacity)
-            .allowsHitTesting(false)
-        } else {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                LazyVStack(spacing: 10 * u) {
-                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
-                        SourceRow(s: s, focused: model.zone == .list && model.index == i, u: u, up: app.upright)
-                            .contentShape(.rect)
-                            .mouseMoves { phase in
-                                if case .active = phase, Input.hoverLive { if model.zone != .list { model.zone = .list }; if model.index != i { model.index = i } }
-                            }
-                            .onTap {
-                                if let pick = model.pick(i) { app.sources = nil; app.play(model.target, stream: pick) }
-                            }
-                            .contextMenu {
-                                Button(L("Open in Another Player")) {
-                                    if let raw = s.url, let url = URL(string: raw) { HandOff.open(url) }
-                                }
-                            }
-                            .transition(.opacity)
-                    }
-                    footer(u: u)
-                }
-                // the focused line's lift stays inside the scroll view
-                .padding(.top, 8 * u)
-                .padding(.bottom, 30 * u)
-            }
+            .coordinateSpace(.named("sources"))
             .scrollIndicators(.hidden)
             .onChange(of: model.index) { _, i in
                 guard !Input.pointerHolds, let id = model.shown[safe: i]?.id else { return }
                 withAnimation(.easeOut(duration: 0.26)) { proxy.scrollTo(id, anchor: UnitPoint(x: 0, y: 0.4)) }
             }
-            // a list of its own per tab: rows added above would keep the old scroll position
-            .id(model.only)
-            .transition(.opacity)
         }
-        }
+        // a list of its own per tab: rows added above would keep the old scroll position
+        .id(up ? "" : model.only)
+        .transition(.opacity)
     }
 
-    private func footer(u: CGFloat) -> some View {
+    /// nothing in yet: the rows' places
+    private func waiting(height: CGFloat, radius: CGFloat, pad: CGFloat) -> some View {
+        let h = SourceRow.height(e, app.upright)
+        return VStack(spacing: 8 * e) {
+            ForEach(0..<max(1, min(6, Int(height / (h + 8 * e)))), id: \.self) { i in
+                VStack(alignment: .leading, spacing: 14 * e) {
+                    HStack(spacing: 12 * e) {
+                        RoundedRectangle(cornerRadius: 8 * e).fill(Theme.skeleton).frame(width: 62 * e, height: 30 * e)
+                        Capsule().fill(Theme.skeleton).frame(width: 180 * e, height: 20 * e)
+                    }
+                    Capsule().fill(Theme.skeleton).frame(height: 17 * e).padding(.trailing, CGFloat(120 + i % 3 * 50) * e)
+                    if app.upright { Capsule().fill(Theme.skeleton).frame(width: 170 * e, height: 15 * e) }
+                }
+                .skeletonWait()
+                .padding(.horizontal, pad)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: h)
+                .background { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white.opacity(0.045)) }
+                .opacity(1 - Double(i) * 0.15)
+            }
+        }
+        .transition(.opacity)
+        .allowsHitTesting(false)
+    }
+
+    private var none: some View {
+        let any = !model.addons.isEmpty
+        return Empty(symbol: any ? "magnifyingglass" : "folder", title: any ? L("No sources found") : L("No sources set up yet"),
+                     detail: !any ? (Platform.tv ? L("Add a network share or a source in Settings › Sources.") : L("Add a video folder or a source in Settings › Sources."))
+                         : model.torrents > 0 ? (model.torrentsAllowed == false ? L("%1 torrents (off in Settings › Sources)", model.torrents) : "")
+                         : L("Nothing you've added has this one."))
+    }
+
+    private func footer(pad: CGFloat) -> some View {
         let text: String = {
             if !model.done { return L("Looking for more sources") }
-            if model.streams.isEmpty && model.addons.isEmpty { return Platform.tv ? L("Nothing here yet: add a network share or a source in Settings › Sources") : L("Nothing here yet: add a video folder or a source in Settings › Sources") }
-            if model.streams.isEmpty && model.torrents == 0 { return L("No sources found") }
             var t = L("%1 shown", model.shown.count)
             func add(_ s: String) { t += "  ·  " + s }
             if model.filteredOut > 0, model.only.isEmpty { add(L("%1 filtered out (lower ranked, cam, 3D, too big or your hidden patterns)", model.filteredOut)) }
             if model.torrents > 0, model.torrentsAllowed == false { add(L("%1 torrents (off in Settings › Sources)", model.torrents)) }
             return t
         }()
-        return HStack(spacing: 14 * u) {
-            if !model.done { Spinner(size: 24 * u, color: Theme.fg3) }
-            Text(text).font(Theme.text(20 * u)).foregroundStyle(Theme.fg3)
+        return HStack(spacing: 14 * e) {
+            if !model.done { Spinner(size: 24 * e, color: Theme.fg3) }
+            Text(text).font(app.upright ? .system(size: 13) : Theme.text(20 * e)).foregroundStyle(Theme.fg3).multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 80 * u)
+        .padding(.horizontal, pad)
+        .frame(maxWidth: .infinity, minHeight: 80 * e)
     }
 }
 
@@ -387,29 +512,31 @@ struct SourcesView: View {
 private struct AddonChip: View {
     let addon: AddonState
     let count: Int
-    let spin: Bool
     let on: Bool
     let focused: Bool
-    let u: CGFloat
+    let e: CGFloat
 
     var body: some View {
-        HStack(spacing: 10 * u) {
-            Text((addon.id == -1 ? L("All") : UILang.addonName(addon.name)) + (addon.state == "loading" ? "" : "  " + (addon.state == "error" ? L("no answer") : String(count))))
-                .font(Theme.text(20 * u, .medium))
-                .lineLimit(1)
+        // the pick is white where nothing else is (no remote's focus to tell it from)
+        let white = focused || on && (Theme.touch || Theme.mouse), bad = addon.state == "error"
+        HStack(spacing: 9 * e) {
+            Text(addon.id == -1 ? L("All") : UILang.addonName(addon.name)).font(Theme.text(21 * e, .semibold)).lineLimit(1)
                 // a very long addon name stays inside the sheet
-                .frame(maxWidth: 760 * u)
-                .foregroundStyle(focused ? Theme.focusFg : on ? Theme.fg : Theme.fg2)
-            if addon.state == "loading" && spin { Spinner(size: 20 * u, color: focused ? Theme.focusFg : Theme.fg2) }
+                .frame(maxWidth: 420 * e)
+                .foregroundStyle(white ? Theme.focusFg : Theme.fg)
+            if addon.state == "loading" {
+                Spinner(size: 20 * e, color: white ? Theme.focusFg : Theme.fg2)
+            } else {
+                Text(bad ? L("no answer") : String(count)).font(Theme.text(21 * e, .medium)).monospacedDigit()
+                    .foregroundStyle(white ? Theme.focusFg.opacity(0.6) : bad ? Color(red: 1, green: 0.54, blue: 0.54) : Theme.fg3)
+            }
         }
-        .padding(.horizontal, 16 * u)
-        .frame(height: 44 * u)
-        .background {
-            Capsule().fill(focused ? Color.white : on ? Color.white.opacity(0.32)
-                           : addon.state == "error" ? Color(red: 1, green: 0.3, blue: 0.35).opacity(0.22) : Color.white.opacity(0.1))
-        }
-        .overlay { if on && !focused { Capsule().stroke(.white, lineWidth: 2 * u) } }
-        .scaleEffect(focused ? 1.06 : 1)
+        .fixedSize()
+        .padding(.horizontal, 18 * e)
+        .frame(height: 48 * e)
+        .background { Capsule().fill(Color.white.opacity(white ? 1 : on ? 0.3 : 0.1)) }
+        .scaleEffect(focused ? 1.05 : 1)
+        .animation(.easeOut(duration: 0.14), value: white)
         .animation(.easeOut(duration: 0.14), value: focused)
         .contentShape(.capsule)
     }
@@ -444,7 +571,7 @@ struct FlowLayout: Layout {
     }
 }
 
-/// one source: resolution + hdr badges, the release name, its details, service and cache state
+/// one source: what it is and how large, the file's own name, where it's from (upright that has its own line)
 struct SourceRow: View {
     let s: Source
     let focused: Bool
@@ -454,94 +581,64 @@ struct SourceRow: View {
     @State private var over = false
     /// a finger sees no focus, only the press (qml foc); the mouse only while it's on it
     private var lit: Bool { Theme.touch ? down : Theme.lit(focused, over) }
-    let u: CGFloat
+    let e: CGFloat
     var up = false
+    var pad: CGFloat = 0
+    var radius: CGFloat = 0
 
-    private var hdr: [String] { s.hdr.filter { $0 != "SDR" } }
-    private var badges: some View {
-        HStack(spacing: 8 * u) {
-            Badge(text: s.label, strong: true, onLight: false, tint: .white, u: u)
-            ForEach(hdr, id: \.self) { Badge(text: $0, strong: false, onLight: false, tint: .white, u: u) }
-        }
-        .fixedSize()
-    }
+    static func height(_ e: CGFloat, _ up: Bool) -> CGFloat { (up ? 134 : 104) * e }
 
     var body: some View {
-        Group {
-            if up {
-                // upright: what it is and where from on one line, its name under it
-                VStack(alignment: .leading, spacing: 10 * u) {
-                    HStack(spacing: 12 * u) { badges; Spacer(minLength: 8 * u); marks }
-                    names
+        VStack(alignment: .leading, spacing: 8 * e) {
+            HStack(spacing: 14 * e) {
+                HStack(spacing: 7 * e) {
+                    Badge(text: s.label, strong: true, onLight: false, tint: .white, u: e * 0.94)
+                    ForEach(s.hdr.filter { $0 != "SDR" }, id: \.self) { Badge(text: $0, strong: false, onLight: false, tint: .white, u: e * 0.94) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                wide
+                .fixedSize()
+                Text(([up ? nil : s.codec, s.audio.prefix(2).joined(separator: " "), s.channels] as [String?]).compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if let g = s.gb { Text(g).monospacedDigit().fixedSize() }
             }
+            .font(Theme.text(23 * e, .semibold)).foregroundStyle(Theme.fg)
+            .frame(height: 32 * e)
+            HStack(spacing: 20 * e) {
+                // too long for the row: reads through once it's the selected one
+                Marquee(text: s.filename ?? s.title, font: Theme.text(20 * e), active: lit, u: e)
+                    .foregroundStyle(lit ? Theme.fg : Theme.fg2)
+                if !up { from.layoutPriority(1) }
+            }
+            .frame(height: 28 * e)
+            if up { from.frame(height: 24 * e) }
         }
-        .padding(.horizontal, 26 * u)
-        .frame(height: (up ? 168 : 116) * u)
-        .rowGlass(lit, radius: 28 * u)   // + 28 = the panel's 56
-        .scaleEffect(lit ? (Theme.touch ? 0.98 : 1.02) : 1)
+        .padding(.horizontal, pad)
+        .frame(height: Self.height(e, up))
+        .background { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white.opacity(lit ? 0.2 : 0.045)) }
+        .scaleEffect(lit ? (Theme.touch ? 0.985 : 1.012) : 1)
         .animation(Theme.lift, value: lit)
         .contentShape(.rect)
         .hover { over = $0 }
-        .padding(.horizontal, (up ? 20 : 28) * u)
         #if !os(macOS)
         .pressBox(box)
         #endif
     }
 
-    private var wide: some View {
-        HStack(spacing: 16 * u) {
-            badges
-            // three marks keep the column, fewer leave their room to the title
-            .frame(minWidth: (hdr.count >= 2 ? 210 : 104) * u, alignment: .leading)
-            names
-            Spacer(minLength: 16 * u)
-            marks
+    private var from: some View {
+        let soft = lit ? Theme.fg2 : Theme.fg3
+        return HStack(spacing: 9 * e) {
+            // may stutter here (above the picture quality level, few people sharing)
+            if let w = s.warn {
+                Text(w == "level" ? L("May not play smoothly here") : w == "seeders" ? L("Few people sharing") : "")
+                    .font(Theme.text(19 * e, .semibold)).foregroundStyle(Color(red: 1, green: 0xB3 / 255, blue: 0x40 / 255)).fixedSize()
+            }
+            Text([up ? s.codec : nil, s.from, s.service, s.sharing].compactMap { $0 }.joined(separator: "  ·  "))
+                .font(Theme.text(20 * e, .medium)).foregroundStyle(soft).lineLimit(1)
+            if let c = s.cached {
+                Image(systemName: c ? "bolt.fill" : "hourglass").font(.system(size: 18 * e, weight: .semibold))
+                    .foregroundStyle(c ? Theme.cached : soft)
+            }
         }
-    }
-
-    private var names: some View {
-            VStack(alignment: .leading, spacing: 6 * u) {
-                Text(s.filename ?? s.title)
-                    .font(Theme.text(23 * u, .medium))
-                    .foregroundStyle(Theme.fg)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                // too long for the row: reads through once it's the selected one
-                Marquee(text: s.detailLine, font: Theme.text(20 * u), active: lit, u: u)
-                    .foregroundStyle(lit ? Theme.fg2 : Theme.fg3)
-            }
-    }
-
-    private var marks: some View {
-            HStack(spacing: 8 * u) {
-                // may stutter here (above the picture quality level, few people sharing)
-                if let w = s.warn {
-                    Text(w == "level" ? L("May not play smoothly here") : w == "seeders" ? L("Few people sharing") : "")
-                        .font(Theme.text(19 * u, .semibold))
-                        .foregroundStyle(Color(red: 1, green: 0xB3 / 255, blue: 0x40 / 255))
-                }
-                // a torrent: how many people share it, when the addon says
-                if let p = s.packed {
-                    Text(p.kind == "nzb" ? L("Usenet") : p.kind.uppercased())
-                        .font(Theme.text(20 * u, .semibold)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
-                } else if s.url == nil {
-                    Text(s.seeders.map { L("%1 sharing", "\($0)") } ?? L("Torrent"))
-                        .font(Theme.text(20 * u, .semibold)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
-                }
-                if let svc = s.service {
-                    Text(svc).font(Theme.text(20 * u, .bold)).foregroundStyle(lit ? Theme.fg : Theme.fg2)
-                }
-                if let c = s.cached {
-                    Image(systemName: c ? "bolt.fill" : "hourglass")
-                        .font(.system(size: 22 * u, weight: .semibold))
-                        .foregroundStyle(c ? Theme.cached : (lit ? Theme.fg2 : Theme.fg3))
-                        .frame(width: 30 * u, height: 30 * u)
-                }
-            }
     }
 }
 
