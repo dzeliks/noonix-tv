@@ -965,7 +965,7 @@ async fn open_nzb(p: &Packed) -> Result<Video> {
 
 // ---- loopback http
 
-static HTTP: Loopback = Loopback::new();
+static HTTP: Loopback = Loopback::closed();
 static SERVED: Lazy<Mutex<HashMap<String, Arc<Video>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 /// opens the stream's video and gives the player its loopback address

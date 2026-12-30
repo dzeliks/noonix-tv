@@ -286,7 +286,7 @@ fn merge_local(items: &mut [Value], local: &[store::Progress]) {
     }
 }
 
-async fn dismissed(profile: i64) -> Vec<String> {
+pub async fn dismissed(profile: i64) -> Vec<String> {
     store::with(move |c| store::get_setting(c, &format!("profile:{profile}"), "dismissed"))
         .await
         .ok()
@@ -304,6 +304,7 @@ fn dismiss_key(it: &Value) -> String {
 }
 
 pub async fn up_next(profile: i64) -> Result<Value> {
+    crate::meet::trakt(profile).await.ok();
     let local = store::with(move |c| store::in_progress(c, profile, 200)).await?;
     let gone = dismissed(profile).await;
     let mut items = match Account::for_reads(profile).await? {
@@ -375,11 +376,12 @@ pub async fn next_episode(show: i64, season: i64, episode: i64) -> Option<(i64, 
 }
 
 pub async fn continue_watching(profile: i64, only: Option<&str>) -> Result<Value> {
+    crate::meet::trakt(profile).await.ok();
     let local = store::with(move |c| store::in_progress(c, profile, 50)).await?;
     let gone = dismissed(profile).await;
     let mut items: Vec<Value> = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    // local first: noonix tv's own plays are the freshest
+    // local first: what trakt had newer is among them already
     for p in &local {
         let it = if p.kind == "movie" {
             json!({ "kind": "movie", "id": p.tmdb, "progress": p.position / p.duration.max(1.0), "position": p.position, "duration": p.duration })
@@ -401,7 +403,9 @@ pub async fn continue_watching(profile: i64, only: Option<&str>) -> Result<Value
                     it.get("episode").and_then(Value::as_i64).unwrap_or(0),
                 ),
             };
-            if seen.insert(key) {
+            let k = key.clone();
+            let ours = store::with(move |c| store::get_progress(c, profile, &k)).await.unwrap_or(None);
+            if !crate::meet::outdated(&it, ours.as_ref()) && seen.insert(key) {
                 items.push(it);
             }
         }

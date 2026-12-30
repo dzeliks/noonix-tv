@@ -731,7 +731,7 @@ fn dav_parse(xml: &str) -> Vec<(String, Entry)> {
 
 // ---- playing: a local http server
 
-static HTTP: Loopback = Loopback::new();
+static HTTP: Loopback = Loopback::closed();
 /// token -> share path, for the urls handed out
 static SERVED: Lazy<std::sync::Mutex<HashMap<String, String>>> = Lazy::new(|| std::sync::Mutex::new(HashMap::new()));
 

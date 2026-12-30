@@ -108,7 +108,10 @@ export function scrobble(action: "start" | "pause" | "stop", t: Target, share: n
         if (!tok) return
         const body = target(t)
         body.progress = Math.max(0, Math.min(100, share * 100))
-        return json({ url: api + "/scrobble/" + action, method: "POST", body: body, headers: headers(tok), retries: 1 })
+        return json({ url: api + "/scrobble/" + action, method: "POST", body: body, headers: headers(tok), retries: 1 }).then(function () {
+            if (action === "stop") store.cacheDrop("trakt:history:" + tok.user)
+            if (action !== "start") store.cacheDrop("trakt:playback:" + tok.user)
+        })
     }).catch(function (e: HttpError) {
         // 409: already scrobbled in the last hour
         if (e.status !== 409) console.warn("trakt scrobble " + action + ": " + e)
@@ -141,7 +144,7 @@ export function clearTitle(kind: tmdb.Kind, id: number): Promise<void> {
             return ours.reduce(function (after: Promise<any>, p: any) {
                 return after.then(function () { return json({ url: api + "/sync/playback/" + p.id, method: "DELETE", headers: headers(tok) }) })
             }, Promise.resolve())
-        }).then(function () { store.cacheDrop("trakt:playback:" + tok.user) })
+        }).then(function () { store.cacheDrop("trakt:playback:" + tok.user); store.cacheDrop("trakt:history:" + tok.user) })
     })
 }
 
@@ -157,7 +160,7 @@ export function paused(): Promise<Paused[]> {
             return (list || []).map(function (p: any): Paused | null {
                 const show = p.type === "episode"
                 const ids = show ? p.show && p.show.ids : p.movie && p.movie.ids
-                if (!ids || !ids.tmdb) return null
+                if (!ids || !ids.tmdb || show && !p.episode) return null
                 return {
                     kind: show ? "show" : "movie", tmdb: ids.tmdb, share: (p.progress || 0) / 100, at: Date.parse(p.paused_at) || 0,
                     season: show ? p.episode.season : undefined, episode: show ? p.episode.number : undefined,
@@ -165,6 +168,47 @@ export function paused(): Promise<Paused[]> {
                 }
             }).filter(function (x): x is Paused { return !!x })
         })
+    })
+}
+
+/** watched to the end lately, here or elsewhere, latest first */
+export interface Watched { kind: tmdb.Kind; tmdb: number; season?: number; episode?: number; episodeTitle?: string; at: number }
+
+export function recent(): Promise<Watched[]> {
+    return fresh().then(function (tok) {
+        if (!tok) return []
+        return store.cached("trakt:history:" + tok.user, 300, function () {
+            return json({ url: api + "/sync/history?page=1&limit=100", headers: headers(tok) })
+        }).then(function (list: any[]) {
+            return (list || []).map(function (w: any): Watched | null {
+                const show = w.type === "episode"
+                const ids = show ? w.show && w.show.ids : w.movie && w.movie.ids
+                const at = Date.parse(w.watched_at)
+                if (!ids || !ids.tmdb || !at || show && !w.episode) return null
+                return { kind: show ? "show" : "movie", tmdb: ids.tmdb, at: at,
+                    season: show ? w.episode.season : undefined, episode: show ? w.episode.number : undefined, episodeTitle: show ? w.episode.title : undefined }
+            }).filter(function (x): x is Watched { return !!x })
+        })
+    })
+}
+
+/** on the trakt watchlist, as it was read last */
+export function onWatchlist(kind: tmdb.Kind, id: number): boolean {
+    const t = token()
+    const list = t && store.cacheGet<any[]>("trakt:watchlist:" + t.user, true)
+    return !!list && list.some(function (w) {
+        const of = w[kind]
+        return w.type === kind && of && of.ids && of.ids.tmdb === id
+    })
+}
+
+/** in or out of the trakt watchlist too */
+export function setWatchlist(kind: tmdb.Kind, id: number, on: boolean): Promise<void> {
+    return fresh().then(function (tok): Promise<void> | undefined {
+        if (!tok) return
+        const one = [{ ids: { tmdb: id } }]
+        return json({ url: api + "/sync/watchlist" + (on ? "" : "/remove"), method: "POST", body: kind === "movie" ? { movies: one } : { shows: one }, headers: headers(tok) })
+            .then(function () { store.cacheDrop("trakt:watchlist:" + tok.user) })
     })
 }
 

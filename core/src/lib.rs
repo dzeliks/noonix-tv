@@ -24,6 +24,7 @@ pub mod library;
 pub mod local;
 pub mod loopback;
 pub mod matches;
+pub mod meet;
 pub mod phone;
 pub mod playback;
 pub mod preflight;

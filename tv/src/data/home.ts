@@ -79,27 +79,45 @@ export function showRows(): RowDef[] {
     ]
 }
 
-/** local progress first, then what trakt has paused elsewhere. movies: a show's episodes are up
- * next's (resumed there), here only one paused elsewhere of a show not played on this tv */
-function continuing(): Promise<tmdb.Item[]> {
-    const local = progress.continuing().map(function (p) { return p.item }).filter(function (it) { return it.kind === "movie" })
-    const seen: { [k: string]: boolean } = {}
-    progress.continuing().concat(progress.upNext()).forEach(function (p) { seen[p.item.kind + ":" + p.item.id] = true })
-    return trakt.paused().then(function (list) {
-        const more = list.filter(function (p) { return !seen[p.kind + ":" + p.tmdb] && !progress.dismissed(p.kind, p.tmdb, p.at) }).slice(0, 10)
-        return Promise.all(more.map(function (p) {
-            seen[p.kind + ":" + p.tmdb] = true
-            return tmdb.details(p.kind, p.tmdb).then(function (d) {
-                // kept like a local one, so play resumes there
-                progress.save({ item: d, season: p.season, episode: p.episode, episodeTitle: p.episodeTitle,
-                    position: 0, duration: 0, share: p.share, updated: 0, finished: false })
-                return d as tmdb.Item
-            }, function () { return null })
+let meeting: Promise<void> | null = null
+
+/** this tv's spots and trakt's: the newest one wins (core meet.rs). what's newer there is written here, so
+ * every row, page and the player read one place */
+export function meet(): Promise<void> {
+    if (!trakt.user()) return Promise.resolve()
+    if (meeting) return meeting
+    const quiet = function () { return [] as any[] }
+    const done = Promise.all([trakt.paused().catch(quiet), trakt.recent().catch(quiet)]).then(function (got) {
+        const words = (got[0] as trakt.Paused[]).map(function (p) { return p as trakt.Watched & { share?: number } }).concat(got[1] as trakt.Watched[])
+            .filter(function (w) { return w.at > 0 })
+        words.sort(function (a, b) { return b.at - a.at })
+        const seen: { [k: string]: boolean } = {}
+        const take = words.filter(function (w) {
+            // the last word on each title only
+            const k = w.kind + ":" + w.tmdb
+            if (seen[k]) return false
+            seen[k] = true
+            return progress.newer(progress.get(w.kind, w.tmdb), w.season, w.episode, w.share, w.at) && !progress.dismissed(w.kind, w.tmdb, w.at)
+        }).slice(0, 20)
+        return Promise.all(take.map(function (w) {
+            const mine = progress.get(w.kind, w.tmdb)
+            return (mine ? Promise.resolve(mine.item) : tmdb.details(w.kind, w.tmdb) as Promise<tmdb.Item>).then(function (it) {
+                // looked at again: it may have played here meanwhile
+                if (!progress.newer(progress.get(w.kind, w.tmdb), w.season, w.episode, w.share, w.at)) return
+                const over = w.share === undefined
+                progress.adopt({ item: it, season: w.season, episode: w.episode, episodeTitle: w.episodeTitle,
+                    position: over ? 1 : 0, duration: over ? 1 : 0, share: w.share, updated: w.at, finished: over })
+            }, function () { /* no details: next time */ })
         }))
-    }, function () { return [] as (tmdb.Item | null)[] }).then(function (got: (tmdb.Item | null)[]) {
-        const out = local.slice()
-        got.forEach(function (x) { if (x) out.push(x) })
-        return out
+    }).then(function () { meeting = null }, function () { meeting = null })
+    meeting = done
+    return done
+}
+
+/** movies: a show's episodes are up next's (resumed there) */
+function continuing(): Promise<tmdb.Item[]> {
+    return meet().then(function () {
+        return progress.continuing().map(function (p) { return p.item }).filter(function (it) { return it.kind === "movie" })
     })
 }
 
@@ -193,11 +211,11 @@ export function row(id: string, page?: number): Promise<tmdb.Item[]> {
     if (id === "files-movie") return files("movie")
     if (id === "files-show") return files("show")
     // every show going: the one half way through an episode (its card says which) or the next one up
-    if (id === "upnext") {
+    if (id === "upnext") return meet().then(function () {
         const shows = progress.continuing().filter(function (p) { return p.item.kind === "show" }).concat(progress.upNext())
         shows.sort(function (a, b) { return b.updated - a.updated })
-        return Promise.resolve(shows.map(function (p) { return p.item }))
-    }
+        return shows.map(function (p) { return p.item })
+    })
     if (id === "library") return Promise.resolve(progress.library())
     if (id === "saved") return saved()
     if (id === "history") return Promise.resolve(progress.history())

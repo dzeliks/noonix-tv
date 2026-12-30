@@ -35,11 +35,21 @@ export function playNext(app: App, it: tmdb.Item, start?: number): void {
     }).catch(function () { app.open(it) })
 }
 
-/** in or out of the library, with the way back */
+/** in the library here or on trakt's watchlist */
+export function inLibrary(it: tmdb.Item): boolean {
+    return progress.inLibrary(it.kind, it.id) || trakt.onWatchlist(it.kind, it.id)
+}
+
+/** in or out of the library (and trakt's watchlist), with the way back */
 export function toggleLibrary(app: App, it: tmdb.Item, changed: () => void): void {
-    const added = progress.toggleLibrary(it)
-    changed()
-    app.toast(added ? tr("Added to Library") : tr("Removed from Library"), function () { progress.toggleLibrary(it); changed() })
+    const on = !inLibrary(it)
+    const put = function (yes: boolean): void {
+        if (progress.inLibrary(it.kind, it.id) !== yes) progress.toggleLibrary(it)
+        trakt.setWatchlist(it.kind, it.id, yes).then(changed, function (e) { console.warn("trakt watchlist: " + e) })
+        changed()
+    }
+    put(on)
+    app.toast(on ? tr("Added to Library") : tr("Removed from Library"), function () { put(!on) })
 }
 
 /** its progress and plays go, here and (signed in) on trakt: that asks first, as it can't be undone */
@@ -76,7 +86,7 @@ export function titleMenu(app: App, it: tmdb.Item, at: Box | undefined, row: str
         }
         o.push({ label: tr("Go to Movie"), run: function () { app.open(it) } })
     } else o.push({ label: tr("Go to Show"), run: function () { app.open(it) } })
-    o.push({ label: progress.inLibrary(it.kind, it.id) ? tr("Remove from Library") : tr("Add to Library"), run: function () { toggleLibrary(app, it, changed) } })
+    o.push({ label: inLibrary(it) ? tr("Remove from Library") : tr("Add to Library"), run: function () { toggleLibrary(app, it, changed) } })
     if (it.kind === "movie") o.push({ label: tr("Mark as watched"), run: function () {
         progress.markWatched(it)
         trakt.addHistory({ kind: "movie", tmdb: it.id })

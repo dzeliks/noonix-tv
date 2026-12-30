@@ -214,6 +214,8 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         Some(Value::Number(n)) => n.as_f64(),
         _ => {
             let key = item.key();
+            // watched on somewhere else since home was loaded? usually known by now, never worth a long wait
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(1500), crate::meet::trakt(profile)).await;
             store::with(move |c| store::get_progress(c, profile, &key))
                 .await
                 .ok()

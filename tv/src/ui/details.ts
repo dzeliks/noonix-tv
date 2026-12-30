@@ -13,7 +13,7 @@ import { wordsSkeleton } from "./empty"
 import { metaLine, length, day } from "./meta"
 import { strip, step } from "./strip"
 import { posterKind } from "./cards"
-import { nextOf, playNext, titleMenu, toggleLibrary, Next } from "./titlemenu"
+import { inLibrary, nextOf, playNext, titleMenu, toggleLibrary, Next } from "./titlemenu"
 import { App, PlayReq, Screen, MenuEntry } from "./app"
 import * as tmdb from "../data/tmdb"
 import * as progress from "../data/progress"
@@ -246,7 +246,7 @@ export function detailsScreen(item: tmdb.Item, app: App): Screen {
             run: function () { app.play(req(0)) } },
         { id: "sources", icon: function () { return "list" }, show: function () { return true }, label: function () { return tr("Sources") },
             run: function () { if (isMovie || up) app.sources(req()); else soon("sources") } },
-        { id: "library", icon: function () { return progress.inLibrary(item.kind, item.id) ? "check" : "plus" }, show: function () { return true },
+        { id: "library", icon: function () { return inLibrary(item) ? "check" : "plus" }, show: function () { return true },
             label: function () { return tr("Library") },
             run: function () { toggleLibrary(app, details || item, place) } },
         // more about it: the trailer, the whole story, the cast (ui/info.ts)

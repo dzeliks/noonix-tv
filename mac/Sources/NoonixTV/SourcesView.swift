@@ -126,7 +126,6 @@ final class SourcesModel {
     func apply(_ data: Data) {
         came += 1
         let turn = came
-        if Dev.exp.contains("oldsrc") { if let a = Answer(data) { take(a, turn) }; return }
         Task {
             let a = await Task.detached(priority: .userInitiated) { Answer(data) }.value
             await opening?.value

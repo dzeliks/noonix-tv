@@ -18,7 +18,7 @@ use tokio::sync::{Mutex, Notify};
 
 static CLIENT: Lazy<Mutex<Option<Arc<Session>>>> = Lazy::new(|| Mutex::new(None));
 /// the loopback server the player reaches it through
-static HTTP: Loopback = Loopback::new();
+static HTTP: Loopback = Loopback::closed();
 
 struct Playing {
     hash: String,

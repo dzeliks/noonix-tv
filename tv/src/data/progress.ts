@@ -68,6 +68,32 @@ export function save(p: Progress): void {
     if (p.finished && p.item.kind === "show" && p.season !== undefined && p.episode !== undefined) setWatched(p.item.id, p.season, p.episode, true)
 }
 
+/** the same pause told by both this tv and trakt: this far apart at most */
+const same = 120000
+
+/** trakt's last word on a title against the row here: the newest one wins. share: paused there, undefined: watched to the end */
+export function newer(mine: Progress | null, season: number | undefined, episode: number | undefined, share: number | undefined, at: number): boolean {
+    if (share !== undefined && (share < startedAt || share >= 0.9)) return false
+    // nothing here: a paused one comes over, a watched one has nothing to end
+    if (!mine) return share !== undefined
+    if (share === undefined) {
+        if (mine.item.kind !== "show") { if (mine.finished) return false }
+        else {
+            // a show goes on from the episode furthest in: an older one ticked off elsewhere changes nothing here
+            const theirs = (season || 0) * 10000 + (episode || 0), ours = (mine.season || 0) * 10000 + (mine.episode || 0)
+            if (mine.finished ? theirs <= ours : theirs < ours) return false
+        }
+    }
+    return at > mine.updated + same
+}
+
+/** taken over from trakt, with its own time */
+export function adopt(p: Progress): void {
+    p.item = bare(p.item)
+    restore(p)
+    if (p.finished && p.item.kind === "show" && p.season !== undefined && p.episode !== undefined) setWatched(p.item.id, p.season, p.episode, true)
+}
+
 function drop(kind: tmdb.Kind, id: number): Progress | null {
     const list = all()
     const was = list[key(kind, id)] || null

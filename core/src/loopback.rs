@@ -13,7 +13,7 @@ use tokio::task::JoinHandle;
 pub struct Loopback(Mutex<Option<(u16, JoinHandle<()>)>>);
 
 impl Loopback {
-    pub const fn new() -> Self {
+    pub const fn closed() -> Self {
         Loopback(Mutex::const_new(None))
     }
 
@@ -91,14 +91,14 @@ mod tests {
     use super::*;
 
     async fn hello(mut s: TcpStream) -> Result<()> {
-        s.read(&mut [0u8; 256]).await?;
+        let _ = s.read(&mut [0u8; 256]).await?;
         s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;
         Ok(())
     }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn opens_again_on_the_same_port() {
-        static L: Loopback = Loopback::new();
+        static L: Loopback = Loopback::closed();
         assert!(!L.lost().await);
         let port = L.port(hello).await.unwrap();
         assert_eq!(L.port(hello).await.unwrap(), port);
