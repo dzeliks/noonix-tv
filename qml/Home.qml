@@ -119,6 +119,11 @@ FocusScope {
     property real roamT: 0
     property int roamWait: 0
     property double roamAt: 0
+    // a touch or a scroll stops it for this long, then it goes on by itself (what was touched on another page doesn't)
+    readonly property int roamPause: 7000
+    readonly property bool here: visible && win.pageClear
+    property double hereAt: 0
+    onHereChanged: hereAt = Date.now()
     // held upright: the cards are in sight and no finger is on them
     property bool cardsRest: false
     readonly property bool roamRuns: mix.length > 1 && visible && (up ? cardsRest : roaming && !scrolled && !(Theme.mouse && infoButton.lit))
@@ -142,6 +147,8 @@ FocusScope {
             var now = Date.now(), d = Math.min(250, now - home.roamAt)
             home.roamAt = now
             if (!home.calm && now - home.stirred > 1800) home.calm = true
+            var rest = Input.rested()
+            if (rest < home.roamPause && now - rest > home.hereAt) return
             if (home.roamT < 1) { home.roamT = Math.min(1, home.roamT + d / home.roamMs); return }
             // the next one isn't all here yet: a slow line gets a few seconds more
             home.roamWait += d

@@ -441,6 +441,10 @@ bool Input::eventFilter(QObject *obj, QEvent *ev)
         }
         return false;
     }
+    if (ev->type() == QEvent::TouchBegin || ev->type() == QEvent::TouchEnd || ev->type() == QEvent::TouchCancel) {
+        m_touching = ev->type() == QEvent::TouchBegin;
+        m_touched.start();
+    }
     // a finger points too, it just never moves the mouse
     if (ev->type() == QEvent::TouchBegin) {
         setPointing(true);

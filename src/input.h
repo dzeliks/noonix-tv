@@ -9,6 +9,7 @@
 #include <QTimer>
 #include <QVariantMap>
 #include <QWindow>
+#include <QtNumeric>
 
 class QKeyEvent;
 
@@ -37,6 +38,8 @@ public:
     void setWindow(QWindow *w);
     // the mouse really moved just now (qt quick also sends hover when things move under a resting cursor)
     Q_INVOKABLE bool pointerLive() const { return m_moved.isValid() && m_moved.elapsed() < 200; }
+    // how long no finger has been on the screen, ms (0: one is)
+    Q_INVOKABLE double rested() const { return m_touching ? 0 : m_touched.isValid() ? double(m_touched.elapsed()) : qInf(); }
     // from pointingChanged: this first key after the mouse only brought the selection back
     Q_INVOKABLE void holdKey() { m_holdKey = true; }
     // a remote's or pad's key that only brought the glass keyboard up: the arrow or ok on its way is dropped
@@ -119,6 +122,8 @@ private:
     QElapsedTimer m_escDown;
     QElapsedTimer m_moved;
     QElapsedTimer m_swallow;
+    QElapsedTimer m_touched;
+    bool m_touching = false;
     QPointF m_lastPos{-1, -1};
     bool m_escFired = false;
     bool m_pointing = false;

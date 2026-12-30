@@ -195,14 +195,15 @@ private struct Roamer: View {
     /// the clock behind the dots. it steps: an animation would keep the screen at its full rate for as long
     /// as nobody touches anything
     private func run() async {
-        var last = Date(), waited = 0.0, wanted: String?, asked: String?
+        let since = Date()
+        var last = since, waited = 0.0, wanted: String?, asked: String?
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
             if Task.isCancelled { return }
             let d = min(0.25, Date().timeIntervalSince(last))
             last = Date()
             // the page is scrolled on: the hero is out of sight
-            if (rails.scroll.y ?? 0) > 4 { continue }
+            if (rails.scroll.y ?? 0) > 4 || RoamClock.paused(since: since) { continue }
             // the next one whole before its turn, at the hero's own sizes
             let next = rails.mixNext, key = AppModel.key(next)
             if let next, let key, asked != key {
@@ -304,7 +305,7 @@ private struct RoamFill: RoamHost {
     let dot: CGFloat
 
     private func fresh(_ v: RoamBar) {
-        clock.fill = v
+        clock.fills.add(v)
         v.set(Theme.accent, dot: dot, t: clock.t)
     }
     #if os(macOS)

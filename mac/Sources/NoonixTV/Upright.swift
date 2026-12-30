@@ -172,13 +172,14 @@ private struct CardClock: View {
     }
 
     private func run() async {
-        var last = Date(), waited = 0.0
+        let since = Date()
+        var last = since, waited = 0.0
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
             if Task.isCancelled { return }
             let d = min(0.25, Date().timeIntervalSince(last))
             last = Date()
-            if rest.away || FingerDown.shared.held || last.timeIntervalSince(rest.moved) < 0.3 { continue }
+            if rest.away || RoamClock.paused(since: since) || last.timeIntervalSince(rest.moved) < 0.3 { continue }
             if rails.clock.t < 1 { rails.clock.t = min(1, rails.clock.t + d / RoamClock.secs); continue }
             // the next one isn't all here yet: a slow line gets a few seconds more
             waited += d

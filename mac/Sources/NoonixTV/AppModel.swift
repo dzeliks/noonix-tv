@@ -304,8 +304,17 @@ final class Rails {
 final class RoamClock {
     /// how long a title stays
     static let secs = 11.0
-    var t = 0.0 { didSet { if t != oldValue { fill?.place(t) } } }
-    weak var fill: RoamBar?
+    /// a touch or a scroll stops it for this long, then it goes on by itself
+    static let pause = 7.0
+    var t = 0.0 { didSet { if t != oldValue { for f in fills.allObjects { f.place(t) } } } }
+    /// the dots' fills on screen: the last one's still there as the next one comes
+    let fills = NSHashTable<RoamBar>.weakObjects()
+
+    /// in the hands, or just let go (what was touched before `since` was another page)
+    static func paused(since: Date) -> Bool {
+        let f = FingerDown.shared
+        return f.held || f.last > since && Date().timeIntervalSince(f.last) < pause
+    }
     /// the title whose pictures are here
     var ready: String?
 }
