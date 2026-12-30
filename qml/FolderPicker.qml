@@ -14,13 +14,14 @@ FocusScope {
     property string caption: qsTr("Add a folder")
     property bool media: !files.length    // android lets these be seen only after asking
     property bool adding: false           // picking the kind of a new network share
+    property bool shares: false           // only for a share: the system's own picker has the folders (android)
     signal picked(string path)
     signal closed()
     visible: opacity > 0
     opacity: 0
     Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-    function open() { if (media) Desktop.askMedia(); adding = false; go(""); opacity = 1; forceActiveFocus() }
+    function open(share) { shares = share === true; if (media && !shares) Desktop.askMedia(); adding = shares; go(""); opacity = 1; forceActiveFocus() }
     function close() { opacity = 0; closed() }
     function go(path) {
         busy = true
@@ -33,7 +34,8 @@ FocusScope {
         })
     }
     function up() {
-        if (adding) { adding = false; list.currentIndex = 0 }
+        if (shares && (adding || !view.parent)) close()
+        else if (adding) { adding = false; list.currentIndex = 0 }
         else if (view.path) go(view.parent || "")
         else close()
     }

@@ -302,6 +302,25 @@ void Input::pickFile(const QString &tag, qint64 maxBytes)
 #endif
 }
 
+bool Input::canPickFolder() const
+{
+#ifdef Q_OS_ANDROID
+    return QJniObject(QNativeInterface::QAndroidApplication::context()).callMethod<jboolean>("canPickFolder", "()Z");
+#else
+    return false;
+#endif
+}
+
+void Input::pickFolder(bool downloads)
+{
+#ifdef Q_OS_ANDROID
+    QJniObject(QNativeInterface::QAndroidApplication::context()).callMethod<void>("pickFolder", "(Z)V", jboolean(downloads));
+#else
+    Q_UNUSED(downloads)
+    emit filePicked(QStringLiteral("folder"), QString());
+#endif
+}
+
 Input::~Input()
 {
     stopPads();

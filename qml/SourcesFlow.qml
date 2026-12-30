@@ -49,6 +49,12 @@ Item {
                                          : Theme.counted(Theme.say(qsTr("%n video(s)  ·  OK takes it out of the library, the files stay", "", f.files), qsTr("%n video(s)  ·  tap to take it out of the library, the files stay", "", f.files), qsTr("%n video(s)  ·  click to take it out of the library, the files stay", "", f.files)), f.files) })
             })
             out.push({ label: qsTr("Add a folder"), symbol: "folder", mark: "plus", detail: qsTr("Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv"), value: "+", act: "lib:add" })
+            if (flow.systemFolders) {
+                // the one place the system's picker keeps to itself, and what it doesn't reach
+                if (!folders.some(function (f) { return /\/Download$/.test(f.path) }))
+                    out.push({ label: qsTr("Add the Downloads folder"), symbol: "folder", mark: "plus", detail: qsTr("Android's folder picker leaves it out"), value: "+", act: "lib:downloads" })
+                out.push({ label: qsTr("Add a network share"), symbol: "server", mark: "plus", detail: qsTr("SMB, WebDAV or FTP: a NAS or another computer"), value: "+", act: "lib:share" })
+            }
             if (folders.length)
                 out.push({ label: qsTr("Look for new videos"), symbol: "sync", value: l.scanning ? "…" : qsTr("Scan"), act: "lib:scan",
                            detail: (l.unmatchedNames || []).length ? qsTr("Not recognized: %1").arg(l.unmatchedNames.join(", ")) : qsTr("Runs by itself every time Noonix TV opens") })
@@ -118,7 +124,11 @@ Item {
         if (a === "lib:on") {
             Api.call("library.setOn", { on: lib.on === false }, function (ok, d) { if (ok) flow.lib = d; flow.changed() })
         } else if (a === "lib:add") {
-            folders.open()
+            if (systemFolders) Input.pickFolder(false); else folders.open()
+        } else if (a === "lib:downloads") {
+            Input.pickFolder(true)
+        } else if (a === "lib:share") {
+            folders.open(true)
         } else if (a.indexOf("lib:remove:") === 0) {
             // one press asks, the second takes it out
             if (removing !== a.slice(11)) { removing = a.slice(11); removeTimer.restart(); return true }
@@ -182,16 +192,17 @@ Item {
         else back()
     }
 
+    function addFolder(path) {
+        Api.call("library.addFolder", { path: path }, function (ok, d) {
+            if (ok) flow.lib = d
+            else toast.show((d && d.error) ? qsTranslate("core", d.error) : qsTr("Couldn't add that folder"))
+            flow.changed()
+        })
+    }
     FolderPicker {
         id: folders
         anchors.fill: parent
-        onPicked: function (path) {
-            Api.call("library.addFolder", { path: path }, function (ok, d) {
-                if (ok) flow.lib = d
-                else toast.show((d && d.error) ? qsTranslate("core", d.error) : qsTr("Couldn't add that folder"))
-                flow.changed()
-            })
-        }
+        onPicked: function (path) { flow.addFolder(path) }
         onClosed: flow.back()
     }
     function previewFile(path) {
@@ -201,10 +212,18 @@ Item {
         })
     }
     readonly property bool systemFiles: Theme.android && Input.canPickFile()
+    // a finger gets the system's folder picker (a remote can't drive it)
+    readonly property bool systemFolders: Theme.touch && Input.canPickFolder()
     Connections {
         target: Input
         enabled: flow.visible
         function onFilePicked(tag, path) {
+            if (tag === "folder") {
+                if (path && path[0] !== "!") flow.addFolder(path)
+                else if (path) toast.show(Theme.dev(qsTr("Pick a folder on this device, a memory card or a drive")))
+                flow.back()
+                return
+            }
             if (tag !== "extension") return
             if (path && path[0] !== "!") { flow.previewFile(path); return }
             if (path) toast.show(path === "!big" ? qsTr("That file is too big") : qsTr("Couldn't read that file"))

@@ -18,9 +18,11 @@ import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Rational;
 import android.system.Os;
@@ -167,10 +169,11 @@ public class NoonixActivity extends QtActivity {
 
     // the library's folders: videos on shared storage (android 13 asks per media type)
     public void askMedia() {
-        final String p = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE;
-        if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED)
-            runOnUiThread(() -> requestPermissions(new String[] { p }, 1));
+        if (!seesMedia())
+            runOnUiThread(() -> requestPermissions(new String[] { MEDIA }, 1));
     }
+    private static final String MEDIA = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_VIDEO : Manifest.permission.READ_EXTERNAL_STORAGE;
+    private boolean seesMedia() { return checkSelfPermission(MEDIA) == PackageManager.PERMISSION_GRANTED; }
 
     // a profile picture from the phone's gallery: shrunk, turned upright and saved into the
     // avatars folder (the app's own, nothing else can put files there). "" when none came back
@@ -233,6 +236,55 @@ public class NoonixActivity extends QtActivity {
         });
     }
 
+    // a library folder through the system's picker: filePicked("folder", its path), what the library reads. the
+    // videos are asked for first, or a scan finds none. the picker doesn't give out the downloads folder, that
+    // one is taken without it
+    private static final int PICK_FOLDER = 9, ASK_FOLDER = 2;
+    private boolean pickDownloads;
+
+    private Intent folderIntent() {
+        return new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+    }
+
+    public boolean canPickFolder() {
+        return !leanback() && folderIntent().resolveActivity(getPackageManager()) != null;
+    }
+
+    public void pickFolder(final boolean downloads) {
+        runOnUiThread(() -> {
+            pickDownloads = downloads;
+            if (seesMedia()) askFolder(); else requestPermissions(new String[] { MEDIA }, ASK_FOLDER);
+        });
+    }
+
+    private void askFolder() {
+        if (pickDownloads) {
+            filePicked("folder", Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getPath());
+            return;
+        }
+        try {
+            startActivityForResult(folderIntent(), PICK_FOLDER);
+        } catch (Exception e) {
+            filePicked("folder", "");
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] what, int[] got) {
+        if (request == ASK_FOLDER) askFolder(); else super.onRequestPermissionsResult(request, what, got);
+    }
+
+    // "primary:Movies/Kids", "1A2B-3C4D:Shows" (a card or a drive), "raw:/storage/...": a cloud's has no path
+    private String folderPath(Uri tree) {
+        String id = DocumentsContract.getTreeDocumentId(tree);
+        int at = id.indexOf(':');
+        String root = id.substring(0, Math.max(0, at)), rest = id.substring(at + 1);
+        File dir = root.equals("raw") ? new File(rest) : !"com.android.externalstorage.documents".equals(tree.getAuthority()) ? null
+            : new File(root.equals("primary") ? Environment.getExternalStorageDirectory()
+                     : root.equals("home") ? Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS) : new File("/storage", root), rest);
+        return dir != null && dir.isDirectory() ? dir.getPath() : "!fail";
+    }
+
     private String copyPicked(Uri uri, String tag, long max) {
         String name = null;
         try (Cursor c = getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
@@ -286,6 +338,11 @@ public class NoonixActivity extends QtActivity {
                 filePicked(tag, "");
             else
                 new Thread(() -> filePicked(tag, copyPicked(uri, tag, max))).start();
+            return;
+        }
+        if (request == PICK_FOLDER) {
+            final Uri tree = result == RESULT_OK && data != null ? data.getData() : null;
+            filePicked("folder", tree == null ? "" : folderPath(tree));
             return;
         }
         if (request != PICK_PICTURE) {

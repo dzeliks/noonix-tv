@@ -3176,6 +3176,26 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Dodaj folder</translation>
         </message>
         <message>
+            <source>Add the Downloads folder</source>
+            <translation>Dodaj folder Preuzimanja</translation>
+        </message>
+        <message>
+            <source>Android's folder picker leaves it out</source>
+            <translation>Androidov birač foldera ga izostavlja</translation>
+        </message>
+        <message>
+            <source>Pick a folder on this device, a memory card or a drive</source>
+            <translation>Izaberi folder na ovom uređaju, memorijskoj kartici ili disku</translation>
+        </message>
+        <message>
+            <source>Add a network share</source>
+            <translation>Dodaj mrežni disk</translation>
+        </message>
+        <message>
+            <source>SMB, WebDAV or FTP: a NAS or another computer</source>
+            <translation>SMB, WebDAV ili FTP: NAS ili drugi računar</translation>
+        </message>
+        <message>
             <source>Movies and shows, named the usual way: Show/Season 1/Show S01E02.mkv, Movie (2010).mkv</source>
             <translation>Filmovi i serije, imenovani na uobičajen način: Serija/Season 1/Serija S01E02.mkv, Film (2010).mkv</translation>
         </message>

@@ -5,6 +5,10 @@ import sys
 import xml.etree.ElementTree as ET
 
 T = {
+    # ---- 2.0.1
+    "Add the Downloads folder": "Dodaj folder Preuzimanja",
+    "Android's folder picker leaves it out": "Androidov birač foldera ga izostavlja",
+    "Pick a folder on this device, a memory card or a drive": "Izaberi folder na ovom uređaju, memorijskoj kartici ili disku",
     # ---- 1.9.1
     "Appearance": "Izgled",
     "Theme": "Tema",

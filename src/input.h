@@ -78,6 +78,9 @@ public:
     // tag: "" = none, "!big" = over maxBytes, "!fail" = unreadable)
     Q_INVOKABLE bool canPickFile() const;
     Q_INVOKABLE void pickFile(const QString &tag, qint64 maxBytes);
+    // a library folder the same way (filePicked with the tag "folder"). downloads: that one, the picker refuses it
+    Q_INVOKABLE bool canPickFolder() const;
+    Q_INVOKABLE void pickFolder(bool downloads);
     // a pad button that the remote daemon forwarded (PAD:<button>): pressed through the bindings
     void padKey(const QString &button);
 #ifdef Q_OS_ANDROID
