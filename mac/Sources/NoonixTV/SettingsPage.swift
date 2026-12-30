@@ -1177,7 +1177,9 @@ struct SettingsRow: View {
                     HStack(alignment: .firstTextBaseline, spacing: 18 * u) {
                         Text(line.label).font(Theme.text(26 * u, line.badge == "1" ? .bold : .medium)).foregroundStyle(Theme.fg)
                             .opacity(line.dim && !lit ? 0.45 : 1)
-                            .lineLimit(Theme.touch ? 2 : 1)
+                            // one word never breaks in two (an ipad's narrow menu)
+                            .lineLimit(Theme.touch && line.label.contains(" ") ? 2 : 1)
+                            .minimumScaleFactor(0.8)
                         // beside the name, so every slider is as long as the row
                         if wideSlider {
                             Spacer(minLength: 0)

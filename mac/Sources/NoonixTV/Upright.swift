@@ -174,7 +174,7 @@ private struct CardClock: View {
     private func run() async {
         var last = Date(), waited = 0.0
         while !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(50))
+            try? await Task.sleep(for: .milliseconds(100))
             if Task.isCancelled { return }
             let d = min(0.25, Date().timeIntervalSince(last))
             last = Date()
@@ -670,8 +670,9 @@ struct UprightSettings: View {
             let bar = 64 + max(Theme.safeBottom, 12)
             SettingsField(u: u, height: 46, size: 16)
                 .nxGlass(.tinted(.black.opacity(0.35)), in: .capsule)
-                .padding(.horizontal, Upright.margin)
-                .padding(.bottom, 8)
+                // lined up with the tab bar under it, as far from it as the bar's own parts
+                .padding(.horizontal, 16)
+                .padding(.bottom, app.keyboardTop < app.size.height ? 8 : 56 + max(Theme.safeBottom - 6, 10) + 12 - bar)
                 .offset(y: -max(0, app.size.height - min(app.size.height, app.keyboardTop) - bar))
         }
     }

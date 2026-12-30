@@ -197,7 +197,7 @@ private struct Roamer: View {
     private func run() async {
         var last = Date(), waited = 0.0, wanted: String?, asked: String?
         while !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(50))
+            try? await Task.sleep(for: .milliseconds(100))
             if Task.isCancelled { return }
             let d = min(0.25, Date().timeIntervalSince(last))
             last = Date()
@@ -237,7 +237,7 @@ struct RoamDots: View {
             ForEach(0..<count, id: \.self) { i in
                 Capsule().fill(.white.opacity(0.3))
                     .frame(width: dot * (i == at ? 7 : 1), height: dot)
-                    .overlay(alignment: .leading) { if i == at { RoamFill(clock: clock, dot: dot) } }
+                    .overlay(alignment: .leading) { if i == at { RoamFill(clock: clock, dot: dot).frame(width: dot * 7, height: dot) } }
             }
         }
         .animation(.easeOut(duration: 0.38), value: at)
@@ -246,14 +246,74 @@ struct RoamDots: View {
     }
 }
 
-/// its own view: only this one is drawn again as the clock steps
-private struct RoamFill: View {
+#if os(macOS)
+private typealias RoamHost = NSViewRepresentable
+typealias RoamBase = NSView
+#else
+private typealias RoamHost = UIViewRepresentable
+typealias RoamBase = UIView
+#endif
+
+/// the fill: a plain layer the clock moves by whole pixels
+final class RoamBar: RoamBase {
+    private let bar = CALayer()
+    private var dot: CGFloat = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        #if os(macOS)
+        wantsLayer = true
+        layer?.addSublayer(bar)
+        #else
+        isUserInteractionEnabled = false
+        layer.addSublayer(bar)
+        #endif
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func set(_ color: Color, dot: CGFloat, t: Double) {
+        self.dot = dot
+        #if os(macOS)
+        bar.backgroundColor = NSColor(color).cgColor
+        #else
+        bar.backgroundColor = UIColor(color).cgColor
+        #endif
+        place(t)
+    }
+    func place(_ t: Double) {
+        #if os(macOS)
+        let scale = window?.backingScaleFactor ?? 2
+        #else
+        let scale = max(1, traitCollection.displayScale)
+        #endif
+        let to = CGRect(x: 0, y: 0, width: (max(dot, 7 * dot * t) * scale).rounded() / scale, height: dot)
+        guard bar.frame != to else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        bar.frame = to
+        bar.cornerRadius = dot / 2
+        CATransaction.commit()
+    }
+    #if os(macOS)
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    #endif
+}
+
+private struct RoamFill: RoamHost {
     let clock: RoamClock
     let dot: CGFloat
 
-    var body: some View {
-        Capsule().fill(Theme.accent).frame(width: max(dot, 7 * dot * clock.t), height: dot)
+    private func fresh(_ v: RoamBar) {
+        clock.fill = v
+        v.set(Theme.accent, dot: dot, t: clock.t)
     }
+    #if os(macOS)
+    func makeNSView(context: Context) -> RoamBar { RoamBar(frame: .zero) }
+    func updateNSView(_ v: RoamBar, context: Context) { fresh(v) }
+    #else
+    func makeUIView(context: Context) -> RoamBar { RoamBar(frame: .zero) }
+    func updateUIView(_ v: RoamBar, context: Context) { fresh(v) }
+    #endif
 }
 
 /// the page of what the hero shows (qml Home infoButton)

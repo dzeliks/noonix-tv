@@ -679,9 +679,11 @@ struct SkeletonCard: View {
 private struct SkeletonWait: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var shown = false
+    /// what still isn't here after that isn't coming soon: breathing draws every frame
+    @State private var late = false
     func body(content: Content) -> some View {
         // it breathes while something is on its way: offline nothing is
-        let on = shown && !still && Net.shared.online
+        let on = shown && !late && !still && Net.shared.online
         content
             .animation(on ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : .easeOut(duration: 0.2)) { $0.opacity(on ? 0.45 : 1) }
             .opacity(shown ? 1 : 0)
@@ -689,6 +691,8 @@ private struct SkeletonWait: ViewModifier {
                 try? await Task.sleep(for: .milliseconds(150))
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.16)) { shown = true }
+                try? await Task.sleep(for: .seconds(20))
+                if !Task.isCancelled { late = true }
             }
     }
 }

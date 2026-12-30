@@ -7,6 +7,9 @@ import UIKit
 /// the window: pages under the top bar, details over them, then sources, the finder, the player
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    #if os(macOS)
+    @Environment(\.scenePhase) private var phase
+    #endif
 
     var body: some View {
         GeometryReader { g in
@@ -68,6 +71,15 @@ struct RootView: View {
         .preferredColorScheme(.dark)
     }
 
+    /// what a page of its own (Own) doesn't get from the window around it
+    private func alone(_ v: some View) -> some View {
+        #if os(macOS)
+        Own(content: v.environment(app).environment(\.scenePhase, phase).environment(\.colorScheme, .dark))
+        #else
+        v
+        #endif
+    }
+
     @ViewBuilder private func page(_ p: Page) -> some View {
         switch p {
         case .home, .movies, .shows:
@@ -101,19 +113,20 @@ struct RootView: View {
                 if !app.upright {
                 ZStack(alignment: .topLeading) {
                     ForEach(Page.allCases.filter { $0 == app.page || $0 == app.pageBehind || ($0 != .settings && app.built.contains($0)) }) { p in
-                        page(p)
+                        alone(page(p).environment(\.pageLive, p == app.page && app.detailStack.isEmpty))
                             // one layer: a fade would thin its shading along with the rest. not on a phone or
                             // an ipad, where a finger switches pages without one: the layer cost a whole screen's
                             // offscreen surface every frame, and a new one at each switch (the rail's lag)
                             .modifier(PageLayer(on: !Platform.ios || Platform.tv))
                             .opacity(p == app.page || p == app.pageBehind ? 1 : 0)
+                            // each on its own: the built ones out of sight stay put, moved along they cost
+                            // every frame of a push as much as the one in sight
+                            .offset(x: covered && (p == app.page || p == app.pageBehind) ? under : 0)
                             .allowsHitTesting(p == app.page)
-                            .environment(\.pageLive, p == app.page && app.detailStack.isEmpty)
                             .zIndex(p == app.page ? 1 : p == app.pageBehind ? 0.5 : 0)
                     }
                 }
                 .animation(Theme.touch ? nil : .easeInOut(duration: AppModel.pageFade), value: app.page)
-                .offset(x: covered ? under : 0)
                 .overlay { if slides, covered { Color.black.opacity(0.25 * (1 - pull / max(1, W))).allowsHitTesting(false) } }
 
                 // the bar goes with its page: a title page slides in over both (kept while it does),
@@ -138,7 +151,7 @@ struct RootView: View {
                             #if os(iOS)
                             if app.upright { UprightDetails(model: d) } else { DetailsView(model: d) }
                             #else
-                            DetailsView(model: d)
+                            alone(DetailsView(model: d).environment(\.railRoom, false))
                             #endif
                         }
                             .environment(\.railRoom, false)
@@ -1110,6 +1123,24 @@ struct FlatDrop: View {
 }
 
 /// a page as one layer (on: fixed per platform, so the page's state never resets with it)
+#if os(macOS)
+/// a page in a view of its own: swiftui goes over everything in its tree for every frame something moves in,
+/// so the pages kept ready out of sight made each slide three times the work
+private struct Own<Content: View>: NSViewRepresentable {
+    let content: Content
+
+    func makeNSView(context: Context) -> NSHostingView<Content> {
+        let v = NSHostingView(rootView: content)
+        v.sizingOptions = []
+        v.safeAreaRegions = []
+        return v
+    }
+    func updateNSView(_ v: NSHostingView<Content>, context: Context) { v.rootView = content }
+    // always the window's size: asked, it would lay the whole page out for an answer
+    func sizeThatFits(_ p: ProposedViewSize, nsView: NSHostingView<Content>, context: Context) -> CGSize? { p.replacingUnspecifiedDimensions() }
+}
+#endif
+
 private struct PageLayer: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View {
