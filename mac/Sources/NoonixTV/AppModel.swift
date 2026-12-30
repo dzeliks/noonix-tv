@@ -580,9 +580,6 @@ final class AppModel {
         _ = Net.shared
         Core.shared.start()
         splash?.onDone = { [weak self] in self?.splash = nil }
-        // the phone's keyboard loads the first time it's asked for (a stall on the way into search): once
-        // under the splash instead
-        if splash != nil, Theme.touch { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Platform.warmKeyboard() } }
         // what's underneath gets its content first; anyway after 3 s
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -1091,13 +1088,15 @@ final class AppModel {
             for p in [Page.search, .movies, .shows, .library] {
                 try? await Task.sleep(for: .seconds(1))
                 if Task.isCancelled { return }
-                // not while a video plays or before a profile is picked
-                while playing || picker != nil || setup != nil { try? await Task.sleep(for: .seconds(2)); if Task.isCancelled { return } }
+                // not while the splash or a video plays or before a profile is picked
+                while playing || picker != nil || setup != nil || splash != nil { try? await Task.sleep(for: .seconds(2)); if Task.isCancelled { return } }
                 switch p {
                 case .movies, .shows: await rails[p]?.load()
                 case .library: await library.open()
                 default: await search.popular()
                 }
+                // building one takes a moment: not under a finger
+                while FingerDown.shared.held { try? await Task.sleep(for: .milliseconds(300)); if Task.isCancelled { return } }
                 built.insert(p)
             }
         }

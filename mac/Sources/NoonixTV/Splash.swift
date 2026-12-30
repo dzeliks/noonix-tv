@@ -49,16 +49,23 @@ final class SplashModel {
     static let intro = ProcessInfo.processInfo.environment["NOONIX_SPLASH_FAST"] != "1" && !fast
     /// pink in + the rise, then a breath
     static let introMs = 1100.0
+    /// the rise alone
+    static let riseMs = 900.0
     /// dev: NOONIX_SPLASH_SLOW=4 for recordings (the main run)
     static let slow = max(0.1, Double(ProcessInfo.processInfo.environment["NOONIX_SPLASH_SLOW"] ?? "") ?? 1)
 
     /// the window is up: the intro runs while what's underneath loads
     func beginIntro() {
         guard Self.intro, introStart == nil else { return }
-        introStart = Date()
+        let began = Date()
+        introStart = began
         introRunning = true
         Task {
-            try? await Task.sleep(for: .milliseconds(Int(Self.introMs * Self.slow)))
+            try? await Task.sleep(for: .milliseconds(Int(Self.riseMs * Self.slow)))
+            // the phone's keyboard loads the first time it's asked for (a stall on the way into search): in the
+            // breath, where nothing moves
+            if Theme.touch { Platform.warmKeyboard() }
+            try? await Task.sleep(for: .seconds(max(0, Self.introMs * Self.slow / 1000 - Date().timeIntervalSince(began))))
             introRunning = false
             if playAsked { playAsked = false; play() }
         }
@@ -91,14 +98,42 @@ final class SplashModel {
     }
 }
 
-struct SplashView: View {
-    let model: SplashModel
-    let size: CGSize
-
+/// the pink and the light over it, whole screens: views of their own, so they're drawn once and only fade
+/// (inside the frame both were drawn again with every step)
+private struct Pink: View {
     /// the overlay's brand ("noonix-tv")
     private static let c1 = Color(red: 0xD9 / 255, green: 0x3D / 255, blue: 0x8A / 255)
     private static let c2 = Color(red: 0x4A / 255, green: 0x0E / 255, blue: 0x2F / 255)
+
+    var body: some View {
+        Canvas { ctx, sz in
+            ctx.fill(Path(CGRect(origin: .zero, size: sz)),
+                     with: .linearGradient(Gradient(colors: [Self.c1, Self.c2]), startPoint: .zero, endPoint: CGPoint(x: sz.width, y: sz.height)))
+        }
+    }
+}
+
+private struct Glow: View {
     private static let glow = (r: 1.0, g: 0.761, b: 0.882, a: 0.14)
+
+    var body: some View {
+        Canvas { ctx, sz in
+            ctx.scaleBy(x: sz.width, y: sz.height)
+            var stops: [Gradient.Stop] = []
+            for i in 0...10 {
+                let d = Double(i) / 10, g = 1 - d
+                let a = Self.glow.a * g * g * (3 - 2 * g)
+                stops.append(.init(color: Color(red: Self.glow.r, green: Self.glow.g, blue: Self.glow.b).opacity(a), location: d))
+            }
+            ctx.fill(Path(CGRect(x: 0, y: 0, width: 1, height: 1)),
+                     with: .radialGradient(Gradient(stops: stops), center: CGPoint(x: 0.22, y: 0), startRadius: 0, endRadius: 0.95))
+        }
+    }
+}
+
+struct SplashView: View {
+    let model: SplashModel
+    let size: CGSize
 
     private static let parts: [String: NSImage] = {
         var out: [String: NSImage] = [:]
@@ -134,7 +169,7 @@ struct SplashView: View {
         if SplashModel.intro {
             let i = m.introStart.map { now.timeIntervalSince($0) * 1000 / SplashModel.slow } ?? 0
             intro.pink = inOutSine(clamp(i / 700))
-            intro.rise = 1 - bezier(0.16, 1, 0.3, 1, i / 900)
+            intro.rise = 1 - bezier(0.16, 1, 0.3, 1, i / SplashModel.riseMs)
             intro.lockup = outSine(clamp(i / 550))
         }
         guard let start = m.start else { return intro }
@@ -192,11 +227,7 @@ struct SplashView: View {
         ZStack(alignment: .topLeading) {
             // what the pink blooms out of
             if SplashModel.intro { Color.black.opacity(v.bg) }
-            Canvas { ctx, sz in
-                ctx.fill(Path(CGRect(origin: .zero, size: sz)),
-                         with: .linearGradient(Gradient(colors: [Self.c1, Self.c2]), startPoint: .zero, endPoint: CGPoint(x: sz.width, y: sz.height)))
-            }
-            .opacity(v.bg * v.pink)
+            Pink().opacity(v.bg * v.pink)
 
             // the name, clipped at the icon's centre: it slides in behind the icon and never
             // comes out the other side
@@ -224,19 +255,7 @@ struct SplashView: View {
                 .opacity(v.lockup)
 
             // the top-left light, over everything (the card lights its art too)
-            Canvas { ctx, sz in
-                ctx.scaleBy(x: sz.width, y: sz.height)
-                var stops: [Gradient.Stop] = []
-                for i in 0...10 {
-                    let d = Double(i) / 10, g = 1 - d
-                    let a = Self.glow.a * g * g * (3 - 2 * g)
-                    stops.append(.init(color: Color(red: Self.glow.r, green: Self.glow.g, blue: Self.glow.b).opacity(a), location: d))
-                }
-                ctx.fill(Path(CGRect(x: 0, y: 0, width: 1, height: 1)),
-                         with: .radialGradient(Gradient(stops: stops), center: CGPoint(x: 0.22, y: 0), startRadius: 0, endRadius: 0.95))
-            }
-            .opacity(v.bg * v.pink)
-            .allowsHitTesting(false)
+            Glow().opacity(v.bg * v.pink).allowsHitTesting(false)
         }
         .frame(width: W, height: H, alignment: .topLeading)
     }
