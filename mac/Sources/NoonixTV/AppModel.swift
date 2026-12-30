@@ -1345,10 +1345,11 @@ final class AppModel {
         startWatch?.cancel()
         torrentWait = nil
         guard stream["local"] as? Bool != true else { return }
-        let own = stream["url"] == nil, torrent = own && stream["infoHash"] != nil
+        // what's missing comes as null, not nil
+        let own = !(stream["url"] is String), torrent = own && stream["infoHash"] is String
         // a torrent says itself when it's no use waiting, this is only in case it can't. usenet: the nzb and
         // every volume's first part come before the video
-        let secs = torrent ? 200.0 : own && stream["packed"] != nil ? 75.0 : stream["cached"] as? Bool == true ? 15.0 : 25.0
+        let secs = torrent ? 200.0 : own && stream["packed"] is [String: Any] ? 75.0 : stream["cached"] as? Bool == true ? 15.0 : 25.0
         startWatch = Task { [weak self] in
             if torrent {
                 let end = Date().addingTimeInterval(secs)
