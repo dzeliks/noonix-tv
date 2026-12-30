@@ -397,7 +397,7 @@ FocusScope {
     }
     function openSearch() {
         searching = true
-        entry.open({ title: qsTr("Search settings"), placeholder: qsTr("A setting"), text: query, allowEmpty: true, phone: false })
+        entry.open({ title: qsTr("Search settings"), symbol: "search", placeholder: qsTr("A setting"), text: query, allowEmpty: true, phone: false })
         entry.after = function (v) { settings.query = v; settings.searching = false; if (v.trim()) Qt.callLater(settings.firstHit) }
     }
     // the focus on the first thing found
@@ -746,7 +746,7 @@ FocusScope {
             setApp("opensubtitles", !osWas)
             if (!osWas && !(acc.opensubtitles && acc.opensubtitles.set)) enter("OPENSUBTITLES_API_KEY")
         } else if (a === "titlovi") {
-            entry.open({ title: qsTr("Titlovi.com username"), placeholder: qsTr("Username") })
+            entry.open({ title: qsTr("Titlovi.com username"), symbol: "person", placeholder: qsTr("Username") })
             entry.after = function (user) {
                 entry.open({ title: qsTr("Titlovi.com password"), placeholder: qsTr("Password"), secret: true,
                              check: function (v, reply) {
@@ -757,7 +757,7 @@ FocusScope {
                 entry.after = function () { settings.load() }
             }
         } else if (a === "oslogin") {
-            entry.open({ title: qsTr("OpenSubtitles username"), placeholder: qsTr("Username") })
+            entry.open({ title: qsTr("OpenSubtitles username"), symbol: "person", placeholder: qsTr("Username") })
             entry.after = function (user) {
                 entry.open({ title: qsTr("OpenSubtitles password"), placeholder: qsTr("Password"), secret: true,
                              check: function (v, reply) {
@@ -788,7 +788,7 @@ FocusScope {
     })
     function enter(key) {
         var t = credText[key] || Theme.debridKeys[key] || { title: key }
-        entry.open({ title: t.title, hint: t.hint, placeholder: t.placeholder,
+        entry.open({ title: t.title, symbol: "key", hint: t.hint, placeholder: t.placeholder,
                      check: function (v, reply) {
                          Api.call("setup.credential", { key: key, value: v }, function (ok, d) {
                              reply(ok && d.ok, ok ? Theme.coreText(d.message, d.count) : qsTr("Couldn't save it"))

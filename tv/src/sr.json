@@ -133,9 +133,6 @@
     "From %1. It goes only to %2": "Sa %1. Šalje se samo na %2",
     "Adding %1…": "Dodajem %1…",
     "Updated %1": "Ažurirano: %1",
-    "Not now": "Ne sada",
-    "Add the addon %1?": "Dodati dodatak %1?",
-    "Add the extension %1?": "Dodati proširenje %1?",
     "Addon": "Dodatak",
     "Set": "Podešen",
     "Needed": "Potreban",
@@ -145,6 +142,8 @@
     "Allowed": "Dozvoljeno",
     "Asks first": "Prvo pita",
     "Version": "Verzija",
+    "Forget this share?": "Zaboraviti ovaj disk?",
+    "Forget": "Zaboravi",
     "%n addon(s)": [
         "%n dodatak",
         "%n dodatka",

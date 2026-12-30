@@ -3,11 +3,12 @@
 import { h } from "./dom"
 import { tr } from "../i18n"
 import { Action } from "../keys"
+import { icon } from "./icons"
 import { keyboard } from "./keyboard"
 import { Screen } from "./app"
 
 /** secret: a password, shown as dots */
-export function inputScreen(title: string, hint: string, value: string, done: (text: string) => void, close: () => void, secret?: boolean): Screen {
+export function inputScreen(title: string, hint: string, value: string, done: (text: string) => void, close: () => void, secret?: boolean, symbol?: string): Screen {
     let text = value
     const shown = h("span.text")
     const field = h("div.field.wide", null, shown, h("span.caret"))
@@ -19,7 +20,7 @@ export function inputScreen(title: string, hint: string, value: string, done: (t
     }, /^https?:\/\/$/.test(value))
     kb.setActive(true)
     const el = h("div.input", null,
-        h("div.ibox", null, h("div.ititle", { text: title }), h("div.ihint", { text: hint }), field, kb.el))
+        h("div.ibox", null, h("div.psym", null, icon(symbol || (secret ? "key" : /^https?:/.test(value) ? "globe" : "person"), 40)), h("div.ititle", { text: title }), h("div.ihint", { text: hint }), field, kb.el))
 
     function set(t: string): void {
         text = t
@@ -40,7 +41,9 @@ export function inputScreen(title: string, hint: string, value: string, done: (t
         text(s: string): boolean {
             if (s === "\n") { if (!typedHere) return false; close(); done(text.trim()); return true }
             typedHere = true
-            if (s === "\b") set(text.slice(0, -1)); else set(text + s)
+            if (s === "\b") set(text.slice(0, -1))
+            // a whole address pasted: it takes the place of the https:// already there
+            else set(/^https?:\/\/$/.test(text) && /^[a-z]+:\/\//i.test(s) ? s : text + s)
             return true
         },
         action(a: Action): boolean {

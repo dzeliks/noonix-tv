@@ -61,9 +61,9 @@ FocusScope {
     }
     // address, then the login, then it's tried
     function addShare(kind) {
-        entry.open({ title: qsTr("Server address"), hint: hintFor(kind), placeholder: kind === "smb" ? "192.168.1.20/Media" : "192.168.1.20" })
+        entry.open({ title: qsTr("Server address"), symbol: "server", hint: hintFor(kind), placeholder: kind === "smb" ? "192.168.1.20/Media" : "192.168.1.20" })
         entry.after = function (address) {
-            entry.open({ title: qsTr("User name"), hint: qsTr("Leave it empty for a guest login"), placeholder: qsTr("User name"), allowEmpty: true })
+            entry.open({ title: qsTr("User name"), symbol: "person", hint: qsTr("Leave it empty for a guest login"), placeholder: qsTr("User name"), allowEmpty: true })
             entry.after = function (user) {
                 entry.open({ title: qsTr("Password"), placeholder: qsTr("Password"), secret: true, allowEmpty: true,
                              check: function (pw, reply) {

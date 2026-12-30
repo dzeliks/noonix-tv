@@ -22,7 +22,7 @@ import * as speed from "../data/speed"
 import * as profiles from "../data/profiles"
 import * as extensions from "../data/extensions"
 import * as library from "../data/library"
-import { addByLink } from "./addsource"
+import { addByLink, askTorrents } from "./addsource"
 import { libraryRows } from "./library"
 import { whatsNewScreen } from "./whatsnew"
 import * as store from "../data/store"
@@ -77,7 +77,7 @@ function sections(app: App, again: () => void): Section[] {
                         const out = (v.match(/\s*\/[^/]+\/\s*|[^,]+/g) || []).map(function (x) { return x.trim() }).filter(function (x) { return !!x })
                         settings.put(key, out)
                         app.toast(tr("Saved"))
-                    }, app.pop), false)
+                    }, app.pop, false, "filter"), false)
             },
         }
     }
@@ -103,11 +103,7 @@ function sections(app: App, again: () => void): Section[] {
                 hint: tr("Download only, at your own risk. While it's off, torrent sources stay hidden"),
                 ok: function () {
                     if (s.torrents) { settings.put("torrents", false); return }
-                    app.push(askPrompt(tr("Allow torrents?"), torrentLines(), tr("Allow Torrents"), tr("Not Now"), function () {
-                        settings.put("torrents", true)
-                        app.pop()
-                        if (!engine.base()) app.toast(tr("Torrent sources need a streaming server"))
-                    }, app.pop, "warning"), true)
+                    askTorrents(app, function () { if (!engine.base()) app.toast(tr("Torrent sources need a streaming server")) })
                 } },
             { label: tr("Streaming server"), sym: "tv", value: function () { return s.server ? s.server.replace(/^https?:\/\//, "") : engine.onTv() ? tr("This TV") : tr("None") },
                 hint: engine.onTv() ? tr("Torrents play on this TV. Or set a computer on your network: Stremio Service or Noonix TV")
@@ -163,7 +159,7 @@ function sections(app: App, again: () => void): Section[] {
                 app.push(inputScreen(tr("TMDB API key"), tr("themoviedb.org › Settings › API › API Key (the short one)") + "\n" + tr("Empty: the built-in key"), own, function (v) {
                     settings.setSecret("tmdbApiKey", v)
                     app.toast(v ? tr("Key saved") : tr("Built-in key"))
-                }, app.pop), false)
+                }, app.pop, false, "key"), false)
             },
         }]
         // a debrid key an extension of yours asks for
@@ -422,7 +418,7 @@ export function settingsPage(app: App): Page {
     }
 
     function type(): void {
-        app.push(inputScreen(tr("Search settings"), tr("Find a setting by its name or what it does"), query, function (v) { find(v) }, app.pop), false)
+        app.push(inputScreen(tr("Search settings"), tr("Find a setting by its name or what it does"), query, function (v) { find(v) }, app.pop, false, "search"), false)
     }
 
     function find(v: string): void {
@@ -492,18 +488,6 @@ export function settingsPage(app: App): Page {
     }
 }
 
-/** what allowing torrents means (qml SourcesHelp's words) */
-function torrentLines(): string[] {
-    return [
-        tr("A source of yours can answer with torrents: the video comes straight from other people who have it. Noonix TV only downloads, it never shares pieces back, and deletes the file when you stop."),
-        tr("It can be slower to start, and videos few people have may not play. Others in the swarm can see your IP address."),
-    ].concat(engine.onTv() && !settings.all().server ? [
-        tr("On this TV they play through a small engine inside Noonix TV: it only downloads, keeps the video in the TV's memory and saves nothing. The TV's IP address is the one others see."),
-    ] : [], [
-        tr("Downloading videos you have no right to is illegal in many countries. Use it at your own risk, and only for what you're allowed to watch."),
-    ])
-}
-
 /** the streaming server's address, checked before it's kept */
 function serverScreen(app: App): Screen {
     const empty = engine.onTv() ? tr("Its address, e.g. 192.168.1.20 (port 11470 unless you type one). Empty: this TV")
@@ -524,7 +508,7 @@ function serverScreen(app: App): Screen {
                 app.toast(e && e.status === 403 ? tr("The computer didn't allow this TV. Turn its Stream torrents to TVs off and on to ask again")
                     : tr("No streaming server answered at %1", url.replace(/^https?:\/\//, "")))
             })
-        }, app.pop)
+        }, app.pop, false, "tv")
 }
 
 function profileMenu(app: App, p: profiles.Profile): void {
@@ -539,7 +523,7 @@ function profileMenu(app: App, p: profiles.Profile): void {
             app.pop()
             profiles.remove(p.id)
             if (cur.id === p.id) location.reload()
-        }, app.pop), true)
+        }, app.pop, "person"), true)
     } })
     app.menu(profileName(p), entries)
 }

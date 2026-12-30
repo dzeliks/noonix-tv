@@ -7,6 +7,8 @@ final class KeyEntryModel {
     var title = ""
     var hint = ""
     var placeholder = ""
+    /// over the title
+    var symbol: String?
     var secret = false
     var text = ""
     var status = ""
@@ -48,9 +50,10 @@ final class KeyEntryModel {
         }
     }
 
-    func open(title: String, hint: String = "", placeholder: String = "", secret: Bool = false, text: String = "", allowEmpty: Bool = false,
+    func open(title: String, symbol: String? = nil, hint: String = "", placeholder: String = "", secret: Bool = false, text: String = "", allowEmpty: Bool = false,
               check: ((String) async -> (Bool, String))? = nil, after: ((String) -> Void)? = nil) {
         self.title = title; self.hint = hint; self.placeholder = placeholder; self.secret = secret
+        self.symbol = symbol ?? (secret ? "key" : placeholder.hasPrefix("http") ? "globe" : nil)
         self.check = check; self.after = after; self.allowEmpty = allowEmpty
         checks = check != nil
         self.text = text; status = ""; busy = false; ok = false
@@ -149,13 +152,13 @@ extension AppModel {
             "OPENSUBTITLES_API_KEY": (L("OpenSubtitles API key"), L("opensubtitles.com › Consumers › New consumer › API key"), L("API key")),
         ]
         let (title, hint, placeholder) = t[key] ?? (key, "", "")
-        entry.open(title: title, hint: hint, placeholder: placeholder,
+        entry.open(title: title, symbol: "key", hint: hint, placeholder: placeholder,
                    check: { v in await AppModel.credential(key, v) }, after: { _ in then() })
     }
 
     /// the opensubtitles login: the username, then the password on a second card
     func enterOpenSubtitlesLogin(then: @escaping () -> Void) {
-        entry.open(title: L("OpenSubtitles username"), placeholder: L("Username"), after: { [weak self] user in
+        entry.open(title: L("OpenSubtitles username"), symbol: "person", placeholder: L("Username"), after: { [weak self] user in
             self?.entry.open(title: L("OpenSubtitles password"), placeholder: L("Password"), secret: true,
                              check: { v in await AppModel.credential("OPENSUBTITLES_LOGIN", ["username": user, "password": v]) },
                              after: { _ in then() })
@@ -163,7 +166,7 @@ extension AppModel {
     }
 
     func enterTitloviLogin(then: @escaping () -> Void) {
-        entry.open(title: L("Titlovi.com username"), placeholder: L("Username"), after: { [weak self] user in
+        entry.open(title: L("Titlovi.com username"), symbol: "person", placeholder: L("Username"), after: { [weak self] user in
             self?.entry.open(title: L("Titlovi.com password"), placeholder: L("Password"), secret: true,
                              check: { v in await AppModel.credential("TITLOVI_LOGIN", ["username": user, "password": v]) },
                              after: { _ in then() })
@@ -185,31 +188,59 @@ struct KeyEntryView: View {
     /// the phone's keyboard: up each time this changes
     @State private var open = 0
     @State private var cardH: CGFloat = 0
-    /// the room it has: the screen, or what's above a docked keyboard (never cut off under it)
-    private func fit(_ u: CGFloat) -> CGFloat { cardH > 0 ? min(1, (min(app.size.height, app.keyboardTop) - 48 * u) / cardH) : 1 }
-
     var body: some View {
         let u = app.u
         // the content as wide as the keyboard (the same size everywhere)
         let inner = Theme.keyboardW * u
         let ime = model.mode == "ime", osk = model.mode == "osk", tvkb = model.mode == "tv"
-        // a docked phone keyboard: up above it
-        let lift = max(0, app.size.height / 2 + cardH * fit(u) / 2 + 24 * u - app.keyboardTop)
+        // right on top of a docked phone keyboard, the button under the thumb; without one in the middle
+        let top = min(app.size.height, app.keyboardTop), up = top < app.size.height - 1
+        let gap = up ? 14 : 24 * u
+        let k = cardH > 0 ? min(1, (top - gap - (up ? max(gap, Theme.safeTop + 6) : gap)) / cardH) : 1
+        let lift = up ? app.size.height / 2 + cardH * k / 2 + gap - top : 0
         // a phone's keyboard leaves little room: the hint gives up lines before everything shrinks
         let short = Platform.phone && app.keyboardTop.isFinite
+        let said = !model.status.isEmpty && !model.busy
+        let line = said ? model.status : model.hint
+        let empty = model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         VStack(spacing: 22 * u) {
+            if let s = model.symbol, !app.short || app.upright { CardSymbol(name: s, u: u) }
             Text(model.title).font(Theme.display(40 * u, .bold)).foregroundStyle(Theme.fg)
-            if !model.hint.isEmpty {
-                Text(model.hint).font(Theme.text(24 * u)).foregroundStyle(Theme.fg2)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            // where to get it; what came back when it didn't work takes its place, so the card doesn't jump
+            if !line.isEmpty {
+                Text(line).font(Theme.text(24 * u, said ? .medium : .regular))
+                    .foregroundStyle(!said ? Theme.fg2 : model.ok ? Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255) : Color(red: 1, green: 0x9F / 255, blue: 0x0A / 255))
                     .multilineTextAlignment(.center).lineLimit(short ? 2 : nil).fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                    .animation(.easeOut(duration: 0.18), value: line)
             }
             // a finger: the phone's own field in the capsule (select, copy, paste from its menu)
             EntryField(text: model.text, placeholder: model.placeholder, secret: model.secret, active: model.isOpen && !(tvkb && model.tvOnDone), size: 26 * u, u: u,
                        ime: ime ? ImeField(text: model.text, secret: model.secret, open: open, shown: true, size: 26 * u, placeholder: model.placeholder,
-                                             edited: { model.text = $0; model.status = "" }, done: { model.submit() }) : nil)
+                                             edited: { model.text = $0; model.status = "" }, done: { model.submit() }) : nil, tail: osk || tvkb ? 28 * u : (empty ? 150 : 72) * u)
                 .contentShape(.rect)
                 // a finger on the field: the system's keyboard types (never both)
                 .onTapGesture { if Theme.touch, !ime { model.mode = "ime"; open += 1 } }
+                // keys are long, pasting is how they arrive; something in it: this clears it
+                .overlay(alignment: .trailing) {
+                    if !osk, !tvkb, !model.busy {
+                        if model.text.isEmpty {
+                            // the system's paste button: no "allow paste" prompt each time (a mac has cmd+v)
+                            #if !os(macOS)
+                            PasteKey(u: u) { model.text = $0.trimmingCharacters(in: .whitespacesAndNewlines); model.status = "" }
+                                .padding(.trailing, 8 * u)
+                            #endif
+                        } else {
+                            Image(systemName: "xmark").font(.system(size: 19 * u, weight: .bold)).foregroundStyle(Theme.fg)
+                                .frame(width: 48 * u, height: 48 * u)
+                                .background { Circle().fill(.white.opacity(0.18)) }
+                                .contentShape(.circle)
+                                .onTap(.soft) { model.text = ""; model.status = "" }
+                                .padding(.trailing, 8 * u)
+                        }
+                    }
+                }
                 #if os(tvOS)
                 .background {
                     if tvkb {
@@ -222,30 +253,17 @@ struct KeyEntryView: View {
                     }
                 }
                 #endif
-            // a fixed row where a check answers (else the card jumps); none without one
-            if model.checks {
-                Text(model.status).font(Theme.text(24 * u, .medium))
-                    .foregroundStyle(model.ok ? Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255) : model.busy ? Theme.fg2 : Color(red: 1, green: 0x9F / 255, blue: 0x0A / 255))
-                    .frame(height: 30 * u)
-                    // a new line fades in rather than popping (qml Appear)
-                    .contentTransition(.opacity)
-                    .animation(.easeOut(duration: 0.18), value: model.status)
-            }
             if tvkb {
                 GlassButton(text: L("Done"), primary: true, focused: model.tvOnDone, u: u, loading: model.busy)
                 Text(L("OK opens the keyboard, here or on your iPhone. Back closes this."))
                     .font(Theme.text(22 * u)).foregroundStyle(Theme.fg3)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             } else if !osk {
-                // the phone's or a real keyboard: no done of ours on it; keys are long, pasting is how they arrive
-                HStack(spacing: 20 * u) {
-                    // the system's paste button: no "allow paste" prompt each time (a mac has cmd+v)
-                    #if !os(macOS)
-                    PasteKey(u: u) { model.text += $0.trimmingCharacters(in: .whitespacesAndNewlines); model.status = "" }
-                    #endif
-                    GlassButton(text: L("Done"), primary: true, focused: false, u: u, loading: model.busy)
-                        .onTap { model.submit() }
-                }
+                // the phone's or a real keyboard: no done of ours on it
+                GlassButton(text: L("Done"), primary: true, focused: false, u: u, width: inner, loading: model.busy)
+                    .opacity(empty && !model.allowEmpty ? 0.4 : 1)
+                    .animation(.easeOut(duration: 0.18), value: empty)
+                    .onTap { model.submit() }
                 if !ime {
                     Text(L("⌘V pastes, Return is done, Esc closes this."))
                         .font(Theme.text(22 * u)).foregroundStyle(Theme.fg3)
@@ -265,9 +283,10 @@ struct KeyEntryView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardH = $0 }
         // a phone with the glass keyboard (a pad): the whole card in view
         .fixedSize()
-        .scaleEffect(fit(u))
-        .frame(width: (inner + 96 * u) * fit(u), height: cardH > 0 ? cardH * fit(u) : nil)
+        .scaleEffect(k)
+        .frame(width: (inner + 96 * u) * k, height: cardH > 0 ? cardH * k : nil)
         .offset(y: -lift)
+        .animation(.smooth(duration: 0.32), value: top)
         // in the middle of the app, part of it (not a window of its own in the corner)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { if ime { open += 1 } }
@@ -378,9 +397,9 @@ struct PasteKey: View {
         }
         .labelStyle(.titleOnly)
         .buttonBorderShape(.capsule)
-        .controlSize(.extraLarge)
+        .controlSize(.small)
         .tint(Color(white: 0.26))
-        .font(Theme.display(27 * u, .semibold))
+        .font(Theme.text(22 * u, .semibold))
         #endif
     }
 }
@@ -431,6 +450,8 @@ struct EntryField: View {
     let u: CGFloat
     /// the phone's own field in place of the drawn line
     var ime: ImeField?
+    /// room at its end (a button on it)
+    var tail: CGFloat?
 
     var body: some View {
         Group {
@@ -438,7 +459,7 @@ struct EntryField: View {
                 FieldLine(text: text, placeholder: placeholder, secret: secret, active: active, size: size, u: u)
             }
         }
-            .padding(.horizontal, 28 * u)
+            .padding(.leading, 28 * u).padding(.trailing, tail ?? 28 * u)
             .frame(maxWidth: .infinity, minHeight: 64 * u, maxHeight: 64 * u, alignment: .leading)
             .background {
                 Capsule().fill(Color.white.opacity(0.1))

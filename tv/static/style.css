@@ -289,8 +289,6 @@ body.pad .forpad { display: inline; }
     text-align: center; white-space: nowrap;
 }
 .prompt.in .box { -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); }
-.prompt .question { font-size: 64px; font-weight: 700; margin-bottom: 56px; }
-/* a question with a few lines under it (allow torrents?) */
 /* longer words than exit and stay */
 .prompt .button { width: auto; min-width: 300px; padding: 0 40px; box-sizing: border-box; }
 .prompt.card { background: rgba(0, 0, 0, 0.8); }
@@ -299,11 +297,23 @@ body.pad .forpad { display: inline; }
     background: rgba(44, 44, 50, 0.92); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14), 0 40px 90px rgba(0, 0, 0, 0.45);
 }
 .blur .prompt.card .box { background: rgba(70, 70, 78, 0.5); }
-.prompt.card .question { font-size: 42px; line-height: 50px; margin-bottom: 18px; }
+.prompt.card .question { font-size: 42px; font-weight: 700; line-height: 50px; margin-bottom: 44px; }
+.prompt.card .ptext { margin: -26px 0 44px; }
 .prompt .psym { width: 88px; height: 88px; margin: 0 auto 26px; border-radius: 44px; background: rgba(255, 255, 255, 0.12); }
 .prompt .psym svg { display: block; padding: 21px; }
-.prompt .ptext { margin-bottom: 52px; }
-.prompt .pline { font-size: 30px; line-height: 44px; color: rgba(255, 255, 255, 0.72); margin-bottom: 20px; }
+.prompt .pline { color: rgba(255, 255, 255, 0.72); text-wrap: balance; }
+/* what it is and does, a line each */
+.prompt .pfacts { margin: 0 10px 44px; padding: 10px 30px; border-radius: 32px; background: rgba(255, 255, 255, 0.08); text-align: left; }
+.prompt .ptext + .pfacts { margin-top: -14px; }
+.prompt .pfact { position: relative; padding: 13px 0 13px 54px; font-size: 27px; line-height: 36px; overflow-wrap: break-word; word-wrap: break-word; }
+.prompt .pfact .ico { position: absolute; left: 0; top: 15px; height: 32px; color: rgba(255, 255, 255, 0.62); }
+.prompt .pfact .ico svg { display: block; }
+.prompt .pfact .fsub { font-size: 23px; line-height: 31px; color: rgba(255, 255, 255, 0.6); }
+.prompt .many { padding: 40px 56px; }
+.prompt .many .psym { display: none; }
+.prompt .many .pfact { padding: 7px 0 7px 54px; font-size: 25px; line-height: 32px; }
+.prompt .many .pfact .ico { top: 8px; }
+.prompt .pfact.warn, .prompt .pfact.warn .ico { color: #ffc46b; }
 .button {
     display: inline-block; width: 300px; height: 84px; margin: 0 14px;
     border-radius: 42px;
@@ -823,14 +833,17 @@ body.web .toast .undo { cursor: pointer; font-weight: 600; color: #fff; }
 
 /* ---- typing a line (qml TextEntry) */
 .input { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
-/* as wide as the search page's column: the same field and keyboard, in the middle */
+/* a card: the search page's field and keyboard in it */
 .input .ibox {
-    position: absolute; left: 50%; top: 50%; width: 575px; margin-left: -287px;
-    -webkit-transform: translateY(-50%); transform: translateY(-50%); text-align: center;
+    position: absolute; left: 50%; top: 50%; width: 575px; padding: 48px 56px 56px; border-radius: 56px;
+    -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); text-align: center;
+    background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.12);
 }
-.input .ititle { font-size: 44px; font-weight: 700; }
-.input .ihint { margin: 10px 0 28px; font-size: 24px; color: rgba(255, 255, 255, 0.62); }
-.input .field { margin-bottom: 28px; }
+.input .psym { width: 76px; height: 76px; margin: 0 auto 22px; border-radius: 38px; background: rgba(255, 255, 255, 0.12); }
+.input .psym svg { display: block; padding: 18px; }
+.input .ititle { font-size: 40px; font-weight: 700; line-height: 48px; }
+.input .ihint { margin: 10px 0 30px; font-size: 24px; line-height: 33px; color: rgba(255, 255, 255, 0.62); white-space: pre-line; text-wrap: balance; }
+.input .field { margin-bottom: 30px; }
 
 /* lit rows are grey glass (the apps' look): real blur where the tv has it, never in low memory mode */
 .blur .srcrow.lit, .blur .setup .sline.lit {
@@ -969,9 +982,7 @@ i.frostline { box-shadow: inherit; }
 .gbutton { --glass: rgba(255, 255, 255, 0.1); }
 .sources .spanel { --glass: rgba(44, 44, 50, 0.72); --glass-under: rgba(0, 0, 0, 0.45); }
 .menu .mbox { --glass: rgba(40, 40, 46, 0.72); --glass-under: rgba(0, 0, 0, 0.45); }
-.prompt { --glass: rgba(0, 0, 0, 0.5); }
 .prompt.card { --glass: rgba(0, 0, 0, 0.8); }
-.prompt.card .ptext { margin-bottom: 44px; }
 .prompt.card .pline { font-size: 27px; line-height: 39px; margin-bottom: 14px; }
 .prompt.card .pline:last-child { margin-bottom: 0; }
 .prompt.card .buttons { display: -webkit-box; display: -webkit-flex; display: flex; }

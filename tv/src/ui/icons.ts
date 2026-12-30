@@ -48,6 +48,8 @@ const paths: { [name: string]: string } = {
     arrowdown: "M12 4.5 V18.5 M6 12.5 L12 18.5 L18 12.5",
     tv: "M3.5 5.5 H20.5 V17 H3.5 Z M8.5 20.5 H15.5",
     key: "M8 8 A4 4 0 1 0 8 16 A4 4 0 1 0 8 8 M12 12 H21 M17.5 12 V15.5",
+    power: "M12 3.5 V11.5 M7.2 6.3 A8 8 0 1 0 16.8 6.3",
+    filter: "M4 6.5 H20 M7 12 H17 M10 17.5 H14",
     eye: "M2.5 12 C5 7 8.5 5 12 5 C15.5 5 19 7 21.5 12 C19 17 15.5 19 12 19 C8.5 19 5 17 2.5 12 Z M12 9.5 A2.5 2.5 0 1 0 12 14.5 A2.5 2.5 0 1 0 12 9.5",
 }
 const filled: { [name: string]: boolean } = { play: true, next: true, dot: true }

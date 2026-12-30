@@ -16,14 +16,18 @@ final class ProfileSheetModel {
     var busy = false
     /// the options, then the buttons' row
     var index = 0
-    var button = 0
+    let place = CardPlace()
     @ObservationIgnored var imported: () -> Void = {}
 
     init(mode: String, info: [String: Any], profile: Int = -1) {
         self.mode = mode
         self.info = info
         self.profile = profile
+        // adding one: the focus is on the button
+        if mode == "import" { index = options.count }
     }
+
+    var name: String { info["name"] as? String ?? "" }
 
     /// the picture: a file here (export) or the file's own (import, a data url)
     var picture: NSImage? {
@@ -39,37 +43,37 @@ final class ProfileSheetModel {
         Ln(f, list.count).replacingOccurrences(of: "%1", with: list.joined(separator: ", "))
     }
 
-    var lines: [String] {
-        var out: [String] = []
+    var facts: [CardFact] {
+        var out: [CardFact] = []
         let langs = names("languages").map(Lc), subs = names("subtitles").map(Lc)
         var l = langs.isEmpty ? "" : L("Audio: %1", langs.joined(separator: ", "))
         if !subs.isEmpty { l += (l.isEmpty ? "" : "  ·  ") + L("Subtitles: %1", subs.joined(separator: ", ")) }
-        if !l.isEmpty { out.append(l) }
+        if !l.isEmpty { out.append(.init("speaker.wave.2", l)) }
         let ext = names("extensions"), ad = names("addons")
         if mode == "export" {
-            if !ext.isEmpty { out.append(count("%n extension(s): %1", ext)) }
-            if !ad.isEmpty { out.append(count("%n addon(s): %1", ad)) }
-            if ext.isEmpty && ad.isEmpty { out.append(L("No addons or extensions")) }
+            if !ext.isEmpty { out.append(.init("puzzlepiece.extension", count("%n extension(s): %1", ext))) }
+            if !ad.isEmpty { out.append(.init("globe", count("%n addon(s): %1", ad))) }
+            if ext.isEmpty && ad.isEmpty { out.append(.init("puzzlepiece.extension", L("No addons or extensions"))) }
         } else {
-            if !ext.isEmpty { out.append(count("Adds %n extension(s): %1", ext)) }
-            if !ad.isEmpty { out.append(count("Adds %n addon(s): %1", ad)) }
-            if info["torrents"] as? Bool == true { out.append(L("Its sources are torrents: they play only once you allow torrents")) }
+            if !ext.isEmpty { out.append(.init("puzzlepiece.extension", count("Adds %n extension(s): %1", ext))) }
+            if !ad.isEmpty { out.append(.init("globe", count("Adds %n addon(s): %1", ad))) }
+            if info["torrents"] as? Bool == true { out.append(.init("arrow.triangle.2.circlepath", L("Its sources are torrents: they play only once you allow torrents"))) }
         }
         let patterns = (info["patterns"] as? NSNumber)?.intValue ?? 0
-        if patterns > 0 { out.append(Ln(mode == "export" ? "%n release pattern(s)" : "Adds %n release pattern(s) to yours", patterns)) }
+        if patterns > 0 { out.append(.init("checkmark", Ln(mode == "export" ? "%n release pattern(s)" : "Adds %n release pattern(s) to yours", patterns))) }
         if mode == "import" {
-            if !names("keys").isEmpty { out.append(L("Brings keys for %1", names("keys").joined(separator: ", "))) }
-            if !names("keptKeys").isEmpty { out.append(L("Keeps the keys here for %1", names("keptKeys").joined(separator: ", "))) }
+            if !names("keys").isEmpty { out.append(.init("key", L("Brings keys for %1", names("keys").joined(separator: ", ")))) }
+            if !names("keptKeys").isEmpty { out.append(.init("key", L("Keeps the keys here for %1", names("keptKeys").joined(separator: ", ")))) }
             if let w = info["watch"] as? [String: Any] {
-                out.append(Ln("With its watch history: %n title(s)", (w["titles"] as? NSNumber)?.intValue ?? 0))
+                out.append(.init("clock", Ln("With its watch history: %n title(s)", (w["titles"] as? NSNumber)?.intValue ?? 0)))
             } else {
-                out.append(L("Without watch history"))
+                out.append(.init("clock", L("Without watch history")))
             }
         } else if !keys, !names("keyedAddons").isEmpty {
-            out.append(count("Leaves out %n address(es) that may hold a key: %1", names("keyedAddons")))
+            out.append(.init("key", count("Leaves out %n address(es) that may hold a key: %1", names("keyedAddons"))))
         }
         if info["trakt"] as? Bool == true {
-            out.append(mode == "export" ? L("Trakt stays here: sign in again on the other one") : L("Sign in to Trakt again after adding it"))
+            out.append(.init("arrow.triangle.2.circlepath", mode == "export" ? L("Trakt stays here: sign in again on the other one") : L("Sign in to Trakt again after adding it")))
         }
         return out
     }
@@ -98,7 +102,7 @@ final class ProfileSheetModel {
     }
 
     var buttons: [(text: String, act: String, primary: Bool)] {
-        mode == "export" ? [(L("Save to Downloads"), "save", true), (L("Cancel"), "close", false)]
+        mode == "export" ? [(Platform.ios ? L("Save to Files") : L("Save to Downloads"), "save", true), (L("Cancel"), "close", false)]
                          : [(L("Add Profile"), "import", true), (L("Cancel"), "close", false)]
     }
 
@@ -121,10 +125,13 @@ final class ProfileSheetModel {
         busy = true
         Task {
             if a == "save" {
-                let (r, err) = await call("profiles.export", ["id": profile, "watch": watch, "keys": keys, "settings": look])
+                var a: [String: Any] = ["id": profile, "watch": watch, "keys": keys, "settings": look]
+                // the app's own folder in files: the core's downloads folder can't be seen on an iphone
+                if Platform.ios, let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first { a["folder"] = d.path }
+                let (r, err) = await call("profiles.export", a)
                 busy = false
                 guard let r else { app.toast(err ?? L("Couldn't save it")); return }
-                app.toast(L("Saved to Downloads as %1", r["file"] as? String ?? ""))
+                app.toast(L(Platform.ios ? "Saved in Files › Noonix TV as %1" : "Saved to Downloads as %1", r["file"] as? String ?? ""))
                 app.profileSheet = nil
             } else {
                 let (r, err) = await call("profiles.import", ["token": info["token"] as? String ?? "", "settings": look])
@@ -139,14 +146,13 @@ final class ProfileSheetModel {
     }
 
     func key(_ k: Key, app: AppModel) {
-        let opts = options, b = buttons
+        let n = options.count, b = buttons
         switch k {
-        case .up: index = max(0, index - 1)
-        case .down: index = min(opts.count, index + 1)
-        case .left: if index == opts.count { button = max(0, button - 1) }
-        case .right: if index == opts.count { button = min(b.count - 1, button + 1) }
+        case .up: if index < n || !place.move(.up, b.count) { index = max(0, index - 1) }
+        case .down: if index < n { index += 1 } else { _ = place.move(.down, b.count) }
+        case .left, .right: if index == n { _ = place.move(k, b.count) }
         case .ok:
-            if index < opts.count { toggle(opts[index].act) } else if let x = b[safe: button] { act(x.act, app: app) }
+            if index < n { toggle(options[index].act) } else if let x = b[safe: place.at] { act(x.act, app: app) }
         case .back: app.profileSheet = nil
         default: break
         }
@@ -156,61 +162,32 @@ final class ProfileSheetModel {
 struct ProfileSheetView: View {
     @Environment(AppModel.self) private var app
     let model: ProfileSheetModel
-    @State private var shown = false
 
     var body: some View {
         let u = app.u
-        let info = model.info
-        let name = info["name"] as? String ?? ""
-        let opts = model.options
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial).overlay { Color.black.opacity(0.74) }
-                .ignoresSafeArea()
-                .onTapGesture { app.profileSheet = nil }
-            VStack(alignment: .leading, spacing: 30 * u) {
-                Text(model.mode == "export" ? L("Export a profile") : L("Add this profile?"))
-                    .font(Theme.text(26 * u, .medium)).foregroundStyle(Theme.fg3)
-                HStack(spacing: 28 * u) {
-                    Avatar(colour: info["color"] as? String ?? "green",
-                           letter: String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased(),
-                           size: 96 * u, picture: model.picture)
-                    Text(name).font(Theme.display(60 * u, .bold)).foregroundStyle(Theme.fg).lineLimit(1)
-                }
-                VStack(alignment: .leading, spacing: 14 * u) {
-                    ForEach(Array(model.lines.enumerated()), id: \.offset) { _, l in
-                        Text(l).font(Theme.text(29 * u)).foregroundStyle(Theme.fg2)
-                            .lineSpacing(3 * u).lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
+        let info = model.info, opts = model.options
+        CardSheet(title: model.mode == "export" ? L("Export %1", model.name) : L("Add %1?", model.name), outside: { app.profileSheet = nil }) {
+            Avatar(colour: info["color"] as? String ?? "green",
+                   letter: String(model.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased(),
+                   size: 120 * u, picture: model.picture)
+        } content: { w in
+            CardFacts(facts: model.facts, u: u)
+            if !opts.isEmpty {
+                VStack(spacing: 4 * u) {
+                    ForEach(Array(opts.enumerated()), id: \.offset) { i, l in
+                        SettingsRow(line: l, focused: model.index == i, u: u, grow: 1)
+                            .opacity(model.busy ? 0.5 : 1)
+                            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
+                            .onTap(.select) { model.index = i; model.toggle(l.act) }
                     }
                 }
-                if !opts.isEmpty {
-                    VStack(spacing: 4 * u) {
-                        ForEach(Array(opts.enumerated()), id: \.offset) { i, l in
-                            SettingsRow(line: l, focused: model.index == i, u: u, grow: 1)
-                                .opacity(model.busy ? 0.5 : 1)
-                                .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
-                                .onTap(.select) { model.index = i; model.toggle(l.act) }
-                        }
-                    }
-                }
-                if model.mode == "import", !((info["extensions"] as? [Any] ?? []) + (info["addons"] as? [Any] ?? [])).isEmpty {
-                    Text(L("Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch."))
-                        .font(Theme.text(24 * u)).foregroundStyle(Theme.fg3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(spacing: 24 * u) {
-                    ForEach(Array(model.buttons.enumerated()), id: \.offset) { i, b in
-                        GlassButton(text: b.text, primary: b.primary, focused: model.index == opts.count && model.button == i, u: u, flat: true, loading: model.busy && b.primary)
-                            .opacity(model.busy && !b.primary ? 0.5 : 1)
-                            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.index != opts.count { model.index = opts.count }; if model.button != i { model.button = i } } }
-                            .onTap { model.act(b.act, app: app) }
-                    }
-                }
-                .padding(.top, 4 * u)
+                .multilineTextAlignment(.leading)
             }
-            .frame(width: app.fit(1240), alignment: .leading)
-            .scaleEffect(shown ? 1 : 0.96)
+            if model.mode == "import", !((info["extensions"] as? [Any] ?? []) + (info["addons"] as? [Any] ?? [])).isEmpty {
+                CardNote(text: L("Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch."), u: u)
+            }
+            CardButtons(buttons: model.buttons, place: model.place, lit: model.index == opts.count, busy: model.busy ? model.buttons[0].act : nil,
+                        width: w, u: u, pointed: { if model.index != opts.count { model.index = opts.count } }) { model.act($0, app: app) }
         }
-        .onAppear { withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.22)) { shown = true } }
     }
 }

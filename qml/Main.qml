@@ -623,7 +623,7 @@ Window {
         if (page !== "home") { page = "home"; win.focusBar(); return }
         // a phone or tablet leaves like any app (no asking); a tv or a computer asks first
         if (Theme.touch || (Theme.android && !Desktop.tv)) { Input.toBackground(); return }
-        exitPrompt.open()
+        exitPrompt.ask()
     }
 
     property int detailDepth: 0
@@ -1954,7 +1954,7 @@ Window {
         id: exitPrompt
         anchors.fill: parent
         z: 9
-        onStay: { close(); win.focusBar() }
+        onStay: win.focusBar()
         onLeave: Qt.quit()
     }
     // holding back (keyboard, pad) leaves from anywhere

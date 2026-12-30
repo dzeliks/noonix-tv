@@ -3,9 +3,8 @@ import QtQuick
 // a profile as a .noonix file: export shows what goes in (watch history, keys and the app's look and
 // settings are choices) and saves it to the downloads folder; import shows what the file adds before
 // the new profile is made
-FocusScope {
+CardSheet {
     id: sheet
-    readonly property real u: Theme.u
     property string mode: "export"       // export | import
     property var info: null              // profiles.exportSummary / profiles.importPreview
     property int profile: -1
@@ -14,12 +13,17 @@ FocusScope {
     property bool look: true
     property bool busy: false
     property int index: 0                // the options, then the buttons' row
-    property int button: 0
     signal closed()
     signal imported(var result)
-    visible: opacity > 0
-    opacity: 0
-    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    readonly property string called: info ? info.name || "" : ""
+    title: mode === "export" ? qsTr("Export %1").arg(called) : qsTr("Add %1?").arg(called)
+    onOutside: close()
+    head: Avatar {
+        size: 120 * sheet.u
+        colour: sheet.info ? sheet.info.color || "green" : "green"
+        image: sheet.info ? sheet.info.image || "" : ""
+        letter: sheet.called.trim().charAt(0).toUpperCase()
+    }
 
     function exportProfile(id) {
         profile = id; mode = "export"; watch = true; keys = false; look = true
@@ -37,38 +41,39 @@ FocusScope {
             sheet.show()
         })
     }
-    function show() { busy = false; index = 0; button = 0; opacity = 1; forceActiveFocus() }
+    function show() { busy = false; index = mode === "import" ? options.length : 0; row.at = 0; opacity = 1; forceActiveFocus() }
     function close() { opacity = 0; closed() }
 
     function list(names) { return (names || []).map(function (n) { return qsTranslate("core", n) }).join(", ") }
-    readonly property var lines: {
+    readonly property var facts: {
         var d = info, out = []
         if (!d) return out
+        function add(s, t, warn) { out.push({ s: s, t: t, warn: !!warn }) }
         var langs = (d.languages || []).length ? qsTr("Audio: %1").arg(list(d.languages)) : ""
         if ((d.subtitles || []).length) langs += (langs ? "  ·  " : "") + qsTr("Subtitles: %1").arg(list(d.subtitles))
-        if (langs) out.push(langs)
+        if (langs) add("audio", langs)
         var ext = (d.extensions || []).length, ad = (d.addons || []).length
         if (mode === "export") {
-            if (ext) out.push(Theme.counted(qsTr("%n extension(s): %1", "", ext), ext).arg(d.extensions.join(", ")))
-            if (ad) out.push(Theme.counted(qsTr("%n addon(s): %1", "", ad), ad).arg(d.addons.join(", ")))
-            if (!ext && !ad) out.push(qsTr("No addons or extensions"))
+            if (ext) add("puzzle", Theme.counted(qsTr("%n extension(s): %1", "", ext), ext).arg(d.extensions.join(", ")))
+            if (ad) add("globe", Theme.counted(qsTr("%n addon(s): %1", "", ad), ad).arg(d.addons.join(", ")))
+            if (!ext && !ad) add("puzzle", qsTr("No addons or extensions"))
         } else {
-            if (ext) out.push(Theme.counted(qsTr("Adds %n extension(s): %1", "", ext), ext).arg(d.extensions.join(", ")))
-            if (ad) out.push(Theme.counted(qsTr("Adds %n addon(s): %1", "", ad), ad).arg(d.addons.join(", ")))
-            if (d.torrents) out.push(qsTr("Its sources are torrents: they play only once you allow torrents"))
+            if (ext) add("puzzle", Theme.counted(qsTr("Adds %n extension(s): %1", "", ext), ext).arg(d.extensions.join(", ")))
+            if (ad) add("globe", Theme.counted(qsTr("Adds %n addon(s): %1", "", ad), ad).arg(d.addons.join(", ")))
+            if (d.torrents) add("sync", qsTr("Its sources are torrents: they play only once you allow torrents"))
         }
-        if (d.patterns) out.push(Theme.counted(mode === "export" ? qsTr("%n release pattern(s)", "", d.patterns) : qsTr("Adds %n release pattern(s) to yours", "", d.patterns), d.patterns))
+        if (d.patterns) add("check", Theme.counted(mode === "export" ? qsTr("%n release pattern(s)", "", d.patterns) : qsTr("Adds %n release pattern(s) to yours", "", d.patterns), d.patterns))
         if (mode === "import") {
-            if ((d.keys || []).length) out.push(qsTr("Brings keys for %1").arg(d.keys.join(", ")))
-            if ((d.keptKeys || []).length) out.push(qsTr("Keeps the keys here for %1").arg(d.keptKeys.join(", ")))
+            if ((d.keys || []).length) add("key", qsTr("Brings keys for %1").arg(d.keys.join(", ")))
+            if ((d.keptKeys || []).length) add("key", qsTr("Keeps the keys here for %1").arg(d.keptKeys.join(", ")))
             var w = d.watch
-            out.push(w ? Theme.counted(qsTr("With its watch history: %n title(s)", "", w.titles), w.titles)
+            add("clock", w ? Theme.counted(qsTr("With its watch history: %n title(s)", "", w.titles), w.titles)
                        : qsTr("Without watch history"))
         } else if (!keys && (d.keyedAddons || []).length) {
             var k = d.keyedAddons.length
-            out.push(Theme.counted(qsTr("Leaves out %n address(es) that may hold a key: %1", "", k), k).arg(d.keyedAddons.join(", ")))
+            add("key", Theme.counted(qsTr("Leaves out %n address(es) that may hold a key: %1", "", k), k).arg(d.keyedAddons.join(", ")))
         }
-        if (d.trakt) out.push(mode === "export" ? qsTr("Trakt stays here: sign in again on the other one") : qsTr("Sign in to Trakt again after adding it"))
+        if (d.trakt) add("sync", mode === "export" ? qsTr("Trakt stays here: sign in again on the other one") : qsTr("Sign in to Trakt again after adding it"))
         return out
     }
     // the choices: toggles above the buttons
@@ -115,109 +120,53 @@ FocusScope {
         }
     }
 
-    Glass { anchors.fill: parent; kind: "panel"; radius: 0; refraction: 0; dim: Theme.veil }
-    Shield { onOutside: sheet.close() }
-
+    CardFacts { facts: sheet.facts }
     Column {
-        anchors.centerIn: parent
-        width: Theme.fit(1240)
-        spacing: 30 * sheet.u
-        scale: sheet.opacity > 0.5 ? 1 : 0.96
-        Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        Text {
-            text: sheet.mode === "export" ? qsTr("Export a profile") : qsTr("Add this profile?")
-            color: Theme.fg3
-            font { family: Theme.text; pixelSize: Theme.fs(26 * sheet.u); weight: Font.Medium }
-        }
-        Row {
-            spacing: 28 * sheet.u
-            Avatar {
-                id: face
-                anchors.verticalCenter: parent.verticalCenter
-                size: 96 * sheet.u
-                colour: sheet.info ? sheet.info.color || "green" : "green"
-                image: sheet.info ? sheet.info.image || "" : ""
-                letter: sheet.info ? (sheet.info.name || "").trim().charAt(0).toUpperCase() : ""
-            }
-            Text {
-                width: Theme.fit(1240) - face.width - 28 * sheet.u
-                anchors.verticalCenter: parent.verticalCenter
-                text: sheet.info ? sheet.info.name || "" : ""
-                elide: Text.ElideRight
-                color: Theme.fg
-                font { family: Theme.display; pixelSize: Theme.fs(60 * sheet.u); weight: Font.Bold }
+        width: parent.width
+        visible: sheet.options.length > 0
+        spacing: 4 * sheet.u
+        Repeater {
+            model: sheet.options
+            Toggle {
+                width: parent.width
+                label: modelData.label
+                detail: modelData.detail
+                checked: modelData.checked
+                grow: 1
+                focused: sheet.activeFocus && sheet.index === index
+                opacity: sheet.busy ? 0.5 : 1
+                TapHandler { onTapped: { sheet.index = index; sheet.toggle(modelData.id) } }
             }
         }
-        Column {
-            width: parent.width
-            spacing: 14 * sheet.u
-            Repeater {
-                model: sheet.lines
-                Text {
-                    width: parent.width
-                    text: modelData
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 3
-                    elide: Text.ElideRight
-                    color: Theme.fg2
-                    lineHeight: 1.12
-                    font { family: Theme.text; pixelSize: Theme.fs(29 * sheet.u) }
-                }
-            }
-        }
-        Column {
-            width: parent.width
-            visible: sheet.options.length > 0
-            spacing: 4 * sheet.u
-            Repeater {
-                model: sheet.options
-                Toggle {
-                    width: parent.width
-                    label: modelData.label
-                    detail: modelData.detail
-                    checked: modelData.checked
-                    grow: 1
-                    focused: sheet.activeFocus && sheet.index === index
-                    opacity: sheet.busy ? 0.5 : 1
-                    TapHandler { onTapped: { sheet.index = index; sheet.toggle(modelData.id) } }
-                }
-            }
-        }
-        Text {
-            width: parent.width
-            visible: sheet.mode === "import" && !!sheet.info && ((sheet.info.extensions || []).length + (sheet.info.addons || []).length) > 0
-            text: qsTr("Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch.")
-            wrapMode: Text.Wrap
-            color: Theme.fg3
-            font { family: Theme.text; pixelSize: Theme.fs(24 * sheet.u) }
-        }
-        Item { width: 1; height: 4 * sheet.u }
-        Row {
-            spacing: 24 * sheet.u
-            Repeater {
-                model: sheet.buttons
-                GlassButton {
-                    primary: !!modelData.primary
-                    text: modelData.text
-                    focused: sheet.activeFocus && sheet.index === sheet.options.length && sheet.button === index
-                    pointerFocus: false
-                    loading: sheet.busy && !!modelData.primary
-                    onClicked: sheet.act(modelData.act)
-                }
-            }
-        }
+    }
+    Text {
+        width: parent.width
+        visible: sheet.mode === "import" && !!sheet.info && ((sheet.info.extensions || []).length + (sheet.info.addons || []).length) > 0
+        text: qsTr("Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch.")
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        color: Theme.fg3
+        font { family: Theme.text; pixelSize: Theme.fs(22 * sheet.u) }
+    }
+    CardButtons {
+        id: row
+        buttons: sheet.buttons
+        lit: sheet.activeFocus && sheet.index === sheet.options.length
+        busy: sheet.busy ? sheet.buttons[0].act : ""
+        onPointed: sheet.index = sheet.options.length
+        onPicked: function (a) { sheet.act(a) }
     }
 
     function ok() {
         if (index < options.length) toggle(options[index].id)
-        else act(buttons[button].act)
+        else row.press()
     }
     Keys.onReturnPressed: ok()
     Keys.onEnterPressed: ok()
-    Keys.onUpPressed: index = Math.max(0, index - 1)
-    Keys.onDownPressed: index = Math.min(options.length, index + 1)
-    Keys.onLeftPressed: if (index === options.length) button = Math.max(0, button - 1)
-    Keys.onRightPressed: if (index === options.length) button = Math.min(buttons.length - 1, button + 1)
+    Keys.onUpPressed: if (index < options.length || !row.move("up")) index = Math.max(0, index - 1)
+    Keys.onDownPressed: if (index < options.length) index++; else row.move("down")
+    Keys.onLeftPressed: if (index === options.length) row.move("left")
+    Keys.onRightPressed: if (index === options.length) row.move("right")
     Keys.onEscapePressed: close()
     Keys.onBackPressed: close()
     Keys.onPressed: function (e) { e.accepted = true }

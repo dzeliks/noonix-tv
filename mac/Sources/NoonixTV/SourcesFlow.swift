@@ -355,9 +355,9 @@ final class ExtensionSheetModel {
     var busy = false
     /// the button it's busy with
     private(set) var doing = ""
+    /// remove asks once more, on the same card
     var confirmRemove = false
-    var button = 0
-    @ObservationIgnored private var removeTask: Task<Void, Never>?
+    let place = CardPlace()
     @ObservationIgnored var installed: ([String: Any]) -> Void = { _ in }
     @ObservationIgnored var changed: () -> Void = {}
     @ObservationIgnored var wantKey: (String) -> Void = { _ in }
@@ -365,61 +365,69 @@ final class ExtensionSheetModel {
     init(info: [String: Any], mode: String) {
         self.info = info
         self.mode = mode
-        button = mode == "preview" ? 0 : 1
+        place.start(buttons)
     }
 
     var isAddon: Bool { mode == "addon" || (mode == "preview" && info["kind"] as? String == "addon") }
 
-    var lines: [String] {
+    var name: String { UILang.addonName(info["name"] as? String ?? "") }
+    var title: String {
+        confirmRemove ? L("Remove %1?", name) : mode != "preview" ? name : info["installed"] as? Bool == true ? L("Update %1?", name) : L("Add %1?", name)
+    }
+    var detail: String { confirmRemove ? "" : info["description"] as? String ?? "" }
+
+    var facts: [CardFact] {
         let d = info
-        var out: [String] = []
-        if let desc = d["description"] as? String, !desc.isEmpty { out.append(desc) }
+        var out: [CardFact] = []
+        if confirmRemove { return out }
         if isAddon {
             let host = mode == "addon" ? d["address"] as? String : (d["hosts"] as? [String])?.first
-            out.append(L("A Stremio addon at %1", host ?? "?"))
+            out.append(.init("globe", L("A Stremio addon at %1", host ?? "?")))
             let names = ["stream": L("videos"), "catalog": L("catalogs"), "meta": L("details"), "subtitles": L("subtitles")]
             let res = (d["resources"] as? [String] ?? []).map { names[$0] ?? $0 }
-            if !res.isEmpty { out.append(L("Offers %1", res.joined(separator: ", "))) }
-            if d["unencrypted"] as? Bool == true { out.append(L("Not encrypted (http): what it's asked, and its address, can be read on the way")) }
-            if mode == "addon", d["lastError"] as? String != nil { out.append(L("Didn't answer last time")) }
-            if mode == "addon", d["formatting"] as? String == "unsupported" { out.append(L("Its source names are hard to read: badges and the auto pick may be off")) }
+            if !res.isEmpty { out.append(.init("play.circle", L("Offers %1", res.joined(separator: ", ")))) }
+            if d["unencrypted"] as? Bool == true { out.append(.init("exclamationmark.triangle", L("Not encrypted (http): what it's asked, and its address, can be read on the way"), warn: true)) }
+            if mode == "addon", d["lastError"] as? String != nil { out.append(.init("exclamationmark.triangle", L("Didn't answer last time"), warn: true)) }
+            if mode == "addon", d["formatting"] as? String == "unsupported" { out.append(.init("info.circle", L("Its source names are hard to read: badges and the auto pick may be off"))) }
             return out
         }
         let n = ((mode == "preview" ? d["addons"] : d["listed"]) as? NSNumber)?.intValue ?? 0
         let hosts = (d["hosts"] as? [String] ?? []).joined(separator: ", ")
-        if n > 0 { out.append(Ln("Adds %n source(s) from %1", n).replacingOccurrences(of: "%1", with: hosts.isEmpty ? d["source"] as? String ?? "" : hosts)) }
+        if n > 0 { out.append(.init("globe", Ln("Adds %n source(s) from %1", n).replacingOccurrences(of: "%1", with: hosts.isEmpty ? d["source"] as? String ?? "" : hosts))) }
         for k in d["keys"] as? [[String: Any]] ?? [] {
             let name = k["name"] as? String ?? "", to = (k["hosts"] as? [String] ?? []).joined(separator: ", ")
             let set = k["set"] as? Bool == true
             if !set && k["bundled"] as? Bool == true && mode == "preview" {
-                out.append(L("Brings a %1 key, sent only to %2", name, to))
+                out.append(.init("key", L("Brings a %1 key, sent only to %2", name, to)))
             } else {
-                out.append(L("Sends your %1 key to %2", name, to) + (set || mode != "preview" ? "" : "  ·  " + L("you'll add the key next")))
+                out.append(.init("key", L("Sends your %1 key to %2", name, to) + (set || mode != "preview" ? "" : "  ·  " + L("you'll add the key next"))))
             }
         }
-        if d["unencrypted"] as? Bool == true { out.append(L("Not encrypted (http): what it's asked, and its address, can be read on the way")) }
-        if d["torrents"] as? Bool == true { out.append(L("Its sources are torrents: they play only once you allow torrents")) }
+        if d["unencrypted"] as? Bool == true { out.append(.init("exclamationmark.triangle", L("Not encrypted (http): what it's asked, and its address, can be read on the way"), warn: true)) }
+        if d["torrents"] as? Bool == true { out.append(.init("arrow.triangle.2.circlepath", L("Its sources are torrents: they play only once you allow torrents"))) }
         let p = d["patterns"] as? [String: Any] ?? [:]
-        if let pr = p["preferred"] as? [String], !pr.isEmpty { out.append(L("Prefers releases with %1", pr.joined(separator: ", "))) }
-        if let ex = p["excluded"] as? [String], !ex.isEmpty { out.append(L("Hides releases with %1", ex.joined(separator: ", "))) }
+        if let pr = p["preferred"] as? [String], !pr.isEmpty { out.append(.init("checkmark", L("Prefers releases with %1", pr.joined(separator: ", ")))) }
+        if let ex = p["excluded"] as? [String], !ex.isEmpty { out.append(.init("xmark", L("Hides releases with %1", ex.joined(separator: ", ")))) }
         let v = d["version"] as? String ?? "", a = d["author"] as? String ?? ""
         let by = (v.isEmpty ? "" : L("Version %1", v)) + (a.isEmpty ? "" : (v.isEmpty ? "" : "  ·  ") + L("by %1", a))
-        if !by.isEmpty { out.append(by) }
-        if mode == "preview", d["installed"] as? Bool == true { out.append(L("Replaces the version you have (%1)", d["installedVersion"] as? String ?? "?")) }
-        if mode == "extension", let m = (d["missingKeys"] as? [[String: Any]])?.first { out.append(L("Not working yet: it needs your %1 key", m["name"] as? String ?? "")) }
-        if mode == "extension", let s = d["source"] as? String, !s.isEmpty { out.append(s == "file" ? L("Added from a file") : L("From %1", s)) }
+        if !by.isEmpty { out.append(.init("info.circle", by)) }
+        if mode == "preview", d["installed"] as? Bool == true { out.append(.init("doc.on.doc", L("Replaces the version you have (%1)", d["installedVersion"] as? String ?? "?"))) }
+        if mode == "extension", let m = (d["missingKeys"] as? [[String: Any]])?.first { out.append(.init("key", L("Not working yet: it needs your %1 key", m["name"] as? String ?? ""), warn: true)) }
+        if mode == "extension", let s = d["source"] as? String, !s.isEmpty { out.append(.init("doc", s == "file" ? L("Added from a file") : L("From %1", s))) }
         return out
     }
 
     var buttons: [(text: String, act: String, primary: Bool)] {
+        if confirmRemove { return [(L("Remove"), "remove", false), (L("Cancel"), "keep", true)] }
         if mode == "preview" {
             return [(info["installed"] as? Bool == true ? L("Update") : L("Add"), "install", true), (L("Cancel"), "close", false)]
         }
-        var out: [(text: String, act: String, primary: Bool)] = [(L("Back"), "close", false)]
-        if mode == "extension", !(info["missingKeys"] as? [[String: Any]] ?? []).isEmpty { out.append((L("Add Key"), "key", true)) }
-        out.append((info["enabled"] as? Bool == true ? L("Turn Off") : L("Turn On"), "toggle", out.count == 1))
+        let on = info["enabled"] as? Bool == true, needs = mode == "extension" && !(info["missingKeys"] as? [[String: Any]] ?? []).isEmpty
+        var out: [(text: String, act: String, primary: Bool)] = needs ? [(L("Add Key"), "key", true)] : []
+        out.append((on ? L("Turn Off") : L("Turn On"), "toggle", !on && !needs))
         if mode == "extension", info["updatable"] as? Bool == true { out.append((L("Update"), "update", false)) }
-        out.append((confirmRemove ? L("Press Again to Remove") : L("Remove"), "remove", false))
+        out.append((L("Remove"), "remove", false))
+        out.append((L("Done"), "close", on && !needs))
         return out
     }
 
@@ -442,6 +450,9 @@ final class ExtensionSheetModel {
         switch a {
         case "close":
             close()
+        case "keep":
+            confirmRemove = false
+            place.start(buttons)
         case "key":
             close()
             if let k = (d["missingKeys"] as? [[String: Any]])?.first?["key"] as? String { wantKey(k) }
@@ -471,16 +482,12 @@ final class ExtensionSheetModel {
                 guard let r = r as? [String: Any] else { app.toast(err ?? L("Couldn't reach it")); return }
                 info = r
                 mode = "preview"
-                button = 0
+                place.start(buttons)
             }
         case "remove":
             if !confirmRemove {
                 confirmRemove = true
-                removeTask?.cancel()
-                removeTask = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(4))
-                    if !Task.isCancelled { self?.confirmRemove = false }
-                }
+                place.at = 1
                 return
             }
             busy = true
@@ -495,14 +502,16 @@ final class ExtensionSheetModel {
         }
     }
 
+    func back(app: AppModel) {
+        if confirmRemove { act("keep", app: app) } else { app.extSheet = nil }
+    }
+
     func key(_ k: Key, app: AppModel) {
         let b = buttons
         switch k {
-        case .left: button = max(0, button - 1)
-        case .right: button = min(b.count - 1, button + 1)
-        case .ok: if let x = b[safe: button] { act(x.act, app: app) }
-        case .back: app.extSheet = nil
-        default: break
+        case .ok: if let x = b[safe: place.at] { act(x.act, app: app) }
+        case .back: back(app: app)
+        default: _ = place.move(k, b.count)
         }
     }
 }
@@ -510,49 +519,17 @@ final class ExtensionSheetModel {
 struct ExtensionSheetView: View {
     @Environment(AppModel.self) private var app
     let model: ExtensionSheetModel
-    @State private var shown = false
 
     var body: some View {
         let u = app.u
-        let lines = model.lines
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial).overlay { Color.black.opacity(0.6) }
-                .ignoresSafeArea()
-                .onTapGesture { app.extSheet = nil }
-            VStack(alignment: .leading, spacing: 30 * u) {
-                if model.mode == "preview" {
-                    Text(model.isAddon ? L("Add this addon?") : L("Add this extension?")).font(Theme.text(26 * u, .medium)).foregroundStyle(Theme.fg3)
-                }
-                Text(UILang.addonName(model.info["name"] as? String ?? "")).font(Theme.display(60 * u, .bold)).foregroundStyle(Theme.fg).lineLimit(1)
-                VStack(alignment: .leading, spacing: 14 * u) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
-                        Text(l).font(Theme.text(29 * u))
-                            .foregroundStyle(i == 0 && !(model.info["description"] as? String ?? "").isEmpty ? Theme.fg : Theme.fg2)
-                            .lineSpacing(3 * u).lineLimit(4)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                if model.mode == "preview" {
-                    Text(L("Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch."))
-                        .font(Theme.text(24 * u)).foregroundStyle(Theme.fg3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                // wraps on a phone held upright
-                FlowLayout(spacing: 24 * u) {
-                    ForEach(Array(model.buttons.enumerated()), id: \.offset) { i, b in
-                        GlassButton(text: b.text, icon: b.act == "close" && model.mode != "preview" ? "arrow.left" : nil, primary: b.primary,
-                                    focused: model.button == i, u: u, flat: true, loading: model.busy && model.doing == b.act)
-                            .opacity(model.busy && model.doing != b.act ? 0.5 : 1)
-                            .contentShape(.capsule)
-                            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.button != i { model.button = i } } }
-                            .onTap { model.act(b.act, app: app) }
-                    }
-                }
-                .padding(.top, 4 * u)
+        CardSheet(symbol: model.confirmRemove ? "trash" : model.isAddon ? "globe" : "puzzlepiece.extension", title: model.title, detail: model.detail,
+                  outside: { app.extSheet = nil }) { w in
+            CardFacts(facts: model.facts, u: u)
+            if model.mode == "preview" {
+                CardNote(text: L("Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch."), u: u)
             }
-            .frame(width: app.fit(1240), alignment: .leading)
-            .scaleEffect(shown ? 1 : 0.96)
+            CardButtons(buttons: model.buttons, place: model.place, busy: model.busy ? model.doing : nil, width: w, u: u) { model.act($0, app: app) }
         }
-        .onAppear { withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.22)) { shown = true } }
+        .animation(.smooth(duration: 0.25), value: model.confirmRemove)
     }
 }

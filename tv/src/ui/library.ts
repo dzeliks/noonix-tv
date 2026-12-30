@@ -4,6 +4,7 @@ import { tr, trn } from "../i18n"
 import { Action } from "../keys"
 import { App, Screen } from "./app"
 import { inputScreen } from "./input"
+import { askPrompt } from "./exitprompt"
 import { listScreen, Row } from "./list"
 import * as library from "../data/library"
 import * as shares from "../data/shares"
@@ -114,10 +115,11 @@ function pickerScreen(app: App, start: string): Screen {
         if (view && !view.parent) rows.push({ label: tr("Forget this share"), value: function () { return "" },
             hint: tr("Its folders leave the library too"), ok: function () {
                 const p = path
-                app.menu(tr("Forget this share"), [
-                    { label: tr("Forget this share"), run: function () { library.forgetShare(p); go("") } },
-                    { label: tr("Cancel"), run: none },
-                ])
+                app.push(askPrompt(tr("Forget this share?"), [tr("Its folders leave the library too")], tr("Forget"), tr("Cancel"), function () {
+                    app.pop()
+                    library.forgetShare(p)
+                    go("")
+                }, app.pop, "folder"), true)
             } })
         return rows
     })
@@ -182,7 +184,7 @@ function addShare(app: App, then: (root: string) => void): void {
                     })
                 }, app.pop, true), false)
             }, app.pop), false)
-        }, app.pop), false)
+        }, app.pop, false, "globe"), false)
     }
     app.menu(tr("What kind of server is it?"), [
         { label: "SMB  ·  " + tr("Windows and macOS sharing, most NAS boxes"), run: function () { ask("smb") } },

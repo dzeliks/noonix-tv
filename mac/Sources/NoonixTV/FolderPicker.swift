@@ -60,8 +60,8 @@ final class FolderPickerModel {
 
     /// address, then the login, then it's tried
     private func addShare(_ kind: String, app: AppModel) {
-        app.entry.open(title: L("Server address"), hint: hint(kind), placeholder: kind == "smb" ? "192.168.1.20/Media" : "192.168.1.20", after: { [weak self, weak app] address in
-            app?.entry.open(title: L("User name"), hint: L("Leave it empty for a guest login"), placeholder: L("User name"), allowEmpty: true, after: { user in
+        app.entry.open(title: L("Server address"), symbol: "server.rack", hint: hint(kind), placeholder: kind == "smb" ? "192.168.1.20/Media" : "192.168.1.20", after: { [weak self, weak app] address in
+            app?.entry.open(title: L("User name"), symbol: "person", hint: L("Leave it empty for a guest login"), placeholder: L("User name"), allowEmpty: true, after: { user in
                 self?.added = ""
                 app?.entry.open(title: L("Password"), placeholder: L("Password"), secret: true, allowEmpty: true, check: { pw in
                     guard let d = try? await Core.shared.raw("shares.add", ["kind": kind, "address": address, "user": user, "password": pw]),

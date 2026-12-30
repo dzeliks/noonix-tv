@@ -10,29 +10,16 @@ import SwiftUI
 struct ExitPromptView: View {
     @Environment(AppModel.self) private var app
     let choice: Int
-    @State private var shown = false
+    @State private var place = CardPlace()
 
     var body: some View {
-        let u = app.u
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial).overlay { Color.black.opacity(0.74) }
-                .ignoresSafeArea()
-                .onTapGesture { app.exitChoice = nil }
-            VStack(spacing: 56 * u) {
-                Text(L("Exit Noonix TV?"))
-                    .font(Theme.display(64 * u, .bold))
-                    .foregroundStyle(Theme.fg)
-                HStack(spacing: 28 * u) {
-                    ForEach(Array([L("Exit"), L("Stay")].enumerated()), id: \.offset) { i, t in
-                        GlassButton(text: t, focused: choice == i, u: u, flat: true, width: 300 * u)
-                            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if app.exitChoice != i { app.exitChoice = i } } }
-                            .onTap { i == 0 ? Platform.quit() : (app.exitChoice = nil) }
-                    }
-                }
-            }
-            .scaleEffect(shown ? 1 : 0.96)
+        CardSheet(symbol: "power", title: L("Exit Noonix TV?"), outside: { app.exitChoice = nil }) { w in
+            CardButtons(buttons: [(L("Exit"), "exit", false), (L("Stay"), "stay", true)], place: place, width: w, u: app.u,
+                        pointed: { if app.exitChoice != place.at { app.exitChoice = place.at } },
+                        picked: { $0 == "exit" ? Platform.quit() : (app.exitChoice = nil) })
         }
-        .onAppear { withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.22)) { shown = true } }
+        .onAppear { place.at = choice }
+        .onChange(of: choice) { place.at = choice }
     }
 }
 
@@ -132,7 +119,7 @@ struct ConfirmView: View {
         let W = app.fit(820), pad = (app.short && !app.upright ? 40 : 56) * u, inner = W - 2 * pad
         let one = model.ok.isEmpty, gap = 20 * u
         // side by side, or one over the other where they don't fit (the one that's suggested on top)
-        let long = Self.width(model.ok, model.cancel, 27 * u) + 56 * u
+        let long = CardButtons.widest([model.ok, model.cancel], 27 * u) + 56 * u
         let stacked = !one && long > (inner - gap) / 2
         let _ = model.stacked = stacked
         ZStack {
@@ -182,16 +169,6 @@ struct ConfirmView: View {
         GlassButton(text: i == 0 ? model.ok : model.cancel, primary: (i == 0) == model.suggestYes, focused: model.choice == i, u: u, flat: true, width: w)
             .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.choice != i { model.choice = i } } }
             .onTap { i == 0 ? app.confirmYes() : (app.confirm = nil) }
-    }
-
-    /// the longer label as the button draws it
-    private static func width(_ a: String, _ b: String, _ size: CGFloat) -> CGFloat {
-        #if os(macOS)
-        let font = NSFont.systemFont(ofSize: Theme.fs(size), weight: .semibold)
-        #else
-        let font = UIFont.systemFont(ofSize: Theme.fs(size), weight: .semibold)
-        #endif
-        return [a, b].map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
     }
 }
 

@@ -958,13 +958,20 @@ final class AppModel {
     private func firstPicture(most: Double = 1.4) async {
         guard let r = rails[page] else { return }
         let end = CACurrentMediaTime() + most
+        #if os(iOS)
+        let px = upright ? UprightHero.px : 1920
+        func fit(_ s: String) -> String { upright ? UprightHero.fit(s) : s }
+        #else
+        let px = 1920
+        func fit(_ s: String) -> String { s }
+        #endif
         while CACurrentMediaTime() < end {
             if r.known, let it = upright && turns ? r.leads.first : r.hero ?? r.leads.first {
                 prefetch(it)
                 if let d = AppModel.key(it).flatMap({ heroCache[$0] }) {
-                    guard let s = d.item.backdrop ?? it.backdrop, let u = URL(string: upright ? UprightHero.fit(s) : s) else { return }
-                    let load = Task { _ = await ImageStore.shared.load(u, px: upright ? UprightHero.px : 1920) }
-                    while ImageStore.shared.cached(u, px: upright ? UprightHero.px : 1920) == nil, CACurrentMediaTime() < end { try? await Task.sleep(for: .milliseconds(20)) }
+                    guard let s = d.item.backdrop ?? it.backdrop, let u = URL(string: fit(s)) else { return }
+                    let load = Task { _ = await ImageStore.shared.load(u, px: px) }
+                    while ImageStore.shared.cached(u, px: px) == nil, CACurrentMediaTime() < end { try? await Task.sleep(for: .milliseconds(20)) }
                     _ = load
                     return
                 }

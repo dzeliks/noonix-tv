@@ -8,6 +8,7 @@ FocusScope {
     property string title: ""
     property string hint: ""           // where to get it, in plain words
     property string placeholder: ""
+    property string symbol: ""         // over the title
     property bool secret: false        // passwords show as dots
     property bool allowEmpty: false    // an empty answer counts (clears a list)
     property string text: ""
@@ -55,7 +56,9 @@ FocusScope {
 
     function open(o) {
         title = o.title || ""; hint = o.hint || ""; placeholder = o.placeholder || ""
-        secret = !!o.secret; text = o.text || ""; check = o.check || null; allowEmpty = !!o.allowEmpty
+        secret = !!o.secret; text = o.text || ""
+        symbol = o.symbol || (secret ? "key" : /^http/.test(placeholder) ? "globe" : "")
+        check = o.check || null; allowEmpty = !!o.allowEmpty
         status = ""; busy = false; ok = false; kb.shift = false
         mode = InputMode.pick()
         isOpen = true; keys.forceActiveFocus()
@@ -115,7 +118,7 @@ FocusScope {
     Timer { id: closeLater; interval: 700; onTriggered: ke.done(ke.text.trim()) }
     Keys.onEscapePressed: cancel()
 
-    Rectangle { anchors.fill: parent; color: "black"; opacity: 0.35 * ke.reveal }
+    Rectangle { anchors.fill: parent; color: "black"; opacity: 0.55 * ke.reveal }
     Shield { enabled: ke.isOpen; onOutside: ke.cancel() }
 
     Item {
@@ -125,8 +128,11 @@ FocusScope {
         // a docked phone keyboard: up above it, smaller when it doesn't fit there (never cut off under it)
         property real room: Math.min(ke.height, ke.mapFromItem(null, 0, ime.keyboardTop).y)
         Behavior on room { enabled: ke.reveal > 0; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-        readonly property real fit: card.height > 0 ? Math.min(1, (room - 48 * ke.u) / card.height) : 1
-        readonly property real lift: Math.max(0, ke.height / 2 + card.height * fit / 2 + 24 * ke.u - room)
+        // right on top of it, the button under the thumb; without one in the middle
+        readonly property bool up: room < ke.height - 1
+        readonly property real gap: up ? 14 * Theme.pt : 24 * ke.u
+        readonly property real fit: card.height > 0 ? Math.min(1, (room - gap - (up ? Math.max(gap, Theme.safeTop + 6 * Theme.pt) : gap)) / card.height) : 1
+        readonly property real lift: up ? ke.height / 2 + card.height * fit / 2 + gap - room : 0
         transform: [
             Scale { origin.x: sheet.width / 2; origin.y: sheet.height / 2; xScale: sheet.fit; yScale: sheet.fit },
             Translate { y: (1 - ke.reveal) * 280 * ke.u - sheet.lift }
@@ -149,23 +155,36 @@ FocusScope {
         anchors { horizontalCenter: card.horizontalCenter; top: card.top; topMargin: 48 * ke.u }
         width: card.width - 2 * 48 * ke.u
         spacing: 22 * ke.u
-        Text {
+        Rectangle {
+            visible: ke.symbol !== "" && !(Theme.short && !Theme.upright)
             anchors.horizontalCenter: parent.horizontalCenter
+            width: 88 * ke.u; height: width; radius: width / 2
+            color: Qt.rgba(1, 1, 1, 0.12)
+            Symbol { anchors.centerIn: parent; width: 46 * ke.u; height: width; name: ke.symbol; color: Theme.fg }
+        }
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
             text: ke.title
             color: Theme.fg
             font { family: Theme.display; pixelSize: Theme.fs(40 * ke.u); weight: Font.Bold }
         }
+        // where to get it; what came back when it didn't work takes its place, so the card doesn't jump
         Text {
+            id: statusLine
             width: parent.width
-            visible: ke.hint !== ""
+            visible: text !== ""
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             // a phone's keyboard leaves little room: the hint gives up lines before everything shrinks
             maximumLineCount: ime.on ? 2 : 100
             elide: Text.ElideRight
-            text: ke.hint
-            color: Theme.fg2
-            font { family: Theme.text; pixelSize: Theme.fs(24 * ke.u) }
+            readonly property bool said: ke.status !== "" && !ke.busy
+            Appear { target: statusLine; key: statusLine.text }
+            text: said ? ke.status : ke.hint
+            color: !said ? Theme.fg2 : ke.ok ? "#30D158" : "#FF9F0A"
+            font { family: Theme.text; pixelSize: Theme.fs(24 * ke.u); weight: said ? Font.Medium : Font.Normal }
         }
         Rectangle {
             width: parent.width
@@ -175,7 +194,7 @@ FocusScope {
             border.width: 1 * ke.u
             border.color: Qt.rgba(1, 1, 1, 0.14)
             FieldText {
-                anchors { left: parent.left; right: parent.right; margins: 28 * ke.u; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; right: tail.visible ? tail.left : parent.right; leftMargin: 28 * ke.u; rightMargin: (tail.visible ? 14 : 28) * ke.u; verticalCenter: parent.verticalCenter }
                 placeholder: ke.placeholder
                 secret: ke.secret
                 text: ime.on ? ime.displayText : ke.text
@@ -193,18 +212,26 @@ FocusScope {
             }
             // a finger on the field asks for the phone's keyboard, whatever was up
             Pointer { okKey: false; takesFocus: false; cursorShape: Qt.IBeamCursor; onTapped: { if (Theme.touch) ke.mode = "ime"; else if (InputMode.pcFinger) ke.mode = "osk"; if (ime.on) ime.open(); else keys.forceActiveFocus() } }
-        }
-        Text {
-            id: statusLine
-            // a fixed row even while empty where a check answers (else the card jumps); none without one
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            height: ke.check ? 30 * ke.u : 0
-            Appear { target: statusLine; key: statusLine.text }
-            text: ke.status
-            color: ke.ok ? "#30D158" : ke.busy ? Theme.fg2 : "#FF9F0A"
-            font { family: Theme.text; pixelSize: Theme.fs(24 * ke.u); weight: Font.Medium }
+            // keys are long, pasting is how they arrive; something in it: this clears it
+            Rectangle {
+                id: tail
+                readonly property bool empty: ke.text === ""
+                visible: ke.mode !== "osk" && !ke.busy
+                anchors { right: parent.right; rightMargin: 8 * ke.u; verticalCenter: parent.verticalCenter }
+                height: 48 * ke.u; radius: height / 2
+                width: empty ? pasteText.implicitWidth + 40 * ke.u : height
+                color: Qt.rgba(1, 1, 1, tailPt.down || Theme.hover(tailPt) ? 0.32 : 0.18)
+                Text {
+                    id: pasteText
+                    visible: tail.empty
+                    anchors.centerIn: parent
+                    text: qsTr("Paste")
+                    color: Theme.fg
+                    font { family: Theme.text; pixelSize: Theme.fs(22 * ke.u); weight: Font.DemiBold }
+                }
+                Symbol { visible: !tail.empty; anchors.centerIn: parent; width: 26 * ke.u; height: width; weight: 2.6; name: "xmark"; color: Theme.fg }
+                Pointer { id: tailPt; okKey: false; takesFocus: false; onTapped: { ke.text = tail.empty ? Desktop.paste().trim() : ""; ke.status = "" } }
+            }
         }
         FocusScope {
             id: keys
@@ -245,13 +272,19 @@ FocusScope {
                 }
             }
         }
-        // the phone's keyboard and the mouse have no done of ours; keys are long, pasting is how they arrive
-        Row {
+        // the phone's keyboard and the mouse have no done of ours
+        GlassButton {
             visible: ke.mode !== "osk"
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 20 * ke.u
-            GlassButton { text: qsTr("Paste"); pointerFocus: false; onClicked: { ke.text += Desktop.paste(); ke.status = "" } }
-            GlassButton { text: qsTr("Done"); primary: true; pointerFocus: false; loading: ke.busy; onClicked: ke.submit() }
+            width: parent.width
+            swell: 0.02
+            readonly property bool can: ke.allowEmpty || ke.text.trim() !== ""
+            opacity: can ? 1 : 0.4
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+            text: qsTr("Done")
+            primary: true
+            pointerFocus: false
+            loading: ke.busy
+            onClicked: ke.submit()
         }
         Row {
             id: phoneRow

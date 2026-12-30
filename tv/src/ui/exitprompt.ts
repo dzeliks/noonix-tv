@@ -7,14 +7,24 @@ import { tr } from "../i18n"
 import { Action } from "../keys"
 import { Screen } from "./app"
 
-/** a question over everything. with lines (a few paragraphs under it) it's a card, symbol over its title; yes/no: the button labels */
-export function askPrompt(question: string, lines: string[], yes: string, no: string, onYes: () => void, onNo: () => void, symbol?: string): Screen {
-    let choice = 1
+/** what something is or does, a symbol in front: a line of a card's list */
+export interface Fact { sym: string; text: string; sub?: string; warn?: boolean }
+
+/** a card over everything: a symbol, the question, a few paragraphs or a list of facts; yes/no: the button labels, no is lit unless yesFirst */
+export function askPrompt(question: string, lines: (string | Fact)[], yes: string, no: string, onYes: () => void, onNo: () => void, symbol?: string, yesFirst?: boolean): Screen {
+    let choice = yesFirst ? 0 : 1
     const yesBtn = h("div.button", { text: yes })
     const noBtn = h("div.button", { text: no })
-    const body = lines.map(function (l) { return h("div.pline", { text: l }) })
-    const el = h("div.prompt" + (lines.length ? ".card" : ""), null,
-        h("div.box", null, symbol ? h("div.psym", null, icon(symbol, 46)) : null, h("div.question", { text: question }), h("div.ptext", null, ...body), h("div.buttons", null, yesBtn, noBtn)))
+    const paras: HTMLElement[] = [], facts: HTMLElement[] = []
+    lines.forEach(function (l) {
+        if (typeof l === "string") paras.push(h("div.pline", { text: l }))
+        else facts.push(h("div.pfact" + (l.warn ? ".warn" : ""), null, icon(l.sym, 32),
+            h("div.ftext", null, h("div", { text: l.text }), l.sub ? h("div.fsub", { text: l.sub }) : null)))
+    })
+    const el = h("div.prompt.card", null,
+        h("div.box" + (facts.length > 5 ? ".many" : ""), null, symbol ? h("div.psym", null, icon(symbol, 46)) : null, h("div.question", { text: question }),
+            paras.length ? h("div.ptext", null, ...paras) : null, facts.length ? h("div.pfacts", null, ...facts) : null,
+            h("div.buttons", null, yesBtn, noBtn)))
     const light = function () {
         yesBtn.className = "button" + (choice === 0 ? " lit" : "")
         noBtn.className = "button" + (choice === 1 ? " lit" : "")
@@ -47,5 +57,5 @@ export function askPrompt(question: string, lines: string[], yes: string, no: st
 }
 
 export function exitPrompt(leave: () => void, stay: () => void): Screen {
-    return askPrompt(tr("Exit Noonix TV?"), [], tr("Exit"), tr("Stay"), leave, stay)
+    return askPrompt(tr("Exit Noonix TV?"), [], tr("Exit"), tr("Stay"), leave, stay, "power")
 }

@@ -253,7 +253,7 @@ FocusScope {
     })
     function enter(key) {
         var t = credText[key] || Theme.debridKeys[key] || { title: key }
-        entry.open({ title: t.title, hint: t.hint, placeholder: t.placeholder,
+        entry.open({ title: t.title, symbol: "key", hint: t.hint, placeholder: t.placeholder,
                      check: function (v, reply) {
                          Api.call("setup.credential", { key: key, value: v }, function (ok, d) {
                              reply(ok && d.ok, ok ? Theme.coreText(d.message, d.count) : qsTr("Couldn't save it"))

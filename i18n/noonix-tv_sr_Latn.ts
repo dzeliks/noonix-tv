@@ -317,6 +317,22 @@
             <source>Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch.</source>
             <translation>Noonix TV ne proverava šta addon ili ekstenzija nudi. Dodaj samo one kojima veruješ, za snimke koje imaš pravo da gledaš.</translation>
         </message>
+        <message>
+            <source>Add %1?</source>
+            <translation>Dodati %1?</translation>
+        </message>
+        <message>
+            <source>Update %1?</source>
+            <translation>Ažurirati %1?</translation>
+        </message>
+        <message>
+            <source>Remove %1?</source>
+            <translation>Ukloniti %1?</translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation>Gotovo</translation>
+        </message>
     </context>
     <context>
         <name>Finder</name>
@@ -1680,6 +1696,14 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Noonix TV doesn't check what an addon or extension offers. Only add ones you trust, for videos you have the right to watch.</source>
             <translation>Noonix TV ne proverava šta addon ili ekstenzija nudi. Dodaj samo one kojima veruješ, za snimke koje imaš pravo da gledaš.</translation>
+        </message>
+        <message>
+            <source>Export %1</source>
+            <translation>Izvezi %1</translation>
+        </message>
+        <message>
+            <source>Add %1?</source>
+            <translation>Dodati %1?</translation>
         </message>
     </context>
     <context>

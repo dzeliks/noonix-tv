@@ -101,6 +101,8 @@ final class UILang: @unchecked Sendable {
 
     /// the mac's own wording (the tv says tv / pc where these say mac)
     static let mac: [String: String] = [
+        "Save to Files": "Sačuvaj u Fajlove",
+        "Saved in Files › Noonix TV as %1": "Sačuvano u Fajlovi › Noonix TV kao %1",
         "◀ ▶  0.1 s     ▼  playback     OK  keep     Back  undo": "◀ ▶  0,1 s     ▼  reprodukcija     OK  sačuvaj     Nazad  poništi",
         "Noonix TV will play only the videos you copy into Files › Noonix TV. You can add an addon or extension any time in Settings › Sources.":
             "Noonix TV će puštati samo snimke koje kopiraš u Fajlovi › Noonix TV. Addon ili ekstenziju možeš dodati bilo kad u Podešavanja › Izvori.",

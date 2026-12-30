@@ -320,7 +320,7 @@ final class SettingsModel {
     /// a remote or a pad: the glass keyboard's card (anything else types into the field itself)
     func openSearch(app: AppModel) {
         searching = true
-        app.entry.open(title: L("Search settings"), placeholder: L("A setting"), text: query, allowEmpty: true, after: { [weak self] v in
+        app.entry.open(title: L("Search settings"), symbol: "magnifyingglass", placeholder: L("A setting"), text: query, allowEmpty: true, after: { [weak self] v in
             guard let self else { return }
             query = v
             searching = false
