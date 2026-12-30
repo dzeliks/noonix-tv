@@ -22,6 +22,7 @@ const paused = [
     { id: 3, type: "episode", show: { ids: { tmdb: 85552 } } }, { id: 4, type: "movie", movie: { ids: { tmdb: 85552 } } },
 ]
 let refuse = false, history = []
+let mute = false
 globalThis.XMLHttpRequest = class {
     open(method, url) { this.line = method + " " + url.replace(/^https?:\/\/[^/]+/, "") }
     setRequestHeader() {}
@@ -30,7 +31,7 @@ globalThis.XMLHttpRequest = class {
         this.status = refuse ? 401 : this.line.startsWith("DELETE") ? 204 : 200
         this.responseText = this.line.startsWith("GET /sync/playback") ? JSON.stringify(paused)
             : this.line.startsWith("GET /sync/history") ? JSON.stringify(history) : this.status === 200 ? "{}" : ""
-        setTimeout(() => this.onload(), 0)
+        if (!mute) setTimeout(() => this.onload(), 0)
     }
 }
 
@@ -135,6 +136,16 @@ test("what was watched on somewhere else is here on the next home", async functi
     await meet()
     assert.equal(JSON.stringify(progress.get("movie", 603)), was)
     paused.pop(); history = []
+    trakt.signOut()
+})
+
+test("trakt that never answers doesn't hold home up", async function () {
+    store.set(profiles.key("trakt"), { access: "a", refresh: "r", expires: Date.now() + 30 * 86400000, user: "slow", client: "id" })
+    mute = true
+    const from = Date.now()
+    await meet(50)
+    assert.ok(Date.now() - from < 1000)
+    mute = false
     trakt.signOut()
 })
 

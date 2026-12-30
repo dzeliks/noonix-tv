@@ -54,10 +54,12 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
             let t: Title = parse(args)?;
             let kind = if t.kind == "movie" { "movie" } else { "show" };
             let tmdb = t.tmdb;
-            store::with(move |c| store::clear_title(c, profile, kind, tmdb)).await?;
+            // trakt first: a spot still there would come right back
             if let Some(acc) = trakt::Account::for_profile(profile).await? {
                 acc.clear_title(kind, tmdb).await?;
             }
+            crate::meet::cleared(profile, kind, tmdb);
+            store::with(move |c| store::clear_title(c, profile, kind, tmdb)).await?;
             Ok(json!({ "ok": true }))
         }
 

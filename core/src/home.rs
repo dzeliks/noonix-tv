@@ -303,12 +303,24 @@ fn dismiss_key(it: &Value) -> String {
     }
 }
 
+/// how long home waits for trakt before it goes on with this device's own
+const TRAKT_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
 pub async fn up_next(profile: i64) -> Result<Value> {
-    crate::meet::trakt(profile).await.ok();
+    let there = crate::meet::trakt(profile, TRAKT_WAIT).await;
+    up_next_with(profile, there).await
+}
+
+async fn up_next_with(profile: i64, trakt: bool) -> Result<Value> {
     let local = store::with(move |c| store::in_progress(c, profile, 200)).await?;
     let gone = dismissed(profile).await;
-    let mut items = match Account::for_reads(profile).await? {
-        Some(acc) => acc.up_next(20).await?,
+    let acc = if trakt { Account::for_reads(profile).await? } else { None };
+    let mut items = match acc {
+        // the first time it asks for every show, that takes a while
+        Some(acc) => match tokio::time::timeout(4 * TRAKT_WAIT, acc.up_next(20)).await {
+            Ok(Ok(v)) => v,
+            _ => local_up_next(profile).await?,
+        },
         None => local_up_next(profile).await?,
     };
     // up next owns the episodes: one card a show, the one half watched here if it's newer than the
@@ -376,7 +388,7 @@ pub async fn next_episode(show: i64, season: i64, episode: i64) -> Option<(i64, 
 }
 
 pub async fn continue_watching(profile: i64, only: Option<&str>) -> Result<Value> {
-    crate::meet::trakt(profile).await.ok();
+    let there = crate::meet::trakt(profile, TRAKT_WAIT).await;
     let local = store::with(move |c| store::in_progress(c, profile, 50)).await?;
     let gone = dismissed(profile).await;
     let mut items: Vec<Value> = Vec::new();
@@ -393,7 +405,8 @@ pub async fn continue_watching(profile: i64, only: Option<&str>) -> Result<Value
             items.push(it);
         }
     }
-    if let Some(acc) = Account::for_reads(profile).await? {
+    let acc = if there { Account::for_reads(profile).await? } else { None };
+    if let Some(acc) = acc {
         for it in acc.playback().await.unwrap_or_default() {
             let key = match it.get("kind").and_then(Value::as_str) {
                 Some("movie") => store::movie_key(it.get("id").and_then(Value::as_i64).unwrap_or(0)),
@@ -412,7 +425,7 @@ pub async fn continue_watching(profile: i64, only: Option<&str>) -> Result<Value
     }
     // episodes are up next's (resumed there, with their bar): here only those of a show it doesn't
     // have (dismissed from it, or trakt's paused ones of a show it left out)
-    let shows: std::collections::HashSet<i64> = up_next(profile)
+    let shows: std::collections::HashSet<i64> = up_next_with(profile, there)
         .await
         .ok()
         .and_then(|v| v.as_array().cloned())

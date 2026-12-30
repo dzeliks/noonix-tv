@@ -215,7 +215,13 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
         }
         "trakt.devicePoll" => {
             let profile = request_profile(args).await?;
-            let ok = trakt::device_poll(profile, arg_str(args, "code")?).await?.is_some();
+            // held from before the login counts till the question after it is answered (or there's none)
+            crate::meet::asking(profile, true);
+            let polled = trakt::device_poll(profile, arg_str(args, "code")?).await;
+            if !matches!(polled, Ok(Some(_))) {
+                crate::meet::asking(profile, false);
+            }
+            let ok = polled?.is_some();
             let mut local = Value::Null;
             if ok {
                 let (again, counts) = store::with(move |c| {
@@ -230,6 +236,8 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
                 // a login that ran out has answered this already
                 if !again && counts != (0, 0, 0) {
                     local = json!({ "watched": counts.0, "progress": counts.1, "library": counts.2 });
+                } else {
+                    crate::meet::asking(profile, false);
                 }
             }
             Ok(json!({ "done": ok, "local": local }))

@@ -83,8 +83,16 @@ let meeting: Promise<void> | null = null
 
 /** this tv's spots and trakt's: the newest one wins (core meet.rs). what's newer there is written here, so
  * every row, page and the player read one place */
-export function meet(): Promise<void> {
+export function meet(wait?: number): Promise<void> {
     if (!trakt.user()) return Promise.resolve()
+    // a slow answer never holds a row up: it counts the next time
+    return new Promise(function (done) {
+        look().then(done)
+        setTimeout(done, wait === undefined ? 3000 : wait)
+    })
+}
+
+function look(): Promise<void> {
     if (meeting) return meeting
     const quiet = function () { return [] as any[] }
     const done = Promise.all([trakt.paused().catch(quiet), trakt.recent().catch(quiet)]).then(function (got) {

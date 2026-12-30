@@ -473,7 +473,9 @@ impl Account {
     pub async fn clear_title(&self, kind: &str, tmdb: i64) -> Result<()> {
         let key = if kind == "movie" { "movies" } else { "shows" };
         self.post("/sync/history/remove", json!({ key: [{ "ids": { "tmdb": tmdb } }] })).await?;
-        for p in self.playback().await.unwrap_or_default() {
+        // a spot paused a moment ago too
+        self.invalidate().await;
+        for p in self.playback().await? {
             let ours = if kind == "movie" {
                 p.get("kind").and_then(Value::as_str) == Some("movie") && p.get("id").and_then(Value::as_i64) == Some(tmdb)
             } else {
@@ -570,6 +572,7 @@ pub async fn choose(profile: i64, choice: &str) -> Result<Value> {
     }
     let local = choice == "local";
     store::with(move |c| store::set_setting(c, &format!("profile:{profile}"), "trakt_local", &json!(local))).await?;
+    crate::meet::asking(profile, false);
     Ok(json!({ "ok": true }))
 }
 
