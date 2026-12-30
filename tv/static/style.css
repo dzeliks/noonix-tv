@@ -1042,6 +1042,8 @@ body.finger .card:active { -webkit-transform: scale(0.97); transform: scale(0.97
 .idbox.fade.shown .logo, .idbox.fade.shown .title { transition: opacity 0.35s ease-out; }
 .idbox .ispin { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity 0.2s ease; }
 .idbox .ispin.on { opacity: 1; }
+/* unseen it stands: turning, it had the page drawn again 60 times a second */
+.idbox .ispin:not(.on) .spinner { -webkit-animation-play-state: paused; animation-play-state: paused; }
 .idbox .ispin .spinner { width: 40px; height: 40px; margin: -20px 0 0 0; border-width: 4px; }
 .hero .title.long, .details .title.long { font-size: 54px; }
 

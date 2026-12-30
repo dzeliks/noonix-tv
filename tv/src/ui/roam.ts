@@ -10,6 +10,8 @@ import * as tmdb from "../data/tmdb"
 import { preload } from "./ident"
 
 const titleMs = 11000
+// the wide dot (.rdot.on)
+const dotPx = 56
 // a slow line gets this much more before the next one comes anyway
 const lateMs = 5000
 // an automatic change reads after this: a press sooner still means the title before
@@ -180,7 +182,8 @@ export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam
         }, done)
     }
 
-    // ---- the clock: one timer, the dot fills by a transition the compositor runs by itself
+    // ---- the clock: one timer, the dot fills by a transition the compositor runs by itself,
+    // a pixel at a time: smooth motion had the whole screen drawn 60 times a second for it
 
     function run(): void {
         if (!r.on || held || clockTimer || mix.length < 2) return
@@ -204,7 +207,7 @@ export function roam(focused: () => tmdb.Item | null, changed: () => void): Roam
     }
 
     function move(e: HTMLElement, share: number, ms: number): void {
-        e.style.transition = e.style.webkitTransition = ms ? "transform " + ms + "ms linear" : "none"
+        e.style.transition = e.style.webkitTransition = ms ? "transform " + ms + "ms steps(" + Math.max(1, Math.round(dotPx * ms / titleMs)) + ")" : "none"
         e.style.transform = e.style.webkitTransform = "translate3d(" + (share - 1) * 100 + "%,0,0)"
     }
 
