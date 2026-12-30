@@ -22,6 +22,7 @@ pub mod mkv;
 pub mod keepalive;
 pub mod library;
 pub mod local;
+pub mod loopback;
 pub mod matches;
 pub mod phone;
 pub mod playback;

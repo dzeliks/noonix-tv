@@ -298,8 +298,9 @@ pub fn tier(s: &Stream, prefs: &Prefs, langs: &[Vec<String>], subs: &[Vec<String
     if s.cached == Some(false) {
         t += UNCACHED;
     }
-    // a torrent needs people sharing it: few for its resolution stutters
-    if few_seeders(s) {
+    // a torrent needs people sharing it: few for its resolution stutters, and an addon that doesn't say
+    // how many mostly has ones nobody shares any more
+    if few_seeders(s) || (is_torrent(s) && s.seeders.is_none()) {
         t += SEEDERS;
     }
     if is_dv_only(s) && !prefs.dv_only_ok && !prefs.display.dv {
@@ -645,6 +646,26 @@ mod tests {
         assert_eq!(groups(&r)[0], "HOME");
         assert_eq!(r.torrents, 0);
         assert_eq!(r.streams.len(), 3);
+    }
+
+    #[test]
+    fn an_unknown_seeder_count_goes_after_enough_sharing() {
+        let p = Prefs { torrents: Some(true), ..Prefs::default() };
+        let t = |name: &str, seeders: Option<u32>, at: usize| {
+            let mut t = st(name, None, 4.0);
+            t.url = None;
+            t.info_hash = Some(format!("{at:040x}"));
+            t.seeders = seeders;
+            t.order = (at, 0);
+            t
+        };
+        let list = vec![t("Movie.2010.1080p.WEB-DL.x264-SILENT", None, 0), t("Movie.2010.1080p.WEB-DL.x264-SHARED", Some(40), 1), t("Movie.2010.1080p.WEB-DL.x264-LONELY", Some(2), 2)];
+        let r = rank(list, &p, None, None, None, &Wanted::default());
+        assert_eq!(groups(&r)[0], "SHARED");
+        // not knowing isn't "few people sharing"
+        let warn = |g: &str| r.streams.iter().find(|s| s.group.as_deref() == Some(g)).unwrap().warn.clone();
+        assert_eq!(warn("SILENT"), None);
+        assert_eq!(warn("LONELY").as_deref(), Some("seeders"));
     }
 
     #[test]

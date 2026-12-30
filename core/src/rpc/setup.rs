@@ -208,6 +208,11 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
             crate::local::changed("balkan");
             Ok(json!({ "balkanSubtitles": on }))
         }
+        // back in front after being away
+        "app.awake" => {
+            crate::loopback::awake().await;
+            Ok(Value::Null)
+        }
         "settings.app" => Ok(json!(store::with(|c| store::settings(c, "app")).await?)),
         "settings.setApp" => {
             let AppSetting { key, value } = parse(args)?;

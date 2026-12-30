@@ -96,6 +96,7 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
         "tmdb.suggest" => tmdb::suggest(arg_str(args, "query")?).await,
 
         "playback.open" => playback::open(current_profile().await?, args).await,
+        "playback.waiting" => Ok(crate::torrent::waiting().await),
         "playback.loaded" => playback::loaded(args).await,
         "playback.subSize" => playback::set_sub_size(args).await,
         "playback.importSub" => playback::import_sub(arg_str(args, "path")?).await,

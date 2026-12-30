@@ -195,6 +195,20 @@ pub async fn apply() {
     }
 }
 
+/// the app is back in front: its port may be gone (ios), and nothing else would open it again
+pub async fn awake() {
+    let running = RUNNING.lock().map(|r| r.is_some()).unwrap_or(false);
+    if !running || crate::loopback::answers(PORT).await {
+        return;
+    }
+    let old = RUNNING.lock().ok().and_then(|mut r| r.take());
+    if let Some(task) = old {
+        task.abort();
+        let _ = task.await;
+    }
+    apply().await;
+}
+
 /// this computer's address on the network (the route out, no packet is sent)
 pub(crate) fn address() -> Option<std::net::IpAddr> {
     let s = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
@@ -346,6 +360,15 @@ async fn serve(mut sock: TcpStream, from: std::net::IpAddr) -> Result<()> {
     if path == "/stats.json" || path == "/heartbeat" {
         return reply(&mut sock, "200 OK", "application/json", b"{}").await;
     }
+    // how a torrent is doing, for the tv that waits for it (stremio's names)
+    if let Some(h) = path.strip_suffix("/stats.json").map(|h| h.trim_start_matches('/').to_lowercase()) {
+        let live = TORRENTS.lock().ok().and_then(|m| m.get(&h).map(|s| s.handle.stats())).and_then(|s| s.live);
+        let body = match live {
+            Some(l) => json!({ "peers": l.snapshot.peer_stats.live, "downloadSpeed": l.download_speed.as_bytes(), "downloaded": l.snapshot.fetched_bytes }),
+            None => json!({}),
+        };
+        return reply(&mut sock, "200 OK", "application/json", body.to_string().as_bytes()).await;
+    }
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     let hash = parts.first().map(|h| h.to_lowercase()).unwrap_or_default();
     let idx = parts.get(1).and_then(|i| i.parse::<i64>().ok());
@@ -439,7 +462,7 @@ async fn file_for(hash: &str, idx: i64, trackers: &[String]) -> Result<(Arc<Mana
                 }
             }
             let opts = AddTorrentOptions { paused: true, overwrite: true, ..Default::default() };
-            let added = tokio::time::timeout(Duration::from_secs(60), s.add_torrent(AddTorrent::from_url(magnet), Some(opts)))
+            let added = tokio::time::timeout(torrent::FIND, s.add_torrent(AddTorrent::from_url(magnet), Some(opts)))
                 .await
                 .map_err(|_| anyhow::anyhow!("nobody is sharing this torrent right now"))??;
             let h = added.into_handle().context("torrent wasn't added")?;

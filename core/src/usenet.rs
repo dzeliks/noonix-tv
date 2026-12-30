@@ -4,6 +4,7 @@
 //! through when stored (usenet video releases are), zip only when stored, tar always. compressed or
 //! password-protected archives and par2 repair: not playable (as in stremio's own server)
 
+use crate::loopback::Loopback;
 use anyhow::{anyhow, bail, Context, Result};
 use futures::StreamExt;
 use once_cell::sync::Lazy;
@@ -13,7 +14,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpStream;
 use tokio::sync::{OnceCell, Semaphore};
 
 /// what a stream points at when it has no plain url or torrent: an nzb or an archive's volumes
@@ -964,14 +965,14 @@ async fn open_nzb(p: &Packed) -> Result<Video> {
 
 // ---- loopback http
 
-static PORT: tokio::sync::OnceCell<u16> = tokio::sync::OnceCell::const_new();
+static HTTP: Loopback = Loopback::new();
 static SERVED: Lazy<Mutex<HashMap<String, Arc<Video>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 /// opens the stream's video and gives the player its loopback address
 pub async fn url_for(p: &Packed) -> Result<String> {
     let video = Arc::new(open(p).await?);
     tracing::info!("usenet/archive: playing {} ({} mb, {} part(s))", video.name, video.size >> 20, video.spans.len());
-    let port = listen().await?;
+    let port = HTTP.port(serve).await?;
     let mut t = [0u8; 16];
     getrandom::fill(&mut t).map_err(|e| anyhow!("{e}"))?;
     let token: String = t.iter().map(|b| format!("{b:02x}")).collect();
@@ -985,27 +986,11 @@ pub fn clear() {
     SERVED.lock().unwrap().clear();
 }
 
-async fn listen() -> Result<u16> {
-    PORT.get_or_try_init(|| async {
-        crate::app::RUNTIME
-            .spawn(async {
-                let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-                let port = listener.local_addr()?.port();
-                tokio::spawn(async move {
-                    while let Ok((sock, _)) = listener.accept().await {
-                        tokio::spawn(async move {
-                            if let Err(e) = serve(sock).await {
-                                tracing::debug!("usenet serve: {e:#}");
-                            }
-                        });
-                    }
-                });
-                Ok::<u16, anyhow::Error>(port)
-            })
-            .await?
-    })
-    .await
-    .copied()
+/// the app is back: its server too
+pub async fn awake() {
+    if HTTP.lost().await {
+        HTTP.port(serve).await.ok();
+    }
 }
 
 fn mime(name: &str) -> &'static str {
@@ -1087,6 +1072,7 @@ async fn serve(mut sock: TcpStream) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::net::TcpListener;
 
     pub(super) fn yenc(name: &str, size: u64, begin: u64, data: &[u8], multi: bool) -> Vec<u8> {
         let mut out = if multi {
@@ -1412,7 +1398,7 @@ mod tests {
         // through the loopback server, a range in the middle
         let url = {
             let v = Arc::new(got);
-            let port = listen().await.unwrap();
+            let port = HTTP.port(serve).await.unwrap();
             SERVED.lock().unwrap().insert("t1".into(), v);
             format!("http://127.0.0.1:{port}/t1/x.mkv")
         };

@@ -3,80 +3,127 @@
 // works). it only downloads, never uploads. one torrent at a time; what it downloaded is deleted
 // when playback stops, and leftovers on the next start
 use crate::config::PATHS;
+use crate::loopback::Loopback;
 use anyhow::{bail, Context, Result};
 use librqbit::{AddTorrent, AddTorrentOptions, ManagedTorrent, Session, SessionOptions};
 use once_cell::sync::Lazy;
+use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Mutex;
-use tokio::task::JoinHandle;
+use tokio::net::TcpStream;
+use tokio::sync::{Mutex, Notify};
 
-/// the torrent client, and the loopback server (its port) the player reaches it through
-struct Client {
-    session: Arc<Session>,
-    port: u16,
-    server: JoinHandle<()>,
+static CLIENT: Lazy<Mutex<Option<Arc<Session>>>> = Lazy::new(|| Mutex::new(None));
+/// the loopback server the player reaches it through
+static HTTP: Loopback = Loopback::new();
+
+struct Playing {
+    hash: String,
+    handle: Arc<ManagedTorrent>,
+    file: usize,
 }
-
-static CLIENT: Lazy<Mutex<Option<Client>>> = Lazy::new(|| Mutex::new(None));
-/// the torrent playing now: (info hash, handle, file)
-type Playing = (String, Arc<ManagedTorrent>, usize);
 static CURRENT: Lazy<Mutex<Option<Playing>>> = Lazy::new(|| Mutex::new(None));
+
+/// each start or stop is a new one: a search still running for the one before gives up at once
+static ASK: AtomicU64 = AtomicU64::new(0);
+static ASKED: Notify = Notify::const_new();
+/// searches in a row that found nobody
+static ALONE: AtomicU32 = AtomicU32::new(0);
+
+/// how long people are looked for, and how long nothing may arrive once they're there
+pub(crate) const FIND: Duration = Duration::from_secs(30);
+const QUIET: Duration = Duration::from_secs(30);
+/// a start that keeps getting data has this long
+const START: Duration = Duration::from_secs(180);
+
+/// the start the player waits for: since when, the bytes so far and when the last ones came
+struct Wait {
+    since: Instant,
+    bytes: u64,
+    moved: Instant,
+}
+static WAIT: std::sync::Mutex<Option<Wait>> = std::sync::Mutex::new(None);
 
 fn dir() -> std::path::PathBuf {
     PATHS.cache.join("torrents")
 }
 
 pub(crate) async fn session() -> Result<Arc<Session>> {
-    Ok(client().await?.0)
+    let mut c = CLIENT.lock().await;
+    if let Some(s) = c.as_ref() {
+        return Ok(s.clone());
+    }
+    let _ = std::fs::remove_dir_all(dir());
+    let s = fresh().await?;
+    *c = Some(s.clone());
+    Ok(s)
 }
 
-async fn client() -> Result<(Arc<Session>, u16)> {
-    let mut c = CLIENT.lock().await;
-    if let Some(c) = c.as_ref() {
-        return Ok((c.session.clone(), c.port));
-    }
+async fn fresh() -> Result<Arc<Session>> {
     let d = dir();
-    let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d)?;
     // no listening port, no upnp, no uploading: only outgoing connections that download
     let opts = SessionOptions { disable_local_service_discovery: true, disable_upload: true, ..Default::default() };
-    let session = Session::new_with_opts(d, opts).await.context("couldn't start the torrent client")?;
-    let (port, server) = server().await?;
-    *c = Some(Client { session: session.clone(), port, server });
-    Ok((session, port))
+    Session::new_with_opts(d, opts).await.context("couldn't start the torrent client")
 }
 
-/// ios takes a suspended app's sockets away, and neither the server nor the client's dht opens its
-/// own again: every torrent after that hung until the app was restarted. both start over then
+/// ios takes a suspended app's sockets away, and neither the server nor the client's dht opens its own
+/// again: every torrent after that hung until the app was restarted. the client starts over then, and
+/// after two searches in a row that found nobody (its sockets can be gone while the server's is fine)
 async fn renew() {
-    let mut c = CLIENT.lock().await;
-    let Some(old) = c.as_ref() else { return };
-    if answers(old.port).await {
+    let lost = HTTP.lost().await;
+    if !lost && ALONE.load(Ordering::Relaxed) < 2 {
         return;
     }
-    tracing::info!("the torrent client lost its connections: starting it again");
+    let Some(old) = CLIENT.lock().await.take() else { return };
+    tracing::info!("the torrent client starts again ({})", if lost { "its connections are gone" } else { "it found nobody twice" });
+    ALONE.store(0, Ordering::Relaxed);
     crate::tvserver::clear();
-    CURRENT.lock().await.take();
-    old.server.abort();
-    old.session.stop().await;
-    *c = None;
+    old.stop().await;
 }
 
-/// the loopback server is there: any answer will do
-async fn answers(port: u16) -> bool {
-    let ask = async {
-        let mut sock = TcpStream::connect(("127.0.0.1", port)).await?;
-        sock.write_all(b"HEAD / HTTP/1.1\r\n\r\n").await?;
-        sock.read(&mut [0u8; 16]).await
+/// the app is back in front. what was playing goes on: the same torrent in a new client over the files it
+/// has, behind the same address. requests wait meanwhile (they need CURRENT)
+pub async fn awake() {
+    if !HTTP.lost().await {
+        return;
+    }
+    let mut cur = CURRENT.lock().await;
+    let Some(old) = CLIENT.lock().await.take() else {
+        HTTP.port(serve).await.ok();
+        return;
     };
-    matches!(tokio::time::timeout(Duration::from_secs(3), ask).await, Ok(Ok(n)) if n > 0)
+    tracing::info!("the torrent client lost its connections: starting it again");
+    crate::tvserver::clear();
+    old.stop().await;
+    if let Some(p) = cur.take() {
+        match again(&p).await {
+            Ok(handle) => *cur = Some(Playing { handle, ..p }),
+            Err(e) => tracing::warn!("torrent {}: {e:#}", p.hash),
+        }
+    }
+    HTTP.port(serve).await.ok();
+}
+
+async fn again(p: &Playing) -> Result<Arc<ManagedTorrent>> {
+    let bytes = p.handle.with_metadata(|m| m.torrent_bytes.clone())?;
+    let s = fresh().await?;
+    *CLIENT.lock().await = Some(s.clone());
+    let opts = AddTorrentOptions { paused: true, overwrite: true, ..Default::default() };
+    let handle = s.add_torrent(AddTorrent::from_bytes(bytes), Some(opts)).await?.into_handle().context("torrent wasn't added")?;
+    tokio::time::timeout(Duration::from_secs(60), handle.wait_until_initialized()).await.context("the torrent didn't start")??;
+    s.update_only_files(&handle, &HashSet::from([p.file])).await?;
+    s.unpause(&handle).await?;
+    Ok(handle)
 }
 
 pub(crate) const VIDEO: &[&str] = &["mkv", "mp4", "m4v", "avi", "ts", "m2ts", "webm", "mov", "wmv"];
+
+/// the player went on to something else while this one was still looking for people
+pub const REPLACED: &str = "another source took over";
 
 /// a loopback address the player can open for this torrent's file (the addon's file index, else
 /// the biggest video). waits for the torrent's metadata
@@ -86,18 +133,59 @@ pub async fn url_for(info_hash: &str, file_idx: Option<i64>, sources: &[String])
         bail!("this torrent has no valid hash");
     }
     stop().await;
+    let mine = ASK.load(Ordering::SeqCst);
+    *WAIT.lock().unwrap() = Some(Wait { since: Instant::now(), bytes: 0, moved: Instant::now() });
     renew().await;
-    let (s, port) = client().await?;
+    let s = session().await?;
+    let port = HTTP.port(serve).await?;
     let mut magnet = format!("magnet:?xt=urn:btih:{hash}");
     for t in sources.iter().filter_map(|s| s.strip_prefix("tracker:")) {
         magnet.push_str("&tr=");
         magnet.push_str(&urlencoding::encode(t));
     }
     let opts = AddTorrentOptions { paused: true, overwrite: true, ..Default::default() };
-    let added = tokio::time::timeout(Duration::from_secs(60), s.add_torrent(AddTorrent::from_url(magnet), Some(opts)))
-        .await
-        .map_err(|_| anyhow::anyhow!("nobody is sharing this torrent right now"))??;
-    let handle = added.into_handle().context("torrent wasn't added")?;
+    let added = tokio::select! {
+        r = tokio::time::timeout(FIND, s.add_torrent(AddTorrent::from_url(magnet), Some(opts))) => r,
+        _ = replaced(mine) => bail!(REPLACED),
+    };
+    let Ok(added) = added else {
+        ALONE.fetch_add(1, Ordering::Relaxed);
+        bail!("nobody is sharing this torrent right now");
+    };
+    ALONE.store(0, Ordering::Relaxed);
+    let handle = added?.into_handle().context("torrent wasn't added")?;
+    let started = start(&s, &handle, file_idx).await;
+    let mut cur = CURRENT.lock().await;
+    // left, or replaced, while it started
+    if started.is_err() || ASK.load(Ordering::SeqCst) != mine {
+        drop(cur);
+        remove(&hash, &handle).await;
+        started?;
+        bail!(REPLACED);
+    }
+    let file = started?;
+    *cur = Some(Playing { hash: hash.clone(), handle, file });
+    if let Some(w) = WAIT.lock().unwrap().as_mut() {
+        w.moved = Instant::now();
+    }
+    tracing::info!("torrent {hash} file {file}");
+    Ok(format!("http://127.0.0.1:{port}/{hash}/{file}"))
+}
+
+async fn replaced(mine: u64) {
+    loop {
+        let next = ASKED.notified();
+        tokio::pin!(next);
+        next.as_mut().enable();
+        if ASK.load(Ordering::SeqCst) != mine {
+            return;
+        }
+        next.await;
+    }
+}
+
+/// the file that plays, coming down
+async fn start(s: &Arc<Session>, handle: &Arc<ManagedTorrent>, file_idx: Option<i64>) -> Result<usize> {
     let file = handle.with_metadata(|m| {
         let files = &m.file_infos;
         let video = |i: usize| {
@@ -114,44 +202,62 @@ pub async fn url_for(info_hash: &str, file_idx: Option<i64>, sources: &[String])
         .await
         .map_err(|_| anyhow::anyhow!("the torrent didn't start"))??;
     // only the one file comes down, the rest of a season pack stays where it is
-    s.update_only_files(&handle, &HashSet::from([file])).await?;
-    s.unpause(&handle).await?;
-    *CURRENT.lock().await = Some((hash.clone(), handle, file));
-    tracing::info!("torrent {hash} file {file}");
-    Ok(format!("http://127.0.0.1:{port}/{hash}/{file}"))
+    s.update_only_files(handle, &HashSet::from([file])).await?;
+    s.unpause(handle).await?;
+    Ok(file)
+}
+
+/// how the torrent that starts (or buffers) is doing, for the screen that waits for it; null when none is:
+/// looking (nobody yet), loading (data comes) or stalled (it stopped), the speed in bytes a second, the
+/// people it's connected to. giveUp: the next source has a better chance (only a start asks for that)
+pub async fn waiting() -> Value {
+    let stats = CURRENT.lock().await.as_ref().map(|p| p.handle.stats());
+    let mut wait = WAIT.lock().unwrap();
+    let Some(w) = wait.as_mut() else { return Value::Null };
+    let Some(stats) = stats else { return json!({ "phase": "looking", "speed": 0, "people": 0, "giveUp": false }) };
+    let (bytes, people, speed) = match &stats.live {
+        Some(l) => (l.snapshot.fetched_bytes, l.snapshot.peer_stats.live, l.download_speed.as_bytes()),
+        None => (w.bytes, 0, 0),
+    };
+    if bytes > w.bytes {
+        w.bytes = bytes;
+        w.moved = Instant::now();
+    }
+    let (quiet, all) = (w.moved.elapsed(), w.since.elapsed());
+    json!({ "phase": phase(w.bytes, people, quiet), "speed": speed, "people": people, "giveUp": quiet >= QUIET || all >= START })
+}
+
+fn phase(bytes: u64, people: u32, quiet: Duration) -> &'static str {
+    match (bytes, people) {
+        (0, 0) => "looking",
+        _ if quiet >= Duration::from_secs(8) => "stalled",
+        _ => "loading",
+    }
 }
 
 /// the info hash playing in the app now
 pub(crate) async fn playing() -> Option<String> {
-    CURRENT.lock().await.as_ref().map(|(h, _, _)| h.clone())
+    CURRENT.lock().await.as_ref().map(|p| p.hash.clone())
 }
 
 /// the torrent stops and its files go (unless a tv streams it through this computer too)
 pub async fn stop() {
-    let Some((hash, handle, _)) = CURRENT.lock().await.take() else { return };
-    if crate::tvserver::holds(&hash) {
+    ASK.fetch_add(1, Ordering::SeqCst);
+    ASKED.notify_waiters();
+    *WAIT.lock().unwrap() = None;
+    let Some(p) = CURRENT.lock().await.take() else { return };
+    remove(&p.hash, &p.handle).await;
+}
+
+async fn remove(hash: &str, handle: &Arc<ManagedTorrent>) {
+    if crate::tvserver::holds(hash) {
         return;
     }
-    if let Some(c) = CLIENT.lock().await.as_ref() {
-        if let Err(e) = c.session.delete(handle.id().into(), true).await {
+    if let Some(s) = CLIENT.lock().await.as_ref() {
+        if let Err(e) = s.delete(handle.id().into(), true).await {
             tracing::warn!("torrent {hash}: {e:#}");
         }
     }
-}
-
-async fn server() -> Result<(u16, JoinHandle<()>)> {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-    let port = listener.local_addr()?.port();
-    let task = tokio::spawn(async move {
-        while let Ok((sock, _)) = listener.accept().await {
-            tokio::spawn(async move {
-                if let Err(e) = serve(sock).await {
-                    tracing::debug!("torrent http: {e:#}");
-                }
-            });
-        }
-    });
-    Ok((port, task))
 }
 
 /// one request per connection: GET or HEAD /<hash>/<file>, with or without a range
@@ -176,7 +282,7 @@ async fn serve(mut sock: TcpStream) -> Result<()> {
 
     let found = {
         let cur = CURRENT.lock().await;
-        cur.as_ref().filter(|(h, _, f)| path == format!("/{h}/{f}")).map(|(_, h, f)| (h.clone(), *f))
+        cur.as_ref().filter(|p| path == format!("/{}/{}", p.hash, p.file)).map(|p| (p.handle.clone(), p.file))
     };
     let Some((handle, file)) = found else {
         sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;
@@ -224,6 +330,17 @@ pub(crate) fn parse_range(range: Option<&str>, len: u64) -> (u64, u64) {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn what_the_wait_says() {
+        use super::phase;
+        use std::time::Duration;
+        let s = Duration::from_secs;
+        assert_eq!(phase(0, 0, s(20)), "looking");
+        assert_eq!(phase(0, 2, s(3)), "loading");
+        assert_eq!(phase(9, 0, s(3)), "loading");
+        assert_eq!(phase(9, 2, s(12)), "stalled");
+    }
+
+    #[test]
     fn ranges() {
         use super::parse_range;
         assert_eq!(parse_range(None, 100), (0, 99));
@@ -247,6 +364,42 @@ mod live {
         assert_eq!(r.bytes().await.unwrap().len(), 65536);
         println!("{url}");
         super::stop().await;
+    }
+
+    // ios took the sockets while it played: the same address goes on in a new client
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn goes_on_after_the_background() {
+        let url = super::url_for("08ada5a7a6183aae1e09d831df6748d566095a10", None, &["tracker:wss://tracker.webtorrent.dev".into(), "tracker:udp://tracker.opentrackr.org:1337/announce".into()]).await.unwrap();
+        println!("{}", super::waiting().await);
+        let c = reqwest::Client::builder().pool_max_idle_per_host(0).build().unwrap();
+        let get = |from: u64| c.get(&url).header("range", format!("bytes={from}-{}", from + 65535)).send();
+        assert_eq!(get(1000000).await.unwrap().bytes().await.unwrap().len(), 65536);
+        super::HTTP.cut().await;
+        assert!(get(1000000).await.is_err());
+        let t = std::time::Instant::now();
+        super::awake().await;
+        assert_eq!(get(1000000).await.unwrap().bytes().await.unwrap().len(), 65536);
+        println!("back in {:.1} s", t.elapsed().as_secs_f64());
+        assert_eq!(get(40000000).await.unwrap().bytes().await.unwrap().len(), 65536);
+        println!("further on in {:.1} s, {}", t.elapsed().as_secs_f64(), super::waiting().await);
+        super::stop().await;
+        assert!(super::waiting().await.is_null());
+    }
+
+    // nobody shares these: it's said after half a minute, and a second start doesn't wait for the first
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn gives_up_on_nobody() {
+        let t = std::time::Instant::now();
+        let first = tokio::spawn(async { super::url_for("00000000000000000000000000000000000000aa", None, &[]).await });
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        println!("{}", super::waiting().await);
+        let second = tokio::spawn(async { super::url_for("00000000000000000000000000000000000000ab", None, &[]).await });
+        assert_eq!(first.await.unwrap().unwrap_err().to_string(), super::REPLACED);
+        assert!(t.elapsed().as_secs() < 5);
+        assert!(second.await.unwrap().unwrap_err().to_string().contains("nobody"));
+        assert!(t.elapsed().as_secs() < 40);
     }
 
     // speed from a cold start: BENCH_HASH, BENCH_IDX, BENCH_TR (trackers, comma), BENCH_SECS (60)

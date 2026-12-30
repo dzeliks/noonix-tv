@@ -191,7 +191,19 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
     let url = match (&stream.url, &stream.info_hash) {
         (Some(u), _) if crate::shares::is_share(u) => crate::shares::url_for(u).await?,
         (Some(u), _) => u.clone(),
-        (None, Some(h)) if store::with(|c| Ok(addons::torrents(c))).await? == Some(true) => crate::torrent::url_for(h, stream.file_idx, &stream.sources).await?,
+        (None, Some(h)) if store::with(|c| Ok(addons::torrents(c))).await? == Some(true) => match crate::torrent::url_for(h, stream.file_idx, &stream.sources).await {
+            Ok(u) => u,
+            Err(e) => {
+                // nobody shares it: not the first choice again for a while
+                if e.to_string() != crate::torrent::REPLACED {
+                    if let Ok(item) = item_for(kind, tmdb_id, season, episode).await {
+                        let rel = matches::rel_of(&item.key(), None, &stream);
+                        store::with(move |c| addons::add_dead(c, &rel.title, &rel.file, 600)).await.ok();
+                    }
+                }
+                return Err(e);
+            }
+        },
         (None, None) if stream.packed.is_some() => crate::usenet::url_for(stream.packed.as_ref().unwrap()).await?,
         _ => anyhow::bail!("this source has no playable address"),
     };

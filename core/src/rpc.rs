@@ -61,7 +61,7 @@ async fn request_profile(args: &Value) -> Result<i64> {
 
 pub async fn dispatch(method: &str, args: Value) -> Result<Value> {
     match method.split_once('.').map_or(method, |(domain, _)| domain) {
-        "setup" | "bench" | "quality" | "desktop" | "keepalive" | "tvServer" | "settings" | "languages" => setup::call(method, &args).await,
+        "app" | "setup" | "bench" | "quality" | "desktop" | "keepalive" | "tvServer" | "settings" | "languages" => setup::call(method, &args).await,
         "profiles" | "trakt" => profiles::call(method, &args).await,
         "home" | "progress" | "tmdb" | "playback" | "match" => media::call(method, &args).await,
         "addons" | "streams" | "extensions" | "patterns" | "sources" => sources::call(method, &args).await,

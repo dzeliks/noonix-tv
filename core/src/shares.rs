@@ -2,7 +2,7 @@
 // a share is saved with its login (the password in secrets); its folders and files are paths like
 // smb://nas/Media/Movies/x.mkv. a file plays through a local http server with ranges (like a
 // torrent), so mpv needs nothing of its own on any platform
-use crate::store;
+use crate::{loopback::Loopback, store};
 use anyhow::{anyhow, bail, Context, Result};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, OnceCell};
+use tokio::net::TcpStream;
+use tokio::sync::Mutex;
 
 /// smb, webdav over http or https, ftp
 pub const KINDS: &[&str] = &["smb", "dav", "davs", "ftp"];
@@ -731,14 +731,14 @@ fn dav_parse(xml: &str) -> Vec<(String, Entry)> {
 
 // ---- playing: a local http server
 
-static PORT: OnceCell<u16> = OnceCell::const_new();
+static HTTP: Loopback = Loopback::new();
 /// token -> share path, for the urls handed out
 static SERVED: Lazy<std::sync::Mutex<HashMap<String, String>>> = Lazy::new(|| std::sync::Mutex::new(HashMap::new()));
 
 /// a share file as an http url mpv can play (and seek in)
 pub async fn url_for(path: &str) -> Result<String> {
     at(path).await?;
-    let port = server().await?;
+    let port = HTTP.port(serve).await?;
     let token: String = {
         use sha2::Digest;
         sha2::Sha256::digest(path.as_bytes()).iter().take(10).map(|b| format!("{b:02x}")).collect()
@@ -748,23 +748,11 @@ pub async fn url_for(path: &str) -> Result<String> {
     Ok(format!("http://127.0.0.1:{port}/{token}/{}", urlencoding::encode(name)))
 }
 
-async fn server() -> Result<u16> {
-    PORT.get_or_try_init(|| async {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-        let port = listener.local_addr()?.port();
-        tokio::spawn(async move {
-            while let Ok((sock, _)) = listener.accept().await {
-                tokio::spawn(async move {
-                    if let Err(e) = serve(sock).await {
-                        tracing::debug!("share http: {e:#}");
-                    }
-                });
-            }
-        });
-        Ok::<u16, anyhow::Error>(port)
-    })
-    .await
-    .copied()
+/// the app is back: its server too
+pub async fn awake() {
+    if HTTP.lost().await {
+        HTTP.port(serve).await.ok();
+    }
 }
 
 /// one request per connection: GET or HEAD /<token>/<name>, with or without a range
