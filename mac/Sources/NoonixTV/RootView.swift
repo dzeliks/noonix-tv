@@ -291,10 +291,12 @@ private struct SetupWindow: ViewModifier {
             // edges cut through the safe area, on an ipad it read as a black box), the whole app just
             // blurs and darkens behind them
             let win = !Platform.ios || Platform.tv
+            // (the shade too: square, its corners stuck out over a theme's backdrop)
+            let shape = RoundedRectangle(cornerRadius: win ? 60 * u * (1 - r) : 0)
             content
                 .blur(radius: 32 * u * (1 - r))
-                .clipShape(RoundedRectangle(cornerRadius: win ? 60 * u * (1 - r) : 0))
-                .overlay { Color.black.opacity(0.62 * (1 - r)).ignoresSafeArea() }
+                .clipShape(shape)
+                .overlay { shape.fill(.black.opacity(0.62 * (1 - r))).ignoresSafeArea() }
                 .scaleEffect(win ? 0.84 + 0.16 * r : 1)
                 .allowsHitTesting(false)
         } else {
