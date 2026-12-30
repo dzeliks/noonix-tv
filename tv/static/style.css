@@ -911,6 +911,17 @@ body.web .toast .undo { cursor: pointer; font-weight: 600; color: #fff; }
 }
 .setup .sline.lit { background: rgba(255, 255, 255, 0.2); color: #fff; }
 .setup .sline.shd { background: none; -webkit-align-items: flex-end; align-items: flex-end; padding: 0 32px 12px; box-sizing: border-box; font-size: 24px; font-weight: 600; color: rgba(255, 255, 255, 0.66); }
+.setup .scells { height: 240px; padding: 0 20px; display: -webkit-flex; display: flex; }
+.setup .scells .lcell { width: 300px; margin-right: 30px; }
+.setup .scells .lcell:last-child { margin-right: 0; }
+.setup .scells:first-child { margin-top: 14px; }
+.setup .scells .lcname { margin-top: 10px; font-size: 23px; line-height: 30px; }
+/* a theme picked: the window and what's behind it are in its colours */
+.setup .sblob { transition: opacity 0.4s ease; }
+.setup.themed .sbg { background: var(--wall); }
+.setup.themed .sblob { opacity: 0; }
+.setup.themed .swin { background: rgba(var(--deep-rgb), 0.62); }
+.setup.themed .sstep { color: var(--accent); }
 .setup .slabel.first { font-weight: 800; }
 .setup .scheck { width: 34px; height: 34px; margin-right: 22px; }
 .setup .ssym { width: 34px; height: 34px; margin-right: 22px; opacity: 0.7; position: relative; }

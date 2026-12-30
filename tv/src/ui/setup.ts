@@ -1,5 +1,5 @@
 // first run (qml Setup, cut to a tv): language, welcome, the terms, who watches, sources, trakt, the
-// audio and subtitle languages, picture quality from a speed check, done. a window in the middle over
+// audio and subtitle languages, picture quality from a speed check, a theme, done. a window in the middle over
 // the brand's pink; each step slides in from the side it comes from. every step works with the remote:
 // up/down through the lines, ok on a line, down to the buttons
 import { indexIn } from "./pointer"
@@ -14,12 +14,14 @@ import * as engine from "../data/engine"
 import * as library from "../data/library"
 import { libraryScreen, librarySummary } from "./library"
 import { traktScreen, qualityName } from "./settings"
-import { orderEl, symEl } from "./list"
+import { orderEl, symEl, cellEls, Cell } from "./list"
 import { languages, LangLine, Loose } from "./languages"
 import { dragRows } from "./drag"
 import { profileName } from "./profiles"
 import { icon } from "./icons"
 import * as look from "./look"
+import * as theme from "./theme"
+import { themes } from "../data/themes"
 import * as settings from "../data/settings"
 import * as sources from "../data/sources"
 import * as store from "../data/store"
@@ -39,17 +41,22 @@ interface Line {
     header?: boolean
     /** a language: its place, the first in bold */
     order?: number; first?: boolean; code?: string; drag?(by: number): void; menu?(): void
+    /** themes side by side, in place of the words */
+    cells?: Cell[]
 }
 
 // a line and the gap under it; a list longer than the room scrolls, the lit one a couple in from the edges
 const lineH = 76 + 8
+// a line of themes: picture, name and the gap; the room over the first for its ring
+const cellsH = 240
+const cellsTop = 14
 // the window's height, and the buttons' top from its bottom
 const winH = 960
 const buttonsTop = 56 + 80 + 34
 
 export function setupScreen(app: App, done: () => void): Screen {
     const steps = ["language", "welcome", "terms", "profiles", "sources"].concat(trakt.available() ? ["trakt"] : [],
-        ["audio", "subtitles", "quality", "done"])
+        ["audio", "subtitles", "quality", "theme", "done"])
     // a language pick reloads the app: it comes back on the same step
     let step = Math.max(0, Math.min(steps.length - 1, store.get<number>("setupStep", 0)))
     let buttons: Button[] = []
@@ -58,6 +65,13 @@ export function setupScreen(app: App, done: () => void): Screen {
     let zone: "lines" | "buttons" = "buttons"
     let line = 0
     let at = 0
+    /** along a line of themes */
+    let col = 0
+    // the themes on their step: a few, the one that's on among them; the rest are in settings
+    const offered = themes.slice(0, 6)
+    if (offered.indexOf(theme.now) < 0) offered[5] = theme.now
+    /** a theme picked: the step isn't skipped any more */
+    let themed = theme.now !== themes[0]
     // the speed check running on the quality step: mbit/s so far (-1: starting)
     let checking: number | null = null
     // lines in view at once: as many as fit above the buttons
@@ -82,6 +96,7 @@ export function setupScreen(app: App, done: () => void): Screen {
         store.set("setupStep", n)
         at = 0
         line = 0
+        col = 0
         zone = "buttons"
         // the old step slides out to the side it came from, the new one in from the other
         const old = pane
@@ -285,6 +300,15 @@ export function setupScreen(app: App, done: () => void): Screen {
             buttons = [{ label: tr("Continue"), run: next }]
             // the first time here: it measures by itself
             if (fresh && !l && checking === null) setTimeout(runSpeed, 500)
+        } else if (name === "theme") {
+            els.title.textContent = tr("Choose a theme")
+            els.sub.textContent = tr("You'll find more in Settings › Appearance.")
+            const cells = offered.map(function (t): Cell {
+                return { label: theme.name(t), on: t === theme.now, ring: t.accent, el: function () { return theme.miniHome(t, 300, 186) },
+                    run: function () { theme.pick(t.id); themed = true; el.className = el.className.replace(" themed", "") + " themed"; draw(false) } }
+            })
+            for (let i = 0; i < cells.length; i += 3) lines.push({ label: "", cells: cells.slice(i, i + 3), run: function () { /* its cells' */ } })
+            buttons = [{ label: themed ? tr("Continue") : tr("Skip for Now"), run: next }]
         } else {
             els.title.textContent = tr("You're all set")
             els.sub.textContent = added.length ? tr("That's everything. You can change any of it later in Settings.")
@@ -304,6 +328,7 @@ export function setupScreen(app: App, done: () => void): Screen {
         els.list.style.display = lines.length ? "" : "none"
         clear(els.track)
         lines.forEach(function (l) {
+            if (l.cells) { els.track.appendChild(h("div.scells", null, ...cellEls(l.cells))); return }
             if (l.header) { els.track.appendChild(h("div.sline.shd", { text: l.label })); return }
             const mark = l.checked !== undefined ? h("span.scheck", null, l.checked ? icon("check", 34) : null)
                 : l.sym ? symEl("span.ssym", l.sym, l.mark) : null
@@ -316,9 +341,12 @@ export function setupScreen(app: App, done: () => void): Screen {
         if (!pane.offsetParent) nextFrame(function () { fit(); light() })
     }
 
+    function tall(): number { return lines[0] && lines[0].cells ? cellsH : lineH }
+
     function fit(): void {
-        if (pane.offsetParent) shown = Math.max(2, Math.floor((winH - buttonsTop - els.list.offsetTop) / lineH))
-        els.list.style.height = Math.min(lines.length, shown) * lineH + "px"
+        const lineH = tall(), top = lineH === cellsH ? cellsTop : 0
+        if (pane.offsetParent) shown = Math.max(2, Math.floor((winH - buttonsTop - els.list.offsetTop - top) / lineH))
+        els.list.style.height = Math.min(lines.length, shown) * lineH + top + "px"
         // a longer list than the room: a bar beside it says how much more there is
         els.bar.style.display = lines.length > shown ? "" : "none"
         els.bar.style.top = els.list.offsetTop + "px"
@@ -328,7 +356,14 @@ export function setupScreen(app: App, done: () => void): Screen {
 
     function light(): void {
         const ls = els.track.childNodes
+        const lineH = tall()
         for (let i = 0; i < ls.length; i++) {
+            const cells = lines[i].cells
+            if (cells) {
+                const on = zone === "lines" && i === line ? Math.min(col, cells.length - 1) : -1
+                cells.forEach(function (c, j) { (ls[i].childNodes[j] as HTMLElement).className = "lcell" + (c.on ? " on" : "") + (j === on ? " lit" : "") })
+                continue
+            }
             (ls[i] as HTMLElement).className = "sline" + (lines[i].header ? " shd" : "") + (lines[i].detail ? " two" : "") + (zone === "lines" && i === line ? " lit" : "")
         }
         const first = Math.max(0, Math.min(line - 2, lines.length - shown))
@@ -366,11 +401,14 @@ export function setupScreen(app: App, done: () => void): Screen {
                 if (noSource) { noSource = false; at = 0; draw(false) } else back()
                 return true
             }
-            if (zone === "lines") {
+            const cells = zone === "lines" && lines[line].cells
+            if (cells && a === "left") col = Math.max(0, col - 1)
+            else if (cells && a === "right" && col < cells.length - 1) col++
+            else if (zone === "lines") {
                 if (a === "up" || a === "down" && near(line, 1) >= 0) { const n = near(line, a === "up" ? -1 : 1); if (n >= 0) line = n }
                 // down past the last line, or right: the buttons
                 else if (a === "down" || a === "right") { zone = "buttons"; at = 0 }
-                else if (a === "ok") { lines[line].run(); return true }
+                else if (a === "ok") { if (cells) cells[Math.min(col, cells.length - 1)].run(); else lines[line].run(); return true }
                 else if (a === "menu" && lines[line].menu) { (lines[line].menu as () => void)(); return true }
             } else {
                 if (a === "left" && at > 0) at--
@@ -385,6 +423,12 @@ export function setupScreen(app: App, done: () => void): Screen {
         shown(): void { draw(false) },
         point(t: HTMLElement, how: "click" | "menu"): boolean {
             const li = indexIn(t, els.track.childNodes)
+            const cells = li >= 0 && lines[li] && lines[li].cells
+            if (cells) {
+                const c = indexIn(t, els.track.childNodes[li].childNodes)
+                if (c >= 0) { zone = "lines"; line = li; col = c; cells[c].run() }
+                return true
+            }
             if (li >= 0 && lines[li] && lines[li].header) return true
             const menu = li >= 0 && lines[li] && lines[li].menu
             if (how === "menu" && menu) { zone = "lines"; line = li; light(); menu(); return true }

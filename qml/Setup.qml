@@ -21,7 +21,7 @@ FocusScope {
     property var quality: null               // quality.options
     // termsOnly: set up before, the terms are new (or changed): just them
     property bool termsOnly: false
-    readonly property var steps: termsOnly ? ["terms"] : ["language", "welcome", "terms", "profiles", "videos", "trakt", "audio", "subtitles"].concat(Theme.android ? [] : ["background", "playback"], ["benchmark", "quality", "done"])
+    readonly property var steps: termsOnly ? ["terms"] : ["language", "welcome", "terms", "profiles", "videos", "trakt", "audio", "subtitles"].concat(Theme.android ? [] : ["background", "playback"], ["benchmark", "quality", "theme", "done"])
     readonly property var acc: (info && info.accounts) || ({})
     // what still keeps the app from working (the done step says it instead of "all set")
     readonly property var gaps: {
@@ -39,6 +39,7 @@ FocusScope {
     function open(onlyTerms) {
         termsOnly = !!onlyTerms
         step = 0
+        offered = Theme.fewThemes()
         pane.opacity = 1; shift.x = 0
         frame.reveal = 0
         visible = true
@@ -97,7 +98,7 @@ FocusScope {
         language: qsTr("Choose your language"),
         welcome: qsTr("Welcome to Noonix TV"), profiles: qsTr("Who watches here?"),
         terms: qsTr("Before you start"), videos: qsTr("Your videos"), trakt: qsTr("Trakt"), audio: qsTr("Audio languages"), subtitles: qsTr("Subtitles"), background: qsTr("Stay signed in"),
-        playback: (Theme.android ? Theme.dev(qsTr("This device")) : qsTr("This PC")), benchmark: qsTr("Speed check"), quality: qsTr("Picture quality"), done: qsTr("You're all set")
+        playback: (Theme.android ? Theme.dev(qsTr("This device")) : qsTr("This PC")), benchmark: qsTr("Speed check"), quality: qsTr("Picture quality"), theme: qsTr("Choose a theme"), done: qsTr("You're all set")
     })
     readonly property var blurb: ({
         language: qsTr("You can change it any time in Settings."),
@@ -112,6 +113,7 @@ FocusScope {
         playback: qsTr("These can be changed any time in Settings."),
         benchmark: Theme.dev(qsTr("How fast this internet connection and this device are. The next step picks a picture quality from it.")),
         quality: qsTr("Picked from the speed check. Higher ones may stutter here, lower ones always play smoothly. Sources above it still show, last and marked. You can change it in Settings."),
+        theme: qsTr("You'll find more in Settings › Appearance."),
         done: gaps.length ? qsTr("Almost there. You can start now and add the rest later in Settings.") : qsTr("That's everything. You can change any of it later in Settings.")
     })
 
@@ -162,6 +164,8 @@ FocusScope {
             if (speed.devDone) out.push({ label: speed.deviceName, checkable: false, act: "bench", detail: speed.devText(bd.score), value: speed.label(speed.devZones, bd.score) })
         } else if (name === "quality") {
             out = Theme.qualityLines(quality, true)
+        } else if (name === "theme") {
+            out = Theme.themeTiles(3, "", offered)
         } else if (name === "done") {
             gaps.forEach(function (g) { out.push({ label: g, checkable: false }) })
         } else if (name === "playback") {
@@ -203,6 +207,10 @@ FocusScope {
             // signed in -> out; out -> sign in with a code
             if (mode === "own") Api.call("profiles.setTrakt", { id: id, mode: "none" }, function () { setup.refresh() })
             else startCode(id)
+        } else if (a.indexOf("theme:") === 0) {
+            Theme.pickTheme(a.slice(6), app.app_icon)
+            setApp("theme", Theme.themeId)
+            themed = true
         } else if (a === "bench") {
             speed.open(!speed.netDone || !speed.devDone)
         } else if (a === "quality:onopen") {
@@ -331,6 +339,9 @@ FocusScope {
     property bool benchAsked: false
     property bool skipSure: false
     property bool noSourceSure: false
+    property bool themed: Theme.look.id !== Theme.themes[0].id     // a theme picked: the step isn't skipped any more
+    property var offered: []                 // the themes on its step
+    property int col: 0                      // along a line of tiles
     // the focus onto a line of this step (after a sheet over it has closed and let go of it)
     function focusAct(a) {
         Qt.callLater(function () {
@@ -366,7 +377,7 @@ FocusScope {
             NumberAnimation { target: pane; property: "opacity"; to: 0; duration: 150; easing.type: Easing.InQuad }
             NumberAnimation { target: shift; property: "x"; to: -70 * setup.u * turn.dir; duration: 150; easing.type: Easing.InQuad }
         }
-        ScriptAction { script: { setup.keepIndex = -1; setup.step = setup.target; shift.x = 70 * setup.u * turn.dir; continueBtn.forceActiveFocus() } }
+        ScriptAction { script: { setup.keepIndex = -1; setup.col = 0; setup.step = setup.target; shift.x = 70 * setup.u * turn.dir; continueBtn.forceActiveFocus() } }
         ParallelAnimation {
             NumberAnimation { target: pane; property: "opacity"; to: 1; duration: 280; easing.type: Easing.OutCubic }
             NumberAnimation { target: shift; property: "x"; to: 0; duration: 340; easing.type: Easing.OutCubic }
@@ -421,7 +432,8 @@ FocusScope {
         id: pane
         anchors.fill: parent
         transform: Translate { id: shift }
-    MoreBelow { z: 1; view: scroller; ground: "#07060c" }
+    // (where the buttons float over the lines they bring their own shade)
+    MoreBelow { z: 1; view: scroller; ground: "#07060c"; visible: opacity > 0 && !Theme.upright && !Theme.touch }
     // a step taller than the screen (a phone): it scrolls, by finger or after the focus
     Flickable {
         id: scroller
@@ -496,7 +508,7 @@ FocusScope {
         Item {
             width: parent.width
             // a finger: the whole list, the page scrolls (a list scrolling inside a scrolling page traps the swipe)
-            height: setup.lines.length ? Math.min(Theme.touch || Theme.upright ? list.contentHeight : 530 * setup.u, list.contentHeight) + 32 * setup.u : 0
+            height: setup.lines.length ? Math.min(Theme.touch || Theme.upright ? list.contentHeight : (setup.name === "theme" ? 580 : 530) * setup.u, list.contentHeight) + 32 * setup.u : 0
             visible: height > 0
             Glass { anchors.fill: parent; kind: "panel"; radius: 40 * setup.u }
             ListWheel { view: list }
@@ -551,7 +563,7 @@ FocusScope {
                     property real shift: mover.shift(index)
                     Behavior on shift { enabled: !mover.still; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                     transform: Translate { y: mover.from === lineItem.index ? mover.dy : lineItem.shift }
-                    sourceComponent: modelData.header ? headLine : toggleLine
+                    sourceComponent: modelData.header ? headLine : modelData.cells ? tilesLine : toggleLine
                     Component {
                         id: headLine
                         Text {
@@ -562,6 +574,16 @@ FocusScope {
                             text: modelData.label
                             color: Theme.fg2
                             font { family: Theme.display; pixelSize: Theme.fs(26 * setup.u); weight: Font.DemiBold }
+                        }
+                    }
+                    Component {
+                        id: tilesLine
+                        // in from the panel's edge: the picked one's ring has room
+                        TilesRow {
+                            leftPadding: 14 * setup.u; rightPadding: leftPadding; topPadding: (Theme.upright ? 22 : 12) * setup.u; bottomPadding: 6 * setup.u
+                            line: modelData
+                            lit: list.currentIndex === index && list.activeFocus ? Math.min(setup.col, cells.length - 1) : -1
+                            onPointed: function (n) { setup.col = n }
                         }
                     }
                     Component {
@@ -587,14 +609,22 @@ FocusScope {
                         }
                     }
                 }
-                Keys.onReturnPressed: if (setup.lines[currentIndex] && !setup.lines[currentIndex].header) setup.run(setup.lines[currentIndex])
+                Keys.onReturnPressed: {
+                    var l = setup.lines[currentIndex]
+                    if (l && !l.header) setup.run(l.cells ? l.cells[Math.min(setup.col, l.cells.length - 1)] : l)
+                }
                 Keys.onUpPressed: function (e) { var i = currentIndex - 1; while (i >= 0 && setup.lines[i].header) i--; if (i >= 0) { currentIndex = i; setup.keepIndex = i } }
                 Keys.onDownPressed: function (e) {
                     var i = currentIndex + 1
                     while (i < count && setup.lines[i].header) i++
                     if (i >= count) continueBtn.forceActiveFocus(); else { currentIndex = i; setup.keepIndex = i }
                 }
-                Keys.onRightPressed: continueBtn.forceActiveFocus()
+                Keys.onLeftPressed: if (setup.col > 0) setup.col--
+                Keys.onRightPressed: {
+                    var l = setup.lines[currentIndex]
+                    if (l && l.cells && setup.col < l.cells.length - 1) setup.col++
+                    else continueBtn.forceActiveFocus()
+                }
             }
         }
         // the terms: plain reading, nothing to pick
@@ -689,7 +719,7 @@ FocusScope {
                     width: Theme.upright ? col.width - (backBtn.visible ? backBtn.width + buttonRow.spacing : 0) : implicitWidth
                     height: Theme.upright ? 50 * Theme.pt : implicitHeight
                     text: setup.name === "done" ? qsTr("Start Watching") : setup.name === "welcome" ? qsTr("Get Started") : setup.name === "terms" ? qsTr("I Agree")
-                        : setup.name === "trakt" && !((setup.info && setup.info.profiles) || []).some(function (p) { return p.trakt === "own" }) ? qsTr("Skip for Now") : qsTr("Continue")
+                        : setup.name === "trakt" && !((setup.info && setup.info.profiles) || []).some(function (p) { return p.trakt === "own" }) || setup.name === "theme" && !setup.themed ? qsTr("Skip for Now") : qsTr("Continue")
                     onClicked: setup.next()
                     KeyNavigation.right: backBtn.visible ? backBtn : null
                     Keys.onUpPressed: setup.enterList()

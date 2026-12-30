@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor @Observable
 final class SetupModel {
     typealias Line = SettingsModel.Line
-    static let allSteps = ["language", "welcome", "terms", "profiles", "videos", "trakt", "audio", "subtitles", "background", "playback", "benchmark", "quality", "done"]
+    static let allSteps = ["language", "welcome", "terms", "profiles", "videos", "trakt", "audio", "subtitles", "background", "playback", "benchmark", "quality", "theme", "done"]
     /// set up before, the terms are new (or changed): just them
     var termsOnly = false
     /// ios: nothing runs in the background or at login, the window is the screen
@@ -15,7 +15,7 @@ final class SetupModel {
         "language": L("Choose your language"),
         "welcome": L("Welcome to Noonix TV"), "terms": L("Before you start"), "profiles": L("Who watches here?"), "videos": L("Your videos"), "trakt": L("Trakt"),
         "audio": L("Audio languages"), "subtitles": L("Subtitles"), "background": L("Stay signed in"),
-        "playback": L("This Mac"), "benchmark": L("Speed check"), "quality": L("Picture quality"), "done": L("You're all set"),
+        "playback": L("This Mac"), "benchmark": L("Speed check"), "quality": L("Picture quality"), "theme": L("Choose a theme"), "done": L("You're all set"),
     ] }
 
 
@@ -48,6 +48,15 @@ final class SetupModel {
     var button = 0
     /// the line to land on when the lines are rebuilt (-1: the step's first)
     var keepIndex = -1
+    /// along a line of tiles
+    var col = 0
+    /// the themes on their step: a few, the one that's on among them; the rest are in settings
+    private let offered: [Look] = {
+        let few = Array(Look.all.prefix(6))
+        return few.contains(Look.now) ? few : few.dropLast() + [Look.now]
+    }()
+    /// a theme picked: the step isn't skipped any more
+    private var themed = Look.now != Look.all[0]
     // the step sliding out and in, the finish zoom
     var paneOpacity: Double = 1
     var shift: CGFloat = 0
@@ -59,8 +68,8 @@ final class SetupModel {
     private func account(_ k: String) -> [String: Any] { acc[k] as? [String: Any] ?? [:] }
     private func appOn(_ k: String) -> Bool { appS[k] as? Bool != false }
     private var profiles: [[String: Any]] { info?["profiles"] as? [[String: Any]] ?? [] }
-    /// trakt with nobody signed in: continue reads "skip for now"
-    var skippable: Bool { name == "trakt" && !profiles.contains { $0["trakt"] as? String == "own" } }
+    /// trakt with nobody signed in, no theme picked: continue reads "skip for now"
+    var skippable: Bool { name == "trakt" && !profiles.contains { $0["trakt"] as? String == "own" } || name == "theme" && !themed }
 
     private func json(_ m: String, _ a: [String: Any] = [:]) async -> Any? {
         guard let d = try? await Core.shared.raw(m, a) else { return nil }
@@ -108,6 +117,7 @@ final class SetupModel {
         case "playback": L("These can be changed any time in Settings.")
         case "benchmark": L("How fast this internet connection and this Mac are. The next step picks a picture quality from it.")
         case "quality": L("Picked from the speed check. Higher ones may stutter here, lower ones always play smoothly. Sources above it still show, last and marked. You can change it in Settings.")
+        case "theme": L("You'll find more in Settings › Appearance.")
         default: gaps(flow).isEmpty ? L("That's everything. You can change any of it later in Settings.") : L("Almost there. You can start now and add the rest later in Settings.")
         }
     }
@@ -184,6 +194,8 @@ final class SetupModel {
             }
         case "quality":
             out = SettingsModel.qualityLines(quality, setup: true)
+        case "theme":
+            out = SettingsModel.themeTiles(offered, 3)
         case "done":
             out = gaps(app.flow).map { Line(label: $0) }
         default:
@@ -243,6 +255,10 @@ final class SetupModel {
             setApp("ui_lang", c)
             // serbian: balkan mode on (and first), so the subtitles step already shows it picked
             if c == "sr", info?["balkanOn"] as? Bool != true { Task { await balkan(true, first: true) } }
+        } else if a.hasPrefix("theme:") {
+            Look.pick(String(a.dropFirst(6)))
+            setApp("theme", Look.now.id)
+            themed = true
         } else if a == "refresh" {
             setApp("refresh_match", appS["refresh_match"] as? Bool != true)
         } else if a == "add" {
@@ -380,6 +396,8 @@ final class SetupModel {
             let l = languages, s = subtitles
             Task { _ = await json("setup.setLanguages", ["languages": l, "subtitles": s]) }
         }
+        // set up again with an icon that goes with the theme (ios says so each time it changes: once, on the way out)
+        if name == "theme", appS["app_icon"] as? String == "dynamic" { AppIcon.put("dynamic") }
         if name == "terms" {
             Task {
                 _ = await json("setup.agree")
@@ -420,6 +438,7 @@ final class SetupModel {
             withAnimation(.easeIn(duration: 0.16)) { shift = -far * dir }
             try? await Task.sleep(for: .milliseconds(160))
             keepIndex = -1
+            col = 0
             step = n
             onButtons = true
             button = 0
@@ -497,8 +516,11 @@ final class SetupModel {
             var i = index + 1
             while i < ls.count, ls[i].header { i += 1 }
             if i >= ls.count { onButtons = true; button = 0 } else { index = i; keepIndex = i }
-        case .right: onButtons = true; button = 0
-        case .ok: if let l = ls[safe: index], !l.header { run(l, app: app) }
+        case .left: if col > 0 { col -= 1 }
+        case .right: if let l = ls[safe: index], col < l.cells.count - 1 { col += 1 } else { onButtons = true; button = 0 }
+        case .ok:
+            if let l = ls[safe: index], let c = l.cells[safe: min(col, l.cells.count - 1)] { run(.init(label: c.label, act: c.act), app: app) }
+            else if let l = ls[safe: index], !l.header { run(l, app: app) }
         default: break
         }
         return true
@@ -513,8 +535,7 @@ struct SetupView: View {
     var body: some View {
         let u = app.u
         let lines = model.lines(app: app)
-        // the page's own margins either side when the screen is narrower (an ipad held upright)
-        let paneW = app.upright ? app.size.width - 40 : min(1100 * u, app.size.width - Theme.plainMargin(u) - Theme.rightMargin(u))
+        let paneW = paneW(u)
         let bottomPad = max(40 * u, Theme.safeBottom + 28 * u)
         // a step taller than the screen: it scrolls, the buttons stay at the bottom. a
         // phone always: switching layouts by the measured height jumped the box for a frame
@@ -583,6 +604,10 @@ struct SetupView: View {
         }
     }
 
+    /// the page's own margins either side when the screen is narrower (an ipad held upright)
+    private func paneW(_ u: CGFloat) -> CGFloat {
+        app.upright ? app.size.width - 40 : min(1100 * u, app.size.width - Theme.plainMargin(u) - Theme.rightMargin(u))
+    }
     @State private var headH: CGFloat = 0
     @State private var wordsH: CGFloat = 0
     @State private var buttonsH: CGFloat = 0
@@ -662,6 +687,18 @@ struct SetupView: View {
                     Text(l.label).font(Theme.display(26 * u, .semibold)).foregroundStyle(Theme.fg2)
                         .padding(.leading, 30 * u).padding(.bottom, 12 * u)
                         .frame(maxWidth: .infinity, minHeight: 76 * u, alignment: .bottomLeading)
+                } else if !l.cells.isEmpty {
+                    // in from the panel's edge: the picked one's ring has room
+                    TilesRow(line: l, on: !model.onButtons && model.index == i ? min(model.col, l.cells.count - 1) : nil, width: paneW(u) - 60 * u, u: u) { c in
+                        model.onButtons = false; model.index = i; model.col = l.cells.firstIndex { $0.act == c.act } ?? 0
+                        model.run(.init(label: c.label, act: c.act), app: app)
+                    } over: { n in
+                        if model.onButtons { model.onButtons = false }
+                        if model.index != i { model.index = i }
+                        if model.col != n { model.col = n }
+                    }
+                    .padding(.horizontal, 14 * u)
+                    .padding(.top, 6 * u)
                 } else {
                     SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1, inert: l.act.isEmpty && !l.checkable, mover: model.mover, at: i)
                         .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.onButtons { model.onButtons = false }; if model.index != i { model.index = i } } }
@@ -690,7 +727,7 @@ struct SetupView: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listH = $0 }
                 }
                 .scrollIndicators(.never)
-                .frame(height: min(530 * u, listH))
+                .frame(height: min((model.name == "theme" ? 580 : 530) * u, listH))
                 .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(lines[safe: model.index]?.place(model.index), anchor: .center) } } }
             }
             .padding(16 * u)

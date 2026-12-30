@@ -75,15 +75,20 @@ export function orderEl(n: string, grip: boolean): HTMLElement {
 
 function rowClass(r: Row): string { return r.header ? "lhead" : r.cells ? "lcells" : "lrow" + (r.brand ? " brand" : "") + (r.inert ? " inert" : "") }
 
+/** pictures to pick from (a row's, setup's theme step) */
+export function cellEls(cells: Cell[]): HTMLElement[] {
+    return cells.map(function (c) {
+        const pic = h("div.lpic", null, c.el())
+        pic.style.setProperty("--ring", c.ring)
+        return h("div.lcell" + (c.on ? ".on" : ""), null, pic, h("div.lcname", { text: c.label }))
+    })
+}
+
 function rowEl(r: Row): HTMLElement {
     let e: HTMLElement
     if (r.header) e = h("div", { text: r.label })
     else if (r.cells) {
-        e = h("div", null, ...r.cells.map(function (c) {
-            const pic = h("div.lpic", null, c.el())
-            pic.style.setProperty("--ring", c.ring)
-            return h("div.lcell" + (c.on ? ".on" : ""), null, pic, h("div.lcname", { text: c.label }))
-        }))
+        e = h("div", null, ...cellEls(r.cells))
     }
     else if (r.brand) {
         e = h("div", null, h("img", { src: "icons/icon-512.png", alt: "" }), h("div.ltext", null, h("div.bname", { text: r.label }),

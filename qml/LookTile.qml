@@ -3,9 +3,11 @@ import QtQuick
 // settings › appearance: a theme's backdrop or an app icon to pick, its name under it
 Item {
     id: lt
-    property var cell: ({})              // {act, label, on, look} or {act, label, on, plate, pink, night}
+    property var cell: ({})              // {act, label, look} or {act, label, on, plate, pink, night}
     property bool lit: false             // the keys are on it
     readonly property bool icon: !!cell.plate
+    // (a theme's own look here, not in its cell: a pick would rebuild every tile)
+    readonly property bool on: cell.look ? cell.look.id === Theme.look.id : !!cell.on
     readonly property bool shown: Theme.lit(lit, tilePt)
     signal pointed()
     readonly property real u: Theme.u
@@ -28,10 +30,10 @@ Item {
             radius: pic.round - anchors.margins
             color: "transparent"
             border { width: Math.max(2, 4 * lt.u); color: lt.icon ? Theme.accent : lt.cell.look ? lt.cell.look.accent : Theme.accent }
-            opacity: lt.cell.on ? 1 : 0
+            opacity: lt.on ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 180 } }
         }
-        FocusRing { anchors.fill: parent; radius: pic.round; on: lt.shown && !lt.cell.on }
+        FocusRing { anchors.fill: parent; radius: pic.round; on: lt.shown && !lt.on }
         Pointer { id: tilePt; tick: "select"; onPointed: lt.pointed() }
     }
     Text {
@@ -41,8 +43,8 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
         text: lt.cell.label || ""
-        color: lt.cell.on || lt.shown ? Theme.fg : Theme.fg2
-        font { family: Theme.text; pixelSize: Theme.fs(23 * lt.u); weight: lt.cell.on ? Font.DemiBold : Font.Normal }
+        color: lt.on || lt.shown ? Theme.fg : Theme.fg2
+        font { family: Theme.text; pixelSize: Theme.fs(23 * lt.u); weight: lt.on ? Font.DemiBold : Font.Normal }
     }
     Component {
         id: skyPic
@@ -93,6 +95,8 @@ Item {
                 }
             }
             Rounded { anchors.fill: parent; from: whole; round: pic.round }
+            // (oled's is as black as its page)
+            Rectangle { anchors.fill: parent; radius: pic.round; color: "transparent"; border { width: 1; color: Qt.rgba(1, 1, 1, 0.12) } }
         }
     }
 }

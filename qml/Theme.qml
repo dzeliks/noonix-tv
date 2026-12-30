@@ -98,6 +98,29 @@ QtObject {
     property string themeId: ""
     readonly property var themes: Themes.list
     readonly property var look: Themes.get(themeId)
+    function themeName(t) { return Desktop.language === "sr" ? t.sr : t.name }
+    // pictures to pick from as lines of n (TilesRow); what: the word search finds them by
+    function tiles(cells, n, what) {
+        var out = [], find = what + " " + cells.map(function (c) { return c.label }).join(" ")
+        for (var i = 0; i < cells.length; i += n) out.push({ kind: "tiles", cells: cells.slice(i, i + n), across: n, find: find })
+        return out
+    }
+    function themeTiles(n, what, some) {
+        return tiles((some || themes).map(function (t) { return { act: "theme:" + t.id, label: themeName(t), look: t } }), n, what)
+    }
+    // setup shows a few, the one that's on among them; the rest are in settings
+    function fewThemes() {
+        var few = themes.slice(0, 6)
+        if (few.indexOf(look) < 0) few[5] = look
+        return few
+    }
+    function pickTheme(id, icon) {
+        easeLook = true
+        themeId = id
+        if (icon === "dynamic") putIcon(icon)
+    }
+    // the launcher's icon follows once you leave the app (NoonixActivity.setIcon)
+    function putIcon(ic) { Desktop.setIcon(ic === "dynamic" ? "dyn_" + look.id : ic || "") }
     // a new one eases in, but not the one the app starts with
     property bool easeLook: false
     // where the covers' shading ends too: a cover fades into the page, not into black

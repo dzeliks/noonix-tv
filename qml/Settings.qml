@@ -72,7 +72,7 @@ FocusScope {
         Api.call("sources.prefs", {}, function (ok, d) { if (ok) settings.prefs = d })
         Api.call("languages.options", {}, function (ok, d) { if (ok) settings.langOptions = d })
         Api.call("quality.options", {}, function (ok, d) { if (ok) settings.quality = d })
-        Api.call("settings.app", {}, function (ok, d) { if (ok) { settings.app = d; settings.putIcon() } })
+        Api.call("settings.app", {}, function (ok, d) { if (ok) { settings.app = d; Theme.putIcon(d.app_icon) } })
         Api.call("display.state", {}, function (ok, d) { if (ok) settings.screen = d })
         Api.call("addons.formatter", {}, function (ok, d) { if (ok) settings.template = d })
         Api.call("ping", {}, function (ok, d) { if (ok) settings.version = d.version })
@@ -387,20 +387,8 @@ FocusScope {
         for (var i = 0; i < lines.length; ++i) if (!lines[i].header && (lines[i].act || lines[i].cells)) { page.currentIndex = i; page.forceActiveFocus(); return }
     }
     // pictures to pick from: a line holds a few side by side, left and right go through them
-    function tiles(cells, n) {
-        var out = [], find = cells.map(function (c) { return c.label }).join(" ")
-        for (var i = 0; i < cells.length; i += n)
-            out.push({ kind: "tiles", cells: cells.slice(i, i + n), across: n, find: (cells[0].look ? qsTr("Theme") : qsTr("App icon")) + " " + find })
-        return out
-    }
-    function themeName(t) { return Desktop.language === "sr" ? t.sr : t.name }
     property int col: 0
     function cellAt(line) { return line && line.cells ? line.cells[Math.min(col, line.cells.length - 1)] : null }
-    // the launcher's icon follows once you leave the app (NoonixActivity.setIcon)
-    function putIcon() {
-        var ic = app.app_icon || ""
-        Desktop.setIcon(ic === "dynamic" ? "dyn_" + Theme.look.id : ic)
-    }
     function linesFor(sid) {
         var out = []
         if (sid === "sources") {
@@ -522,14 +510,14 @@ FocusScope {
                        value: lm === "on" ? qsTr("On") : lm === "off" ? qsTr("Off") : qsTr("Automatic (%1)").arg(auto), act: "lowmem" })
         } else if (sid === "look") {
             out.push({ header: true, label: qsTr("Theme") })
-            out = out.concat(tiles(Theme.themes.map(function (t) { return { act: "theme:" + t.id, label: themeName(t), look: t, on: t === Theme.look } }), up ? 3 : 5))
+            out = out.concat(Theme.themeTiles(up ? 3 : 5, qsTr("Theme")))
             if (Desktop.canIcon) {
                 var ic = app.app_icon || ""
                 out.push({ header: true, label: qsTr("App icon") })
-                out = out.concat(tiles([{ act: "icon:", label: "Noonix", plate: Theme.brandPlate, on: ic === "" },
+                out = out.concat(Theme.tiles([{ act: "icon:", label: "Noonix", plate: Theme.brandPlate, on: ic === "" },
                                         { act: "icon:dynamic", label: qsTr("Dynamic"), plate: Theme.look.icon, night: true, on: ic === "dynamic" },
                                         { act: "icon:white", label: qsTr("White"), plate: ["#ffffff", "#fafafc", "#ececf1"], pink: true, on: ic === "white" }]
-                    .concat(Theme.themes.filter(function (t) { return t.id !== "noonix" }).map(function (t) { return { act: "icon:" + t.id, label: themeName(t), plate: t.icon, on: ic === t.id } })), up ? 3 : 6))
+                    .concat(Theme.themes.filter(function (t) { return t.id !== "noonix" }).map(function (t) { return { act: "icon:" + t.id, label: Theme.themeName(t), plate: t.icon, on: ic === t.id } })), up ? 3 : 6, qsTr("App icon")))
                 out.push({ label: qsTr("Dynamic"), detail: qsTr("Goes with your theme, and turns dark when this device is in dark mode"), checkable: false })
             }
             out.push({ header: true, label: qsTr("Home") })
@@ -590,13 +578,11 @@ FocusScope {
         var a = line.act || ""
         if (flow.run(a)) return
         if (a.indexOf("theme:") === 0) {
-            Theme.easeLook = true
-            Theme.themeId = a.slice(6)
+            Theme.pickTheme(a.slice(6), app.app_icon)
             setApp("theme", Theme.themeId)
-            if (app.app_icon === "dynamic") putIcon()
             return
         }
-        if (a.indexOf("icon:") === 0) { setApp("app_icon", a.slice(5)); putIcon(); return }
+        if (a.indexOf("icon:") === 0) { setApp("app_icon", a.slice(5)); Theme.putIcon(app.app_icon); return }
         if (a.indexOf("patterns:") === 0) {
             var which = a.slice(9), pt = patterns || { preferred: [], excluded: [] }
             entry.open({ title: which === "preferred" ? qsTr("Preferred release patterns") : qsTr("Hidden release patterns"),
@@ -925,23 +911,10 @@ FocusScope {
             }
             Component {
                 id: tilesLine
-                Row {
-                    id: tl
-                    readonly property var line: settings.lines[index] || ({})
-                    readonly property var cells: line.cells || []
-                    readonly property real gap: (settings.up ? 12 * Theme.pt : 24 * settings.u)
-                    spacing: gap
-                    topPadding: 6 * settings.u; bottomPadding: 10 * settings.u
-                    Repeater {
-                        model: tl.cells.length
-                        LookTile {
-                            required property int modelData
-                            width: (page.width - 2 * page.pad - tl.gap * (tl.line.across - 1)) / tl.line.across
-                            cell: tl.cells[modelData] || ({})
-                            lit: page.currentIndex === lineItem.index && Math.min(settings.col, tl.cells.length - 1) === modelData && page.activeFocus
-                            onPointed: settings.col = modelData
-                        }
-                    }
+                TilesRow {
+                    line: settings.lines[index] || ({})
+                    lit: page.currentIndex === lineItem.index && page.activeFocus ? Math.min(settings.col, cells.length - 1) : -1
+                    onPointed: function (n) { settings.col = n }
                 }
             }
             Component {

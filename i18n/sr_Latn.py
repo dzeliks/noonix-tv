@@ -693,6 +693,8 @@ T = {
     "opensubtitles.com › Consumers › New consumer › API key": "opensubtitles.com › Consumers › New consumer › API key",
     # ---- setup
     "Choose your language": "Izaberi jezik",
+    "Choose a theme": "Izaberi temu",
+    "You'll find more in Settings › Appearance.": "Još tema ima u Podešavanja › Izgled.",
     "Welcome to Noonix TV": "Dobro došli u Noonix TV",
     "Who watches here?": "Ko ovde gleda?",
     "Trakt": "Trakt",

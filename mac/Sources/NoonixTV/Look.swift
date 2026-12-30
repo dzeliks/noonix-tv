@@ -8,7 +8,7 @@ struct Look: Identifiable, Equatable {
     let id: String, name: String, sr: String
     /// two hues at a css angle, else one colour down to its deep one
     let two: Bool
-    /// no desktop picture shows through it (dark, oled)
+    /// no desktop picture shows through it (oled)
     let plain: Bool
     let angle: Double
     let c1: UInt32, c2: UInt32, top: UInt32, deep: UInt32, wideTop: UInt32, wideEnd: UInt32, accent: UInt32, soft: UInt32, fill: UInt32
@@ -111,7 +111,7 @@ struct LookTile: View {
             Group { if icon { plate(w) } else { page(w, h) } }
                 .frame(width: w, height: h)
                 .clipShape(shape)
-                .overlay { if !icon { shape.stroke(Color.white.opacity(0.12), lineWidth: 1) } }
+                .overlay { shape.stroke(Color.white.opacity(0.12), lineWidth: 1) }
                 .overlay { shape.stroke(.white, lineWidth: max(1.5, 2.5 * u)).opacity(lit && !cell.on ? 1 : 0) }
                 // picked: the theme's own colour round it
                 .overlay {

@@ -2543,6 +2543,14 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Jezici koje voliš da slušaš. Prevuci ih u željeni redosled: Noonix TV po njemu bira zvuk.</translation>
         </message>
         <message>
+            <source>Choose a theme</source>
+            <translation>Izaberi temu</translation>
+        </message>
+        <message>
+            <source>You'll find more in Settings › Appearance.</source>
+            <translation>Još tema ima u Podešavanja › Izgled.</translation>
+        </message>
+        <message>
             <source>Choose your language</source>
             <translation>Izaberi jezik</translation>
         </message>

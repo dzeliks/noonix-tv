@@ -83,6 +83,9 @@ final class SettingsModel {
             Line(label: "", act: "", kind: "tiles", key: cells[$0].act, cells: Array(cells[$0..<min(cells.count, $0 + n)]), across: n, find: find)
         }
     }
+    @MainActor static func themeTiles(_ looks: [Look], _ n: Int) -> [Line] {
+        tiles(looks.map { .init(act: "theme:" + $0.id, label: $0.title, on: $0 == Look.now, look: $0) }, n, L("Theme"))
+    }
     var col = 0
     /// the home screen's icon follows a moment after the last pick. one that goes with the theme waits until
     /// you're done here: ios says so each time it changes
@@ -458,7 +461,7 @@ final class SettingsModel {
             }
         case "look":
             out.append(Line(label: L("Theme"), header: true))
-            out += Self.tiles(Look.all.map { .init(act: "theme:" + $0.id, label: $0.title, on: $0 == Look.now, look: $0) }, app.upright && Platform.phone ? 3 : 5, L("Theme"))
+            out += Self.themeTiles(Look.all, app.upright && Platform.phone ? 3 : 5)
             if AppIcon.can {
                 let ic = appSettings["app_icon"] as? String ?? ""
                 out.append(Line(label: L("App icon"), header: true))
