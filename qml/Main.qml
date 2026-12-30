@@ -147,6 +147,8 @@ Window {
     // ---- state
     property string page: "home"
     property var detailStack: []
+    // the page stays under a title's own page till that's all there (gone at once, the screen dipped to black)
+    readonly property bool pageCovered: detailStack.length > 0 && detailsL.opacity === 1
     property var profiles: []
     property var profile: null
     readonly property bool playing: Player.state !== "idle"
@@ -370,8 +372,8 @@ Window {
                 id: homeL
                 width: Desktop.upright ? Theme.landW : parent.width; height: Desktop.upright ? Theme.landH : parent.height
                 active: true
-                visible: win.page === "home" && !win.detailStack.length
-                focus: visible && !nav.activeFocus
+                visible: win.page === "home" && !win.pageCovered
+                focus: win.page === "home" && !win.detailStack.length && !nav.activeFocus
                 sourceComponent: Home {
                     focus: true
                     page: "home"
@@ -387,8 +389,8 @@ Window {
                 width: Desktop.upright ? Theme.landW : parent.width; height: Desktop.upright ? Theme.landH : parent.height
                 active: win.page === "movies" || (!Theme.lowMemory && (item !== null || win.warmed >= 1))
                 asynchronous: win.page !== "movies"
-                visible: win.page === "movies" && !win.detailStack.length
-                focus: visible && !nav.activeFocus
+                visible: win.page === "movies" && !win.pageCovered
+                focus: win.page === "movies" && !win.detailStack.length && !nav.activeFocus
                 sourceComponent: Home {
                     focus: true
                     page: "movies"
@@ -404,8 +406,8 @@ Window {
                 width: Desktop.upright ? Theme.landW : parent.width; height: Desktop.upright ? Theme.landH : parent.height
                 active: win.page === "shows" || (!Theme.lowMemory && (item !== null || win.warmed >= 2))
                 asynchronous: win.page !== "shows"
-                visible: win.page === "shows" && !win.detailStack.length
-                focus: visible && !nav.activeFocus
+                visible: win.page === "shows" && !win.pageCovered
+                focus: win.page === "shows" && !win.detailStack.length && !nav.activeFocus
                 sourceComponent: Home {
                     focus: true
                     page: "shows"
@@ -421,8 +423,8 @@ Window {
                 anchors.fill: parent
                 active: win.page === "search" || (!Theme.lowMemory && (item !== null || win.warmed >= 4))
                 asynchronous: win.page !== "search"
-                visible: win.page === "search" && !win.detailStack.length
-                focus: visible && !nav.activeFocus
+                visible: win.page === "search" && !win.pageCovered
+                focus: win.page === "search" && !win.detailStack.length && !nav.activeFocus
                 sourceComponent: Search {
                     focus: true
                     onOpen: function (it) { win.openItem(it) }
@@ -444,8 +446,8 @@ Window {
                 anchors.fill: parent
                 active: win.page === "library" || (!Theme.lowMemory && (item !== null || win.warmed >= 3))
                 asynchronous: win.page !== "library"
-                visible: win.page === "library" && !win.detailStack.length
-                focus: visible && !nav.activeFocus
+                visible: win.page === "library" && !win.pageCovered
+                focus: win.page === "library" && !win.detailStack.length && !nav.activeFocus
                 sourceComponent: Library {
                     focus: true
                     profileId: win.profile ? win.profile.id : 0
@@ -1559,7 +1561,20 @@ Window {
             if (noFocus) opacity = 1; else pickerFade.start()
             if (!noFocus) profList.forceActiveFocus()
         }
+        function arrive() { if (!visible || pickerFade.to === 0) return; close(); win.focusBar() }
+        Timer {
+            id: switched
+            property double since: 0
+            property double at: 0            // when the page was ready: its picture gets a moment more
+            interval: 40; repeat: true
+            onTriggered: {
+                var o = win.currentPage(), now = Date.now()
+                if (!at && (!o || !o.item || o.item.topReady)) at = now
+                if (at && now - at > 200 || now - since > 1300) { stop(); profilePicker.arrive() }
+            }
+        }
         function close() {
+            switched.stop()
             pickerFade.stop()
             pickerFade.to = 0
             pickerFade.start()
@@ -1614,6 +1629,8 @@ Window {
                 readonly property bool adder: modelData.id === -1
                 readonly property bool current: !!win.profile && win.profile.id === modelData.id
                 width: profList.cellWidth
+                // upright: one alone in the last row sits in the middle
+                transform: Translate { x: Theme.upright && index % 2 === 0 && index === profList.count - 1 ? profList.cellWidth / 2 : 0 }
                 spacing: 24 * win.u
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -1678,9 +1695,12 @@ Window {
                     if (!ok) { toast.show(qsTr("Couldn't switch profile")); return }
                     toast.shown = false
                     win.profile = p
-                    profilePicker.close()
                     win.detailStack = []
-                    win.focusBar()
+                    // it stays over the new page until that has its first picture: seen, the old rows went,
+                    // then blanks, then the new ones
+                    var o = win.currentPage()
+                    if (o && o.item && o.item.topReady !== undefined) { switched.since = Date.now(); switched.at = 0; switched.start() }
+                    else profilePicker.arrive()
                 })
             }
             Keys.onEscapePressed: win.back()

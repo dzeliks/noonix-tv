@@ -17,6 +17,9 @@ Item {
     readonly property bool episode: !!item && item.kind === "episode"
     readonly property bool next: ["upnext", "continue", "continue-movie"].indexOf(rowId) >= 0
     property bool loading: false         // its page was asked for
+    // its details haven't come for a while: the list's own picture then
+    property bool late: false
+    Timer { interval: 700; running: !!hero.item && !hero.details; onTriggered: hero.late = true }
     signal open()
     signal play()
     signal menu(rect at)
@@ -30,7 +33,9 @@ Item {
             radius: hero.corner
             // dark from just over the words down
             low: words.y / Math.max(1, hero.height)
-            source: hero.item ? (hero.details && hero.details.backdrop) || hero.item.backdrop || hero.item.still || "" : ""
+            // one picture: the list's and the details' are often two, the first gave way to the second at once. at
+            // the size it's drawn: the details name the original, several times the download
+            source: !hero.item || !hero.details && !hero.late ? "" : String((hero.details && hero.details.backdrop) || hero.item.backdrop || hero.item.still || "").replace("/original/", "/w1280/")
         }
     }
     Pointer {

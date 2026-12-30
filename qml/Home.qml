@@ -158,6 +158,10 @@ FocusScope {
             if (cards) cards.turn(next)
         }
     }
+    // the top is whole (another profile's page, still under the picker): its title, and its picture has had a moment
+    readonly property var firstTop: Theme.turns ? (mixKnown && mix.length ? mix[0] : null) : shownItem
+    onFirstTopChanged: prefetch(firstTop)
+    readonly property bool topReady: known && (firstTop ? !!(detailsVersion, details[keyOf(firstTop)]) : Theme.turns && mixKnown)
     // the next one whole before its turn, at the hero's own sizes
     Item {
         id: nextUp
@@ -341,7 +345,7 @@ FocusScope {
         mixKnown = false; mix = []; mixItem = null; mixAt = 0; upNextLate = false
         upNextWait.restart()
         for (var i = 0; i < specs.length; ++i) loadRow(specs[i].id)
-        details = {}; detailsVersion++
+        // (the titles' details are nobody's own: asked for again, each big picture loaded twice)
         Qt.callLater(preloadAround)
     }
     // back online: the rows that didn't come
@@ -401,9 +405,8 @@ FocusScope {
         var k = keyOf(it)
         if (!k || details[k] !== undefined) return
         details[k] = null
-        var p = k.split(":"), request = generation
+        var p = k.split(":")
         Api.call("tmdb.details", { kind: p[0], id: Number(p[1]) }, function (ok, d) {
-            if (request !== home.generation) return
             if (ok) home.details[k] = d; else delete home.details[k]
             home.detailsVersion++
         })

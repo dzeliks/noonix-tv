@@ -19,8 +19,8 @@ FocusScope {
     // found but not in the list: past the best ones, or left out by the rules (cam, 3D, too big, hidden words)
     readonly property int filteredOut: Math.max(0, total - streams.length) + Math.max(0, hidden - torrents)
     readonly property real u: Theme.u
-    // upright: a sheet from the bottom, a bit over half the screen; it grows as its list is scrolled, and
-    // pulled down past its top it goes. else a panel on the right
+    // upright: a sheet from the bottom, a bit over half the screen; pulled up it's the whole screen, pulled down
+    // half again, then it goes. else a panel on the right
     readonly property bool tall: Theme.upright
     readonly property real e: tall ? Theme.pt * 0.62 : u          // its lines and gaps
     property bool up: false                 // open (visible: on its way out too)
@@ -39,6 +39,16 @@ FocusScope {
         return true
     }
     NumberAnimation { id: way; target: sheet; property: "k" }
+    // let go between half and full: on to one of them. grew: it was full as the finger came down
+    property bool grew: false
+    function rest(speed) {
+        var g = list.gone, gap = body.gap
+        if (g <= 0.5 || g >= gap - 0.5) return
+        list.cancelFlick()
+        stop.to = list.originY + (g - speed * 0.14 > gap * (grew ? 0.75 : 0.25) ? gap : 0)
+        stop.restart()
+    }
+    NumberAnimation { id: stop; target: list; property: "contentY"; duration: 300; easing.type: Easing.OutCubic }
     readonly property var unsupported: addons.filter(function (a) { return a.formatting === "unsupported" })
     // up from the list: the addon chips; ok on one shows only its sources (ok again: all)
     property string only: ""
@@ -215,7 +225,15 @@ FocusScope {
             boundsBehavior: sheet.tall ? Flickable.DragOverBounds : Flickable.StopAtBounds
             // past its top the sheet follows, not the rows (verticalOvershoot is half the finger's way)
             boundsMovement: Flickable.StopAtBounds
-            onDraggingChanged: if (!dragging && sheet.tall) sheet.letGo(-verticalVelocity)
+            // a short list still lets the sheet grow
+            bottomMargin: sheet.tall ? Math.max(0, height + body.gap - contentHeight) : 0
+            onDraggingChanged: {
+                if (!sheet.tall) return
+                if (dragging) { stop.stop(); sheet.grew = gone >= body.gap - 1; return }
+                if (!sheet.letGo(-verticalVelocity)) sheet.rest(-verticalVelocity)
+            }
+            // thrown back up it stops at full, half is the next pull
+            onContentYChanged: if (flicking && !dragging && sheet.tall && sheet.grew && gone < body.gap) { cancelFlick(); contentY = originY + body.gap }
             add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 320; easing.type: Easing.OutCubic } }
             remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 160 } }
             displaced: Transition { NumberAnimation { property: "y"; duration: 280; easing.type: Easing.OutCubic } }
@@ -330,6 +348,7 @@ FocusScope {
                         spacing: 9 * sheet.e
                         // may stutter here (above the picture quality level, few people sharing)
                         Text {
+                            id: warned
                             anchors.verticalCenter: parent.verticalCenter
                             visible: !!rowItem.s.warn
                             text: sheet.warnText(rowItem.s.warn)
@@ -338,13 +357,15 @@ FocusScope {
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, panel.width * (sheet.tall ? 0.6 : 0.34))
+                            width: Math.min(implicitWidth, sheet.tall ? from.parent.width - 2 * from.x - (warned.visible ? warned.width + from.spacing : 0) - (kept.visible ? kept.width + from.spacing : 0)
+                                                                            : panel.width * 0.34)
                             elide: Text.ElideRight
                             text: [sheet.tall ? rowItem.s.codec : "", rowItem.addon, rowItem.s.service, rowItem.kind].filter(function (x) { return x }).join("  ·  ")
                             color: rowItem.soft
                             font { family: Theme.text; pixelSize: Theme.fs(20 * sheet.e); weight: Font.Medium }
                         }
                         Symbol {
+                            id: kept
                             anchors.verticalCenter: parent.verticalCenter
                             width: 24 * sheet.e; height: width
                             visible: rowItem.s.cached !== null && rowItem.s.cached !== undefined
@@ -448,13 +469,13 @@ FocusScope {
             xAxis.enabled: false
             grabPermissions: PointerHandler.CanTakeOverFromAnything
             onActiveChanged: {
-                if (active) { settle.stop(); list.cancelFlick(); from = list.gone; return }
-                if (!sheet.letGo(centroid.velocity.y)) settle.restart()
+                if (active) { settle.stop(); stop.stop(); list.cancelFlick(); from = list.gone; sheet.grew = from >= body.gap - 1; return }
+                if (!sheet.letGo(centroid.velocity.y)) { settle.restart(); sheet.rest(centroid.velocity.y) }
             }
             onActiveTranslationChanged: {
                 if (!active) return
                 var at = from - activeTranslation.y
-                list.contentY = list.originY + Math.max(0, Math.min(at, list.contentHeight - list.height))
+                list.contentY = list.originY + Math.max(0, Math.min(at, sheet.grew ? list.contentHeight + list.bottomMargin - list.height : body.gap))
                 grip.over = Math.max(0, -at)
             }
         }

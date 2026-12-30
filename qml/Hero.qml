@@ -75,12 +75,19 @@ Item {
     }
 
     // two layers take turns so a new backdrop fades over the old one
-    readonly property url wanted: details && details.backdrop ? details.backdrop : (item ? item.backdrop || "" : "")
+    // one picture: the list's and the details' are often two, the first gave way to the second at once. the
+    // list's own only for details that haven't come for a while
+    property string gaveUp: ""
+    readonly property bool pending: !!item && key !== "" && !details && gaveUp !== key
+    Timer { id: patience; interval: 650; running: hero.pending; onTriggered: hero.gaveUp = hero.key }
+    readonly property url wanted: details && details.backdrop ? details.backdrop : (item && !pending ? item.backdrop || "" : "")
     onWantedChanged: follow()
+    onPendingChanged: follow()
     // the layers register as they're built: a picture asked for before that waits for them
     onB1Changed: follow()
     function follow() {
         if (!b0 || !b1) return
+        if (pending) { if (!late.running) late.restart(); return }
         var front = shown === 0 ? b0 : b1, next = shown === 0 ? b1 : b0
         if (front.source == wanted) { late.stop(); waiting = false; return }
         // back to the picture the other layer still holds: no load, so no status change to wait for
@@ -111,7 +118,7 @@ Item {
         anchors.fill: parent
         Loader {
             anchors.fill: parent
-            active: hero.waiting && String(hero.wanted) !== ""
+            active: hero.waiting && (hero.pending || String(hero.wanted) !== "")
             sourceComponent: Rectangle {
                 color: Qt.rgba(1, 1, 1, 0.16 * blank.k)
                 Breath { id: blank; on: hero.visible }

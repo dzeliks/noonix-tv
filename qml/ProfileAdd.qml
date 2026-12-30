@@ -144,6 +144,8 @@ FocusScope {
     Keys.onEscapePressed: cancel()
     function add(t) { if (name.length < 20) name += t }
 
+    // what's under it steps back: names and words stuck out sharp beside the card
+    Rectangle { anchors.fill: parent; color: "black"; opacity: 0.55 * Math.min(1, pa.shownK) }
     // a click beside the card keeps what's typed (back still cancels)
     Shield { onOutside: pa.name.trim() ? pa.create() : pa.cancel() }
     component Face: Item {
@@ -180,9 +182,12 @@ FocusScope {
     width: card.width; height: card.height
     x: (pa.width - width) / 2
     // over a phone's keyboard, as small as it has to be there
-    readonly property real room: pa.floorY - 48 * pa.u
+    readonly property bool up: pa.floorY < pa.height - 1
+    readonly property real gap: 14 * Theme.pt
+    readonly property real room: up ? pa.floorY - gap - Math.max(gap, Theme.safeTop + 6 * Theme.pt) : pa.floorY - 48 * pa.u
     readonly property real fit: Math.min(1, room / Math.max(1, height))
-    readonly property real restY: (pa.floorY - height) / 2
+    // right on top of the keyboard, the button under the thumb; without one in the middle
+    readonly property real restY: up ? pa.floorY - gap - height * (1 + fit) / 2 : (pa.floorY - height) / 2
     y: restY + (1 - pa.shownK) * 46 * pa.u
     Behavior on y { enabled: pa.settled && pa.shownK === 1; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     scale: fit * (0.9 + 0.1 * pa.shownK)
@@ -226,7 +231,7 @@ FocusScope {
             color: Theme.fg
             font { family: Theme.display; pixelSize: Theme.fs(40 * pa.u); weight: Font.Bold }
         }
-        Face { visible: !pa.side; anchors.horizontalCenter: parent.horizontalCenter }
+        Face { visible: !pa.side; size: (Theme.touch && pa.upright ? 200 : 150) * pa.u; anchors.horizontalCenter: parent.horizontalCenter }
         // the looks: colours, then the pictures
         ListWheel { view: looks; across: true }
         ListView {
@@ -241,6 +246,8 @@ FocusScope {
             clip: true
             model: pa.choices
             currentIndex: pa.choice
+            // the pictures loading start the list over at its first
+            onModelChanged: currentIndex = Qt.binding(function () { return pa.choice })
             highlightRangeMode: Input.pointing ? ListView.NoHighlightRange : ListView.ApplyRange
             preferredHighlightBegin: width / 2 - 36 * pa.u
             preferredHighlightEnd: width / 2 + 36 * pa.u
@@ -330,6 +337,19 @@ FocusScope {
                 }
             }
         }
+        Text {
+            visible: !pa.side && text !== ""
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            // android: the folder is the app's own, nothing else can put files there
+            text: Theme.android ? (pa.canPick ? Theme.say(qsTr("Up to pick a colour, or + for a picture."), pa.hasPicked ? qsTr("Hold a picture to remove it") : "", qsTr("Click a colour above, or + for a picture."))
+                                              : Theme.say(qsTr("Up to pick a colour."), "", qsTr("Click a colour above.")))
+                : Theme.say(qsTr("Up to pick a colour or a picture. Pictures: PNG or JPG files in %1"), "", qsTr("Click a colour or a picture above. Pictures: PNG or JPG files in %1")).arg(pa.dir)
+            color: Theme.fg3
+            font { family: Theme.text; pixelSize: Theme.fs(22 * pa.u) }
+        }
         Rectangle {
             width: parent.width
             height: 64 * pa.u
@@ -406,19 +426,6 @@ FocusScope {
                     else if (n === "enter") pa.create()
                 }
             }
-        }
-        Text {
-            visible: !pa.side
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            // android: the folder is the app's own, nothing else can put files there
-            text: Theme.android ? (pa.canPick ? Theme.say(qsTr("Up to pick a colour, or + for a picture."), (pa.hasPicked ? qsTr("Tap a colour or + for a picture · hold a picture to remove it") : qsTr("Tap a colour above, or + for a picture.")), qsTr("Click a colour above, or + for a picture."))
-                                              : Theme.say(qsTr("Up to pick a colour."), qsTr("Tap a colour above."), qsTr("Click a colour above.")))
-                : Theme.say(qsTr("Up to pick a colour or a picture. Pictures: PNG or JPG files in %1"), "", qsTr("Click a colour or a picture above. Pictures: PNG or JPG files in %1")).arg(pa.dir)
-            color: Theme.fg3
-            font { family: Theme.text; pixelSize: Theme.fs(22 * pa.u) }
         }
     }
     }

@@ -214,7 +214,6 @@ FocusScope {
         } else if (a.indexOf("theme:") === 0) {
             Theme.pickTheme(a.slice(6), app.app_icon)
             setApp("theme", Theme.themeId)
-            themed = true
         } else if (a === "bench") {
             speed.open(!speed.netDone || !speed.devDone)
         } else if (a === "quality:onopen") {
@@ -292,7 +291,8 @@ FocusScope {
         }
     }
 
-    function next() {
+    // covered: said yes on a card over the step, it's gone under that at once and the next one slides in
+    function next(covered) {
         // opened in serbian (the system's language) and left as it was
         if (name === "language" && Desktop.language === "sr" && info && !info.balkanOn) balkan(true, true)
         if (name === "profiles" && !(info && info.profiles && info.profiles.length)) {
@@ -307,7 +307,7 @@ FocusScope {
             skipAsk.open({ symbol: "puzzle", title: qsTr("Continue without an addon or extension?"),
                            detail: qsTr("Noonix TV will play only the videos in your folders. You can add an addon or extension any time in Settings › Sources."),
                            ok: qsTr("Continue"), cancel: qsTr("Add One"),
-                           yes: function () { setup.noSourceSure = true; setup.next() },
+                           yes: function () { setup.noSourceSure = true; setup.next(true) },
                            // back or a tap outside land here too: only the focus moves to the add line
                            no: function () { setup.focusAct("src:url") } })
             return
@@ -317,7 +317,7 @@ FocusScope {
             skipAsk.open({ symbol: "gauge", title: qsTr("Skip the speed check?"),
                            detail: Theme.dev(qsTr("Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Quality.")),
                            ok: qsTr("Skip Anyway"), cancel: qsTr("Run It"),
-                           yes: function () { setup.skipSure = true; setup.next() },
+                           yes: function () { setup.skipSure = true; setup.next(true) },
                            no: function () { Qt.callLater(function () { speed.open(true) }) } })
             return
         }
@@ -330,7 +330,7 @@ FocusScope {
             Api.call("setup.finish", {}, function () { finish.start() })
             return
         }
-        go(step + 1)
+        go(step + 1, covered === true)
     }
     function back() {
         if (add.visible) { add.visible = false; list.forceActiveFocus(); return }
@@ -343,7 +343,6 @@ FocusScope {
     property bool benchAsked: false
     property bool skipSure: false
     property bool noSourceSure: false
-    property bool themed: Theme.look.id !== Theme.themes[0].id     // a theme picked: the step isn't skipped any more
     property var offered: []                 // the themes on its step
     property int col: 0                      // along a line of tiles
     // the focus onto a line of this step (after a sheet over it has closed and let go of it)
@@ -366,8 +365,9 @@ FocusScope {
     function entered() {
         if (name === "benchmark" && !benchAsked) { benchAsked = true; speed.open(true) }
     }
-    function go(n) {
+    function go(n, covered) {
         if (turn.running) return
+        turn.out = covered ? 0 : 150
         // a code still waiting belongs to the trakt step only
         if (code) { poll.stop(); code = null }
         target = n
@@ -377,9 +377,10 @@ FocusScope {
     SequentialAnimation {
         id: turn
         property int dir: 1
+        property int out: 150
         ParallelAnimation {
-            NumberAnimation { target: pane; property: "opacity"; to: 0; duration: 150; easing.type: Easing.InQuad }
-            NumberAnimation { target: shift; property: "x"; to: -70 * setup.u * turn.dir; duration: 150; easing.type: Easing.InQuad }
+            NumberAnimation { target: pane; property: "opacity"; to: 0; duration: turn.out; easing.type: Easing.InQuad }
+            NumberAnimation { target: shift; property: "x"; to: -70 * setup.u * turn.dir; duration: turn.out; easing.type: Easing.InQuad }
         }
         ScriptAction { script: { setup.keepIndex = -1; setup.col = 0; setup.step = setup.target; shift.x = 70 * setup.u * turn.dir; continueBtn.forceActiveFocus() } }
         ParallelAnimation {
@@ -405,11 +406,22 @@ FocusScope {
         id: frame
         property real reveal: 0
         anchors.fill: parent
+        // a phone: the theme's own ground, the app shows as the steps are done. blurring it live under every frame
+        // of a slide or a scroll was the most work on the screen, and its window's edges cut through the page
+        readonly property bool plain: Theme.short && Theme.android
+        Loader {
+            anchors.fill: parent
+            active: frame.plain
+            sourceComponent: Item {
+                Sky { anchors.fill: parent }
+                Rectangle { anchors.fill: parent; color: "black"; opacity: 0.42 }
+            }
+        }
         ShaderEffectSource {
             id: appCopy
             anchors.fill: parent
             sourceItem: browse
-            live: setup.visible
+            live: setup.visible && (!frame.plain || frame.reveal > 0)
             hideSource: false
             textureSize: Qt.size(width * Theme.dpr / 2, height * Theme.dpr / 2)
             visible: false
@@ -418,8 +430,10 @@ FocusScope {
         MultiEffect {
             anchors.fill: parent
             source: appCopy
+            visible: !frame.plain || frame.reveal > 0
+            opacity: frame.plain ? Math.min(1, frame.reveal * 2.5) : 1
             autoPaddingEnabled: false
-            scale: 0.84 + 0.16 * frame.reveal
+            scale: frame.plain ? 1 : 0.84 + 0.16 * frame.reveal
             blurEnabled: true
             blurMax: 64
             blur: 1 - frame.reveal
@@ -427,7 +441,7 @@ FocusScope {
             maskSource: round
         }
         // darker by scaling, not subtracting: the empty app's grey placeholders still show
-        Rectangle { anchors.fill: parent; color: "black"; opacity: 0.62 * (1 - frame.reveal) }
+        Rectangle { anchors.fill: parent; visible: !frame.plain; color: "black"; opacity: 0.62 * (1 - frame.reveal) }
     }
     // the app behind takes no hover, clicks or drags
     Shield {}
@@ -568,7 +582,14 @@ FocusScope {
                     property real shift: mover.shift(index)
                     Behavior on shift { enabled: !mover.still; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                     transform: Translate { y: mover.from === lineItem.index ? mover.dy : lineItem.shift }
-                    sourceComponent: modelData.header ? headLine : modelData.cells ? tilesLine : toggleLine
+                    // a long list's rows below the screen are made bit by bit once the step has slid in (all at once
+                    // before it, a phone stood still for 0.2 s). set once: turned off half way it'd make the rest at once
+                    property bool late: false
+                    active: !late || !turn.running
+                    Component.onCompleted: {
+                        late = asynchronous = turn.running && Theme.upright && index > 11
+                        sourceComponent = modelData.header ? headLine : modelData.cells ? tilesLine : toggleLine
+                    }
                     Component {
                         id: headLine
                         Text {
@@ -724,7 +745,7 @@ FocusScope {
                     width: Theme.upright ? col.width - (backBtn.visible ? backBtn.width + buttonRow.spacing : 0) : implicitWidth
                     height: Theme.upright ? 50 * Theme.pt : implicitHeight
                     text: setup.name === "done" ? qsTr("Start Watching") : setup.name === "welcome" ? qsTr("Get Started") : setup.name === "terms" ? qsTr("I Agree")
-                        : setup.name === "trakt" && !((setup.info && setup.info.profiles) || []).some(function (p) { return p.trakt === "own" }) || setup.name === "theme" && !setup.themed ? qsTr("Skip for Now") : qsTr("Continue")
+                        : setup.name === "trakt" && !((setup.info && setup.info.profiles) || []).some(function (p) { return p.trakt === "own" }) ? qsTr("Skip for Now") : qsTr("Continue")
                     onClicked: setup.next()
                     KeyNavigation.right: backBtn.visible ? backBtn : null
                     Keys.onUpPressed: setup.enterList()

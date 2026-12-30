@@ -71,7 +71,6 @@ export function setupScreen(app: App, done: () => void): Screen {
     const offered = themes.slice(0, 6)
     if (offered.indexOf(theme.now) < 0) offered[5] = theme.now
     /** a theme picked: the step isn't skipped any more */
-    let themed = theme.now !== themes[0]
     // the speed check running on the quality step: mbit/s so far (-1: starting)
     let checking: number | null = null
     // lines in view at once: as many as fit above the buttons
@@ -305,10 +304,10 @@ export function setupScreen(app: App, done: () => void): Screen {
             els.sub.textContent = tr("You'll find more in Settings › Appearance.")
             const cells = offered.map(function (t): Cell {
                 return { label: theme.name(t), on: t === theme.now, ring: t.accent, el: function () { return theme.miniHome(t, 300, 186) },
-                    run: function () { theme.pick(t.id); themed = true; el.className = el.className.replace(" themed", "") + " themed"; draw(false) } }
+                    run: function () { theme.pick(t.id); el.className = el.className.replace(" themed", "") + " themed"; draw(false) } }
             })
             for (let i = 0; i < cells.length; i += 3) lines.push({ label: "", cells: cells.slice(i, i + 3), run: function () { /* its cells' */ } })
-            buttons = [{ label: themed ? tr("Continue") : tr("Skip for Now"), run: next }]
+            buttons = [{ label: tr("Continue"), run: next }]
         } else {
             els.title.textContent = tr("You're all set")
             els.sub.textContent = added.length ? tr("That's everything. You can change any of it later in Settings.")

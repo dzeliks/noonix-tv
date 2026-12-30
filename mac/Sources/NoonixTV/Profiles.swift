@@ -143,7 +143,7 @@ struct ProfilePicker: View {
     }
 }
 
-/// two across, down the page; one alone at the end sits on the left
+/// two across, down the page; one alone at the end sits in the middle
 private struct PairsLayout: Layout {
     let gap: CGFloat
     let down: CGFloat
@@ -160,7 +160,8 @@ private struct PairsLayout: Layout {
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let c = cell(subviews)
         for (i, v) in subviews.enumerated() {
-            v.place(at: CGPoint(x: b.minX + CGFloat(i % 2) * (c.width + gap), y: b.minY + CGFloat(i / 2) * (c.height + down)), proposal: ProposedViewSize(c))
+            let alone = i % 2 == 0 && i == subviews.count - 1
+            v.place(at: CGPoint(x: b.minX + (alone ? 0.5 : CGFloat(i % 2)) * (c.width + gap), y: b.minY + CGFloat(i / 2) * (c.height + down)), proposal: ProposedViewSize(c))
         }
     }
 }
@@ -353,25 +354,29 @@ struct ProfileEditView: View {
         let inner = Theme.keyboardW * u
         // a phone on its side with its keyboard up: the face beside the rest, there's no height for both
         let side = Platform.phone && !app.upright && ime
-        let face = (side ? 190 : 150) * u
+        let face = (side ? 190 : ime && app.upright ? 200 : 150) * u
         let W = side ? inner + face + 56 * u : inner
-        let room = floor - 24 * u - max(24 * u, Theme.safeTop)
+        // right on top of the phone's keyboard, the button under the thumb; without one in the middle
+        let up = ime && floor < app.size.height - 1, gap: CGFloat = 14
+        let room = up ? floor - gap - max(gap, Theme.safeTop + 6) : floor - 24 * u - max(24 * u, Theme.safeTop)
         let k = cardH > 0 ? min(1, room / cardH) : 1
+        let rest = up ? floor - gap - cardH * k / 2 - app.size.height / 2 : (floor - app.size.height) / 2
         ZStack {
             // beside it: keeps what's typed
-            Color.black.opacity(shown ? 0.3 : 0.001).contentShape(.rect).onTapGesture { model.outside() }
+            Color.black.opacity(shown ? 0.5 : 0.001).contentShape(.rect).onTapGesture { model.outside() }
                 .animation(.easeOut(duration: 0.25), value: shown)
             Group {
                 if side {
                     HStack(spacing: 56 * u) {
                         VStack(spacing: 22 * u) { title(u); avatar(face, u) }.frame(width: face)
-                        VStack(spacing: 22 * u) { looks(inner, u); field(ime, u); actions(inner, osk: osk, ime: ime, u) }.frame(width: inner)
+                        VStack(spacing: 22 * u) { looks(inner, u); hints(osk: osk, ime: ime, u); field(ime, u); actions(inner, osk: osk, ime: ime, u) }.frame(width: inner)
                     }
                 } else {
                     VStack(spacing: 26 * u) {
                         title(u)
                         avatar(face, u)
                         looks(inner, u)
+                        hints(osk: osk, ime: ime, u)
                         field(ime, u)
                         actions(inner, osk: osk, ime: ime, u)
                     }
@@ -388,7 +393,7 @@ struct ProfileEditView: View {
             .geometryGroup()
             .scaleEffect(k * (shown ? 1 : 0.9))
             .opacity(shown ? 1 : 0)
-            .offset(y: (floor - app.size.height) / 2 + (shown ? 0 : 46 * u))
+            .offset(y: rest + (shown ? 0 : 46 * u))
             .animation(.smooth(duration: 0.32), value: floor)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -513,14 +518,19 @@ struct ProfileEditView: View {
                 .opacity(empty ? 0.4 : 1)
                 .animation(.easeOut(duration: 0.18), value: empty)
                 .onTap { model.create() }
-            if !ime {
-                hint(Platform.ios ? L("Click a colour above.") : L("Click a colour or a picture above. Pictures: PNG or JPG files in %1", model.dir), u)
-            } else if model.files.contains(where: ProfileEditModel.picked), app.upright {
-                hint(L("Hold a picture to remove it"), u)
-            }
         } else {
             KeyboardView(model: model.kb, u: u / 2, width: inner, active: !model.onLooks)
+        }
+    }
+
+    /// under the looks: the button or the keyboard is the card's last line
+    @ViewBuilder private func hints(osk: Bool, ime: Bool, _ u: CGFloat) -> some View {
+        if osk {
             hint(Platform.tv ? L("Up to pick a colour.") : L("Up to pick a colour or a picture. Pictures: PNG or JPG files in %1", Platform.ios ? "Files › Noonix TV › Avatars" : model.dir), u)
+        } else if !ime {
+            hint(Platform.ios ? L("Click a colour above.") : L("Click a colour or a picture above. Pictures: PNG or JPG files in %1", model.dir), u)
+        } else if model.files.contains(where: ProfileEditModel.picked), app.upright {
+            hint(L("Hold a picture to remove it"), u)
         }
     }
 
