@@ -7,6 +7,8 @@ Row {
     property int at: 0
     property real t: 0
     property real dot: 8
+    // the fill moves by whole pixels: each step draws the window again
+    readonly property real px: 1 / Screen.devicePixelRatio
     spacing: dot
     Repeater {
         model: dots.count
@@ -18,7 +20,7 @@ Row {
             Behavior on width { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
             Rectangle {
                 visible: parent.on
-                width: Math.min(parent.width, Math.max(height, parent.width * dots.t)); height: parent.height; radius: parent.radius
+                width: Math.min(parent.width, Math.max(height, Math.round(parent.width * dots.t / dots.px) * dots.px)); height: parent.height; radius: parent.radius
                 color: Theme.accent
             }
         }

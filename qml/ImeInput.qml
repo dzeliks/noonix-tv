@@ -16,6 +16,7 @@ TextInput {
         ? Window.window.height - Input.keyboardHeight / Screen.devicePixelRatio
         : on && Qt.inputMethod.visible && kbr.height > 0
         ? kbr.y / Screen.devicePixelRatio : (Window.window ? Window.window.height : 100000)
+    readonly property bool docked: !!Window.window && keyboardTop < Window.window.height
     // real keyboards type here too: the input bindings leave it alone
     readonly property bool typing: true
     anchors.fill: parent

@@ -16,6 +16,9 @@ FrameAnimation {
     property real padVel: 0
     property double padAt: 0
 
+    // a finger's flick on android: as fast and as far as the system's own lists (qt stops at 2500, a third of it)
+    Component.onCompleted: if (Theme.android) { view.maximumFlickVelocity = 8000; view.flickDeceleration = 2800 }
+
     function at() { return across ? view.contentX : view.contentY }
     function put(p) { if (across) view.contentX = p; else view.contentY = p; Theme.wheelAt = Date.now() }
     function top() { return across ? view.originX - view.leftMargin : view.originY - view.topMargin }

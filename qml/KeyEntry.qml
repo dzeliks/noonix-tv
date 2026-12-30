@@ -23,14 +23,21 @@ FocusScope {
     property bool isOpen: false
     property real reveal: 0
     onIsOpenChanged: {
+        // the phone's keyboard first: it comes up once, over it (on its way it was pushed up again)
+        if (isOpen && ime.on && !ime.docked && !(reveal > 0)) { slide.stop(); kbWait.restart() } else go()
+        if (!isOpen && phoneSeq > 0) { phoneSeq++; phoneSvg = ""; Api.call("phone.stop", {}) }
+    }
+    function go() {
+        kbWait.stop()
         slide.to = isOpen ? 1 : 0
         slide.duration = isOpen ? 440 : 230
         slide.easing.type = isOpen ? Easing.OutCubic : Easing.InCubic
         slide.restart()
-        if (!isOpen && phoneSeq > 0) { phoneSeq++; phoneSvg = ""; Api.call("phone.stop", {}) }
     }
+    Timer { id: kbWait; interval: 350; onTriggered: ke.go() }
+    Connections { target: ime; function onDockedChanged() { if (kbWait.running && ime.docked) ke.go() } }
     NumberAnimation { id: slide; target: ke; property: "reveal" }
-    visible: reveal > 0
+    visible: isOpen || reveal > 0
 
     // how it's typed, picked as it opens: "osk" the glass keyboard (a remote or pad), "keys" a real
     // keyboard and the mouse (the field, paste and done), "ime" the phone's own keyboard (a finger).
@@ -116,7 +123,8 @@ FocusScope {
         anchors.fill: parent
         opacity: Math.min(1, ke.reveal * 1.6)
         // a docked phone keyboard: up above it, smaller when it doesn't fit there (never cut off under it)
-        readonly property real room: Math.min(ke.height, ke.mapFromItem(null, 0, ime.keyboardTop).y)
+        property real room: Math.min(ke.height, ke.mapFromItem(null, 0, ime.keyboardTop).y)
+        Behavior on room { enabled: ke.reveal > 0; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
         readonly property real fit: card.height > 0 ? Math.min(1, (room - 48 * ke.u) / card.height) : 1
         readonly property real lift: Math.max(0, ke.height / 2 + card.height * fit / 2 + 24 * ke.u - room)
         transform: [
@@ -153,7 +161,7 @@ FocusScope {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             // a phone's keyboard leaves little room: the hint gives up lines before everything shrinks
-            maximumLineCount: Theme.touch && ime.keyboardTop < (Window.window ? Window.window.height : 100000) ? 2 : 100
+            maximumLineCount: ime.on ? 2 : 100
             elide: Text.ElideRight
             text: ke.hint
             color: Theme.fg2

@@ -27,7 +27,17 @@ FocusScope {
     property real k: 0                      // 0 off the screen, 1 in its place
     visible: up || k > 0
     enabled: up
-    onUpChanged: { way.stop(); way.to = up ? 1 : 0; way.duration = up ? 460 : 280; way.easing.type = up ? Easing.OutQuint : Easing.InOutQuad; way.start() }
+    onUpChanged: { way.stop(); way.to = up ? 1 : 0; way.duration = up ? 460 : 280; way.easing.type = up ? Easing.OutQuint : letAt > 0 ? Easing.OutCubic : Easing.InOutQuad; way.start() }
+    // upright: how far a finger has it pulled down. the whole sheet moves as one, and let go it leaves from there
+    readonly property real pull: !tall ? 0 : up ? Math.max(grip.over, -2 * list.verticalOvershoot) : letAt
+    property real letAt: 0
+    function letGo(speed) {
+        if (pull < 90 * Theme.pt && !(speed > 700 * Theme.pt && pull > 12 * Theme.pt)) return false
+        letAt = pull
+        Desktop.haptic("soft")
+        close()
+        return true
+    }
     NumberAnimation { id: way; target: sheet; property: "k" }
     readonly property var unsupported: addons.filter(function (a) { return a.formatting === "unsupported" })
     // up from the list: the addon chips; ok on one shows only its sources (ok again: all)
@@ -91,6 +101,7 @@ FocusScope {
     // known: the answer the player already has, shown as is (no second load)
     function start(t, label, known) {
         target = t; title = label || ""
+        letAt = 0; grip.over = 0
         rowsModel.clear(); byKey = ({})
         streams = []; addons = []; total = 0; hidden = 0; torrents = 0; done = false; showTemplate = false; only = ""; chip = 0
         req = "src-" + Date.now()
@@ -123,7 +134,7 @@ FocusScope {
     function gb(b) { return !b ? "" : b < 1e9 ? Math.max(1, Math.round(b / 1e6)) + " MB" : (b / 1e9).toFixed(b >= 1e10 ? 0 : 1) + " GB" }
 
     // beside it: closes it, nothing behind it reacts
-    Rectangle { anchors.fill: parent; color: "black"; opacity: sheet.k * (sheet.tall ? 0.4 : 0.16) }
+    Rectangle { anchors.fill: parent; color: "black"; opacity: sheet.k * (sheet.tall ? 0.4 * (1 - Math.min(1, sheet.pull / Math.max(1, body.height - panel.y))) : 0.16) }
     Shield { onOutside: sheet.close() }
 
     Item {
@@ -131,7 +142,7 @@ FocusScope {
         anchors.fill: parent
         transform: Translate {
             x: sheet.tall ? 0 : (1 - sheet.k) * (panel.width + 40 * sheet.u)
-            y: sheet.tall ? (1 - sheet.k) * (body.height - panel.y) : 0
+            y: sheet.tall ? (1 - sheet.k) * (body.height - panel.y) + sheet.k * sheet.pull : 0
         }
         opacity: sheet.tall ? 1 : Math.min(1, sheet.k * 1.6)
 
@@ -187,7 +198,7 @@ FocusScope {
         }
         ListView {
             id: list
-            // how far it's scrolled from its rest (pulled down: less than nothing)
+            // how far it's scrolled from its rest
             readonly property real gone: contentY - originY
             function toTop() { cancelFlick(); contentY = originY }
             x: panel.x
@@ -202,7 +213,9 @@ FocusScope {
             focus: true
             model: rowsModel
             boundsBehavior: sheet.tall ? Flickable.DragOverBounds : Flickable.StopAtBounds
-            onDraggingChanged: if (!dragging && sheet.tall && gone < -64 * Theme.pt) { Desktop.haptic("soft"); sheet.close() }
+            // past its top the sheet follows, not the rows (verticalOvershoot is half the finger's way)
+            boundsMovement: Flickable.StopAtBounds
+            onDraggingChanged: if (!dragging && sheet.tall) sheet.letGo(-verticalVelocity)
             add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 320; easing.type: Easing.OutCubic } }
             remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 160 } }
             displaced: Transition { NumberAnimation { property: "y"; duration: 280; easing.type: Easing.OutCubic } }
@@ -418,6 +431,34 @@ FocusScope {
                   : sheet.torrents && sheet.torrentsAllowed === false ? qsTr("%1 torrents (off in Settings › Sources)").arg(sheet.torrents)
                   : sheet.torrents ? "" : qsTr("Nothing you've added has this one.")
         }
+
+    // the handle and the title: pulled down the list goes back to its rest first, then the sheet follows
+    Item {
+        id: grip
+        property real over: 0
+        visible: sheet.tall
+        x: panel.x; y: panel.y
+        width: panel.width; height: body.headH
+        MouseArea { anchors.fill: parent }       // not the list under it
+        NumberAnimation { id: settle; target: grip; property: "over"; to: 0; duration: 260; easing.type: Easing.OutCubic }
+        DragHandler {
+            id: hold
+            property real from: 0
+            target: null
+            xAxis.enabled: false
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
+            onActiveChanged: {
+                if (active) { settle.stop(); list.cancelFlick(); from = list.gone; return }
+                if (!sheet.letGo(centroid.velocity.y)) settle.restart()
+            }
+            onActiveTranslationChanged: {
+                if (!active) return
+                var at = from - activeTranslation.y
+                list.contentY = list.originY + Math.max(0, Math.min(at, list.contentHeight - list.height))
+                grip.over = Math.max(0, -at)
+            }
+        }
+    }
 
     Column {
         id: head

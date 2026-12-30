@@ -184,6 +184,8 @@ FocusScope {
             // the page follows once the focus rests: running down the menu doesn't rebuild it per step.
             // under the mouse it waits for the click
             onCurrentIndexChanged: if (!Input.pointing) sectionLater.restart()
+            // a scroll puts the phone's keyboard away, here and in what it found
+            onMovementStarted: if (ime.activeFocus) settings.dropIme()
             Timer { id: sectionLater; interval: 140; onTriggered: if (settings.section !== menu.currentIndex) swap.restart() }
             // the first one is the search field over them
             Keys.onUpPressed: function (e) { if (currentIndex === 0) settings.upFromTop(); else if (currentIndex === 1) settings.toField(); else decrementCurrentIndex() }
@@ -275,19 +277,24 @@ FocusScope {
         }
         readonly property bool below: settings.up || Desktop.phone
         readonly property real kbTop: Math.min(settings.height, settings.mapFromItem(null, 0, ime.keyboardTop).y)
-        readonly property bool kbUp: kbTop < settings.height - 1
+        // the keyboard is up for this field: one a box over the page opened leaves the page as it is
+        property bool ours: false
+        readonly property bool kbUp: ours && kbTop < settings.height - 1
+        onKbTopChanged: if (!ime.activeFocus && kbTop >= settings.height - 1) ours = false
+        Connections { target: ime; function onActiveFocusChanged() { if (ime.activeFocus) field.ours = true } }
         readonly property real room: Theme.barH + height + 20 * Theme.pt
         readonly property real textSize: below ? 16 * Theme.pt : 26 * settings.u
         readonly property bool on: edit.activeFocus || ime.activeFocus
         readonly property bool lit: on || (menu.activeFocus && menu.currentIndex === 0 && !Theme.pointing)
         z: 3
         visible: !settings.opened
-        x: Theme.margin
-        width: menu.width
+        // upright it lines up with the tab bar under it, as far from it as the bar's own parts
+        x: settings.up ? 16 * Theme.pt : Theme.margin
+        width: settings.up ? settings.width - 2 * x : menu.width
         height: settings.up ? 46 * Theme.pt : below ? 42 * Theme.pt : 68 * settings.u
         y: !below ? Theme.top(200)
            : kbUp ? kbTop - height - 8 * Theme.pt
-           : settings.height - height - (settings.up ? Theme.barH + 8 * Theme.pt : Math.max(Theme.safeBottom, 14 * Theme.pt))
+           : settings.height - height - (settings.up ? Theme.barH + 2 * Theme.pt : Math.max(Theme.safeBottom, 14 * Theme.pt))
         onOnChanged: {
             if (!on) by = now
             if (on) { if (!settings.up && settings.section !== 0) settings.showSection(0) }
@@ -298,12 +305,12 @@ FocusScope {
             anchors.fill: parent
             visible: settings.up
             radius: height / 2
-            color: Qt.lighter(Theme.ground, 1.25)
+            color: Qt.tint(Theme.deep, Qt.alpha(Theme.ground, 0.35))
         }
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            color: Qt.rgba(1, 1, 1, field.lit ? 0.15 : 0.1)
+            color: Qt.rgba(1, 1, 1, field.lit ? 0.15 : settings.up ? 0.07 : 0.1)
             border.width: Math.max(1, 1.5 * settings.u)
             border.color: Qt.rgba(1, 1, 1, field.lit ? 0.32 : 0.14)
         }
@@ -846,7 +853,6 @@ FocusScope {
         bottomMargin: settings.finding && !field.kbUp ? field.room : settings.up && settings.opened ? Math.max(Theme.barH + 8 * Theme.pt, headerItem ? height - topMargin - contentHeight + headerItem.height : 0) : 40 * settings.u
         header: settings.up ? pageTop : null
         Component { id: pageTop; BigTitle { view: page; text: settings.openTitle; tall: settings.reach } }
-        // a scroll through what it found puts the phone's keyboard away
         onMovementStarted: if (ime.activeFocus) settings.dropIme()
         clip: true
         model: rows
@@ -1087,7 +1093,7 @@ FocusScope {
         parent: win.sheetLayer
         anchors.fill: parent
         onClosed: page.forceActiveFocus()
-        onImported: { win.refreshProfiles(); settings.load() }
+        onImported: { win.refreshProfiles(); win.settingsCame(); settings.load() }
     }
 
     KeyEntry {

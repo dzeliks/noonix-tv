@@ -63,7 +63,8 @@ Item {
         onOriginYChanged: if (!moving && keepY < 1) Qt.callLater(function () { if (!list.moving && list.keepY < 1) list.contentY = list.originY })
         onModelChanged: Qt.callLater(function () { list.contentY = list.originY + Math.min(list.keepY, Math.max(0, list.contentHeight - list.height)) })
         spacing: 10 * uh.pt
-        cacheBuffer: (Theme.lowMemory ? 0.6 : 2) * height
+        // every row stays once it's made: made again on the way down they cost frames
+        cacheBuffer: Theme.lowMemory ? 0.6 * height : Math.max(4 * height, 12000 * uh.pt)
         boundsBehavior: Flickable.DragOverBounds
         highlightFollowsCurrentItem: false
         header: Item {

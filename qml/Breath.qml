@@ -9,7 +9,8 @@ Item {
     visible: false
     SequentialAnimation {
         running: br.on && Input.online && !Theme.lowMemory
-        loops: Animation.Infinite
+        // what still isn't here after that isn't coming soon: it stops, breathing draws every frame
+        loops: 12
         onRunningChanged: if (!running) br.k = 1
         NumberAnimation { target: br; property: "k"; to: 0.45; duration: 800; easing.type: Easing.InOutSine }
         NumberAnimation { target: br; property: "k"; to: 1; duration: 800; easing.type: Easing.InOutSine }

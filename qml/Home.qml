@@ -123,12 +123,25 @@ FocusScope {
     property bool cardsRest: false
     readonly property bool roamRuns: mix.length > 1 && visible && (up ? cardsRest : roaming && !scrolled && !(Theme.mouse && infoButton.lit))
                                      && win.pageClear && Qt.application.state === Qt.ApplicationActive
-    onRoamRunsChanged: roamAt = Date.now()
+    // only the dots move: what the glass shows can stand (Main backdropLive), not drawn again with each step
+    readonly property bool resting: roamRuns && calm
+    property bool calm: false
+    property double stirred: 0
+    function stir() { stirred = Date.now(); calm = false }
+    Connections {
+        target: home
+        function onVersionChanged() { home.stir() }
+        function onDetailsVersionChanged() { home.stir() }
+        function onMixAtChanged() { home.stir() }
+    }
+    onRoamRunsChanged: { roamAt = Date.now(); stir() }
     Timer {
-        interval: 50; repeat: true; running: home.roamRuns
+        // finer than the fill's pixels (one in about 90 ms): they come evenly
+        interval: 40; repeat: true; running: home.roamRuns
         onTriggered: {
             var now = Date.now(), d = Math.min(250, now - home.roamAt)
             home.roamAt = now
+            if (!home.calm && now - home.stirred > 1800) home.calm = true
             if (home.roamT < 1) { home.roamT = Math.min(1, home.roamT + d / home.roamMs); return }
             // the next one isn't all here yet: a slow line gets a few seconds more
             home.roamWait += d

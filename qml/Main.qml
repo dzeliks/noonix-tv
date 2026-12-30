@@ -211,13 +211,10 @@ Window {
         Api.call("settings.app", {}, function (ok, d) {
             if (ok) win.autoLogin = !!d.auto_login
             if (ok) win.matchTipOff = !!d.match_tip_off
-            if (ok && typeof d.skip_secs === "number") win.skipSecs = d.skip_secs
-            if (ok && typeof d.next_secs === "number") win.nextSecs = d.next_secs
-            if (ok && typeof d.next_end_secs === "number") win.nextEndSecs = d.next_end_secs
+            if (ok) win.takeSettings(d)
             if (ok) Theme.lowMode = d.low_memory || "auto"
             // the core keeps playback to 1080p in low memory mode: it needs to know what automatic found
             if (ok && (d.low_ram === true) !== Desktop.lowRam) Api.call("settings.setApp", { key: "low_ram", value: Desktop.lowRam })
-            if (ok && d.controls) Input.setBindings(d.controls)
             // the language picked in setup, else what the pc's locale says
             Desktop.setLanguage(ok && d.ui_lang ? d.ui_lang : Desktop.systemLanguage)
             win.settingsKnown = true
@@ -230,6 +227,24 @@ Window {
         notesCheck.start()
         // a turn later: the player is wired to the core only after the qml has loaded
         if (Desktop.devPlay) Qt.callLater(function () { var dp = JSON.parse(Desktop.devPlay); win.startPlay(dp, dp.stream || null, null) })
+    }
+
+    function takeSettings(d) {
+        if (typeof d.skip_secs === "number") skipSecs = d.skip_secs
+        if (typeof d.next_secs === "number") nextSecs = d.next_secs
+        if (typeof d.next_end_secs === "number") nextEndSecs = d.next_end_secs
+        if (d.controls) Input.setBindings(d.controls)
+    }
+    // a profile's file brought the settings of the app it comes from
+    function settingsCame() {
+        Api.call("settings.app", {}, function (ok, d) {
+            if (!ok) return
+            takeSettings(d)
+            Desktop.setHaptics(d.haptics_off !== true)
+            Theme.turns = d.turns_off !== true
+            Theme.pickTheme(d.theme || "", d.app_icon)
+            if (d.ui_lang) Desktop.setLanguage(d.ui_lang)
+        })
     }
 
     // ---- tv wallpaper: animate it only while our glass shows it, pause it behind opaque pages / video
@@ -258,7 +273,8 @@ Window {
     readonly property bool backdropOn: !videoUp || (vglass.ready && Video.colour.decoder !== true)
     // the decoder draws under a see-through window: no frames to frost, the video shows through
     readonly property bool videoThrough: videoUp && Video.colour.decoder === true
-    readonly property bool backdropLive: !videoUp || videoGlass
+    readonly property bool resting: [homeL, moviesL, showsL].some(function (l) { return l.item !== null && l.item.resting })
+    readonly property bool backdropLive: videoUp ? videoGlass : !resting
     // over video the glass waits for the copy that starts with it (a frame or two): the plain dark stand-in
     // flashed in each time the controls came up. 0.3 s at most, then the stand-in after all
     readonly property bool glassHold: videoUp && !videoThrough && videoGlass && !vglass.ready && !glassWaited
