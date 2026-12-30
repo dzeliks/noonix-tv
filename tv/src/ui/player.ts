@@ -5,7 +5,7 @@ import * as pointer from "./pointer"
 import { h, clear } from "./dom"
 import { padCap, source } from "./hints"
 import { textShade, CLOCK_SHADE } from "./textshade"
-import { tr, trn } from "../i18n"
+import { tr, trn, language } from "../i18n"
 import { Action } from "../keys"
 import { icon } from "./icons"
 import { hhmm } from "./meta"
@@ -23,6 +23,7 @@ import { Ident } from "../data/ident"
 import * as skip from "../data/skip"
 import * as settings from "../data/settings"
 import * as engine from "../data/engine"
+import * as torrentwait from "../data/torrentwait"
 import * as shares from "../data/shares"
 import * as platform from "../platform"
 import * as frost from "./frost"
@@ -139,21 +140,32 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             h("span.forpad", null, padCap("ok"), h("span", { text: tr("Play now") }), padCap("back"), h("span", { text: tr("Stay") }))))
     // while it loads: a way back in the controls' place, and once it's slow what might help (qml Finder)
     const loadBack = h("div.oback.loadback", null, icon("chevronleft", 34))
+    // a torrent: on to another source without waiting for it (once it took a moment: an ok pressed twice mustn't skip it)
+    const skipSrc = h("div.slowbtn.waitskip", { text: tr("Try another source") })
     const slowTitle = h("div.slowtitle", { text: tr("Your connection might be the issue") })
     const slowText = h("div.slowtext")
     const slowBtn = h("div.slowbtn")
     const slowCard = h("div.slowcard", null, slowTitle, slowText, slowBtn)
-    const el = h("div.player", null, poster, spinner, status, loadBack, slowCard, osd, skipBtn, nextCard)
+    const el = h("div.player", null, poster, spinner, status, skipSrc, loadBack, slowCard, osd, skipBtn, nextCard)
 
     // ---- it isn't starting: three sources that timed out, or half a minute gone
-    let slow = false, strikes = 0, onBack = false, lower = -1, slowTimer = 0
+    let slow = false, strikes = 0, lower = -1, slowTimer = 0
+    // where the keys are: back, a torrent's way on, the advice's button
+    let spot = 2
+    let canSkip = false
+    function onSkip(): boolean { return canSkip && (spot === 1 || spot === 2 && lower < 0) }
+    function step(d: number): void {
+        if (d < 0) spot = onSkip() || !canSkip || spot === 0 ? 0 : 1
+        else spot = spot === 0 && canSkip ? 1 : 2
+        drawWait()
+    }
     function waitFresh(): void {
-        slow = false; strikes = 0; onBack = false; lower = -1
+        slow = false; strikes = 0; spot = 2; lower = -1
         clearTimeout(slowTimer)
         slowTimer = window.setTimeout(advise, 35000)
         drawWait()
     }
-    function advise(): void { if (!alive || started || slow) return; slow = true; drawWait() }
+    function advise(): void { if (!alive || started || slow || torrent) return; slow = true; drawWait() }
     /** the next one down the list under this one's resolution (-1: none) */
     function lighter(): number {
         const cur = list[at]
@@ -167,12 +179,14 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         const on = waiting(), tips = on && slow
         lower = tips ? lighter() : -1
         loadBack.style.display = on ? "" : "none"
-        loadBack.className = "oback loadback" + (onBack ? " lit" : "")
+        loadBack.className = "oback loadback" + (spot === 0 ? " lit" : "")
+        skipSrc.style.display = on && canSkip ? "" : "none"
+        skipSrc.className = "slowbtn waitskip" + (onSkip() ? " lit" : "")
         el.classList.toggle("slow", tips)
         slowText.textContent = lower >= 0 ? tr("Try another network, or a lower quality for now.") : tr("Try another network if you have one.")
         slowBtn.style.display = lower >= 0 ? "" : "none"
         if (lower >= 0) slowBtn.textContent = tr("Play in %1", levelName(list[lower].resolution))
-        slowBtn.className = "slowbtn" + (onBack ? "" : " lit")
+        slowBtn.className = "slowbtn" + (spot === 0 || onSkip() ? "" : " lit")
     }
     function takeLower(): void {
         if (lower < 0) return
@@ -182,6 +196,43 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         app.toast(tr("%1 until you quit · Settings › Picture quality changes it for good", levelName(res)))
         waitFresh()
         start()
+    }
+
+    // ---- a torrent that's awaited (it starts, or the video ran dry): whether data comes, how fast, from how many
+    let torrent: torrentwait.Wait | null = null, waitTimer = 0, waitRun = 0
+    function waitStop(): void { waitRun++; clearTimeout(waitTimer); torrent = null; canSkip = false }
+    function waitOn(s: sources.Stream, open: boolean): void {
+        waitStop()
+        const url = s.torrent ? torrentwait.statsUrl(s.url) : "", run = waitRun
+        if (!url) return
+        const since = Date.now(), follow = torrentwait.follow(since)
+        const look = function (): void {
+            torrentwait.ask(url).then(function (d) {
+                if (!alive || run !== waitRun) return
+                torrent = follow(d, Date.now())
+                if (torrent) {
+                    const fast = torrentwait.rateText(torrent.speed, language() === "sr" ? "," : ".")
+                    if (open) {
+                        // the server says how it's going: no plain time limit
+                        clearTimeout(startTimer)
+                        if (torrent.giveUp) { if (torrent.phase !== "looking" && ++strikes > 2) slow = true; fail(torrent.phase === "looking" ? "torrent: nobody" : "no start"); return }
+                        canSkip = Date.now() - since > 3000
+                        say(torrent.phase === "looking" ? tr("Looking for people sharing this…")
+                            : torrent.phase === "stalled" ? tr("No data right now, waiting a little…")
+                            : torrent.speed >= 1000 ? tr("Downloading, %1", fast) : tr("Connecting…"))
+                        drawWait()
+                    } else say(fast + "  ·  " + tr("%1 connected", torrent.people))
+                }
+                waitTimer = window.setTimeout(look, 1000)
+            })
+        }
+        look()
+    }
+    function skipSource(): void {
+        if (at + 1 < list.length) { at++; start(); return }
+        const r = req
+        app.pop()
+        app.sources({ item: r.item, season: r.season, episode: r.episode, imdb: r.imdb })
     }
 
     // ---- what plays
@@ -266,21 +317,21 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         let p: Screen
         if (kind === "offline")
             p = askPrompt(tr("You're offline"), [tr("Noonix TV can't reach the internet right now. Check the connection, then try again.")],
-                tr("Try again"), tr("Close"), function () { app.pop(); load(r) }, done())
+                tr("Try again"), tr("Close"), function () { app.pop(); load(r) }, done(), "wifioff")
         else if (kind === "nosources")
             p = askPrompt(tr("No sources found"), [sources.addons().length
                 ? tr("None of your sources has this one right now. New releases often show up a little later.")
-                : tr("No addons yet: add one in Settings")], tr("Show sources"), tr("Close"), toSources, done())
+                : tr("No addons yet: add one in Settings")], tr("Show sources"), tr("Close"), toSources, done(), "search")
         else if (kind === "noneleft")
             p = askPrompt(tr("No other source left"), [tr("Every other source for this one was tried already. Pick one from the full list, or keep watching this one.")],
-                tr("Show sources"), tr("Keep watching"), toSources, function () { app.pop() })
+                tr("Show sources"), tr("Keep watching"), toSources, function () { app.pop() }, "list")
         else
             p = askPrompt(tr("Couldn't play this"), [/format|nothing to play|no audio or video|decode|src_not_supported/.test(w)
                 ? tr("This file is in a format that can't be played here. Another source usually works.")
                 : /torrent|peer/.test(w) ? tr("Nobody is sharing this torrent right now. Another source usually works.")
                 : w === "no start" ? tr("Nothing started in time. Your connection might be the issue: try another network, or a lower quality in Settings › Picture quality.")
                 : tr("The source stopped answering or its link ran out. Another source usually works.")],
-                tr("Pick another source"), tr("Close"), toSources, done())
+                tr("Pick another source"), tr("Close"), toSources, done(), "warning")
         app.push(p, true)
     }
 
@@ -299,6 +350,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
 
     function start(): void {
         const s = list[at]
+        waitStop()
         if (!s) {
             spinner.style.display = "none"
             drawWait()
@@ -321,6 +373,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             video.open(url || s.url)
             // a torrent first finds people and its file list on the server
             startTimer = window.setTimeout(function () { if (started) return; if (++strikes > 2) slow = true; fail("no start") }, s.torrent ? startWait * 3 : s.cached ? startWait * 0.6 : startWait)
+            waitOn(s, true)
         }
         // a file on a network share: the engine opens it and hands a link
         if (s.share) {
@@ -409,7 +462,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 at = to
                 app.toast(tr("%1 until you quit · Settings › Picture quality changes it for good", name))
                 start()
-            }, function () { app.pop() }), true)
+            }, function () { app.pop() }, "warning"), true)
     }
 
     let lastWhy = ""
@@ -452,6 +505,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         playing(): void {
             platform.keepAwake(true)
             spinner.style.display = "none"
+            if (torrent && started) say("")
+            waitStop()
             if (stallFrom) { stalled += Date.now() - stallFrom; stallFrom = 0; slowCheck() }
             light()
             if (!started) {
@@ -475,17 +530,21 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         waiting(): void {
             if (!started) return
             spinner.style.display = ""
+            if (list[at]) waitOn(list[at], false)
             // a wait for data once it's been playing a while (not the first fill, not a seek)
             if (Date.now() - startedAt > 4000 && seekTo < 0) { stallFrom = Date.now(); stalls++ }
         },
         ready(): void {
             if (!started) return
             spinner.style.display = "none"
+            if (torrent) say("")
+            waitStop()
             // the wait ends here, not when play is pressed
             if (stallFrom) { stalled += Date.now() - stallFrom; stallFrom = 0 }
         },
         error(why: string): void {
             platform.keepAwake(false)
+            waitStop()
             if (!started) fail(why)
             else { spinner.style.display = "none"; say(tr("Playback stopped: the source broke off")) }
         },
@@ -806,9 +865,9 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     function action(a: Action): boolean {
         if (waiting()) {
             if (a === "back" || a === "stop") app.pop()
-            else if (a === "up" || a === "left") { onBack = true; drawWait() }
-            else if (a === "down" || a === "right") { onBack = false; drawWait() }
-            else if (a === "ok") { if (onBack) app.pop(); else takeLower() }
+            else if (a === "up" || a === "left") step(-1)
+            else if (a === "down" || a === "right") step(1)
+            else if (a === "ok") { if (spot === 0) app.pop(); else if (onSkip()) skipSource(); else takeLower() }
             else if (a === "menu") options()
             return true
         }
@@ -913,8 +972,9 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         if (!found && req.imdb) entries.push({ label: tr("Looking for subtitles…"), run: function () { foundList().then(function () { if (alive) subsMenu() }) } })
         if (ext) entries.push({ label: tr("Subtitle Timing") + (delay ? " (" + (delay > 0 ? "+" : "") + delay.toFixed(1) + " s)" : ""), icon: "clock", run: function () { timing() } })
         entries.push({ label: tr("Subtitle Size") + "  ·  " + sizeName(subSize), run: function () {
-            setSubSize(SUB_SIZES[(SUB_SIZES.indexOf(subSize) + 1) % SUB_SIZES.length], true)
-            subsMenu()
+            app.menu(tr("Subtitle Size"), SUB_SIZES.map(function (n): MenuEntry {
+                return { label: sizeName(n), icon: n === subSize ? "check" : undefined, run: function () { setSubSize(n, true) } }
+            }))
         } })
         // everything else: the file's tracks in other languages, and every other one found, by language
         const more = rest.slice()
@@ -1343,6 +1403,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         if (waiting()) {
             if (loadBack.contains(t)) app.pop()
             else if (slowBtn.contains(t)) takeLower()
+            else if (skipSrc.contains(t)) skipSource()
             return true
         }
         // the bar seeks on its own (mousedown / up)

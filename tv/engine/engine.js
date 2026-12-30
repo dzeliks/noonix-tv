@@ -270,7 +270,7 @@ function handle(req, res) {
     }
     if (!m || (req.method !== "GET" && req.method !== "HEAD")) return reply(res, 404, "text/plain", "not found")
     var owner = open(m[1].toLowerCase(), trackersOf(query))
-    whenReady(owner, 60000, function (err) {
+    whenReady(owner, 30000, function (err) {
         if (err) return reply(res, 504, "text/plain", "no metadata: nobody sharing it answered")
         if (owner !== current) return reply(res, 410, "text/plain", "replaced")
         var file = pickFile(owner.engine, parseInt(m[2], 10), typeof query.f === "string" ? query.f : "")

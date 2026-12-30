@@ -323,17 +323,25 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         sideShade.update()
     }
 
+    // the words are the new title's at once: a picture that isn't here yet leaves a breathing blank, never the last title's
+    const backs = backA.parentNode as HTMLElement
+    let backLate = 0
+    function backHere(): void { clearTimeout(backLate); backs.className = "backdrops" }
     function setBackdrop(url: string | null): void {
         const back = front === backA ? backB : backA
-        if (!url) { back.onload = null; front.className = "backdrop"; frost.source(root, null, frost.homeShade); return }
+        clearTimeout(backLate)
+        if (!url) { backHere(); back.onload = null; front.className = "backdrop"; frost.source(root, null, frost.homeShade); return }
         // back to the one that's up while another was on its way
-        if (front.getAttribute("src") === url && front.className === "backdrop on") { back.onload = null; return }
+        if (front.getAttribute("src") === url && front.className === "backdrop on") { backHere(); back.onload = null; return }
         back.onload = function () {
+            backHere()
             back.className = "backdrop on"
             front.className = "backdrop"
             front = back
             frost.source(root, back, frost.homeShade)
         }
+        back.onerror = backHere
+        backLate = window.setTimeout(function () { front.className = "backdrop"; backs.className = "backdrops wait" }, 200)
         back.src = url
     }
 

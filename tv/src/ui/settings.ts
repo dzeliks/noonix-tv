@@ -107,7 +107,7 @@ function sections(app: App, again: () => void): Section[] {
                         settings.put("torrents", true)
                         app.pop()
                         if (!engine.base()) app.toast(tr("Torrent sources need a streaming server"))
-                    }, app.pop), true)
+                    }, app.pop, "warning"), true)
                 } },
             { label: tr("Streaming server"), sym: "tv", value: function () { return s.server ? s.server.replace(/^https?:\/\//, "") : engine.onTv() ? tr("This TV") : tr("None") },
                 hint: engine.onTv() ? tr("Torrents play on this TV. Or set a computer on your network: Stremio Service or Noonix TV")
@@ -197,7 +197,7 @@ function sections(app: App, again: () => void): Section[] {
                     app.pop()
                     store.remove(profiles.key("progress")); store.remove(profiles.key("watched")); store.remove(profiles.key("dismissed"))
                     app.toast(tr("Watch history cleared"))
-                }, app.pop), true)
+                }, app.pop, "trash"), true)
             },
         })
         return rows

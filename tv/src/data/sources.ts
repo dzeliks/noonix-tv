@@ -367,9 +367,9 @@ export function rank(list: Stream[]): Stream[] {
         if (s.share) n += 1e8
         if (!s.warn) n += 1e7
         if (s.cached === true) n += 4e6
-        // a torrent comes after the links that are ready: it has to find people first; nearly nobody sharing, last
+        // a torrent comes after the links that are ready: it has to find people first; nearly nobody sharing, or nobody says how many, last
         // (below what any resolution adds, as the core's tier does: a 4k copy nobody shares stalls)
-        else if (s.torrent) n += s.seeders !== null && s.seeders < 3 ? -3e6 : 1e6 + Math.min(s.seeders || 0, 500) * 100
+        else if (s.torrent) n += s.seeders === null || s.seeders < 3 ? -3e6 : 1e6 + Math.min(s.seeders || 0, 500) * 100
         else if (s.cached === null) n += 2e6
         // may be a namesake's, or two episodes in one file
         if (s.unsure) n -= 25e5

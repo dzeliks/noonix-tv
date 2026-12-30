@@ -23,11 +23,12 @@ const out = mkdtempSync(join(tmpdir(), "noonix-tv-test-"))
 const entry = join(out, "entry.ts")
 writeFileSync(entry, `export * as memory from ${JSON.stringify(join(here, "../src/data/memory.ts"))}
 export * as sources from ${JSON.stringify(join(here, "../src/data/sources.ts"))}
+export * as torrentwait from ${JSON.stringify(join(here, "../src/data/torrentwait.ts"))}
 export * as look from ${JSON.stringify(join(here, "../src/ui/look.ts"))}
 `)
 await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile: join(out, "t.mjs"), logLevel: "silent",
     define: { __SR__: "{}", __TMDB_KEY__: "\"\"", __TMDB_TOKEN__: "\"\"", __HIDE__: "\"\"", __VERSION__: "\"test\"" } })
-const { memory, sources, look } = await import(pathToFileURL(join(out, "t.mjs")).href)
+const { memory, sources, look, torrentwait } = await import(pathToFileURL(join(out, "t.mjs")).href)
 rmSync(out, { recursive: true, force: true })
 
 function stream(name, more) {
@@ -89,8 +90,10 @@ test("ranking: ready links first, then sharper, a cam never", function () {
     const hdr = stream("Hdr", { resolution: 1080, cached: true, hdr: ["HDR10"] })
     const lonely = stream("Lonely", { resolution: 2160, torrent: true, seeders: 1, cached: undefined })
     const shared = stream("Shared", { resolution: 1080, torrent: true, seeders: 80, cached: undefined })
-    const got = sources.rank([lonely, shared, cam, sd, hd, hdr, stream("Hd", { resolution: 1080, cached: true })]).map(function (s) { return s.title.split("\n")[0] })
-    assert.deepEqual(got, ["Hdr", "Hd", "Sd", "Shared", "Lonely"])
+    // an addon that doesn't say how many share it
+    const silent = stream("Silent", { resolution: 1080, torrent: true, seeders: null, cached: undefined })
+    const got = sources.rank([silent, lonely, shared, cam, sd, hd, hdr, stream("Hd", { resolution: 1080, cached: true })]).map(function (s) { return s.title.split("\n")[0] })
+    assert.deepEqual(got, ["Hdr", "Hd", "Sd", "Shared", "Lonely", "Silent"])
 })
 
 test("low memory mode: nothing above 1080p, but your own files and a title that only has 4k", function () {
@@ -123,4 +126,25 @@ test("a library file on a share comes first, with no addons and no imdb id", asy
     assert.equal(ep.length, 1)
     assert.equal((await sources.streams({ kind: "show", imdb: "", tmdb: 7, season: 1, episode: 3 })).length, 0)
     localStorage.removeItem("noonix:libraryFiles")
+})
+
+test("a torrent that's awaited: nobody for half a minute, no data that long, or three minutes in all", function () {
+    const s = (peers, downloaded, downloadSpeed) => ({ peers, downloaded, downloadSpeed })
+    // an older server says nothing
+    assert.equal(torrentwait.follow(0)({}, 1000), null)
+    const nobody = torrentwait.follow(0)
+    assert.deepEqual([nobody(s(0, 0, 0), 29000).phase, nobody(s(0, 0, 0), 29000).giveUp, nobody(s(0, 0, 0), 30000).giveUp], ["looking", false, true])
+    // slow but coming: kept, up to three minutes
+    const slow = torrentwait.follow(0)
+    for (let t = 1; t < 180; t++) assert.equal(slow(s(2, t * 1000, 1000), t * 1000).giveUp, false, t + " s")
+    assert.equal(slow(s(2, 1e6, 1000), 180000).giveUp, true)
+    // found late: their half minute starts then
+    const late = torrentwait.follow(0)
+    late(s(0, 0, 0), 25000)
+    assert.equal(late(s(1, 0, 0), 28000).giveUp, false)
+    assert.equal(late(s(1, 0, 0), 50000).phase, "stalled")
+    assert.equal(late(s(1, 0, 0), 58000).giveUp, true)
+    assert.equal(torrentwait.statsUrl("http://127.0.0.1:11470/" + "a".repeat(40) + "/-1?tr=x"), "http://127.0.0.1:11470/" + "a".repeat(40) + "/stats.json")
+    assert.equal(torrentwait.statsUrl("https://x.example/movie.mkv"), "")
+    assert.deepEqual([torrentwait.rateText(812000, "."), torrentwait.rateText(3240000, ","), torrentwait.rateText(12.4e6, ".")], ["812 KB/s", "3,2 MB/s", "12 MB/s"])
 })

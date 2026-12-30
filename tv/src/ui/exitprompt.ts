@@ -1,19 +1,20 @@
 // a question over everything, two answers: leave noonix tv? allow torrents? (the safe answer is
 // focused, so a stray ok or back is harmless)
 import { h, nextFrame } from "./dom"
+import { icon } from "./icons"
 import * as frost from "./frost"
 import { tr } from "../i18n"
 import { Action } from "../keys"
 import { Screen } from "./app"
 
-/** yes/no: the button labels; lines: a few paragraphs under the question */
-export function askPrompt(question: string, lines: string[], yes: string, no: string, onYes: () => void, onNo: () => void): Screen {
+/** a question over everything. with lines (a few paragraphs under it) it's a card, symbol over its title; yes/no: the button labels */
+export function askPrompt(question: string, lines: string[], yes: string, no: string, onYes: () => void, onNo: () => void, symbol?: string): Screen {
     let choice = 1
     const yesBtn = h("div.button", { text: yes })
     const noBtn = h("div.button", { text: no })
     const body = lines.map(function (l) { return h("div.pline", { text: l }) })
-    const el = h("div.prompt" + (lines.length ? ".long" : ""), null,
-        h("div.box", null, h("div.question", { text: question }), h("div.ptext", null, ...body), h("div.buttons", null, yesBtn, noBtn)))
+    const el = h("div.prompt" + (lines.length ? ".card" : ""), null,
+        h("div.box", null, symbol ? h("div.psym", null, icon(symbol, 46)) : null, h("div.question", { text: question }), h("div.ptext", null, ...body), h("div.buttons", null, yesBtn, noBtn)))
     const light = function () {
         yesBtn.className = "button" + (choice === 0 ? " lit" : "")
         noBtn.className = "button" + (choice === 1 ? " lit" : "")

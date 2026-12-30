@@ -56,7 +56,7 @@ export function clearProgress(app: App, it: tmdb.Item, changed: () => void): voi
                     console.warn("trakt clear: " + e)
                     app.toast(tr("Couldn't clear the progress"))
                 })
-            }, app.pop), true)
+            }, app.pop, "trash"), true)
         return
     }
     const back = progress.clearTitle(it.kind, it.id)
