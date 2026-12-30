@@ -7,7 +7,8 @@ Row {
     property int at: 0
     property real t: 0
     property real dot: 8
-    // the fill moves by whole pixels, two at a time where they're tiny: each step draws the window again
+    // a phone's fill moves by whole pixels, two at a time where they're tiny: each step draws the window again.
+    // a pc's pixels are big, whole ones look like a stutter: a part of one with every tick of Home's clock
     readonly property real px: Math.max(1, Math.round(Screen.devicePixelRatio * 0.75)) / Screen.devicePixelRatio
     spacing: dot
     Repeater {
@@ -20,7 +21,7 @@ Row {
             Behavior on width { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
             Rectangle {
                 visible: parent.on
-                width: Math.min(parent.width, Math.max(height, Math.round(parent.width * dots.t / dots.px) * dots.px)); height: parent.height; radius: parent.radius
+                width: Math.min(parent.width, Math.max(height, Theme.android ? Math.round(parent.width * dots.t / dots.px) * dots.px : parent.width * dots.t)); height: parent.height; radius: parent.radius
                 color: Theme.accent
             }
         }

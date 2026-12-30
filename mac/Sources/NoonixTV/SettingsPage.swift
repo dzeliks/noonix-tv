@@ -1191,9 +1191,14 @@ struct SettingsRow: View {
                     }
                 }
                 if !line.detail.isEmpty {
-                    Text(line.detail).font(Theme.text(20 * u))
-                        .foregroundStyle(lit ? Theme.fg2 : Theme.fg3)
-                        .lineLimit(lit || Theme.touch ? 8 : 2)
+                    // other words (the library on or off): one fades into the other, their letters never morph
+                    ZStack(alignment: .topLeading) {
+                        Text(line.detail).font(Theme.text(20 * u))
+                            .foregroundStyle(lit ? Theme.fg2 : Theme.fg3)
+                            .lineLimit(lit || Theme.touch ? 8 : 2)
+                            .id(line.detail)
+                            .transition(.opacity)
+                    }
                 }
                 // phones and ipads: the slider gets the whole width, under the words
                 if wideSlider {

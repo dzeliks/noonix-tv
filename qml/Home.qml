@@ -141,8 +141,8 @@ FocusScope {
     }
     onRoamRunsChanged: { roamAt = Date.now(); stir() }
     Timer {
-        // finer than the fill's pixels (one in about 90 ms): they come evenly
-        interval: 40; repeat: true; running: home.roamRuns
+        // a phone: finer than the fill's pixels (one in about 90 ms), they come evenly. a pc: each tick is a step
+        interval: Theme.android ? 40 : 48; repeat: true; running: home.roamRuns
         onTriggered: {
             var now = Date.now(), d = Math.min(250, now - home.roamAt)
             home.roamAt = now
