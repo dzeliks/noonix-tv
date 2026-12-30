@@ -5,7 +5,7 @@ import QtQuick
 Item {
     id: wg
     property bool running: true
-    // a plain theme (dark, oled) is only its own colour
+    // a plain theme (oled) is only its own colour
     readonly property bool plain: Theme.look.plain
     // the stream stays up while this is merely hidden: closing it tears pipewire down on the gui
     // thread (~30 ms), so it only goes where nobody sees (playback starts under the cover)
