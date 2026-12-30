@@ -214,7 +214,7 @@ function sections(app: App, again: () => void): Section[] {
         }
         const off = settings.all().turnsOff
         return rows.concat(header(tr("Home")), {
-            label: tr("Titles that take turns"), hint: tr("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
+            label: tr("Dynamic suggestion tiles"), hint: tr("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
             value: none, on: !off, ok: function () { settings.put("turnsOff", !off) },
         })
     }

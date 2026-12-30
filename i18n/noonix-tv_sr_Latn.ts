@@ -2508,8 +2508,8 @@ Ono što ne valja sređuje se automatski.</translation>
             <translation>Prikaži šta je novo posle ažuriranja</translation>
         </message>
         <message>
-            <source>Titles that take turns</source>
-            <translation>Naslovi koji se smenjuju</translation>
+            <source>Dynamic suggestion tiles</source>
+            <translation>Dinamične pločice s predlozima</translation>
         </message>
         <message>
             <source>The big cards at the top of Home, Movies and Shows. Off: only the rows</source>

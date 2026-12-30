@@ -539,7 +539,7 @@ FocusScope {
                 out.push({ label: qsTr("Dynamic"), detail: qsTr("Goes with your theme, and turns dark when this device is in dark mode"), checkable: false })
             }
             out.push({ header: true, label: qsTr("Home") })
-            out.push({ label: qsTr("Titles that take turns"), detail: Theme.pagesUp ? qsTr("The big cards at the top of Home, Movies and Shows. Off: only the rows")
+            out.push({ label: qsTr("Dynamic suggestion tiles"), detail: Theme.pagesUp ? qsTr("The big cards at the top of Home, Movies and Shows. Off: only the rows")
                                                                                   : qsTr("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
                        checkable: true, checked: app.turns_off !== true, act: "turns" })
         } else if (sid === "controls") {

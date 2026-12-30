@@ -472,7 +472,7 @@ final class SettingsModel {
                 out.append(Line(label: L("Dynamic"), detail: L("Goes with your theme, and turns dark when this device is in dark mode")))
             }
             out.append(Line(label: L("Home"), header: true))
-            out.append(Line(label: L("Titles that take turns"),
+            out.append(Line(label: L("Dynamic suggestion tiles"),
                             detail: app.upright ? L("The big cards at the top of Home, Movies and Shows. Off: only the rows")
                                 : L("Home, Movies and Shows go through titles at the top by themselves. Off: only the one you're on"),
                             checkable: true, checked: app.turns, act: "turns"))

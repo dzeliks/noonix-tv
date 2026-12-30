@@ -38,7 +38,7 @@ export interface Settings {
 }
 
 const defaults: Settings = {
-    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, notesAuto: true, skipSecs: 10, nextSecs: 10, nextEndSecs: 50, subSize: 100, torrents: null, server: "", theme: "", turnsOff: false,
+    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, notesAuto: true, skipSecs: 10, nextSecs: 5, nextEndSecs: 50, subSize: 100, torrents: null, server: "", theme: "", turnsOff: false,
 }
 
 /** what the user typed, as a base url: "192.168.1.5" -> "http://192.168.1.5:11470" (stremio's port) */

@@ -163,7 +163,7 @@ Window {
     property bool autoLogin: false       // off: "who's watching?" after the launch splash
     property bool matchTipOff: true      // "don't show again" on the match tip (settings say otherwise)
     property int skipSecs: 10            // how long a skip button stays up unpressed (0: until its part ends)
-    property int nextSecs: 10            // the next episode card comes this long after the outro starts (< 0: before)
+    property int nextSecs: 5             // the next episode card comes this long after the outro starts (< 0: before)
     property int nextEndSecs: 50         // without a marked outro: this long before the end
     property bool matchTipShown: false   // ok: once per launch
     property bool tipPaused: false

@@ -409,7 +409,7 @@ final class AppModel {
     /// titles take turns at the top of home, movies and shows
     var turns = true { didSet { if turns != oldValue { for r in rails.values { r.turnsChanged() } } } }
     /// the next episode card comes this long after the outro starts (< 0: before it)
-    var nextSecs = 10
+    var nextSecs = 5
     /// without a marked outro: this long before the end
     var nextEndSecs = 50
     var matchTipShown = false

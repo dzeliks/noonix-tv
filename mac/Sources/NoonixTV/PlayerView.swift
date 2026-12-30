@@ -616,7 +616,7 @@ final class Osd {
         guard d > 0 else { return false }
         var t = Double.infinity
         for s in player.segments where s.kind == "outro" && !s.guess { t = min(t, s.start) }
-        if t.isFinite { return player.exactPosition >= max(0, min(t + Double(app?.nextSecs ?? 10), d - 5)) }
+        if t.isFinite { return player.exactPosition >= max(0, min(t + Double(app?.nextSecs ?? 5), d - 5)) }
         return d > 300 && player.exactPosition >= d - Double(max(5, app?.nextEndSecs ?? 50))
     }
     /// kept, not worked out by its readers: they'd follow the position with the controls down
