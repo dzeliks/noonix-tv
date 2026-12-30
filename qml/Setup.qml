@@ -510,7 +510,8 @@ FocusScope {
             // a finger: the whole list, the page scrolls (a list scrolling inside a scrolling page traps the swipe)
             height: setup.lines.length ? Math.min(Theme.touch || Theme.upright ? list.contentHeight : (setup.name === "theme" ? 580 : 530) * setup.u, list.contentHeight) + 32 * setup.u : 0
             visible: height > 0
-            Glass { anchors.fill: parent; kind: "panel"; radius: 40 * setup.u }
+            // round the theme pictures it follows their corners
+            Glass { anchors.fill: parent; kind: "panel"; radius: setup.name === "theme" ? Theme.tileRound + 30 * setup.u : 40 * setup.u }
             ListWheel { view: list }
             Rectangle { id: listMask; anchors.fill: list; radius: 24 * setup.u; visible: false; layer.enabled: true }
             ListView {
@@ -580,7 +581,7 @@ FocusScope {
                         id: tilesLine
                         // in from the panel's edge: the picked one's ring has room
                         TilesRow {
-                            leftPadding: 14 * setup.u; rightPadding: leftPadding; topPadding: (Theme.upright ? 22 : 12) * setup.u; bottomPadding: 6 * setup.u
+                            leftPadding: 14 * setup.u; rightPadding: leftPadding; topPadding: (index === 0 ? 14 : Theme.upright ? 22 : 12) * setup.u; bottomPadding: 6 * setup.u
                             line: modelData
                             lit: list.currentIndex === index && list.activeFocus ? Math.min(setup.col, cells.length - 1) : -1
                             onPointed: function (n) { setup.col = n }

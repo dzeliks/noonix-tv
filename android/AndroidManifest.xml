@@ -95,6 +95,76 @@
             <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
         </activity-alias>
         <activity-alias
+            android:name="io.github.dzeliks.noonixtv.icon.graphite"
+            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
+            android:label="Noonix TV"
+            android:icon="@mipmap/ic_graphite"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+        </activity-alias>
+        <activity-alias
+            android:name="io.github.dzeliks.noonixtv.icon.lavender"
+            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
+            android:label="Noonix TV"
+            android:icon="@mipmap/ic_lavender"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+        </activity-alias>
+        <activity-alias
+            android:name="io.github.dzeliks.noonixtv.icon.midnight"
+            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
+            android:label="Noonix TV"
+            android:icon="@mipmap/ic_midnight"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+        </activity-alias>
+        <activity-alias
+            android:name="io.github.dzeliks.noonixtv.icon.forest"
+            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
+            android:label="Noonix TV"
+            android:icon="@mipmap/ic_forest"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+        </activity-alias>
+        <activity-alias
+            android:name="io.github.dzeliks.noonixtv.icon.ember"
+            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
+            android:label="Noonix TV"
+            android:icon="@mipmap/ic_ember"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+        </activity-alias>
+        <activity-alias
             android:name="io.github.dzeliks.noonixtv.icon.oled"
             android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
             android:label="Noonix TV"
@@ -123,38 +193,10 @@
             <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
         </activity-alias>
         <activity-alias
-            android:name="io.github.dzeliks.noonixtv.icon.midnight"
-            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
-            android:label="Noonix TV"
-            android:icon="@mipmap/ic_midnight"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
-            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
-        </activity-alias>
-        <activity-alias
             android:name="io.github.dzeliks.noonixtv.icon.lagoon"
             android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
             android:label="Noonix TV"
             android:icon="@mipmap/ic_lagoon"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
-            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
-        </activity-alias>
-        <activity-alias
-            android:name="io.github.dzeliks.noonixtv.icon.forest"
-            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
-            android:label="Noonix TV"
-            android:icon="@mipmap/ic_forest"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -183,48 +225,6 @@
             android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
             android:label="Noonix TV"
             android:icon="@mipmap/ic_wine"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
-            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
-        </activity-alias>
-        <activity-alias
-            android:name="io.github.dzeliks.noonixtv.icon.ember"
-            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
-            android:label="Noonix TV"
-            android:icon="@mipmap/ic_ember"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
-            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
-        </activity-alias>
-        <activity-alias
-            android:name="io.github.dzeliks.noonixtv.icon.graphite"
-            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
-            android:label="Noonix TV"
-            android:icon="@mipmap/ic_graphite"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
-            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
-        </activity-alias>
-        <activity-alias
-            android:name="io.github.dzeliks.noonixtv.icon.lavender"
-            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
-            android:label="Noonix TV"
-            android:icon="@mipmap/ic_lavender"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -305,6 +305,76 @@
             <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
         </activity-alias>
         <activity-alias
+            android:name="io.github.dzeliks.noonixtv.icon.dyn_graphite"
+            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
+            android:label="Noonix TV"
+            android:icon="@mipmap/ic_dyn_graphite"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+        </activity-alias>
+        <activity-alias
+            android:name="io.github.dzeliks.noonixtv.icon.dyn_lavender"
+            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
+            android:label="Noonix TV"
+            android:icon="@mipmap/ic_dyn_lavender"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+        </activity-alias>
+        <activity-alias
+            android:name="io.github.dzeliks.noonixtv.icon.dyn_midnight"
+            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
+            android:label="Noonix TV"
+            android:icon="@mipmap/ic_dyn_midnight"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+        </activity-alias>
+        <activity-alias
+            android:name="io.github.dzeliks.noonixtv.icon.dyn_forest"
+            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
+            android:label="Noonix TV"
+            android:icon="@mipmap/ic_dyn_forest"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+        </activity-alias>
+        <activity-alias
+            android:name="io.github.dzeliks.noonixtv.icon.dyn_ember"
+            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
+            android:label="Noonix TV"
+            android:icon="@mipmap/ic_dyn_ember"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
+            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+        </activity-alias>
+        <activity-alias
             android:name="io.github.dzeliks.noonixtv.icon.dyn_oled"
             android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
             android:label="Noonix TV"
@@ -333,38 +403,10 @@
             <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
         </activity-alias>
         <activity-alias
-            android:name="io.github.dzeliks.noonixtv.icon.dyn_midnight"
-            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
-            android:label="Noonix TV"
-            android:icon="@mipmap/ic_dyn_midnight"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
-            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
-        </activity-alias>
-        <activity-alias
             android:name="io.github.dzeliks.noonixtv.icon.dyn_lagoon"
             android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
             android:label="Noonix TV"
             android:icon="@mipmap/ic_dyn_lagoon"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
-            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
-        </activity-alias>
-        <activity-alias
-            android:name="io.github.dzeliks.noonixtv.icon.dyn_forest"
-            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
-            android:label="Noonix TV"
-            android:icon="@mipmap/ic_dyn_forest"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -393,48 +435,6 @@
             android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
             android:label="Noonix TV"
             android:icon="@mipmap/ic_dyn_wine"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
-            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
-        </activity-alias>
-        <activity-alias
-            android:name="io.github.dzeliks.noonixtv.icon.dyn_ember"
-            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
-            android:label="Noonix TV"
-            android:icon="@mipmap/ic_dyn_ember"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
-            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
-        </activity-alias>
-        <activity-alias
-            android:name="io.github.dzeliks.noonixtv.icon.dyn_graphite"
-            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
-            android:label="Noonix TV"
-            android:icon="@mipmap/ic_dyn_graphite"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />
-            <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
-        </activity-alias>
-        <activity-alias
-            android:name="io.github.dzeliks.noonixtv.icon.dyn_lavender"
-            android:targetActivity="io.github.dzeliks.noonixtv.NoonixMain"
-            android:label="Noonix TV"
-            android:icon="@mipmap/ic_dyn_lavender"
             android:enabled="false"
             android:exported="true">
             <intent-filter>

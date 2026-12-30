@@ -17,7 +17,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         width: lt.icon ? Math.min(lt.width, Theme.upright ? 76 * Theme.pt : 150 * lt.u) : lt.width
         height: lt.icon ? width : Math.round(width * (Theme.upright ? 1.42 : 0.62))
-        readonly property real round: lt.icon ? width * 0.225 : (Theme.upright ? 16 * Theme.pt : 24 * lt.u)
+        readonly property real round: lt.icon ? width * 0.225 : Theme.tileRound
         scale: lt.shown ? 1.04 : 1
         Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
         Loader {

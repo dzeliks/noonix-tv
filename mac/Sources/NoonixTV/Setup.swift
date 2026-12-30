@@ -698,7 +698,7 @@ struct SetupView: View {
                         if model.col != n { model.col = n }
                     }
                     .padding(.horizontal, 14 * u)
-                    .padding(.top, 6 * u)
+                    .padding(.top, (i == 0 ? 8 : 6) * u)
                 } else {
                     SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1, inert: l.act.isEmpty && !l.checkable, mover: model.mover, at: i)
                         .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.onButtons { model.onButtons = false }; if model.index != i { model.index = i } } }
@@ -712,6 +712,9 @@ struct SetupView: View {
         }
     }
 
+    /// round the theme pictures it follows their corners
+    private func listRound(_ u: CGFloat) -> CGFloat { model.name == "theme" ? LookTile.round(app.upright, u) + 30 * u : 40 * u }
+
     @ViewBuilder
     private func list(_ lines: [SettingsModel.Line], _ u: CGFloat) -> some View {
         if app.upright || app.short && Platform.ios {
@@ -719,7 +722,7 @@ struct SetupView: View {
             // subtitles step has a switch per language, all of them at once made it stutter in
             LazyVStack(spacing: 0) { rows(lines, u) }
                 .padding(16 * u)
-                .panelGlass(40 * u, u: u, tall: lines.count > 9)
+                .panelGlass(listRound(u), u: u, tall: lines.count > 9)
         } else {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
@@ -731,7 +734,7 @@ struct SetupView: View {
                 .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(lines[safe: model.index]?.place(model.index), anchor: .center) } } }
             }
             .padding(16 * u)
-            .panelGlass(40 * u, u: u)
+            .panelGlass(listRound(u), u: u)
         }
     }
 

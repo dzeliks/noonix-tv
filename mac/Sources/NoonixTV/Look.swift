@@ -93,6 +93,7 @@ enum AppIcon {
 
 /// settings › appearance: a theme's backdrop or an app icon to pick, its name under it (qml LookTile)
 struct LookTile: View {
+    static func round(_ upright: Bool, _ u: CGFloat) -> CGFloat { upright ? 16 : 24 * u }
     let cell: SettingsModel.Cell
     let focused: Bool
     let u: CGFloat
@@ -104,7 +105,7 @@ struct LookTile: View {
         let lit = !Theme.touch && Theme.lit(focused, over)
         let icon = !cell.plate.isEmpty
         let w = icon ? min(width, app.upright ? 76 : 150 * u) : width, h = icon ? w : (w * (app.upright ? 1.42 : 0.62)).rounded()
-        let round = icon ? w * 0.225 : app.upright ? 16 : 24 * u
+        let round = icon ? w * 0.225 : Self.round(app.upright, u)
         let shape = RoundedRectangle(cornerRadius: round, style: .continuous)
         let accent = cell.look.map { Color(rgb: $0.accent) } ?? Theme.accent
         VStack(spacing: 10 * u) {

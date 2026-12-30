@@ -109,6 +109,7 @@ QtObject {
         return tiles((some || themes).map(function (t) { return { act: "theme:" + t.id, label: themeName(t), look: t } }), n, what)
     }
     // setup shows a few, the one that's on among them; the rest are in settings
+    readonly property real tileRound: upright ? 16 * pt : 24 * u
     function fewThemes() {
         var few = themes.slice(0, 6)
         if (few.indexOf(look) < 0) few[5] = look
