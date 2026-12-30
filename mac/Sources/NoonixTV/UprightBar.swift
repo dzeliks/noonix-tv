@@ -86,6 +86,8 @@ struct UprightHeader: View {
                 Text(root).font(.system(size: 32, weight: .bold)).foregroundStyle(Theme.fg).lineLimit(1)
                     .textShade(.clock(u: 0.6))
                     .opacity((1 - k) * (app.page == .settings ? app.settings.fold.list : 1))
+                    // the next tab's name is there at once: settings, big in the middle, faded out up here first
+                    .animation(nil, value: root)
                 if let inner {
                     let from = app.listed.flatMap { $0.flies ? $0.title : nil }
                     HStack(spacing: 12) {

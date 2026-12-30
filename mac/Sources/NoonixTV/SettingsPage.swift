@@ -140,7 +140,7 @@ final class SettingsModel {
     /// the section the menu is on, and the one the page shows: the page follows once the menu
     /// rests, out and in (running down the menu doesn't rebuild it per step)
     /// upright: the open section's page (else the list of them)
-    var opened = false { didSet { if !opened { iconDone() } } }
+    var opened = false { didSet { if opened { fold.page = 0 } else { iconDone() } } }
     /// upright: how much of the big name has gone up into the header (0...1), the list's and the open section's
     @MainActor @Observable final class Fold { var list: CGFloat = 0; var page: CGFloat = 0 }
     @ObservationIgnored let fold = Fold()

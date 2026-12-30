@@ -534,7 +534,7 @@ Window {
                 canBack: open !== ""
                 title: open || ({ home: qsTr("Home"), movies: qsTr("Movies"), shows: qsTr("Shows"), library: qsTr("Library"), search: qsTr("Search"), settings: qsTr("Settings") })[win.page] || ""
                 scrolled: { var l = win.currentPage(); return l && l.item && l.item.upScroll || 0 }
-                nameK: { var o = win.currentPage(); return win.page === "settings" && o && o.item ? o.item.nameK : 1 }
+                nameK: { var o = win.currentPage(); return win.page !== "settings" ? 1 : o && o.item ? o.item.nameK : 0 }
                 onBack: win.back()
                 onFace: profilePicker.open()
                 onSettings: win.page = "settings"

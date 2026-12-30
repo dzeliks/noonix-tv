@@ -620,13 +620,14 @@ struct UprightSettings: View {
                 .modifier(PullShift(under: true))
             if m.opened {
                 section(m, u)
-                    .background { Wallpaper().ignoresSafeArea() }
+                    // a new theme fades in with both half there: something solid under them, or the list shows
+                    .background { ZStack { LinearGradient(colors: [Dusk.top, Dusk.deep], startPoint: .top, endPoint: .bottom); Wallpaper() }.ignoresSafeArea() }
                     .modifier(PullShift(under: false))
                     .transition(.move(edge: .trailing))
             }
         }
         .task { await m.load(app: app) }
-        .onDisappear { if app.page != .settings { m.reset() } }
+        .onDisappear { if app.page != .settings { m.reset(); m.fold.list = 0 } }
     }
 
     /// where the lines start: as far down as setup's, in a thumb's reach. looking something up they get the room

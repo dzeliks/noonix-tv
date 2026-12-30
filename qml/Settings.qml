@@ -15,7 +15,7 @@ FocusScope {
     // upright the lines start as far down as setup's, the page's name large over them
     readonly property real reach: up && !finding && !field.kbUp ? Math.max(0, height * 0.42 - page.y) : 0
     // how much of the small name in the header shows: none while the large one's there
-    readonly property real nameK: { var h = !up ? null : opened || finding ? page.headerItem : menu.headerItem; return h ? h.fold : 1 }
+    readonly property real nameK: { var h = !up ? null : opened || finding ? page.headerItem : menu.headerItem; return h ? h.fold : up ? 0 : 1 }
     // upright: what the search found stands where the sections are
     readonly property bool finding: up && !opened && liveQuery !== ""
     property bool copied: false
