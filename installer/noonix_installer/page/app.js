@@ -17,6 +17,7 @@ const cat = (mood, extra = '') => `<div class="cat"><svg viewBox="150 60 724 800
 <g stroke="#fff4fa" stroke-width="22" stroke-linecap="round"><path d="M512 400L372 178M512 400L652 178"/></g><g fill="#fff4fa"><circle cx="372" cy="178" r="36"/><circle cx="652" cy="178" r="36"/></g><g fill="#ff7dba"><circle cx="372" cy="178" r="16"/><circle cx="652" cy="178" r="16"/></g>
 <g transform="translate(0,22)" fill="#8e1550" opacity=".28"><path d="M300 520 292 330 438 440ZM724 520 732 330 586 440Z" stroke="#8e1550" stroke-width="40" stroke-linejoin="round"/><rect x="252" y="410" width="520" height="400" rx="200"/></g>
 <g fill="#fff"><path d="M300 520 292 330 438 440ZM724 520 732 330 586 440Z" stroke="#fff" stroke-width="40" stroke-linejoin="round"/><rect x="252" y="410" width="520" height="400" rx="200"/></g>
+<path d="M318 470 314 372 392 432ZM706 470 710 372 632 432Z" fill="#ffb3d6" stroke="#ffb3d6" stroke-width="14" stroke-linejoin="round"/>
 <g fill="#ff9ccb" opacity=".8"><ellipse cx="368" cy="690" rx="34" ry="20"/><ellipse cx="656" cy="690" rx="34" ry="20"/></g>
 ${mood === 'happy' ? '<path d="M382 612q38-52 76 0M566 612q38-52 76 0" fill="none" stroke="#3b1230" stroke-width="18" stroke-linecap="round"/>'
     : mood === 'sad' ? '<g fill="#3b1230"><ellipse cx="420" cy="610" rx="30" ry="36"/><ellipse cx="604" cy="610" rx="30" ry="36"/></g><path d="M376 548l70-18M648 548l-70-18" stroke="#3b1230" stroke-width="11" stroke-linecap="round"/>'
