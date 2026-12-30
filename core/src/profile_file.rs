@@ -275,6 +275,8 @@ async fn build(id: i64, watch: bool, with_keys: bool, with_settings: bool) -> Re
                     settings.insert((*k).to_owned(), v);
                 }
             }
+            // never picked: the first one, or an import would leave the other device's own
+            settings.entry("theme".to_owned()).or_insert_with(|| "noonix".into());
         }
         Ok(File {
             noonix: extensions::FORMAT,
