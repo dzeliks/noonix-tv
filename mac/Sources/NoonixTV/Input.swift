@@ -34,13 +34,67 @@ final class FingerDown {
     var at: CGPoint? {
         didSet {
             guard at != oldValue else { return }
-            for b in boxes.allObjects {
-                let on = at.map { b.r.contains($0) } ?? false
-                if b.down != on { b.down = on }
-            }
+            light { [at] b in at.map { b.r.contains($0) } ?? false }
+        }
+    }
+    private func light(_ on: (PressRect) -> Bool) {
+        for b in boxes.allObjects {
+            let on = on(b)
+            if b.down != on { b.down = on }
         }
     }
     fileprivate func add(_ b: PressRect) { boxes.add(b) }
+
+    /// the last touch or drag: what goes on by itself waits for the hands to rest (RoamClock)
+    @ObservationIgnored private(set) var last = Date.distantPast
+    @ObservationIgnored private var landed = Date.distantPast
+    @ObservationIgnored private var fade: Task<Void, Never>?
+    /// the finger landed on a popup's option (slideRow), and it has gone on from there
+    @ObservationIgnored private var options = false
+    @ObservationIgnored private(set) var sliding = false
+    private var option: PressRect? { boxes.allObjects.first { $0.down && $0.act != nil } }
+
+    /// nil: down, but pressing nothing (a second finger, a list caught as it ran)
+    func land(_ p: CGPoint?) {
+        fade?.cancel()
+        held = true
+        last = .now
+        landed = last
+        sliding = false
+        at = p
+        options = option != nil
+        if options { Haptics.select() }
+    }
+
+    /// it moved: a press is over, but over options it goes from one to the next, like the system's own menus
+    func move(_ p: CGPoint) {
+        last = .now
+        guard options else { if at != nil { at = nil }; return }
+        sliding = true
+        let was = option
+        light { $0.act != nil && $0.r.contains(p) }
+        if let now = option, now !== was { Haptics.select() }
+    }
+
+    /// up again: the option it slid to is picked, a tap stays lit as long as a short press would
+    func lift(_ ok: Bool = true) {
+        held = false
+        last = .now
+        if sliding {
+            let o = option
+            options = false
+            at = nil
+            light { _ in false }
+            if ok { o?.act?() }
+            return
+        }
+        guard ok, at != nil else { at = nil; return }
+        let rest = max(0.12, 0.28 - last.timeIntervalSince(landed))
+        fade = Task {
+            try? await Task.sleep(for: .seconds(rest))
+            if !Task.isCancelled { at = nil }
+        }
+    }
 }
 
 /// where a pressable view is on screen, and whether a finger rests on it. the place isn't view state: it moves
@@ -50,6 +104,31 @@ final class PressRect {
     @ObservationIgnored var r = CGRect.zero { didSet { if !known { known = true; FingerDown.shared.add(self) } } }
     @ObservationIgnored private var known = false
     fileprivate(set) var down = false
+    /// an option of a popup: what lifting a finger off it does
+    @ObservationIgnored fileprivate var act: (() -> Void)?
+}
+
+extension EnvironmentValues {
+    /// a popup's options all fit: a finger slides over them (one that scrolls takes the drag itself)
+    @Entry var slides = false
+}
+
+/// a popup's option: lit for the keys and the mouse as told, for a finger while it's on it (qml Pointer's slide)
+struct SlideRow: ViewModifier {
+    let lit: Bool
+    let radius: CGFloat
+    let act: () -> Void
+    @Environment(\.slides) private var slides
+    @State private var box = PressRect()
+
+    func body(content: Content) -> some View {
+        content
+            .rowGlass(Theme.touch ? box.down : lit, radius: radius)
+            .animation(.easeOut(duration: 0.12), value: box.down)
+            .contentShape(.rect)
+            .onTap(slides ? nil : .select, perform: act)
+            .slides(box, slides ? act : nil)
+    }
 }
 
 /// dev (NOONIX_TOUCHLOG=1, set by a devicectl launch): what fingers did, into Documents/touch.log, to find
@@ -134,7 +213,7 @@ extension View {
     /// win over the row's tap and swallow it). nil = no tick (a line with nothing to do)
     func onTap(_ kind: Haptics.Kind? = .soft, perform: @escaping () -> Void) -> some View {
         onTapGesture {
-            if PageScroll.caught { return }
+            if PageScroll.caught || FingerDown.shared.sliding { return }
             TouchLog.note("tap \(String(describing: kind))")
             switch kind {
             case .soft: Haptics.soft()
@@ -152,6 +231,16 @@ extension View {
         #else
         self
         #endif
+    }
+
+    /// pressBox for a popup's option: sliding a finger onto it and lifting does `act` (its tap is its own)
+    @ViewBuilder func slides(_ box: PressRect, _ act: (() -> Void)?) -> some View {
+        if let act {
+            let _ = box.act = act
+            pressBox(box).onAppear { box.act = act }.onDisappear { box.act = nil }
+        } else {
+            pressBox(box)
+        }
     }
 }
 

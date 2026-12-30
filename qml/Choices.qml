@@ -87,12 +87,15 @@ FocusScope {
                     checkable: false
                     value: modelData.id === ch.current ? "✓" : ""
                     focused: ListView.isCurrentItem && list.activeFocus
+                    slides: slide.enabled
+                    pressed: slide.at === index
                     grow: 1
                 }
                 Keys.onReturnPressed: ch.choose()
                 Keys.onEnterPressed: ch.choose()
                 Keys.onEscapePressed: ch.close()
                 Keys.onBackPressed: ch.close()
+                Slide { id: slide; parent: list; view: list }
             }
         }
     }

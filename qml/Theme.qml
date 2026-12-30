@@ -75,7 +75,7 @@ QtObject {
     readonly property bool mouse: mouseMode
     // the focus look of something under a Pointer: a finger only while it's down, the mouse only
     // while it's on it (the focus stays where the mouse left it, unlit), keys always
-    function lit(focus, pt) { return !!focus && (touch ? pt.down : !pointing || pt.containsMouse) }
+    function lit(focus, pt) { return touch ? pt.lights : !!focus && (!pointing || pt.containsMouse) }
     // under the pointer: the mouse while it's the one in use, a finger only while it's down
     function hover(pt) { return touch ? pt.down : pointing && pt.containsMouse }
     // the words for what was used last: the remote's, a tap's or a click's

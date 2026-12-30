@@ -1270,8 +1270,6 @@ struct MatchSheet: View {
     let osd: Osd
     let model: MatchModel
     let u: CGFloat
-    /// the line a finger is down on
-    @GestureState private var downAt: Int?
     /// the line under the mouse: only that one is lit for it
     @State private var overAt: Int?
 
@@ -1294,28 +1292,22 @@ struct MatchSheet: View {
             .padding(.top, 14 * u)
             .padding(.bottom, 18 * u)
             ForEach(Array(model.lines.enumerated()), id: \.offset) { i, l in
-                // a finger sees no focus, only the press
-                let foc = Theme.touch ? downAt == i : Theme.lit(model.index == i, overAt == i)
+                let foc = Theme.lit(model.index == i, overAt == i)
                 HStack(spacing: 24 * u) {
                     Image(systemName: l.icon).font(.system(size: 30 * u, weight: .medium))
                         .foregroundStyle(l.id == "good" && model.liked ? Theme.accent : Theme.fg)
                         .frame(width: 36 * u)
                     VStack(alignment: .leading, spacing: 4 * u) {
                         Text(l.label).font(Theme.text(26 * u, .medium)).foregroundStyle(Theme.fg)
-                        Text(detail(l)).font(Theme.text(20 * u)).foregroundStyle(foc ? Theme.fg2 : Theme.fg3)
+                        Text(detail(l)).font(Theme.text(20 * u)).foregroundStyle(foc && !Theme.touch ? Theme.fg2 : Theme.fg3)
                     }
                     .lineLimit(1)
                 }
                 .padding(.horizontal, 30 * u)
                 .frame(maxWidth: .infinity, minHeight: (Theme.touch ? 90 : 108) * u, alignment: .leading)
-                .rowGlass(foc, radius: 24 * u)
-                .contentShape(.rect)
+                .modifier(SlideRow(lit: foc, radius: 24 * u) { osd.choose(l.id) })
                 .mouseMoves { phase in if case .active = phase, Input.hoverLive, model.index != i { model.index = i } }
                 .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
-                .onTapGesture { osd.choose(l.id) }
-                #if os(iOS)
-                .simultaneousGesture(DragGesture(minimumDistance: 0).updating($downAt) { _, d, _ in d = i })
-                #endif
             }
         }
         .padding(16 * u)
@@ -2242,7 +2234,7 @@ struct TrackPicker: View {
     var body: some View {
         let lines = osd.pickerLines
         let linesH = lines.reduce(0) { $0 + ($1.header ? 84 : $1.detail.isEmpty ? 84 : 108) } * u
-        let h = min(size.height - 200 * u, linesH + 32 * u)
+        let h = min(size.height - 200 * u, linesH + 32 * u), fits = linesH + 32 * u <= h
         let g = osd.leftGroup
         let m = Theme.plainMargin(u)
         // "more" opens over its own button on the right
@@ -2264,17 +2256,18 @@ struct TrackPicker: View {
                             let value = l.kind == "more" ? (osd.expanded ? "⌃" : "⌄") : l.kind == "size" ? l.value
                                 : ["file", "timing", "cast"].contains(l.kind) ? "›" : ""
                             // no lift: it would eat the inset and crowd the corners
+                            let pick: () -> Void = { osd.pickerIndex = i; osd.pick(i) }
                             SettingsRow(line: SettingsModel.Line(label: l.label, detail: l.detail, value: value, dim: l.dim),
-                                        focused: osd.pickerIndex == i, u: u, grow: 1, dot: l.selected)
+                                        focused: osd.pickerIndex == i, u: u, grow: 1, dot: l.selected, option: fits ? pick : nil)
                                 .id(i)
                                 .mouseMoves { phase in if case .active = phase, Input.hoverLive, osd.pickerIndex != i { osd.pickerIndex = i } }
-                                .onTap(.select) { osd.pickerIndex = i; osd.pick(i) }
+                                .onTap(fits ? nil : .select, perform: pick)
                         }
                     }
                 }
             }
             .scrollIndicators(.hidden)
-            .scrollDisabled(linesH + 32 * u <= h)
+            .scrollDisabled(fits)
             // keys only: under the mouse a list stays where it is (the wheel moves it)
             .onChange(of: osd.pickerIndex) { _, i in if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.16)) { proxy.scrollTo(i) } } }
         }

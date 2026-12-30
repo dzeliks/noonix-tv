@@ -1140,6 +1140,8 @@ struct SettingsRow: View {
     var small = false
     /// a slider line's new value (a drag)
     var slid: ((Int) -> Void)? = nil
+    /// a popup's option: what a finger that slid onto it picks
+    var option: (() -> Void)?
     /// a line that can be dragged into another place: its list's mover, and which line it is
     var mover: Reorder?
     var at = 0
@@ -1262,7 +1264,7 @@ struct SettingsRow: View {
         .contentShape(.rect)
         .hover { over = $0 }
         #if !os(macOS)
-        .pressBox(box)
+        .slides(box, option)
         #endif
     }
 }

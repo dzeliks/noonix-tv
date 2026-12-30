@@ -14,7 +14,9 @@ MouseArea {
     // the touch a finger feels on a tap (android, like ios): "soft" a button or row, "select" a switch
     // or choice, "" none (cards: their page opening is enough). a hold that brings a menu always pops
     property string tick: ""
-    readonly property bool down: tap.pressed
+    readonly property bool down: tap.pressed || glow.running
+    // a row's light: a moment after the finger lands, so a swipe that starts on it never lights it
+    readonly property bool lights: tap.pressed && !lightLater.running || glow.running
     signal pointed()
     signal tapped()
     signal held()
@@ -65,23 +67,27 @@ MouseArea {
         onPressedChanged: {
             if (pressed) {
                 pt.longDone = false
-                // a finger lights what it's on while it's down (a mouse already did by pointing), a
-                // moment later: a swipe starting on it never lights it
+                glow.stop()
+                // a finger lights what it's on while it's down (a mouse already did by pointing)
                 sinkHold.stop(); sinkBack.stop()
                 if (Theme.android) lightLater.restart(); else sinkIn.restart()
                 if (hold.enabled && Theme.android) sinkHold.restart()
             } else if (!pt.longDone) {
                 lightLater.stop()
+                if (glow.running) return
                 sinkIn.stop(); sinkHold.stop(); sinkBack.restart()
             }
         }
         onTapped: {
             if (pt.longDone) { pt.longDone = false; return }
             if (pt.tick && Theme.touch) Desktop.haptic(pt.tick)
+            if (Theme.touch) { sinkHold.stop(); sinkBack.stop(); if (pt.depth < 1) sinkIn.restart(); glow.restart() }
             pt.go()
             if (pt.okKey) Remote.pointerKey("OK"); else pt.tapped()
         }
     }
+    // a quick tap shows as a short press would: lit and sunk in a moment longer than the finger stays
+    Timer { id: glow; interval: 160; onTriggered: { sinkIn.stop(); sinkBack.restart() } }
     Timer {
         id: lightLater
         interval: 90

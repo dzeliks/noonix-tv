@@ -202,11 +202,9 @@ struct CardMenuView: View {
                         .opacity(o.1 == .library && model.library == -1 ? 0.5 : 1)
                         .padding(.horizontal, 30 * u)
                         .frame(maxWidth: .infinity, minHeight: (o.1 == .dismiss ? 108 : 84) * u, alignment: .leading)
-                        .rowGlass(foc, radius: 24 * u)
-                        .contentShape(.rect)
+                        .modifier(SlideRow(lit: foc, radius: 24 * u) { model.run(o.1, app: app) })
                         .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
                         .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
-                        .onTapGesture { model.run(o.1, app: app) }
                         .id(i)
                 }
                 }
@@ -243,6 +241,7 @@ struct ToastView: View {
         .overlay { GlassRim(shape: Capsule(), u: u) }
         // one with an action (undo): a tap runs it (qml Toast TapHandler)
         .contentShape(.capsule)
+        .modifier(RowPress())
         .onTapGesture { _ = app.triggerToast() }
         .allowsHitTesting(!app.toastAction.isEmpty)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)

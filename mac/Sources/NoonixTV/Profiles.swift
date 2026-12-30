@@ -330,6 +330,7 @@ struct ProfileEditView: View {
                             .id(i)
                             .contentShape(.rect)
                             .hover { inside in pointedLook = inside ? i : pointedLook == i ? nil : pointedLook }
+                            .modifier(RowPress())
                             .onTapGesture { model.choice = i; model.onLooks = false }
                         }
                     }

@@ -20,7 +20,7 @@ struct FitList<Content: View>: View {
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            content()
+            content().environment(\.slides, true)
             ScrollViewReader { proxy in
                 // the fades cover only what's scrolled under them: at rest the first and last rows are whole
                 ScrollView(.vertical) { content().padding(.top, 18 * u).padding(.bottom, 28 * u) }
@@ -189,11 +189,9 @@ struct ChoicesView: View {
                     .padding(.horizontal, 30 * u)
                     .frame(height: 84 * u)
                     // 32 + 28 = the panel's 60: the corners round each other
-                    .rowGlass(foc, radius: 32 * u)
-                    .contentShape(.rect)
+                    .modifier(SlideRow(lit: foc, radius: 32 * u) { model.choose(i, app: app) })
                     .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.index != i { model.index = i } } }
                     .hover { inside in overAt = inside ? i : overAt == i ? nil : overAt }
-                    .onTapGesture { model.choose(i, app: app) }
                     .id(i)
                 }
             }

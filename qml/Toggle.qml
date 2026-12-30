@@ -26,7 +26,10 @@ Item {
     // a finger lights a row only while it's down: no remote highlight left behind on a phone
     // nothing to do on it: lit for keys only, never under a finger or the mouse
     property bool inert: false
-    readonly property bool lit: !(inert && Theme.pointing) && Theme.lit(focused, tPt)
+    readonly property bool lit: !(inert && Theme.pointing) && (pressed || Theme.lit(focused, tPt))
+    // an option of a popup a finger slides over (Slide): it has the finger, not the row, and says which one is lit
+    property bool slides: false
+    property bool pressed: false
     property bool wrapLabel: false
     property real radius: 24 * u
     property real grow: 1.02             // focus lift; 1 inside tight popovers
@@ -245,7 +248,7 @@ Item {
         }
     }
 
-    Pointer { id: tPt; tick: t.inert ? "" : t.checkable ? "select" : "soft" }
+    Pointer { id: tPt; enabled: !t.slides; tick: t.inert ? "" : t.checkable ? "select" : "soft" }
     MouseArea {
         id: handle
         property real from: 0

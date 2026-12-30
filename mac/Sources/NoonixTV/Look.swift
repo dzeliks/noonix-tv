@@ -103,8 +103,11 @@ struct LookTile: View {
     let width: CGFloat
     @Environment(AppModel.self) private var app
     @State private var over = false
+    /// a finger down on it: it sinks in like a cover
+    @State private var box = PressRect()
 
     var body: some View {
+        let down = Theme.touch && box.down
         let lit = !Theme.touch && Theme.lit(focused, over)
         let icon = !cell.plate.isEmpty
         let w = icon ? min(width, app.upright ? 76 : 150 * u) : width, h = icon ? w : (w * (app.upright ? 1.42 : 0.62)).rounded()
@@ -122,15 +125,17 @@ struct LookTile: View {
                     let line = max(2, 4 * u), out = 4 * u + line / 2
                     RoundedRectangle(cornerRadius: round + out, style: .continuous).stroke(accent, lineWidth: line).padding(-out).opacity(cell.on ? 1 : 0)
                 }
-                .scaleEffect(lit ? 1.04 : 1)
+                .scaleEffect(lit ? 1.04 : down ? 0.95 : 1)
                 .animation(.spring(duration: 0.3), value: lit)
+                .animation(.easeOut(duration: down ? 0.12 : 0.22), value: down)
                 .animation(.easeOut(duration: 0.18), value: cell.on)
-            Text(cell.label).font(Theme.text(23 * u, cell.on ? .semibold : .regular)).foregroundStyle(cell.on || lit ? Theme.fg : Theme.fg2)
+            Text(cell.label).font(Theme.text(23 * u, cell.on ? .semibold : .regular)).foregroundStyle(cell.on || lit || down ? Theme.fg : Theme.fg2)
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(width: width)
         .contentShape(.rect)
         .hover { over = $0 }
+        .pressBox(box)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(cell.label)
         .accessibilityAddTraits(cell.on ? [.isButton, .isSelected] : .isButton)

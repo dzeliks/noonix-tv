@@ -110,7 +110,7 @@ FocusScope {
             id: line
             required property int index
             readonly property var l: sheet.lines[index] || ({})
-            readonly property bool foc: ListView.isCurrentItem && Theme.lit(list.activeFocus, lp)
+            readonly property bool foc: ListView.isCurrentItem && (slide.at === index || Theme.lit(list.activeFocus, lp))
             width: list.width
             height: sheet.rowH
             RowGlass {
@@ -146,12 +146,14 @@ FocusScope {
             }
             Pointer {
                 id: lp
+                enabled: !slide.enabled
                 okKey: false
                 onPointed: { list.currentIndex = line.index; list.forceActiveFocus() }
                 onTapped: sheet.pick(line.index)
             }
         }
     }
+    Slide { id: slide; view: list }
     // "English · SDH · In the file", "Serbian · OpenSubtitles · made for KILLERS"
     function subLine(s) {
         var lang = Theme.langName(s.lang), parts = [lang]

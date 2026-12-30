@@ -287,8 +287,11 @@ FocusScope {
                            : modelData.kind === "file" || modelData.kind === "timing" ? "›" : ""
                     dot: modelData.selected === true || (modelData.kind === "more" && modelData.on && !tr.expanded)
                     focused: list.currentIndex === index && list.activeFocus
+                    slides: slide.enabled
+                    pressed: slide.at === index
                 }
             }
         }
     }
+    Slide { id: slide; view: list; skips: function (i) { return !tr.lines[i] || !!tr.lines[i].header } }
 }

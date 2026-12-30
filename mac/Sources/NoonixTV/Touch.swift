@@ -130,7 +130,7 @@ enum Touch {
                 case .changed:
                     // two fingers are a pinch (the player), never a scroll
                     if g.numberOfTouches > 1 { multi = true }
-                    if multi || onRail || BackPan.busy { return }
+                    if multi || onRail || BackPan.busy || FingerDown.shared.sliding { return }
                     if axis == .none {
                         guard hypot(t.x, t.y) > 10 else { return }
                         let start = CGPoint(x: g.location(in: v).x - t.x, y: g.location(in: v).y - t.y)
@@ -156,7 +156,7 @@ enum Touch {
                     }
                 case .ended:
                     let vel = g.velocity(in: v)
-                    switch multi || onRail ? Axis.none : axis {
+                    switch multi || onRail || FingerDown.shared.sliding ? Axis.none : axis {
                     case .vertical: if let box { box.fling(vel.y) } else { AppModel.current?.fling(vel.y) }
                     case .horizontal: row?.fling(vel.x)
                     case .none: break
@@ -255,19 +255,18 @@ enum Touch {
                 RailState.shared.touched(at: p)
                 PageScroll.haltAll()
                 Frames.shared.boost()
-                FingerDown.shared.held = true
-                FingerDown.shared.at = all.count == 1 && !PageScroll.caught ? p : nil
+                FingerDown.shared.land(all.count == 1 && !PageScroll.caught ? p : nil)
             }
         }
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
             guard let p = touches.first?.location(in: nil), hypot(p.x - start.x, p.y - start.y) > 10 else { return }
-            MainActor.assumeIsolated { if FingerDown.shared.at != nil { FingerDown.shared.at = nil } }
+            MainActor.assumeIsolated { FingerDown.shared.move(p) }
         }
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift() }
-        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift() }
-        private func lift() {
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(false) }
+        private func lift(_ ok: Bool = true) {
             // what the lift starts (a push, a sheet, the press springing back) runs at 120 hz
-            MainActor.assumeIsolated { FingerDown.shared.held = false; FingerDown.shared.at = nil; Frames.shared.boost(1.2) }
+            MainActor.assumeIsolated { FingerDown.shared.lift(ok); Frames.shared.boost(1.2) }
             state = .failed
         }
         // another gesture took the finger: no lift comes

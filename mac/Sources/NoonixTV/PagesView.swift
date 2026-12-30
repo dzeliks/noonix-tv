@@ -421,6 +421,7 @@ struct SearchPage: View {
                             .mouseMoves { phase in
                                 if case .active = phase, Input.hoverLive { if app.navFocused { app.navFocused = false }; if s.zone != "suggestions" { s.zone = "suggestions" }; if s.suggestion != i { s.suggestion = i } }
                             }
+                            .modifier(RowPress())
                             .onTapGesture { s.query = t }
                     }
                 }

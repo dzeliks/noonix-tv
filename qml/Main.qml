@@ -1484,12 +1484,15 @@ Window {
                 checkable: false
                 grow: 1
                 focused: ListView.isCurrentItem && menuList.activeFocus
+                slides: menuSlide.enabled
+                pressed: menuSlide.at === index
             }
             Keys.onReturnPressed: win.menuRun(win.menuOptions[currentIndex])
             Keys.onEnterPressed: win.menuRun(win.menuOptions[currentIndex])
             Keys.onEscapePressed: win.back()
             Keys.onMenuPressed: win.back()
         }
+        Slide { id: menuSlide; view: menuList }
     }
 
     // profiles

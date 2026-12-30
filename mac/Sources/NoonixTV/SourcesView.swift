@@ -338,6 +338,7 @@ struct SourcesView: View {
                                 if case .active = phase, Input.hoverLive { if model.zone != .chips { model.zone = .chips }; if model.chip != i { model.chip = i }; if model.hoverChip != i { model.hoverChip = i } }
                                 else if case .ended = phase, model.hoverChip == i { model.hoverChip = nil }
                             }
+                            .modifier(RowPress())
                             .onTap(.select) { model.toggleChip(i) }
                             .id(i)
                     }
