@@ -12,8 +12,8 @@
 @font-face { font-family: "Inter Static"; font-weight: 700; src: url("fonts/Inter-700.woff2") format("woff2"); }
 /* the theme's own (ui/theme.ts sets them; tools/themes.py writes the first one's here) */
 :root {
-    --wall: linear-gradient(to bottom, rgba(22,5,19,0), rgba(22,5,19,0.82)), linear-gradient(135deg, #76254c 8%, #3a143d 92%);
-    --deep: #160513; --deep-rgb: 22,5,19; --card: #2e1f2c;
+    --wall: linear-gradient(to bottom, rgba(21,7,22,0), rgba(21,7,22,0.82)), linear-gradient(135deg, #632443 8%, #3b1945 92%);
+    --deep: #150716; --deep-rgb: 21,7,22; --card: #2e212e;
     --accent: #f3b4cc; --soft: #fde8ef; --fill: #c07c97;
 }
 html, body {

@@ -79,6 +79,7 @@ enum AppIcon {
     #if os(iOS)
     @MainActor static var can: Bool { UIApplication.shared.supportsAlternateIcons }
     @MainActor static func put(_ id: String) {
+        let id = known(id)
         let name: String? = id.isEmpty ? nil : id == "dynamic" ? "dyn_" + Look.now.id : id
         guard can, UIApplication.shared.alternateIconName != name else { return }
         UIApplication.shared.setAlternateIconName(name) { e in if let e { Dev.mark("icon: \(e.localizedDescription)") } }
@@ -87,6 +88,8 @@ enum AppIcon {
     @MainActor static var can: Bool { false }
     @MainActor static func put(_ id: String) {}
     #endif
+    /// one that's gone since (its theme was) is the app's own
+    static func known(_ id: String) -> String { id == "dynamic" || id == "white" || Look.all.contains { $0.id == id } ? id : "" }
     static let brand: [UInt32] = [0xFF9BCF, 0xF0559F, 0xB8246E]
     static let white: [UInt32] = [0xFFFFFF, 0xFAFAFC, 0xECECF1]
 }

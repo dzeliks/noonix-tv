@@ -122,6 +122,8 @@ QtObject {
     }
     // the launcher's icon follows once you leave the app (NoonixActivity.setIcon)
     function putIcon(ic) { Desktop.setIcon(ic === "dynamic" ? "dyn_" + look.id : ic || "") }
+    // one that's gone since (its theme was) is the app's own
+    function knownIcon(ic) { return ic === "dynamic" || ic === "white" || themes.some(function (t) { return t.id === ic }) ? ic : "" }
     // a new one eases in, but not the one the app starts with
     property bool easeLook: false
     // where the covers' shading ends too: a cover fades into the page, not into black

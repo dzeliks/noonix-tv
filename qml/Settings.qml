@@ -530,7 +530,7 @@ FocusScope {
             out.push({ header: true, label: qsTr("Theme") })
             out = out.concat(Theme.themeTiles(up ? 3 : 5, qsTr("Theme")))
             if (Desktop.canIcon) {
-                var ic = app.app_icon || ""
+                var ic = Theme.knownIcon(app.app_icon)
                 out.push({ header: true, label: qsTr("App icon") })
                 out = out.concat(Theme.tiles([{ act: "icon:", label: "Noonix", plate: Theme.brandPlate, on: ic === "" },
                                         { act: "icon:dynamic", label: qsTr("Dynamic"), plate: Theme.look.icon, night: true, on: ic === "dynamic" },

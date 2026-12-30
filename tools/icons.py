@@ -17,6 +17,7 @@ root = T.root
 PINK = ["#FF9BCF", "#F0559F", "#B8246E"]
 DARK = ["#4A4A50", "#2E2E33", "#1C1C20"]
 WHITE = ["#FFFFFF", "#FAFAFC", "#ECECF1"]
+GONE = ["rose"]                               # themes there were
 MIDDLE = .55                                  # where the middle colour sits
 kitty = (root / "mac/Resources/AppIcon.icon/Assets/kitty.svg").read_text()
 
@@ -173,7 +174,9 @@ def android():
         (res / path).parent.mkdir(parents=True, exist_ok=True)
         (res / path).write_text(text)
     # the launcher's entries: one is on at a time. the first keeps the name the app always had, so the icon
-    # already on a home screen stays
+    # already on a home screen stays. a gone theme's stay too, off and in noonix's icon: without the one
+    # someone had on, an update would take the app off their launcher
+    names += [("dyn_" * dyn + id, "ic_dyn_noonix" if dyn else "ic_launcher") for id in GONE for dyn in (0, 1)]
     pkg = "io.github.dzeliks.noonixtv"
     out = []
     for id, name in names:

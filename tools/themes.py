@@ -56,13 +56,15 @@ def oklch(L, C, h):
 
 
 def plate(t):
-    """light, middle, dark: today's pink steps, in the theme's hues"""
+    """light, middle, dark: today's pink steps, in the theme's hues. a darker theme's are darker by as much, so
+    its icon isn't its brighter neighbour's"""
     _, C, h = lch(t["accent"])
     h2 = lch(t["c2"])[2] if t["two"] else h
     # the short way round
     d = (h2 - h + math.pi) % (2 * math.pi) - math.pi
     k = C / .15
-    return [oklch(.80, .115 * k, h), oklch(.64, .165 * k, h + d * .45), oklch(.46, .15 * k, h + d)]
+    dim = min(1, lch(t["c1"])[0] / .36)
+    return [oklch(.80 * dim, .115 * k, h), oklch(.64 * dim, .165 * k, h + d * .45), oklch(.46 * dim, .15 * k, h + d)]
 
 
 def pastels(seed):

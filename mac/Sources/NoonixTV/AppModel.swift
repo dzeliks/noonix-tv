@@ -692,8 +692,8 @@ final class AppModel {
             autoLogin = a["auto_login"] as? Bool == true
             matchTipOff = a["match_tip_off"] as? Bool == true
             take(a)
-            // the app was closed before its icon followed the theme
-            if a["app_icon"] as? String == "dynamic" { AppIcon.put("dynamic") }
+            // the app was closed before its icon followed the theme, or an update took the icon away
+            if let ic = a["app_icon"] as? String, ic == "dynamic" || AppIcon.known(ic) != ic { AppIcon.put(ic) }
             // the mac's window always has its title bar (user): the old setting is ignored
             showTitleBar(!Platform.ios)
             #if os(macOS)

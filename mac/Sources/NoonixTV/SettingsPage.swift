@@ -463,7 +463,7 @@ final class SettingsModel {
             out.append(Line(label: L("Theme"), header: true))
             out += Self.themeTiles(Look.all, app.upright && Platform.phone ? 3 : 5)
             if AppIcon.can {
-                let ic = appSettings["app_icon"] as? String ?? ""
+                let ic = AppIcon.known(appSettings["app_icon"] as? String ?? "")
                 out.append(Line(label: L("App icon"), header: true))
                 out += Self.tiles([.init(act: "icon:", label: "Noonix", on: ic.isEmpty, plate: AppIcon.brand),
                                    .init(act: "icon:dynamic", label: L("Dynamic"), on: ic == "dynamic", plate: Look.now.icon, night: true),
