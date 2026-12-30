@@ -207,6 +207,13 @@ pub fn holds(hash: &str) -> bool {
     TORRENTS.lock().map(|m| m.contains_key(hash)).unwrap_or(false)
 }
 
+/// the torrent client starts over: what it held is gone
+pub fn clear() {
+    if let Ok(mut m) = TORRENTS.lock() {
+        m.clear();
+    }
+}
+
 async fn drop_torrent(h: Arc<ManagedTorrent>) {
     if torrent::playing().await.as_deref() == Some(&h.info_hash().as_string()) {
         return;

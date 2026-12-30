@@ -11,10 +11,17 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, OnceCell};
+use tokio::sync::Mutex;
+use tokio::task::JoinHandle;
 
-static SESSION: OnceCell<Arc<Session>> = OnceCell::const_new();
-static PORT: OnceCell<u16> = OnceCell::const_new();
+/// the torrent client, and the loopback server (its port) the player reaches it through
+struct Client {
+    session: Arc<Session>,
+    port: u16,
+    server: JoinHandle<()>,
+}
+
+static CLIENT: Lazy<Mutex<Option<Client>>> = Lazy::new(|| Mutex::new(None));
 /// the torrent playing now: (info hash, handle, file)
 type Playing = (String, Arc<ManagedTorrent>, usize);
 static CURRENT: Lazy<Mutex<Option<Playing>>> = Lazy::new(|| Mutex::new(None));
@@ -24,17 +31,49 @@ fn dir() -> std::path::PathBuf {
 }
 
 pub(crate) async fn session() -> Result<Arc<Session>> {
-    SESSION
-        .get_or_try_init(|| async {
-            let d = dir();
-            let _ = std::fs::remove_dir_all(&d);
-            std::fs::create_dir_all(&d)?;
-            // no listening port, no upnp, no uploading: only outgoing connections that download
-            let opts = SessionOptions { disable_local_service_discovery: true, disable_upload: true, ..Default::default() };
-            Session::new_with_opts(d, opts).await.context("couldn't start the torrent client")
-        })
-        .await
-        .cloned()
+    Ok(client().await?.0)
+}
+
+async fn client() -> Result<(Arc<Session>, u16)> {
+    let mut c = CLIENT.lock().await;
+    if let Some(c) = c.as_ref() {
+        return Ok((c.session.clone(), c.port));
+    }
+    let d = dir();
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d)?;
+    // no listening port, no upnp, no uploading: only outgoing connections that download
+    let opts = SessionOptions { disable_local_service_discovery: true, disable_upload: true, ..Default::default() };
+    let session = Session::new_with_opts(d, opts).await.context("couldn't start the torrent client")?;
+    let (port, server) = server().await?;
+    *c = Some(Client { session: session.clone(), port, server });
+    Ok((session, port))
+}
+
+/// ios takes a suspended app's sockets away, and neither the server nor the client's dht opens its
+/// own again: every torrent after that hung until the app was restarted. both start over then
+async fn renew() {
+    let mut c = CLIENT.lock().await;
+    let Some(old) = c.as_ref() else { return };
+    if answers(old.port).await {
+        return;
+    }
+    tracing::info!("the torrent client lost its connections: starting it again");
+    crate::tvserver::clear();
+    CURRENT.lock().await.take();
+    old.server.abort();
+    old.session.stop().await;
+    *c = None;
+}
+
+/// the loopback server is there: any answer will do
+async fn answers(port: u16) -> bool {
+    let ask = async {
+        let mut sock = TcpStream::connect(("127.0.0.1", port)).await?;
+        sock.write_all(b"HEAD / HTTP/1.1\r\n\r\n").await?;
+        sock.read(&mut [0u8; 16]).await
+    };
+    matches!(tokio::time::timeout(Duration::from_secs(3), ask).await, Ok(Ok(n)) if n > 0)
 }
 
 pub(crate) const VIDEO: &[&str] = &["mkv", "mp4", "m4v", "avi", "ts", "m2ts", "webm", "mov", "wmv"];
@@ -46,9 +85,9 @@ pub async fn url_for(info_hash: &str, file_idx: Option<i64>, sources: &[String])
     if hash.len() != 40 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
         bail!("this torrent has no valid hash");
     }
-    let s = session().await?;
-    let port = server().await?;
     stop().await;
+    renew().await;
+    let (s, port) = client().await?;
     let mut magnet = format!("magnet:?xt=urn:btih:{hash}");
     for t in sources.iter().filter_map(|s| s.strip_prefix("tracker:")) {
         magnet.push_str("&tr=");
@@ -93,30 +132,26 @@ pub async fn stop() {
     if crate::tvserver::holds(&hash) {
         return;
     }
-    if let Some(s) = SESSION.get() {
-        if let Err(e) = s.delete(handle.id().into(), true).await {
+    if let Some(c) = CLIENT.lock().await.as_ref() {
+        if let Err(e) = c.session.delete(handle.id().into(), true).await {
             tracing::warn!("torrent {hash}: {e:#}");
         }
     }
 }
 
-async fn server() -> Result<u16> {
-    PORT.get_or_try_init(|| async {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-        let port = listener.local_addr()?.port();
-        tokio::spawn(async move {
-            while let Ok((sock, _)) = listener.accept().await {
-                tokio::spawn(async move {
-                    if let Err(e) = serve(sock).await {
-                        tracing::debug!("torrent http: {e:#}");
-                    }
-                });
-            }
-        });
-        Ok::<u16, anyhow::Error>(port)
-    })
-    .await
-    .copied()
+async fn server() -> Result<(u16, JoinHandle<()>)> {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+    let port = listener.local_addr()?.port();
+    let task = tokio::spawn(async move {
+        while let Ok((sock, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                if let Err(e) = serve(sock).await {
+                    tracing::debug!("torrent http: {e:#}");
+                }
+            });
+        }
+    });
+    Ok((port, task))
 }
 
 /// one request per connection: GET or HEAD /<hash>/<file>, with or without a range
