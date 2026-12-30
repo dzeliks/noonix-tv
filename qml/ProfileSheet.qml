@@ -1,7 +1,8 @@
 import QtQuick
 
-// a profile as a .noonix file: export shows what goes in (watch history and keys are choices) and
-// saves it to the downloads folder; import shows what the file adds before the new profile is made
+// a profile as a .noonix file: export shows what goes in (watch history, keys and the app's look and
+// settings are choices) and saves it to the downloads folder; import shows what the file adds before
+// the new profile is made
 FocusScope {
     id: sheet
     readonly property real u: Theme.u
@@ -10,6 +11,7 @@ FocusScope {
     property int profile: -1
     property bool watch: true
     property bool keys: false
+    property bool look: true
     property bool busy: false
     property int index: 0                // the options, then the buttons' row
     property int button: 0
@@ -20,7 +22,7 @@ FocusScope {
     Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
     function exportProfile(id) {
-        profile = id; mode = "export"; watch = true; keys = false
+        profile = id; mode = "export"; watch = true; keys = false; look = true
         Api.call("profiles.exportSummary", { id: id }, function (ok, d) {
             if (!ok) { toast.show(qsTr("Couldn't read that profile")); sheet.closed(); return }
             sheet.info = d
@@ -28,7 +30,7 @@ FocusScope {
         })
     }
     function importFile(path) {
-        mode = "import"
+        mode = "import"; look = true
         Api.call("profiles.importPreview", { path: path }, function (ok, d) {
             if (!ok) { toast.show((d && d.error) ? qsTranslate("core", d.error) : qsTr("Couldn't read that file")); sheet.closed(); return }
             sheet.info = d
@@ -69,13 +71,17 @@ FocusScope {
         if (d.trakt) out.push(mode === "export" ? qsTr("Trakt stays here: sign in again on the other one") : qsTr("Sign in to Trakt again after adding it"))
         return out
     }
-    // export's choices: toggles above the buttons
+    // the choices: toggles above the buttons
     readonly property var options: {
         var d = info, out = []
-        if (!d || mode !== "export") return out
+        if (!d) return out
+        var set = { id: "look", label: qsTr("Theme and settings"), checked: look,
+                    detail: mode === "export" ? qsTr("Theme, app icon, language, player and controls") : qsTr("Its theme, app icon, language, player and controls replace the ones here") }
+        if (mode === "import") return d.settings ? [set] : out
         var n = (d.watch || {}).titles || 0
         out.push({ id: "watch", label: qsTr("Watch history"), checked: watch,
                    detail: n ? Theme.counted(qsTr("Progress, history, watchlist and rated sources: %n title(s)", "", n), n) : qsTr("Progress, history, watchlist and rated sources") })
+        if (d.settings) out.push(set)
         if ((d.keys || []).length || (d.keyedAddons || []).length)
             out.push({ id: "keys", label: qsTr("Keys"), checked: keys,
                        detail: ((d.keys || []).length ? qsTr("Your keys for %1, and addresses with a key in them").arg(d.keys.join(", "))
@@ -86,20 +92,20 @@ FocusScope {
         ? [{ text: qsTr("Save to Downloads"), act: "save", primary: true }, { text: qsTr("Cancel"), act: "close" }]
         : [{ text: qsTr("Add Profile"), act: "import", primary: true }, { text: qsTr("Cancel"), act: "close" }]
 
-    function toggle(id) { if (id === "watch") watch = !watch; else if (id === "keys") keys = !keys }
+    function toggle(id) { if (id === "watch") watch = !watch; else if (id === "keys") keys = !keys; else look = !look }
     function act(a) {
         if (busy) return
         if (a === "close") { close(); return }
         busy = true
         if (a === "save") {
-            Api.call("profiles.export", { id: profile, watch: watch, keys: keys }, function (ok, r) {
+            Api.call("profiles.export", { id: profile, watch: watch, keys: keys, settings: look }, function (ok, r) {
                 sheet.busy = false
                 if (!ok) { toast.show((r && r.error) ? qsTranslate("core", r.error) : qsTr("Couldn't save it")); return }
                 toast.show(qsTr("Saved to Downloads as %1").arg(r.file))
                 sheet.close()
             })
         } else if (a === "import") {
-            Api.call("profiles.import", { token: info.token }, function (ok, r) {
+            Api.call("profiles.import", { token: info.token, settings: look }, function (ok, r) {
                 sheet.busy = false
                 if (!ok) { toast.show((r && r.error) ? qsTranslate("core", r.error) : qsTr("Couldn't add it")); return }
                 toast.show((r.failed || []).length ? qsTr("Added %1, without %2").arg(r.name).arg(r.failed.join(", ")) : qsTr("Added %1").arg(r.name))

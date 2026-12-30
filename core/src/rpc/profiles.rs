@@ -91,6 +91,8 @@ struct Export {
     watch: bool,
     #[serde(default)]
     keys: bool,
+    #[serde(default)]
+    settings: bool,
 }
 
 pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
@@ -184,10 +186,13 @@ pub(super) async fn call(method: &str, args: &Value) -> Result<Value> {
         "profiles.exportSummary" => crate::profile_file::summary(arg_i64(args, "id")?).await,
         "profiles.export" => {
             let e: Export = parse(args)?;
-            crate::profile_file::export(e.id, e.folder.as_deref(), e.watch, e.keys).await
+            crate::profile_file::export(e.id, e.folder.as_deref(), e.watch, e.keys, e.settings).await
         }
         "profiles.importPreview" => crate::profile_file::preview(arg_str(args, "path")?).await,
-        "profiles.import" => crate::profile_file::import(arg_str(args, "token")?).await,
+        "profiles.import" => {
+            let settings = args.get("settings").and_then(Value::as_bool).unwrap_or(false);
+            crate::profile_file::import(arg_str(args, "token")?, settings).await
+        },
         "profiles.select" => {
             let id = arg_i64(args, "id")?;
             store::with(move |c| {

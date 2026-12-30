@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// a profile as a .noonix file (qml ProfileSheet): export shows what goes in (watch history and keys
-/// are choices) and saves it to the downloads folder; import shows what the file adds before the new
-/// profile is made
+/// a profile as a .noonix file (qml ProfileSheet): export shows what goes in (watch history, keys
+/// and the app's look and settings are choices) and saves it to the downloads folder; import shows what
+/// the file adds before the new profile is made
 @MainActor @Observable
 final class ProfileSheetModel {
     /// export | import
@@ -12,6 +12,7 @@ final class ProfileSheetModel {
     let profile: Int
     var watch = true
     var keys = false
+    var look = true
     var busy = false
     /// the options, then the buttons' row
     var index = 0
@@ -73,13 +74,19 @@ final class ProfileSheetModel {
         return out
     }
 
-    /// export's choices: toggles above the buttons
+    /// the choices: toggles above the buttons
     var options: [SettingsModel.Line] {
-        guard mode == "export" else { return [] }
+        let has = info["settings"] as? Bool == true
+        let set = SettingsModel.Line(label: L("Theme and settings"),
+                                     detail: mode == "export" ? L("Theme, app icon, language, player and controls")
+                                         : L("Its theme, app icon, language, player and controls replace the ones here"),
+                                     checkable: true, checked: look, act: "look")
+        guard mode == "export" else { return has ? [set] : [] }
         let n = ((info["watch"] as? [String: Any])?["titles"] as? NSNumber)?.intValue ?? 0
         var out = [SettingsModel.Line(label: L("Watch history"),
                                       detail: n > 0 ? Ln("Progress, history, watchlist and rated sources: %n title(s)", n) : L("Progress, history, watchlist and rated sources"),
                                       checkable: true, checked: watch, act: "watch")]
+        if has { out.append(set) }
         let k = names("keys")
         if !k.isEmpty || !names("keyedAddons").isEmpty {
             out.append(.init(label: L("Keys"),
@@ -95,7 +102,7 @@ final class ProfileSheetModel {
                          : [(L("Add Profile"), "import", true), (L("Cancel"), "close", false)]
     }
 
-    func toggle(_ id: String) { if id == "watch" { watch.toggle() } else if id == "keys" { keys.toggle() } }
+    func toggle(_ id: String) { if id == "watch" { watch.toggle() } else if id == "keys" { keys.toggle() } else { look.toggle() } }
 
     private func call(_ m: String, _ a: [String: Any]) async -> ([String: Any]?, String?) {
         do {
@@ -114,13 +121,13 @@ final class ProfileSheetModel {
         busy = true
         Task {
             if a == "save" {
-                let (r, err) = await call("profiles.export", ["id": profile, "watch": watch, "keys": keys])
+                let (r, err) = await call("profiles.export", ["id": profile, "watch": watch, "keys": keys, "settings": look])
                 busy = false
                 guard let r else { app.toast(err ?? L("Couldn't save it")); return }
                 app.toast(L("Saved to Downloads as %1", r["file"] as? String ?? ""))
                 app.profileSheet = nil
             } else {
-                let (r, err) = await call("profiles.import", ["token": info["token"] as? String ?? ""])
+                let (r, err) = await call("profiles.import", ["token": info["token"] as? String ?? "", "settings": look])
                 busy = false
                 guard let r else { app.toast(err ?? L("Couldn't add it")); return }
                 let name = r["name"] as? String ?? "", failed = r["failed"] as? [String] ?? []

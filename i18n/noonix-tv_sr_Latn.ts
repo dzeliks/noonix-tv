@@ -1565,6 +1565,18 @@ Ono što ne valja sređuje se automatski.</translation>
             <source>Watch history</source>
             <translation>Istorija gledanja</translation>
         </message>
+    <message>
+            <source>Theme and settings</source>
+            <translation>Tema i podešavanja</translation>
+        </message>
+    <message>
+            <source>Theme, app icon, language, player and controls</source>
+            <translation>Tema, ikonica aplikacije, jezik, plejer i kontrole</translation>
+        </message>
+    <message>
+            <source>Its theme, app icon, language, player and controls replace the ones here</source>
+            <translation>Njegova tema, ikonica aplikacije, jezik, plejer i kontrole zamenjuju ove ovde</translation>
+        </message>
         <message numerus="yes">
             <source>Progress, history, watchlist and rated sources: %n title(s)</source>
             <translation>

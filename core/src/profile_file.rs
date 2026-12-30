@@ -1,6 +1,6 @@
 // a profile as a .noonix file, to take it to another noonix tv: its name, colour, picture and
-// languages, the install's addons, extensions and release patterns, and its watch history if the
-// user wants it. keys only when the user ticks them; a trakt login never (its refresh token works
+// languages, the install's addons, extensions and release patterns, and its watch history and the
+// app's look and settings if the user wants them. keys only when the user ticks them; a trakt login never (its refresh token works
 // once: two installs would sign each other out). importing adds a new profile, it never replaces one
 use crate::config::{self, keys};
 use crate::extensions::{self, Manifest, Patterns};
@@ -47,6 +47,9 @@ struct File {
     trakt: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     watch: Option<Watch>,
+    /// the theme and the other settings of the app that aren't about its screen or machine
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    settings: BTreeMap<String, Value>,
     app: String,
     exported: i64,
 }
@@ -95,6 +98,24 @@ const KEYS: &[&str] = &[
     keys::TMDB_API_KEY,
     keys::TMDB_READ_TOKEN,
 ];
+
+/// the app's own settings a file may carry. what fits only this screen or machine (hdr, quality,
+/// low memory mode) stays here, and so does what has to be agreed to (torrents)
+const SETTINGS: &[&str] = &[
+    "theme", "app_icon", "turns_off", "fast_intro", "haptics_off", "ui_lang", "skip_secs", "next_secs", "next_end_secs",
+    "sub_size", "controls", "balkan_subs", "opensubtitles", "notes_auto",
+];
+
+/// known names only, and nothing bigger than a setting is
+fn fits(k: &str, v: &Value) -> bool {
+    SETTINGS.contains(&k)
+        && match v {
+            Value::Bool(_) | Value::Number(_) => k != "controls",
+            Value::String(s) => k != "controls" && s.len() <= 64,
+            Value::Object(_) => k == "controls" && v.to_string().len() <= 16 * 1024,
+            _ => false,
+        }
+}
 
 fn key_name(k: &str) -> &'static str {
     match k {
@@ -201,7 +222,7 @@ fn avatar_dir() -> PathBuf {
 
 /// what goes into the file, for the export sheet
 pub async fn summary(id: i64) -> Result<Value> {
-    let f = build(id, true, true).await?;
+    let f = build(id, true, true, true).await?;
     let (clean, keyed): (Vec<&Addon>, Vec<&Addon>) = f.addons.iter().partition(|a| !may_hold_key(&a.address));
     let w = f.watch.as_ref();
     Ok(json!({
@@ -215,11 +236,12 @@ pub async fn summary(id: i64) -> Result<Value> {
         "patterns": f.patterns.preferred.len() + f.patterns.excluded.len(),
         "keys": key_names(f.keys.keys()),
         "trakt": f.trakt,
+        "settings": !f.settings.is_empty(),
         "watch": { "titles": w.map_or(0, titles), "list": w.map_or(0, |w| w.watchlist.len()) },
     }))
 }
 
-async fn build(id: i64, watch: bool, with_keys: bool) -> Result<File> {
+async fn build(id: i64, watch: bool, with_keys: bool, with_settings: bool) -> Result<File> {
     let mut f = store::with(move |c| {
         let p = store::profiles(c)?.into_iter().find(|p| p.id == id).context("unknown profile")?;
         let scope = format!("profile:{id}");
@@ -246,6 +268,14 @@ async fn build(id: i64, watch: bool, with_keys: bool) -> Result<File> {
         } else {
             None
         };
+        let mut settings = BTreeMap::new();
+        if with_settings {
+            for k in SETTINGS {
+                if let Some(v) = store::get_setting(c, "app", k)?.filter(|v| fits(k, v)) {
+                    settings.insert((*k).to_owned(), v);
+                }
+            }
+        }
         Ok(File {
             noonix: extensions::FORMAT,
             kind: "profile".into(),
@@ -259,6 +289,7 @@ async fn build(id: i64, watch: bool, with_keys: bool) -> Result<File> {
             keys: BTreeMap::new(),
             trakt: p.trakt == "own",
             watch,
+            settings,
             app: env!("CARGO_PKG_VERSION").into(),
             exported: store::now(),
         })
@@ -281,8 +312,8 @@ async fn build(id: i64, watch: bool, with_keys: bool) -> Result<File> {
 
 /// writes <folder>/<name>.noonix (a free name next to older ones), the downloads folder unless the
 /// ui names one; the path it wrote
-pub async fn export(id: i64, folder: Option<&str>, watch: bool, with_keys: bool) -> Result<Value> {
-    let f = build(id, watch, with_keys).await?;
+pub async fn export(id: i64, folder: Option<&str>, watch: bool, with_keys: bool, with_settings: bool) -> Result<Value> {
+    let f = build(id, watch, with_keys, with_settings).await?;
     let dir = match folder {
         Some(d) => PathBuf::from(extensions::local_path(d)),
         None => PathBuf::from(std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).context("Couldn't write there")?).join("Downloads"),
@@ -344,6 +375,7 @@ pub async fn preview(path: &str) -> Result<Value> {
     f.extensions.retain(|e| serde_json::to_string(&e.manifest).ok().and_then(|t| extensions::parse(&t).ok()).is_some());
     f.addons.retain(|a| crate::stremio::check_url(&a.address).is_ok());
     f.keys.retain(|k, v| KEYS.contains(&k.as_str()) && !v.trim().is_empty());
+    f.settings.retain(|k, v| fits(k, v));
     let here = store::with(|c| {
         let exts: Vec<String> = extensions::manifests(c, false)?.into_iter().map(|e| e.0).collect();
         let mut st = c.prepare("select manifest_url from addons")?;
@@ -374,6 +406,7 @@ pub async fn preview(path: &str) -> Result<Value> {
         "keptKeys": key_names(kept.into_iter()),
         "trakt": f.trakt,
         "watch": w.map(|w| json!({ "titles": titles(w), "list": w.watchlist.len() })),
+        "settings": !f.settings.is_empty(),
         "app": f.app,
     });
     *PENDING.lock().unwrap() = Some((token, f));
@@ -381,8 +414,8 @@ pub async fn preview(path: &str) -> Result<Value> {
 }
 
 /// the user said yes: a new profile with what the file holds; the install gets the sources and
-/// keys it doesn't have yet (its own ones stay)
-pub async fn import(token: &str) -> Result<Value> {
+/// keys it doesn't have yet (its own ones stay), and the file's settings if they said so
+pub async fn import(token: &str, with_settings: bool) -> Result<Value> {
     let f = match PENDING.lock().unwrap().take() {
         Some((t, f)) if t == token => f,
         _ => bail!("That preview is gone: open the file again"),
@@ -489,6 +522,11 @@ pub async fn import(token: &str) -> Result<Value> {
                 store::set_setting(&tx, &scope, "dismissed", &w.dismissed)?;
             }
         }
+        if with_settings {
+            for (k, v) in &f.settings {
+                store::set_setting(&tx, "app", k, v)?;
+            }
+        }
         store::cache_drop_prefix(&tx, "streams:")?;
         tx.commit()?;
         Ok((id, name))
@@ -509,6 +547,22 @@ mod tests {
         assert!(may_hold_key("https://addon.example.com/abc123/manifest.json"));
         assert!(may_hold_key("https://addon.example.com/manifest.json?key=1"));
         assert!(may_hold_key("not a url"));
+    }
+
+    #[test]
+    fn settings_that_travel() {
+        assert!(fits("theme", &json!("lavender")));
+        assert!(fits("skip_secs", &json!(15)));
+        assert!(fits("controls", &json!({ "pad": {} })));
+        assert!(!fits("controls", &json!("x")));
+        assert!(!fits("theme", &json!("x".repeat(65))));
+        // this machine's, or the user's own yes
+        for k in ["quality", "low_memory", "hdr_screen", "torrents", "terms_agreed", "library_folders", "profile"] {
+            assert!(!fits(k, &json!(true)), "{k}");
+        }
+        // a file from before 2.0.0
+        let old: File = serde_json::from_str(r#"{"noonix":1,"kind":"profile","name":"a"}"#).unwrap();
+        assert!(old.settings.is_empty());
     }
 
     #[test]

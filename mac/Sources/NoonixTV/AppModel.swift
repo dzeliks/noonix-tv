@@ -298,14 +298,16 @@ final class Rails {
     }
 }
 
-/// how far the hero's title is through its time (its own object: only the dots read it)
-@MainActor @Observable
+/// how far the hero's title is through its time. it moves the dots' fill itself: as something swiftui
+/// observes, every step had it go through the whole window
+@MainActor
 final class RoamClock {
     /// how long a title stays
     static let secs = 11.0
-    var t = 0.0
+    var t = 0.0 { didSet { if t != oldValue { fill?.place(t) } } }
+    weak var fill: RoamBar?
     /// the title whose pictures are here
-    @ObservationIgnored var ready: String?
+    var ready: String?
 }
 
 @MainActor @Observable
@@ -687,25 +689,19 @@ final class AppModel {
                 MainActor.assumeIsolated { self?.reportDisplay() }
             }
         }
-        let st = (try? await Core.shared.raw("settings.app")).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let st = await savedSettings()
         UILang.shared.set(st?["ui_lang"] as? String ?? UILang.system)
-        Bindings.shared.load(st?["controls"])
         if let a = st {
             autoLogin = a["auto_login"] as? Bool == true
             matchTipOff = a["match_tip_off"] as? Bool == true
-            if let n = a["skip_secs"] as? NSNumber { skipSecs = n.intValue }
-            turns = a["turns_off"] as? Bool != true
-            Look.pick(a["theme"] as? String)
+            take(a)
             // the app was closed before its icon followed the theme
             if a["app_icon"] as? String == "dynamic" { AppIcon.put("dynamic") }
-            if let n = a["next_secs"] as? NSNumber { nextSecs = n.intValue }
-            if let n = a["next_end_secs"] as? NSNumber { nextEndSecs = n.intValue }
             // the mac's window always has its title bar (user): the old setting is ignored
             showTitleBar(!Platform.ios)
             #if os(macOS)
             WindowState.shared.restoreFullScreen()
             #endif
-            SplashModel.fast = a["fast_intro"] as? Bool == true
         }
         await loadProfiles()
         // set up before, and not signing in on its own: who's watching first (qml prepareLaunch)
@@ -1025,6 +1021,19 @@ final class AppModel {
     }
 
     // ---- pages
+    private func savedSettings() async -> [String: Any]? {
+        (try? await Core.shared.raw("settings.app")).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+    private func take(_ a: [String: Any]) {
+        Bindings.shared.load(a["controls"])
+        if let n = a["skip_secs"] as? NSNumber { skipSecs = n.intValue }
+        if let n = a["next_secs"] as? NSNumber { nextSecs = n.intValue }
+        if let n = a["next_end_secs"] as? NSNumber { nextEndSecs = n.intValue }
+        turns = a["turns_off"] as? Bool != true
+        SplashModel.fast = a["fast_intro"] as? Bool == true
+        Look.pick(a["theme"] as? String)
+    }
+
     // ---- profiles as files (another computer)
     func exportProfile(_ id: Int) {
         Task {
@@ -1047,7 +1056,17 @@ final class AppModel {
                     let m = ProfileSheetModel(mode: "import", info: o)
                     m.imported = { [weak self] in
                         guard let self else { return }
-                        Task { await self.loadProfiles(); await self.settings.load(app: self) }
+                        Task {
+                            await self.loadProfiles()
+                            // the settings of the app it comes from, if they came along
+                            if let a = await self.savedSettings() {
+                                if let l = a["ui_lang"] as? String { UILang.shared.set(l) }
+                                self.take(a)
+                                Haptics.off = a["haptics_off"] as? Bool == true
+                                if let i = a["app_icon"] as? String { AppIcon.put(i) }
+                            }
+                            await self.settings.load(app: self)
+                        }
                     }
                     self.profileSheet = m
                 } catch let e as CoreError {
