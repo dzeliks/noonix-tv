@@ -562,7 +562,7 @@ FocusScope {
                     width: list.width
                     z: mover.from === index ? 2 : 0
                     property real shift: mover.shift(index)
-                    Behavior on shift { enabled: !mover.still; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on shift { enabled: !mover.still; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                     transform: Translate { y: mover.from === lineItem.index ? mover.dy : lineItem.shift }
                     sourceComponent: modelData.header ? headLine : modelData.cells ? tilesLine : toggleLine
                     Component {
@@ -597,7 +597,7 @@ FocusScope {
                             checked: !!modelData.checked
                             badge: modelData.badge || ""
                             grip: !!modelData.grip
-                            lifted: mover.from === index
+                            lifted: mover.up && mover.from === index
                             onGripped: mover.start(index)
                             onDragged: function (dy) { mover.drag(dy) }
                             onDropped: function (ok) { mover.drop(ok) }

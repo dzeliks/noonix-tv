@@ -53,6 +53,8 @@ final class Reorder {
     private(set) var from = -1
     private(set) var to = -1
     private(set) var dy: CGFloat = 0
+    /// lifted off the list: it comes down on its way into place
+    private var up = false
     /// letting go: the rows are in their new places at once, no glide back
     private(set) var still = true
     var on: Bool { from >= 0 }
@@ -85,6 +87,7 @@ final class Reorder {
         to = i
         from = i
         still = false
+        up = true
         Haptics.pop()
     }
 
@@ -104,9 +107,13 @@ final class Reorder {
     func drop(_ ok: Bool) {
         guard on, !landing else { return }
         ended = Date()
-        guard ok, let me = rows.first(where: { $0.i == from }), let at = rows.first(where: { $0.i == to }) else { rest(); return }
+        if !ok { to = from }
+        guard let me = rows.first(where: { $0.i == from }), let at = rows.first(where: { $0.i == to }) else { rest(); return }
         landing = true
-        withAnimation(.easeOut(duration: 0.16)) { dy = to > from ? at.y + at.h - me.h - me.y : at.y - me.y } completion: { [weak self] in
+        withAnimation(.smooth(duration: 0.28)) {
+            up = false
+            dy = to > from ? at.y + at.h - me.h - me.y : at.y - me.y
+        } completion: { [weak self] in
             guard let self, self.landing else { return }
             let a = self.from, b = self.to
             var t = Transaction()
@@ -118,7 +125,9 @@ final class Reorder {
         }
     }
 
-    func rest() { landing = false; still = true; from = -1; to = -1; dy = 0 }
+    func rest() { landing = false; still = true; up = false; from = -1; to = -1; dy = 0 }
+
+    func holds(_ i: Int) -> Bool { up && from == i }
 
     /// how far line i stands from its place
     func shift(_ i: Int) -> CGFloat {
@@ -138,15 +147,15 @@ struct Carried: ViewModifier {
 
     func body(content: Content) -> some View {
         if line.grip {
-            let held = mover.from == i
+            let held = mover.from == i, up = mover.holds(i)
             content
                 .modifier(Carry(mover: mover, i: i, hold: 0.24))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mover.heights[line.key] = $0; mover.gap = gap }
-                .scaleEffect(held ? 1.02 : 1)
-                .shadow(color: .black.opacity(held ? 0.4 : 0), radius: 14, y: 8)
-                .animation(.easeOut(duration: 0.16), value: held)
+                .scaleEffect(up ? 1.02 : 1)
+                .shadow(color: .black.opacity(up ? 0.4 : 0), radius: 14, y: 8)
+                .animation(.smooth(duration: up ? 0.18 : 0.28), value: up)
                 .offset(y: held ? mover.dy : 0)
-                .animation(mover.still ? nil : .snappy(duration: 0.24)) { $0.offset(y: mover.shift(i)) }
+                .animation(mover.still ? nil : .smooth(duration: 0.28)) { $0.offset(y: mover.shift(i)) }
                 .zIndex(held ? 1 : 0)
                 .onDisappear { if mover.from == i { mover.rest() } }
         } else {

@@ -1145,7 +1145,7 @@ struct SettingsRow: View {
     /// a line that can be dragged into another place: its list's mover, and which line it is
     var mover: Reorder?
     var at = 0
-    private var held: Bool { mover?.from == at && line.grip }
+    private var held: Bool { mover?.holds(at) == true && line.grip }
     private var wideSlider: Bool { line.slider && Platform.ios && !Platform.tv }
     /// a finger or a mouse: the grip where the number is
     private var grips: Bool { line.grip && mover != nil && PointerMode.shared.on && !Platform.tv }

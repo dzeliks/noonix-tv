@@ -10,6 +10,7 @@ QtObject {
     property int to: -1
     property real dy: 0
     readonly property bool on: from >= 0
+    property bool up: false           // lifted off the list: it comes down on its way into place
     property bool still: true         // letting go: the rows are in their new places at once, no glide back
     property var tops: []           // the rows that move: {index, y, h}
     signal moved(int from, int to)
@@ -29,6 +30,7 @@ QtObject {
         to = i
         from = i
         still = false
+        up = true
         if (Theme.touch) Desktop.haptic("grab")
     }
     function row(i) { return tops.filter(function (r) { return r.index === i })[0] }
@@ -49,13 +51,14 @@ QtObject {
     }
     function drop(ok) {
         if (!on || land.running) return
-        if (!ok) { still = true; from = -1; to = -1; dy = 0; return }
+        if (!ok) to = from
         var me = row(from), at = row(to)
         land.to = to > from ? at.y + at.h - me.h - me.y : at.y - me.y
+        up = false
         land.restart()
     }
     property NumberAnimation land: NumberAnimation {
-        target: mover; property: "dy"; duration: 160; easing.type: Easing.OutCubic
+        target: mover; property: "dy"; duration: 260; easing.type: Easing.OutCubic
         onFinished: {
             var a = mover.from, b = mover.to
             mover.still = true
