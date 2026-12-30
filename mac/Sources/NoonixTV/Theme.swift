@@ -207,13 +207,16 @@ struct Art: View {
     var px = 800
     var placeholder = ""
     var u: CGFloat = 1
+    /// another picture of the same title: the one that's there stays until it's in
+    var keeps = false
 
     @State private var img: NSImage?
     @State private var slow = false
     /// already in memory: shown as it is, no fade (a rebuilt card, a tab switched back)
     @State private var instant = false
 
-    init(url: String?, radius: CGFloat, px: Int = 800, placeholder: String = "", u: CGFloat = 1) {
+    init(url: String?, radius: CGFloat, px: Int = 800, placeholder: String = "", u: CGFloat = 1, keeps: Bool = false) {
+        self.keeps = keeps
         self.url = url
         self.radius = radius
         self.px = px
@@ -240,6 +243,7 @@ struct Art: View {
                 Color.clear
                     .overlay { Image(nsImage: img).resizable().interpolation(.high).scaledToFill() }
                     .clipShape(.rect(cornerRadius: radius))
+                    .id(keeps ? ObjectIdentifier(img) : nil)
                     .transition(instant ? .identity : .opacity.animation(.easeOut(duration: 0.22)))
             }
         }
@@ -248,6 +252,10 @@ struct Art: View {
             guard let s = url, let u = URL(string: s) else { img = nil; return }
             if let hit = ImageStore.shared.cached(u, px: px) { if img !== hit { instant = true; img = hit }; return }
             instant = false
+            if keeps, img != nil {
+                if let new = await ImageStore.shared.load(u, px: px), !Task.isCancelled { withAnimation(.easeInOut(duration: 0.3)) { img = new } }
+                return
+            }
             img = nil
             let wait = Task { try? await Task.sleep(for: .milliseconds(120)); if !Task.isCancelled { slow = true } }
             img = await ImageStore.shared.load(u, px: px)
@@ -440,7 +448,9 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if tall {
             background { shape.fill(Color(red: 0.16, green: 0.16, blue: 0.19).opacity(0.72)) }
-                .overlay { GlassRim(shape: shape, u: u, glint: false) }
+                // one colour: a gradient's rim is drawn by the cpu as a picture as high as the list, again each
+                // time its height changed (a lazy list's does as it's scrolled)
+                .overlay { shape.strokeBorder(.white.opacity(0.17), lineWidth: 1.6 * u).allowsHitTesting(false) }
         } else {
             nxGlass(.tinted(lift >= 0 ? .white.opacity(lift) : .black.opacity(-lift)), in: shape)
                 .overlay { GlassRim(shape: shape, u: u) }

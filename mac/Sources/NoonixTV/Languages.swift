@@ -146,10 +146,11 @@ struct Carried: ViewModifier {
     let gap: CGFloat
 
     func body(content: Content) -> some View {
-        if line.grip {
+        // a language on or off (no grip) is the same row: built another way it was swapped, not moved
+        if line.act.hasPrefix("lang:") {
             let held = mover.from == i, up = mover.holds(i)
             content
-                .modifier(Carry(mover: mover, i: i, hold: 0.24))
+                .modifier(Carry(mover: mover, i: i, hold: 0.24, on: line.grip))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mover.heights[line.key] = $0; mover.gap = gap }
                 .scaleEffect(up ? 1.02 : 1)
                 .shadow(color: .black.opacity(up ? 0.4 : 0), radius: 14, y: 8)
@@ -169,11 +170,12 @@ struct Carry: ViewModifier {
     let mover: Reorder
     let i: Int
     let hold: Double
+    var on = true
 
     func body(content: Content) -> some View {
         #if os(iOS)
         if #available(iOS 18, *) {
-            content.gesture(HoldPan(secs: hold, began: { mover.start(i) }, moved: { mover.drag($0) }, ended: { mover.drop($0) }))
+            content.gesture(HoldPan(secs: hold, on: on, began: { mover.start(i) }, moved: { mover.drag($0) }, ended: { mover.drop($0) }))
         } else {
             content.highPriorityGesture(LongPressGesture(minimumDuration: max(0.01, hold)).sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
                 .onChanged { v in
@@ -181,7 +183,7 @@ struct Carry: ViewModifier {
                     if !mover.on { mover.start(i) }
                     if let d { mover.drag(d.translation.height) }
                 }
-                .onEnded { _ in mover.drop(true) })
+                .onEnded { _ in mover.drop(true) }, including: on ? .all : .subviews)
         }
         #elseif os(macOS)
         content.gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
@@ -189,7 +191,7 @@ struct Carry: ViewModifier {
                 if !mover.on { mover.start(i) }
                 mover.drag(v.translation.height)
             }
-            .onEnded { _ in mover.drop(true) })
+            .onEnded { _ in mover.drop(true) }, including: on ? .all : .subviews)
         #else
         content
         #endif
@@ -201,6 +203,7 @@ struct Carry: ViewModifier {
 @available(iOS 18, *)
 private struct HoldPan: UIGestureRecognizerRepresentable {
     let secs: Double
+    let on: Bool
     let began: () -> Void
     let moved: (CGFloat) -> Void
     let ended: (Bool) -> Void
@@ -211,8 +214,10 @@ private struct HoldPan: UIGestureRecognizerRepresentable {
         let g = UILongPressGestureRecognizer()
         g.minimumPressDuration = secs
         g.allowableMovement = 8
+        g.isEnabled = on
         return g
     }
+    func updateUIGestureRecognizer(_ g: UILongPressGestureRecognizer, context: Context) { if g.isEnabled != on { g.isEnabled = on } }
     func handleUIGestureRecognizerAction(_ g: UILongPressGestureRecognizer, context: Context) {
         let y = g.location(in: nil).y
         switch g.state {

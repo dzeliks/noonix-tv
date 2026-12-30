@@ -19,7 +19,7 @@ final class SetupModel {
     ] }
 
 
-    var step = 0 { didSet { if step != oldValue { dropped = [:]; mover.rest() } } }
+    var step = 0 { didSet { if step != oldValue { mover.rest() } } }
     /// languages turned off since the step opened, the last one first
     private var dropped: [String: [String]] = [:]
     @ObservationIgnored let mover = Reorder()
@@ -55,21 +55,37 @@ final class SetupModel {
         let few = Array(Look.all.prefix(6))
         return few.contains(Look.now) ? few : few.dropLast() + [Look.now]
     }()
-    /// a theme picked: the step isn't skipped any more
-    private var themed = Look.now != Look.all[0]
-    // the step sliding out and in, the finish zoom
+    // the finish zoom
     var paneOpacity: Double = 1
-    var shift: CGFloat = 0
     var reveal: CGFloat = 0
-    @ObservationIgnored private(set) var turning = false
+    /// the steps that are built: the one that's on, while they slide the one before it, and at rest the next one,
+    /// off screen: made only at the tap it kept the slide waiting
+    private(set) var panes = [0]
+    @ObservationIgnored private var ahead: Task<Void, Never>?
+    private var leaving: Int?
+    /// how far that slide is (1: there), and which way it goes
+    private(set) var slid: CGFloat = 1
+    private var dir: CGFloat = 1
+    private(set) var turning = false
+    /// where step n stands, in pages
+    func place(_ n: Int) -> CGFloat { n == step ? dir * (1 - slid) : n == leaving ? -dir * slid : 1 }
+    private func buildAhead() {
+        guard Platform.ios, !Platform.tv, !termsOnly, step + 1 < steps.count else { return }
+        ahead = Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            while FingerDown.shared.held, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+            if !Task.isCancelled, !turning { panes = [step, step + 1] }
+        }
+    }
 
-    var name: String { steps[step] }
+    var name: String { name(step) }
+    func name(_ n: Int) -> String { steps[safe: n] ?? "" }
     var acc: [String: Any] { info?["accounts"] as? [String: Any] ?? [:] }
     private func account(_ k: String) -> [String: Any] { acc[k] as? [String: Any] ?? [:] }
     private func appOn(_ k: String) -> Bool { appS[k] as? Bool != false }
     private var profiles: [[String: Any]] { info?["profiles"] as? [[String: Any]] ?? [] }
-    /// trakt with nobody signed in, no theme picked: continue reads "skip for now"
-    var skippable: Bool { name == "trakt" && !profiles.contains { $0["trakt"] as? String == "own" } || name == "theme" && !themed }
+    /// trakt with nobody signed in: continue reads "skip for now"
+    var skippable: Bool { name == "trakt" && !profiles.contains { $0["trakt"] as? String == "own" } }
 
     private func json(_ m: String, _ a: [String: Any] = [:]) async -> Any? {
         guard let d = try? await Core.shared.raw(m, a) else { return nil }
@@ -96,8 +112,8 @@ final class SetupModel {
         L("Noonix TV is free software (GNU GPL 3.0) and comes with no warranty. Full terms: github.com/dzeliks/noonix-tv › TERMS.md"),
     ] }
 
-    func blurb(_ flow: SourcesFlow) -> String {
-        switch name {
+    func blurb(_ flow: SourcesFlow, _ n: Int) -> String {
+        switch name(n) {
         case "language": L("You can change it any time in Settings.")
         case "welcome": L("Your own movies and shows, and the sources you add, on this Mac. A few steps and you're watching.")
         case "terms": L("Please read this, then agree to go on.")
@@ -127,10 +143,10 @@ final class SetupModel {
     }
 
     // ---- the step's lines
-    func lines(app: AppModel) -> [Line] {
+    func lines(app: AppModel, _ n: Int? = nil) -> [Line] {
         var out: [Line] = []
         guard let s = info else { return out }
-        switch name {
+        switch name(n ?? step) {
         case "language":
             out.append(Line(label: "English", checkable: true, checked: UILang.shared.code == "en", act: "uilang:en"))
             out.append(Line(label: "Srpski", checkable: true, checked: UILang.shared.code == "sr", act: "uilang:sr"))
@@ -206,15 +222,16 @@ final class SetupModel {
 
     // ---- data
     func open(app: AppModel) async {
-        step = 0
+        step = 0; panes = [0]; slid = 1
         mover.lines = { [weak self, weak app] in app.flatMap { self?.lines(app: $0) } ?? [] }
         mover.commit = { [weak self] in self?.ordered($0, $1) }
-        paneOpacity = 1; shift = 0; reveal = 0
+        paneOpacity = 1; reveal = 0
         onButtons = true; button = 0
         app.flow.changed = { [weak self, weak app] in Task { await self?.refresh(app: app) } }
         await refresh(app: app)
         await loadLangs()
         langOptions = await json("languages.options") as? [String: Any]
+        buildAhead()
     }
 
     /// asked again once there's a profile: before that there's no answer, and the language steps save what's here
@@ -260,7 +277,6 @@ final class SetupModel {
         } else if a.hasPrefix("theme:") {
             Look.pick(String(a.dropFirst(6)))
             setApp("theme", Look.now.id)
-            themed = true
         } else if a == "refresh" {
             setApp("refresh_match", appS["refresh_match"] as? Bool != true)
         } else if a == "add" {
@@ -342,7 +358,9 @@ final class SetupModel {
     }
 
     // ---- steps
-    func next(app: AppModel) {
+    /// covered: said yes on a card over the step, it's gone under that and the next one comes in as the card goes
+    func next(app: AppModel, covered: Bool = false) {
+        if turning { return }
         // opened in serbian (the system's language) and left as it was
         if name == "language", UILang.shared.code == "sr", let info, info["balkanOn"] as? Bool != true {
             Task { await balkan(true, first: true) }
@@ -363,7 +381,7 @@ final class SetupModel {
                 yes: { [weak self, weak app] in
                     guard let self, let app else { return }
                     self.noSourceSure = true
-                    self.next(app: app)
+                    self.next(app: app, covered: true)
                 },
                 no: { [weak self, weak app] in
                     guard let self, let app else { return }
@@ -381,7 +399,7 @@ final class SetupModel {
                 yes: { [weak self, weak app] in
                     guard let self, let app else { return }
                     self.skipSure = true
-                    self.next(app: app)
+                    self.next(app: app, covered: true)
                 },
                 no: { [weak self, weak app] in
                     guard let self, let app else { return }
@@ -414,7 +432,7 @@ final class SetupModel {
             }
             return
         }
-        go(step + 1, app: app)
+        go(step + 1, app: app, covered: covered)
     }
 
     func back(app: AppModel) {
@@ -422,37 +440,43 @@ final class SetupModel {
         if step > 0 { go(step - 1, app: app) }
     }
 
-    /// steps slide: out to the side they came from, in from the other
-    private func go(_ n: Int, app: AppModel) {
+    /// steps slide as pages side by side: the next one is made off screen first (it takes a few frames), then both move
+    private func go(_ n: Int, app: AppModel, covered: Bool = false) {
         guard !turning, n >= 0, n < steps.count else { return }
         turning = true
-        let dir: CGFloat = n > step ? 1 : -1
+        ahead?.cancel()
+        let old = step
+        dir = n > step ? 1 : -1
+        #if canImport(UIKit)
+        let still = UIAccessibility.isReduceMotionEnabled
+        #else
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #endif
+        slid = 0
+        leaving = old
+        step = n
+        panes = covered || still ? [n] : [old, n]
+        keepIndex = -1
+        col = 0
+        onButtons = true
+        button = 0
+        index = firstLine(app: app)
         Task {
-            // a whole page's slide, no fade: fading the step's glass rows and buttons flattened them into a
-            // picture for the fade (they darkened, then lit up again as glass)
-            // reduce motion: the step just changes
-            #if canImport(UIKit)
-            let still = UIAccessibility.isReduceMotionEnabled
-            #else
-            let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            #endif
-            let far = still ? 0 : app.size.width / max(app.u, 0.01) + 60
-            withAnimation(.easeIn(duration: 0.16)) { shift = -far * dir }
-            try? await Task.sleep(for: .milliseconds(160))
-            keepIndex = -1
-            col = 0
-            step = n
-            onButtons = true
-            button = 0
-            index = firstLine(app: app)
-            shift = far * dir
-            // the new step lays out off screen, then slides (40 to 115 ms on an iphone 13 pro)
-            await calm()
-            withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.36)) { shift = 0 }
-            try? await Task.sleep(for: .milliseconds(360))
+            if still { slid = 1 } else {
+                await calm(most: 0.25)
+                Dev.mark("slide")
+                withAnimation(.smooth(duration: 0.42)) { slid = 1 }
+                try? await Task.sleep(for: .milliseconds(430))
+                Dev.mark("slid")
+            }
+            panes = [n]
+            leaving = nil
+            // (the step sliding out keeps its list as it was)
+            if !dropped.isEmpty { dropped = [:] }
             turning = false
             // after the slide: the speed check's sheet and its work don't fight the step coming in
             entered()
+            buildAhead()
         }
     }
 
@@ -479,6 +503,10 @@ final class SetupModel {
         app.choose(app.page)
         // the terms only, at launch: who's watching comes after them
         if termsOnly, !app.autoLogin, app.profiles?.profiles.isEmpty == false { app.openPicker() }
+    }
+
+    var nextLabel: String {
+        name == "done" ? L("Start Watching") : name == "welcome" ? L("Get Started") : name == "terms" ? L("I Agree") : skippable ? L("Skip for Now") : L("Continue")
     }
 
     private func firstLine(app: AppModel) -> Int { lines(app: app).firstIndex { !$0.header } ?? 0 }
@@ -531,16 +559,81 @@ final class SetupModel {
 struct SetupView: View {
     @Environment(AppModel.self) private var app
     let model: SetupModel
-    @State private var listH: CGFloat = 0
 
     var body: some View {
         let u = app.u
-        let lines = model.lines(app: app)
+        ZStack(alignment: .bottom) {
+            ForEach(model.panes, id: \.self) { n in
+                SetupPane(model: model, step: n)
+                    // the step moves as one piece: a part placed during the slide went its own way
+                    .geometryGroup()
+                    .modifier(PaneSlide(model: model, step: n, way: app.size.width + 60 * u))
+                    .allowsHitTesting(!model.turning && n == model.step)
+                    .accessibilityHidden(n != model.step)
+                    // gone at once: the card over it closing faded it out, the step before flashed up under it
+                    .transition(.identity)
+            }
+            // upright they're the same on every step: they stay, the steps slide by over them
+            if app.upright {
+                uprightButtons()
+                    .frame(width: app.size.width - 40)
+                    .padding(.bottom, SetupPane.bottomPad(u))
+            }
+        }
+        .opacity(model.paneOpacity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// back as a circle, the way on as wide as the page
+    private func uprightButtons() -> some View {
+        HStack(spacing: 10) {
+            if model.step > 0 {
+                Button { model.back(app: app) } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.fg).frame(width: 50, height: 50)
+                }
+                .buttonStyle(RoundGlass(look: .tinted(.white.opacity(0.12))))
+                .transition(.opacity)
+            }
+            Button { Haptics.soft(0.6); model.next(app: app) } label: {
+                ZStack {
+                    Text(model.nextLabel).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.focusFg)
+                        .id(model.nextLabel).transition(.opacity)
+                }
+                .frame(maxWidth: .infinity).frame(height: SetupPane.uprightH)
+                .background(Capsule().fill(.white))
+            }
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.24), value: model.step)
+    }
+}
+
+/// only this reads how far the slide is: the step under it isn't laid out again for it
+private struct PaneSlide: ViewModifier {
+    let model: SetupModel
+    let step: Int
+    let way: CGFloat
+    func body(content: Content) -> some View { content.offset(x: model.place(step) * way) }
+}
+
+/// one step: its words, its lines, and (not upright) the buttons under them
+private struct SetupPane: View {
+    @Environment(AppModel.self) private var app
+    let model: SetupModel
+    let step: Int
+    @State private var listH: CGFloat = 0
+    private var on: Bool { step == model.step }
+    static let uprightH: CGFloat = 50
+    @MainActor static func bottomPad(_ u: CGFloat) -> CGFloat { max(40 * u, Theme.safeBottom + 28 * u) }
+
+    var body: some View {
+        let u = app.u
+        let lines = model.lines(app: app, step)
         let paneW = paneW(u)
-        let bottomPad = max(40 * u, Theme.safeBottom + 28 * u)
+        let bottomPad = Self.bottomPad(u)
         // a step taller than the screen: it scrolls, the buttons stay at the bottom. a
         // phone always: switching layouts by the measured height jumped the box for a frame
-        let up = app.upright
+        let up = app.upright, buttonsH = up ? Self.uprightH : sideH
         let scrolls = up || app.short && (Platform.ios || headH + 22 * u + buttonsH + 80 * u > app.size.height)
         let under = buttonsH + 64 * u + bottomPad
         // upright: a step starts where a thumb reaches, its lines a bit over half the screen (a short one lower
@@ -556,7 +649,7 @@ struct SetupView: View {
                                 // a short step sits in the middle, like the window it is elsewhere
                                 .frame(minHeight: max(0, app.size.height - 40 * u - under), alignment: up ? .top : .center)
                                 .padding(.top, up ? low : 40 * u)
-                                .animation(model.turning ? nil : .easeOut(duration: 0.32), value: low)
+                                .animation(model.turning || !settled ? nil : .easeOut(duration: 0.32), value: low)
                                 .padding(.bottom, under)
                                 .frame(maxWidth: .infinity)
                         }
@@ -572,29 +665,27 @@ struct SetupView: View {
                                 Color.clear.frame(height: buttonsH + bottomPad + 8 * u)
                             }
                         }
-                        // each step starts at its top
-                        .id(model.step)
                         .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(lines[safe: model.index]?.place(model.index), anchor: .center) } } }
                     }
-                    buttons(u)
-                        .frame(width: paneW, alignment: .leading)
-                        .padding(.bottom, bottomPad)
-                        .frame(maxWidth: .infinity)
+                    if !up {
+                        sideButtons(u)
+                            .frame(width: paneW, alignment: .leading)
+                            .padding(.bottom, bottomPad)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 22 * u) {
                     head(lines, u)
-                    buttons(u)
+                    sideButtons(u)
                 }
                 .frame(width: paneW, alignment: .leading)
             }
         }
-        .opacity(model.paneOpacity)
-        // the step moves as one piece: a part placed during the slide went its own way
-        .geometryGroup()
-        .offset(x: model.shift * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { try? await Task.sleep(for: .milliseconds(600)); settled = true }
         .onChange(of: lines.count) {
+            guard on else { return }
             // rebuilt lines keep the focus where it was (or the step's first); something just added
             // gets it instead
             var i = model.keepIndex < 0 ? (lines.firstIndex { !$0.header } ?? 0) : min(model.keepIndex, max(0, lines.count - 1))
@@ -613,17 +704,19 @@ struct SetupView: View {
     }
     @State private var headH: CGFloat = 0
     @State private var wordsH: CGFloat = 0
-    @State private var buttonsH: CGFloat = 0
+    @State private var sideH: CGFloat = 0
+    /// up for a moment: what changes its height from now on moves
+    @State private var settled = false
 
     private func head(_ lines: [SettingsModel.Line], _ u: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 22 * u) {
             let up = app.upright, top = Theme.safeTop + 12
             VStack(alignment: .leading, spacing: 22 * u) {
-                Text(L("Step %1 of %2", model.step + 1, model.steps.count)).font(Theme.text(23 * u, .medium)).foregroundStyle(Theme.fg3)
+                Text(L("Step %1 of %2", step + 1, model.steps.count)).font(Theme.text(23 * u, .medium)).foregroundStyle(Theme.fg3)
                     .opacity(model.termsOnly ? 0 : 1)
-                Text(SetupModel.titles[model.name] ?? "").font(Theme.display(56 * u, .bold)).foregroundStyle(Theme.fg)
+                Text(SetupModel.titles[model.name(step)] ?? "").font(Theme.display(56 * u, .bold)).foregroundStyle(Theme.fg)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(model.blurb(app.flow)).font(Theme.text(28 * u)).foregroundStyle(Theme.fg2)
+                Text(model.blurb(app.flow, step)).font(Theme.text(28 * u)).foregroundStyle(Theme.fg2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsH = $0 }
@@ -633,53 +726,28 @@ struct SetupView: View {
             }
             Color.clear.frame(height: 8 * u)
             if !lines.isEmpty { list(lines, u) }
-            if model.name == "terms" { termsPanel(u) }
-            if let c = model.code { codePanel(c, u) }
+            if model.name(step) == "terms" { termsPanel(u) }
+            if model.name(step) == "trakt", let c = model.code { codePanel(c, u) }
             Color.clear.frame(height: 10 * u)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headH = $0 }
-    }
-
-    private var nextLabel: String {
-        model.name == "done" ? L("Start Watching") : model.name == "welcome" ? L("Get Started") : model.name == "terms" ? L("I Agree") : model.skippable ? L("Skip for Now") : L("Continue")
-    }
-
-    /// upright: back as a circle, the way on as wide as the page
-    private func uprightButtons() -> some View {
-        HStack(spacing: 10) {
-            if model.step > 0 {
-                Button { model.back(app: app) } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.fg).frame(width: 50, height: 50)
-                }
-                .buttonStyle(RoundGlass(look: .tinted(.white.opacity(0.12))))
-            }
-            Button { Haptics.soft(0.6); model.next(app: app) } label: {
-                Text(nextLabel).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.focusFg)
-                    .frame(maxWidth: .infinity).frame(height: 50)
-                    .background(Capsule().fill(.white))
-            }
-        }
-        .buttonStyle(.plain)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsH = $0 }
-    }
-
-    @ViewBuilder private func buttons(_ u: CGFloat) -> some View {
-        if app.upright { uprightButtons() } else { sideButtons(u) }
+        // (past a screen it's all the same: a lazy list's height is a guess that changes as it's scrolled, and
+        // every change laid the step out again)
+        .onGeometryChange(for: CGFloat.self) { [H = app.size.height] g in min(g.size.height.rounded(), H) } action: { headH = $0 }
     }
 
     private func sideButtons(_ u: CGFloat) -> some View {
         HStack(spacing: 24 * u) {
-            GlassButton(text: nextLabel,
+            GlassButton(text: model.nextLabel,
                         primary: true, focused: model.onButtons && model.button == 0, u: u, flat: true)
                 .mouseMoves { phase in if case .active = phase, Input.hoverLive { if !model.onButtons { model.onButtons = true }; if model.button != 0 { model.button = 0 } } }
                 .onTap { model.next(app: app) }
-            if model.step > 0 {
+            if step > 0 {
                 GlassButton(text: L("Back"), focused: model.onButtons && model.button == 1, u: u, flat: true)
                     .mouseMoves { phase in if case .active = phase, Input.hoverLive { if !model.onButtons { model.onButtons = true }; if model.button != 1 { model.button = 1 } } }
                     .onTap { model.back(app: app) }
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsH = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sideH = $0 }
     }
 
     private func rows(_ lines: [SettingsModel.Line], _ u: CGFloat) -> some View {
@@ -692,7 +760,7 @@ struct SetupView: View {
                         .frame(maxWidth: .infinity, minHeight: 76 * u, alignment: .bottomLeading)
                 } else if !l.cells.isEmpty {
                     // in from the panel's edge: the picked one's ring has room
-                    TilesRow(line: l, on: !model.onButtons && model.index == i ? min(model.col, l.cells.count - 1) : nil, width: paneW(u) - 60 * u, u: u) { c in
+                    TilesRow(line: l, on: on && !model.onButtons && model.index == i ? min(model.col, l.cells.count - 1) : nil, width: paneW(u) - 60 * u, u: u) { c in
                         model.onButtons = false; model.index = i; model.col = l.cells.firstIndex { $0.act == c.act } ?? 0
                         model.run(.init(label: c.label, act: c.act), app: app)
                     } over: { n in
@@ -703,7 +771,7 @@ struct SetupView: View {
                     .padding(.horizontal, 14 * u)
                     .padding(.top, (i == 0 ? 8 : 6) * u)
                 } else {
-                    SettingsRow(line: l, focused: !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1, inert: l.act.isEmpty && !l.checkable, mover: model.mover, at: i)
+                    SettingsRow(line: l, focused: on && !model.onButtons && model.index == i && app.profileEdit == nil, u: u, grow: 1, inert: l.act.isEmpty && !l.checkable, mover: model.mover, at: i)
                         .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.onButtons { model.onButtons = false }; if model.index != i { model.index = i } } }
                         .onTap(l.act.isEmpty ? nil : l.checkable ? .select : .soft) {
                             if model.mover.quiet { return }
@@ -716,7 +784,7 @@ struct SetupView: View {
     }
 
     /// round the theme pictures it follows their corners
-    private func listRound(_ u: CGFloat) -> CGFloat { model.name == "theme" ? LookTile.round(app.upright, u) + 30 * u : 40 * u }
+    private func listRound(_ u: CGFloat) -> CGFloat { model.name(step) == "theme" ? LookTile.round(app.upright, u) + 30 * u : 40 * u }
 
     @ViewBuilder
     private func list(_ lines: [SettingsModel.Line], _ u: CGFloat) -> some View {
@@ -725,7 +793,7 @@ struct SetupView: View {
             // subtitles step has a switch per language, all of them at once made it stutter in
             LazyVStack(spacing: 0) { rows(lines, u) }
                 .padding(16 * u)
-                .panelGlass(listRound(u), u: u, tall: lines.count > 9)
+                .panelGlass(listRound(u), u: u, tall: true)
         } else {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
@@ -733,11 +801,11 @@ struct SetupView: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listH = $0 }
                 }
                 .scrollIndicators(.never)
-                .frame(height: min((model.name == "theme" ? 580 : 530) * u, listH))
+                .frame(height: min((model.name(step) == "theme" ? 580 : 530) * u, listH))
                 .onChange(of: model.index) { if !Input.pointing, !model.turning { withAnimation(.easeOut(duration: 0.14)) { proxy.scrollTo(lines[safe: model.index]?.place(model.index), anchor: .center) } } }
             }
             .padding(16 * u)
-            .panelGlass(listRound(u), u: u)
+            .panelGlass(listRound(u), u: u, tall: Platform.ios && !Platform.tv)
         }
     }
 
@@ -753,7 +821,7 @@ struct SetupView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 46 * u)
         .padding(.vertical, 36 * u)
-        .panelGlass(40 * u, u: u)
+        .panelGlass(40 * u, u: u, tall: Platform.ios && !Platform.tv)
     }
 
     /// the trakt code, big enough to read from the couch
@@ -766,6 +834,6 @@ struct SetupView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 32 * u)
-        .panelGlass(40 * u, u: u)
+        .panelGlass(40 * u, u: u, tall: Platform.ios && !Platform.tv)
     }
 }

@@ -377,8 +377,12 @@ struct Hero: View {
     @State private var swap: Task<Void, Never>?
 
     private var details: Details? { AppModel.key(cur).flatMap { app.heroCache[$0] } }
+    /// the title whose details haven't come for a while: the list's own picture then
+    @State private var late: String?
+    /// one picture: the list's and the details' are often two, the first gave way to the second at once
     private var wanted: String? {
-        (AppModel.key(item).flatMap { app.heroCache[$0] }?.item.backdrop) ?? item?.backdrop
+        let d = AppModel.key(item).flatMap { app.heroCache[$0] }
+        return d == nil && late != item?.id && item?.detailsTarget != nil ? nil : d?.item.backdrop ?? item?.backdrop
     }
 
     var body: some View {
@@ -394,7 +398,7 @@ struct Hero: View {
         // screen (iphone duo's outer one, its island at a side) so they never run into each other
         let col = min(size.width * 0.42, (size.width - margin - Theme.rightMargin(u) - 40 * u) / 2)
         ZStack(alignment: .bottomLeading) {
-            Backdrop(url: wanted, fade: slow ? 1.1 : 0.52)
+            Backdrop(url: wanted, fade: slow ? 1.1 : 0.52, of: item?.id)
                 .frame(width: size.width, height: size.height)
 
             // legibility: dark from the left and towards the rows
@@ -440,6 +444,11 @@ struct Hero: View {
         }
         .frame(width: size.width, height: size.height)
         .onChange(of: item?.id, initial: true) { follow() }
+        .task(id: item?.id) {
+            guard let item else { return }
+            try? await Task.sleep(for: .milliseconds(650))
+            if !Task.isCancelled { late = item.id }
+        }
     }
 
     @ViewBuilder
@@ -534,6 +543,9 @@ struct Hero: View {
 struct Backdrop: View {
     let url: String?
     var fade = 0.52
+    /// the title it's for, known before its picture is
+    var of: String?
+    private struct Want: Equatable { var url: String?; var of: String? }
     @State private var shown: NSImage?
     /// the one before, whole under the new one while it fades in (qml's two layers): no dip to black
     @State private var under: NSImage?
@@ -557,8 +569,13 @@ struct Backdrop: View {
                 picture(shown).transition(.asymmetric(insertion: .opacity, removal: waiting ? .opacity : .identity))
             }
         }
-        .task(id: url) {
-            guard let s = url, let u = URL(string: s) else { return }
+        .task(id: Want(url: url, of: of)) {
+            guard let s = url, let u = URL(string: s) else {
+                guard of != nil else { return }
+                try? await Task.sleep(for: .milliseconds(140))
+                if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.3)) { waiting = true } }
+                return
+            }
             let late = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(140))
                 if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.3)) { waiting = true } }
@@ -582,7 +599,8 @@ struct Backdrop: View {
             let snap = Date().timeIntervalSince(last) < 0.52
             last = Date()
             withTransaction(Transaction(animation: nil)) { under = shown }
-            withAnimation(snap ? nil : .easeInOut(duration: fade)) { shown = img }
+            // nothing before it (another profile, the start): no slow turn from one title to the next
+            withAnimation(snap ? nil : under == nil ? .easeOut(duration: 0.2) : .easeInOut(duration: fade)) { shown = img }
         }
     }
 }

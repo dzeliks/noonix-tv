@@ -683,7 +683,8 @@ private struct SkeletonWait: ViewModifier {
     @State private var late = false
     func body(content: Content) -> some View {
         // it breathes while something is on its way: offline nothing is
-        let on = shown && !late && !still && Net.shared.online
+        // (under a phone's setup nobody sees it)
+        let on = shown && !late && !still && Net.shared.online && (!Platform.ios || Platform.tv || AppModel.current?.setup == nil)
         content
             .animation(on ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : .easeOut(duration: 0.2)) { $0.opacity(on ? 0.45 : 1) }
             .opacity(shown ? 1 : 0)

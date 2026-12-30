@@ -940,14 +940,37 @@ final class AppModel {
 
     /// another profile: its own rows, library and history, from the top bar
     private func switched() async {
-        picker = nil
+        let p = picker
         detailStack = []
         await loadProfiles()
+        // the picker stays over it until the new page has its first picture: seen, the old one's rows went,
+        // then blanks, then the new ones
         rails = [.home: Rails(.home), .movies: Rails(.movies), .shows: Rails(.shows)]
         library.clear()
         choose(page)
         navFocused = true
+        await firstPicture()
+        if picker === p { picker = nil }
         warm()
+    }
+
+    /// until the page's big picture is here (or has taken too long)
+    private func firstPicture(most: Double = 1.4) async {
+        guard let r = rails[page] else { return }
+        let end = CACurrentMediaTime() + most
+        while CACurrentMediaTime() < end {
+            if r.known, let it = upright && turns ? r.leads.first : r.hero ?? r.leads.first {
+                prefetch(it)
+                if let d = AppModel.key(it).flatMap({ heroCache[$0] }) {
+                    guard let s = d.item.backdrop ?? it.backdrop, let u = URL(string: upright ? UprightHero.fit(s) : s) else { return }
+                    let load = Task { _ = await ImageStore.shared.load(u, px: upright ? UprightHero.px : 1920) }
+                    while ImageStore.shared.cached(u, px: upright ? UprightHero.px : 1920) == nil, CACurrentMediaTime() < end { try? await Task.sleep(for: .milliseconds(20)) }
+                    _ = load
+                    return
+                }
+            } else if r.known, r.shown.first?.loaded == true, !turns { return }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
     }
 
     func openTrakt(_ p: Profile) {

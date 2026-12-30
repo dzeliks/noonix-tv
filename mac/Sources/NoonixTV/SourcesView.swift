@@ -273,52 +273,159 @@ final class SourcesModel {
     }
 }
 
-/// where an upright sheet stands: how far its list is scrolled from its rest (less than nothing: pulled down)
+/// where an upright sheet stands: full screen, a bit over half of it, or on its way under a finger
 @MainActor @Observable
 private final class SheetPlace {
-    var gone: CGFloat = 0
-    #if os(iOS)
-    /// the list, for the handle: dragged by its top the sheet does what it does dragged by its rows
-    @ObservationIgnored weak var list: UIScrollView?
-    @ObservationIgnored private var from: CGFloat?
+    enum Stop { case full, half }
+    private(set) var stop = Stop.half
+    /// how far it is from that stop (down is more)
+    private(set) var off: CGFloat = 0
+    /// how much lower than full the half one is
+    @ObservationIgnored var gap: CGFloat = 0
+    /// the sheet's top edge under full
+    var y: CGFloat { (stop == .half ? gap : 0) + off }
 
-    func drag(_ v: DragGesture.Value) {
-        guard let list else { return }
-        // sideways: the addons' row under the finger scrolls
-        if from == nil {
-            guard abs(v.translation.height) > abs(v.translation.width) else { return }
-            list.setContentOffset(list.contentOffset, animated: false)
-            from = list.contentOffset.y + v.translation.height
+    var going: Bool { Frames.shared.has(self) }
+    func halt() { Frames.shared.stop(self) }
+    func move(to y: CGFloat) { off = max(0, y) - (stop == .half ? gap : 0) }
+    /// critically damped onto a stop, on with the finger's speed
+    func rest(at s: Stop, speed v: CGFloat) {
+        let from = y
+        stop = s
+        let a = from - (s == .half ? gap : 0)
+        off = a
+        let w: CGFloat = 17, b = v + w * a
+        var t: CGFloat = 0
+        Frames.shared.run(self) { [weak self] dt in
+            guard let self else { return false }
+            t += dt
+            let e = exp(-w * t), x = (a + b * t) * e, vel = (b - w * (a + b * t)) * e
+            if abs(x) < 0.4, abs(vel) < 20 { off = 0; return false }
+            // never past full
+            off = s == .full ? max(0, x) : x
+            return true
         }
-        guard let from else { return }
-        list.contentOffset.y = min(from - v.translation.height, max(0, list.contentSize.height - list.bounds.height))
     }
-    /// true: far or fast enough, it goes
-    func letGo(_ v: DragGesture.Value) -> Bool {
-        guard let list, from != nil else { return false }
-        from = nil
-        let y = list.contentOffset.y
-        if y < -64 || (y < -12 && v.velocity.height > 700) { return true }
-        if y < 0 { list.setContentOffset(.zero, animated: true) }
-        return false
-    }
-    #endif
 }
 
 #if os(iOS)
-/// tells the place which scroll view the list is
-private struct ListFinder: UIViewRepresentable {
+/// a finger anywhere on the sheet: up it grows to the whole screen, there its list scrolls; down the list
+/// goes to its top first, then the sheet comes along: to half, then away
+@MainActor
+private final class SheetPan: NSObject, UIGestureRecognizerDelegate {
     let place: SheetPlace
-    final class Spot: UIView {
-        var place: SheetPlace?
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            var v = superview
-            while let x = v, !(x is UIScrollView) { v = x.superview }
-            if let s = v as? UIScrollView { place?.list = s }
+    var close: () -> Void = {}
+    /// the sheet is what's on top, and where it starts at full
+    var live: () -> Bool = { false }
+    var full: CGFloat = 0
+    private weak var list: UIScrollView?
+    private weak var host: UIView?
+    private var pan: UIPanGestureRecognizer?
+    private var watch: NSKeyValueObservation?
+    /// the sheet is moving: the list stays here
+    private var pin: CGFloat?
+    private var last: CGFloat = 0
+    private var from = SheetPlace.Stop.half
+    private var onHead = false
+    var headH: CGFloat = 0
+
+    init(place: SheetPlace) { self.place = place }
+
+    func attach(_ s: UIScrollView) {
+        guard list !== s, let w = s.window else { return }
+        drop()
+        list = s
+        var v: UIView = s
+        while let up = v.superview, up !== w { v = up }
+        host = v
+        let g = UIPanGestureRecognizer(target: self, action: #selector(moved(_:)))
+        g.delegate = self
+        g.maximumNumberOfTouches = 1
+        v.addGestureRecognizer(g)
+        pan = g
+        watch = s.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
+            MainActor.assumeIsolated {
+                guard let self, let pin = self.pin, abs(s.contentOffset.y - pin) > 0.1 else { return }
+                s.contentOffset.y = pin
+            }
         }
     }
-    func makeUIView(context: Context) -> Spot { let v = Spot(); v.isUserInteractionEnabled = false; v.place = place; return v }
+    func drop() {
+        if let pan { host?.removeGestureRecognizer(pan) }
+        watch?.invalidate()
+        watch = nil; pan = nil; list = nil; pin = nil
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        live() && touch.location(in: host).y >= full + place.y
+    }
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard let p = g as? UIPanGestureRecognizer else { return true }
+        // sideways: the addons' row under the finger scrolls
+        let v = p.velocity(in: host)
+        return abs(v.y) > abs(v.x)
+    }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        other === list?.panGestureRecognizer
+    }
+
+    @objc private func moved(_ g: UIPanGestureRecognizer) {
+        guard let list else { return }
+        let t = g.translation(in: host).y
+        switch g.state {
+        case .began:
+            place.halt()
+            from = place.stop
+            last = t
+            onHead = g.location(in: host).y - t < full + place.y + headH
+            if place.y > 0 || onHead { pin = max(0, list.contentOffset.y) }
+        case .changed:
+            var d = t - last
+            last = t
+            let y = place.y
+            if d < 0, y > 0 {
+                let use = max(d, -y)
+                place.move(to: y + use)
+                d -= use
+                // pulled up from half it only grows: the list scrolls from the next touch on
+                if place.y > 0 || onHead || from == .half { return }
+                pin = nil
+            } else if d > 0, y > 0 || onHead || list.contentOffset.y <= 0 {
+                if pin == nil { pin = max(0, list.contentOffset.y); list.contentOffset.y = pin ?? 0 }
+                place.move(to: y + d)
+            }
+        case .ended, .cancelled, .failed:
+            let y = place.y, v = g.state == .ended ? g.velocity(in: host).y : 0, gap = place.gap
+            // (its own throw would carry the list on)
+            if pin != nil { list.setContentOffset(list.contentOffset, animated: false) }
+            let held = pin
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(80))
+                if let self, self.pin == held { self.pin = nil }
+            }
+            guard y > 0 || pin != nil else { return }
+            if y > gap, y - gap > 90 && v > -200 || v > 700, y - gap > 8 || from == .half { close(); return }
+            let to = y + v * 0.14
+            place.rest(at: to < gap * (from == .half ? 0.75 : 0.25) ? .full : .half, speed: v)
+        default: break
+        }
+    }
+}
+
+/// tells the pan which scroll view the list is
+private struct ListFinder: UIViewRepresentable {
+    let pan: SheetPan
+    final class Spot: UIView {
+        var pan: SheetPan?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var v = superview
+            while let x = v, !(x is UIScrollView) { v = x.superview }
+            if let s = v as? UIScrollView { pan?.attach(s) }
+        }
+    }
+    func makeUIView(context: Context) -> Spot { let v = Spot(); v.isUserInteractionEnabled = false; v.pan = pan; return v }
     func updateUIView(_ v: Spot, context: Context) {}
 }
 #endif
@@ -326,7 +433,19 @@ private struct ListFinder: UIViewRepresentable {
 struct SourcesView: View {
     @Environment(AppModel.self) private var app
     let model: SourcesModel
-    @State private var place = SheetPlace()
+    @State private var place: SheetPlace
+    #if os(iOS)
+    @State private var pan: SheetPan
+    #endif
+
+    init(model: SourcesModel) {
+        self.model = model
+        let p = SheetPlace()
+        _place = State(initialValue: p)
+        #if os(iOS)
+        _pan = State(initialValue: SheetPan(place: p))
+        #endif
+    }
     @State private var headH: CGFloat = 0
 
     /// its lines and gaps: the page's scale, upright a phone's points
@@ -359,49 +478,52 @@ struct SourcesView: View {
         .frame(width: W, height: H, alignment: .trailing)
     }
 
-    // ---- upright: a sheet from the bottom, a bit over half the screen. it grows as its list is scrolled, and
-    // pulled down past its top it goes
+    // ---- upright: a sheet from the bottom, a bit over half the screen. pulled up it's the whole screen, pulled
+    // down half again, then it goes
     private var tall: some View {
         let W = app.size.width, H = app.size.height
         let full = max(Theme.safeTop, 20) + 10, gap = max(0, H * 0.4 - full)
+        let _ = place.gap = gap
         return ZStack(alignment: .top) {
             Color.clear.frame(width: W, height: H + 80)
                 .panelGlass(34, u: 0.5, lift: -0.5)
                 .overlay(alignment: .top) { Capsule().fill(.white.opacity(0.3)).frame(width: 36, height: 5).padding(.top, 7) }
-                .modifier(SheetTop(place: place, full: full, gap: gap))
-            list(height: H - full, top: headH + gap + 14, pad: 24, side: 12, radius: 22, bottom: max(Theme.safeBottom, 12) + 12, closes: gap)
-                .mask(alignment: .top) {
-                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 14 / H)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: H)
-                        .modifier(SheetTop(place: place, full: headH, gap: gap))
+            // (at half its last rows are past the screen's bottom: it only scrolls once it's full)
+            list(height: H - full, top: headH + 14, pad: 24, side: 12, radius: 22, bottom: max(Theme.safeBottom, 12) + 12)
+                .frame(height: H - full)
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: headH)
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                        Color.black
+                    }
                 }
-                .padding(.top, full)
             head(pad: 24)
                 .padding(.top, 20).padding(.bottom, 4)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headH = $0 }
-                #if os(iOS)
-                .contentShape(.rect)
-                .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
-                    .onChanged { place.drag($0) }
-                    .onEnded { if place.letGo($0), app.sources != nil { Haptics.soft(0.5); app.sources = nil } })
-                #endif
-                .modifier(SheetTop(place: place, full: full, gap: gap))
         }
+        .geometryGroup()
+        .modifier(SheetTop(place: place, full: full))
         .frame(width: W, height: H, alignment: .top)
         // the glass runs on past the screen's bottom
         .clipped()
         #if os(iOS)
-        .onChange(of: FingerDown.shared.held) { _, on in
-            if !on, place.gone < -64 { Haptics.soft(0.5); app.sources = nil }
+        .onChange(of: headH, initial: true) { _, h in
+            pan.headH = h; pan.full = full
+            pan.live = { [weak app] in app?.topLayer == 2 }
+            pan.close = { [weak app] in if app?.sources != nil { Haptics.soft(0.5); app?.sources = nil } }
         }
+        .onDisappear { pan.drop() }
+        // a tap on it on its way stopped it there: on to its stop
+        .onChange(of: FingerDown.shared.held) { _, on in if !on, place.off != 0, !place.going { place.rest(at: place.stop, speed: 0) } }
         #endif
     }
 
-    /// the sheet's top edge (its glass, its head, the rows' upper end), wherever the list has it
+    /// the whole sheet moves as one, only this reads where to
     private struct SheetTop: ViewModifier {
         let place: SheetPlace
-        let full: CGFloat, gap: CGFloat
-        func body(content: Content) -> some View { content.offset(y: full + max(0, gap - place.gone)) }
+        let full: CGFloat
+        func body(content: Content) -> some View { content.offset(y: full + place.y) }
     }
 
     // ---- the head: back, what it's for, the addons
@@ -521,22 +643,20 @@ struct SourcesView: View {
     }
 
     // ---- the list
-    /// top: the first row's own air (upright also the head's height and what the sheet has yet to grow).
-    /// closes: that much of it is beside the sheet, a tap there closes it
-    private func list(height: CGFloat, top: CGFloat, pad: CGFloat, side: CGFloat, radius: CGFloat, bottom: CGFloat, closes: CGFloat = 0) -> some View {
+    /// top: the first row's own air (upright also the head's height)
+    private func list(height: CGFloat, top: CGFloat, pad: CGFloat, side: CGFloat, radius: CGFloat, bottom: CGFloat) -> some View {
         let shown = model.shown, up = app.upright
         return ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: top)
                         #if os(iOS)
-                        .background { if up { ListFinder(place: place) } }
+                        .background { if up { ListFinder(pan: pan) } }
                         #endif
-                        .overlay(alignment: .top) { if closes > 0 { Color.clear.frame(height: closes).contentShape(.rect).onTapGesture { app.sources = nil } } }
                     if shown.isEmpty && !model.done {
                         waiting(height: height - (up ? headH : 0), radius: radius, pad: pad - side).padding(.horizontal, side)
                     } else if shown.isEmpty {
-                        none.padding(.horizontal, pad).frame(maxWidth: .infinity).padding(.top, max(0, (height - top - 300 * (up ? 1 : e * 1.6)) * 0.4))
+                        none.padding(.horizontal, pad).frame(maxWidth: .infinity).padding(.top, max(0, (height - (up ? place.gap : 0) - top - 300 * (up ? 1 : e * 1.6)) * 0.4))
                     } else {
                         LazyVStack(spacing: 8 * e) {
                             ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
@@ -556,11 +676,7 @@ struct SourcesView: View {
                     }
                     Color.clear.frame(height: bottom)
                 }
-                // upright a short list still lets the sheet grow
-                .frame(minHeight: up ? height + closes : 0, alignment: .top)
-                .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .named("sources")).minY } action: { if up, place.gone != $0 { place.gone = $0 } }
             }
-            .coordinateSpace(.named("sources"))
             .scrollIndicators(.hidden)
             .onChange(of: model.index) { _, i in
                 guard !Input.pointerHolds, let id = model.shown[safe: i]?.id else { return }

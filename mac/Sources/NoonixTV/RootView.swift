@@ -306,22 +306,35 @@ private struct SetupWindow: ViewModifier {
     let u: CGFloat
 
     func body(content: Content) -> some View {
+        #if os(iOS)
+        // a phone or an ipad: the steps fill the screen, so no window in the middle (on a phone its edges cut
+        // through the safe area, on an ipad it read as a black box). the app only shows as they're done: a whole
+        // screen's blur under every frame of a slide or a scroll made them stutter
+        // (built the same with and without setup: built anew at its end every picture loaded again, a blink)
+        ZStack {
+            if let r = reveal {
+                Dusk().ignoresSafeArea()
+                Color.black.opacity(0.42 * (1 - r)).ignoresSafeArea()
+            }
+            content
+                .blur(radius: 32 * u * (1 - (reveal ?? 1)))
+                .opacity(min(1, (reveal ?? 1) * 2.5))
+                .allowsHitTesting(reveal == nil)
+        }
+        #else
         if let r = reveal {
-            // a phone or an ipad: the steps fill the screen, so no window in the middle (on a phone its
-            // edges cut through the safe area, on an ipad it read as a black box), the whole app just
-            // blurs and darkens behind them
-            let win = !Platform.ios || Platform.tv
             // (the shade too: square, its corners stuck out over a theme's backdrop)
-            let shape = RoundedRectangle(cornerRadius: win ? 60 * u * (1 - r) : 0)
+            let shape = RoundedRectangle(cornerRadius: 60 * u * (1 - r))
             content
                 .blur(radius: 32 * u * (1 - r))
                 .clipShape(shape)
                 .overlay { shape.fill(.black.opacity(0.62 * (1 - r))).ignoresSafeArea() }
-                .scaleEffect(win ? 0.84 + 0.16 * r : 1)
+                .scaleEffect(0.84 + 0.16 * r)
                 .allowsHitTesting(false)
         } else {
             content
         }
+        #endif
     }
 }
 

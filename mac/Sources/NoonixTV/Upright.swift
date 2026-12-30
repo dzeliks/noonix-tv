@@ -203,6 +203,12 @@ struct UprightHero: View {
     let width: CGFloat
     let height: CGFloat
 
+    /// its details haven't come for a while: the list's own picture then
+    @State private var late = false
+    static let px = 1100
+    /// the size it's drawn at: the details name the original, several times the download
+    static func fit(_ url: String) -> String { url.replacingOccurrences(of: "/original/", with: "/w1280/") }
+
     private let dim = Color(red: 0.03, green: 0.025, blue: 0.06)
     private let gap: CGFloat = 18, button: CGFloat = 46
     /// the corners go around the button's, the same gap all along
@@ -228,7 +234,8 @@ struct UprightHero: View {
                 .padding(gap)
                 .skeletonWait()
             } else {
-                Art(url: details?.item.backdrop ?? item?.backdrop ?? item?.still, radius: 0, px: 1100)
+                // one picture: the list's and the details' are often two, the first gave way to the second at once
+                Art(url: details == nil && !late ? nil : (details?.item.backdrop ?? item?.backdrop ?? item?.still).map(Self.fit), radius: 0, px: Self.px, keeps: true)
                     .frame(width: width, height: height)
             }
             if let item {
@@ -281,7 +288,11 @@ struct UprightHero: View {
         .clipShape(.rect(cornerRadius: corner, style: .circular))
         .contentShape(.rect(cornerRadius: corner))
         .onTapGesture { if item != nil { Haptics.soft(); go() } }
-        .task(id: item?.id) { app.prefetch(item) }
+        .task(id: item?.id) {
+            app.prefetch(item)
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled, item != nil { late = true }
+        }
     }
 }
 
