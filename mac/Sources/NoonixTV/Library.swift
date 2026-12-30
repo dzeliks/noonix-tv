@@ -202,7 +202,8 @@ private struct LibraryGrid: View {
         let wide = model.section == "history", style = wide ? "landscape" : "poster"
         let cellW = (wide ? 440 : 254) * u, cellH = (wide ? 370 : 380) * u
         // the rail's room is on the left only
-        let cols = max(1, Int((W - (margin - 20 * u) - (Theme.rightMargin(u) - 20 * u)) / cellW))
+        let free: CGFloat = W - margin - Theme.rightMargin(u) + 40 * u
+        let cols = max(1, Int(free / cellW))
         ZStack(alignment: .topLeading) {
             if !model.items.isEmpty {
                 PosterGrid(model: model, style: style, cols: cols, cellW: cellW, cellH: cellH, height: H - top - 40 * u, active: active && !model.head)
