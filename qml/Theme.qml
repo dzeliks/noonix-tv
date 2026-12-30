@@ -177,7 +177,7 @@ QtObject {
     property bool railShown: true
     // what the top bar took at the top of a page, given back under the rail: a page's top y (in grid
     // units, as if under the bar) lifted by it, never into the edge
-    readonly property real headH: Math.max(safeTop, 20 * pt) + 52 * pt    // upright: the page's name and the face
+    readonly property real headH: Math.max(safeTop + 8 * pt, 20 * pt) + 52 * pt    // upright: the page's name and the face, some air over them
     readonly property real barH: Math.max(safeBottom, 12 * pt) + 64 * pt  // upright: the tab bar
     function top(y) { return upright ? headH + 8 * pt + Math.max(0, y - 174) * u : y * u + railK * (Math.max(44 * u, (y - 126) * u) - y * u) }
     readonly property real railRoom: railShown ? railK * (railW + 24) * u : 0

@@ -197,7 +197,7 @@ FocusScope {
             Keys.onReturnPressed: {
                 // search: straight to typing
                 if (currentIndex === 0) { settings.showSection(0); settings.openSearch(); return }
-                if (settings.up) settings.opened = true
+                if (settings.up) { settings.openSection(currentIndex); return }
                 if (settings.section !== currentIndex) swap.restart(); else page.forceActiveFocus()
             }
             delegate: Toggle {
@@ -227,9 +227,20 @@ FocusScope {
     // a section at once, without the fade (typing, a fresh visit)
     function showSection(i) {
         swap.stop()
+        arrive.stop()
         page.opacity = 1
         section = i
         menu.currentIndex = i
+    }
+    // upright: a tapped section comes in with its own lines (the one before it flashed first)
+    function openSection(i) {
+        swap.stop()
+        page.opacity = 0
+        section = i
+        opened = true
+        page.toTop()
+        page.forceActiveFocus()
+        arrive.restart()
     }
     // the keys go up from the sections
     function toField() {
@@ -789,6 +800,7 @@ FocusScope {
         ScriptAction { script: { settings.section = menu.currentIndex; page.toTop() } }
         NumberAnimation { target: page; property: "opacity"; to: 1; duration: 180; easing.type: Easing.OutCubic }
     }
+    NumberAnimation { id: arrive; target: page; property: "opacity"; to: 1; duration: 200; easing.type: Easing.OutCubic }
     property string shownSection: ""
     onLinesChanged: {
         if (sectionId !== shownSection) {
