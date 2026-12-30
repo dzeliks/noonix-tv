@@ -5,6 +5,7 @@ import android.app.PictureInPictureParams;
 import android.content.res.Configuration;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -761,11 +762,29 @@ public class NoonixActivity extends QtActivity {
         super.startActivityForResult(intent, code, options);
     }
     private void leftFor() {
-        String id = nextIcon;
-        if (id == null || opening || inPip || isChangingConfigurations() || playingNow.playing()) return;
+        if (opening || inPip || isChangingConfigurations() || playingNow.playing()) return;
         if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) return;
+        String id = nextIcon;
         nextIcon = null;
-        putIcon(id);
+        if (id != null) putIcon(id);
+        nightIcon();
+    }
+    // launchers keep the picture they drew once: when day has turned to night (or back) they hear that the
+    // app changed and draw a dynamic icon again. an entry that's off goes from one kind of off to the other
+    private void nightIcon() {
+        int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        if (prefs.getInt("icon_night", 0) == night) return;
+        prefs.edit().putInt("icon_night", night).apply();
+        PackageManager pm = getPackageManager();
+        try {
+            boolean dynamic = false;
+            for (ActivityInfo a : pm.getPackageInfo(getPackageName(), PackageManager.GET_ACTIVITIES).activities) dynamic |= a.name.contains(".icon.dyn_");
+            if (!dynamic) return;
+            ComponentName off = new ComponentName(getPackageName(), getPackageName() + ".icon.white");
+            pm.setComponentEnabledSetting(off, pm.getComponentEnabledSetting(off) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                ? PackageManager.COMPONENT_ENABLED_STATE_DEFAULT : PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        } catch (PackageManager.NameNotFoundException e) { /* it's this app */ }
     }
     private void putIcon(String id) {
         PackageManager pm = getPackageManager();

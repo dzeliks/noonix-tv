@@ -207,8 +207,8 @@ def android():
 # ---- ios: icon composer files, the system draws the glass and the dark one
 def ios(cat):
     """ordinary icon sets, light + dark, only in the sizes a home screen shows: a layered .icon brings 5 mb of
-    pictures for ios before 26 each, whatever actool is told. each size says whose it is: a universal one is
-    kept once for phones and once for tablets"""
+    pictures for ios before 26 each, whatever actool is told. the sizes are ios's, not a phone's or a tablet's:
+    actool drops the dark one of those"""
     plates = {}
     tmp = Path(tempfile.mkdtemp())
     for id, day, night, front in icons():
@@ -224,10 +224,10 @@ def ios(cat):
                 src = plates[key].with_suffix(".svg")
                 src.write_text(svg(plate, front, 0))
                 subprocess.run(["sips", "-s", "format", "png", src, "--out", plates[key]], check=True, stdout=subprocess.DEVNULL)
-            for px, size, scale, on in ((120, "60x60", "2x", "iphone"), (180, "60x60", "3x", "iphone"), (152, "76x76", "2x", "ipad"), (167, "83.5x83.5", "2x", "ipad")):
+            for px, size, scale in ((120, "60x60", "2x"), (180, "60x60", "3x"), (152, "76x76", "2x"), (167, "83.5x83.5", "2x")):
                 f = f"{px}{'-dark' if look else ''}.png"
                 subprocess.run(["sips", "-z", str(px), str(px), plates[key], "--out", o / f], check=True, stdout=subprocess.DEVNULL)
-                images.append({"filename": f, "idiom": on, "size": size, "scale": scale, **look})
+                images.append({"filename": f, "idiom": "universal", "platform": "ios", "size": size, "scale": scale, **look})
         (o / "Contents.json").write_text(json.dumps({"images": images, "info": {"version": 1, "author": "xcode"}}))
         print(id)
     shutil.rmtree(tmp)

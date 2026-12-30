@@ -95,6 +95,10 @@ else
     xcrun actool "$cat_dir" "$here/Resources/AppIcon.icon" --compile "$app" --app-icon AppIcon "${alts[@]}" --platform "$sdk" \
         --target-device iphone --target-device ipad --minimum-deployment-target "$minos" \
         --output-partial-info-plist "$icon_plist" >/dev/null
+    # actool drops a dark icon it doesn't like without a word: dynamic would stay light at night
+    dark=$(xcrun assetutil --info "$app/Assets.car" | python3 -c 'import json, sys
+print(len({i["Name"] for i in json.load(sys.stdin) if i.get("Appearance") == "UIAppearanceDark" and i.get("Name", "").startswith("dyn_")}))')
+    [[ $dark == $(printf '%s\n' "${alts[@]}" | grep -c '^dyn_') ]] || { echo "only $dark dynamic icons have a dark one" >&2; exit 1; }
 fi
 
 cat > "$app/Info.plist" <<PLIST
