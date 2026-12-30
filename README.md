@@ -71,6 +71,8 @@ TVs (preview) and the browser.
   small window that keeps playing when you leave the app.
 - **Remotes and controllers**: PlayStation, Xbox and Nintendo controllers show their own buttons,
   and you can change what each button does. Everything also works with a keyboard, mouse or touch.
+- **Themes**: 15 to choose from, plain or with a gradient, and a true black one for OLED screens. On a phone
+  or an iPad the app icon can match.
 - **Profiles**: each with its own history and Trakt account, which keeps your devices in sync.
 - **Setup**: a short guided first run that works with just the remote. On a TV you can type long
   keys and passwords on your phone (not yet on LG and Samsung). Settings have a search.
