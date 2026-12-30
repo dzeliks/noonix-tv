@@ -18,6 +18,7 @@ struct NoonixApp: App {
         // artwork is most of what the app downloads
         URLCache.shared = URLCache(memoryCapacity: 128 << 20, diskCapacity: 1 << 30)
         Platform.nameDevice()
+        UILang.preload()
     }
 
     var body: some Scene {
@@ -46,6 +47,8 @@ struct NoonixApp: App {
         // leaving the app: the phone and ipad play the sound on (the screen off too), the apple tv pauses
         .onChange(of: phase) { _, p in
             if p == .background { app.player.background() }
+            // the system took the sockets of an app that slept: a torrent goes on behind the same address
+            if p == .active { Task { _ = try? await Core.shared.raw("app.awake") } }
             if p == .active { app.player.foreground() }
             // back from the files app: videos may have been copied in
             if p == .active { Task { _ = try? await Core.shared.raw("library.scan") } }

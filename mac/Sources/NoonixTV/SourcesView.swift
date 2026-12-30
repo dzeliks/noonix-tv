@@ -57,11 +57,13 @@ final class SourcesModel {
     init(target: PlayTarget, known: Data? = nil) {
         self.target = target
         Core.shared.on("streams", key: "sources") { [weak self] data in self?.apply(data) }
-        if let known, let o = try? JSONSerialization.jsonObject(with: known) as? [String: Any], let r = o["req"] as? String {
-            req = r
-            apply(known)
-        } else {
-            start()
+        guard let known else { start(); return }
+        let turn = came + 1
+        came = turn
+        opening = Task {
+            guard let a = await Task.detached(priority: .userInitiated, operation: { Answer(known) }).value else { start(); return }
+            req = a.req
+            take(a, turn)
         }
     }
 
@@ -86,32 +88,91 @@ final class SourcesModel {
         app.help = h
     }
 
-    private func apply(_ data: Data) {
-        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], (o["req"] as? String) == req else { return }
-        var got: [Source] = []
-        var raws: [String: [String: Any]] = [:]
-        for d in o["streams"] as? [[String: Any]] ?? [] {
-            guard let json = try? JSONSerialization.data(withJSONObject: d),
-                  let s = try? JSONDecoder().decode(Source.self, from: json) else { continue }
-            got.append(s)
-            raws[s.id] = d
+    /// an answer read. each one brings the whole list again, hundreds of lines: never on the main thread
+    private struct Answer: @unchecked Sendable {
+        var req = ""
+        var streams: [Source] = []
+        var raw: [String: [String: Any]] = [:]
+        var addons: [AddonState]?
+        var total = 0, hidden = 0, torrents = 0
+        var allowed: Bool?
+        var done = false
+
+        init?(_ data: Data) {
+            guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let r = o["req"] as? String else { return nil }
+            req = r
+            let decoder = JSONDecoder()
+            for d in o["streams"] as? [[String: Any]] ?? [] {
+                guard let json = try? JSONSerialization.data(withJSONObject: d), let s = try? decoder.decode(Source.self, from: json) else { continue }
+                streams.append(s)
+                raw[s.id] = d
+            }
+            if let a = o["addons"], let json = try? JSONSerialization.data(withJSONObject: a) { addons = try? decoder.decode([AddonState].self, from: json) }
+            total = (o["total"] as? Int) ?? streams.count
+            hidden = (o["hidden"] as? Int) ?? 0
+            torrents = (o["torrents"] as? Int) ?? 0
+            allowed = o["torrentsAllowed"] as? Bool
+            done = (o["done"] as? Bool) ?? false
         }
+    }
+    /// the finder's answer being read: what comes meanwhile waits for it (it says which request is ours)
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private let born = Date()
+    /// the finder's answer is in the list: the sheet can come up with it
+    func ready() async { await opening?.value }
+    @ObservationIgnored private var came = 0
+    @ObservationIgnored private var taken = 0
+
+    func apply(_ data: Data) {
+        came += 1
+        let turn = came
+        if Dev.exp.contains("oldsrc") { if let a = Answer(data) { take(a, turn) }; return }
+        Task {
+            let a = await Task.detached(priority: .userInitiated) { Answer(data) }.value
+            await opening?.value
+            // the sheet is still sliding in: a list built halfway stops it
+            let left = 0.5 - Date().timeIntervalSince(born)
+            if streams.isEmpty, left > 0 { try? await Task.sleep(for: .seconds(left)) }
+            if let a { take(a, turn) }
+        }
+    }
+
+    private func take(_ a: Answer, _ turn: Int) {
+        // a later one was read sooner
+        guard a.req == req, turn > taken else { return }
+        taken = turn
         // the selection stays on its source as better ones come in; the top stays the top
         let held = index > 0 ? shown[safe: index]?.id : nil
+        raw = a.raw
         withAnimation(.easeOut(duration: 0.26)) {
-            streams = got
+            streams = a.streams
             if let held, let i = shown.firstIndex(where: { $0.id == held }) { index = i }
         }
-        raw = raws
-        if let a = o["addons"], let json = try? JSONSerialization.data(withJSONObject: a) {
-            addons = (try? JSONDecoder().decode([AddonState].self, from: json)) ?? addons
-        }
-        total = (o["total"] as? Int) ?? got.count
-        hidden = (o["hidden"] as? Int) ?? 0
-        torrents = (o["torrents"] as? Int) ?? 0
-        torrentsAllowed = o["torrentsAllowed"] as? Bool
-        done = (o["done"] as? Bool) ?? false
+        addons = a.addons ?? addons
+        total = a.total
+        hidden = a.hidden
+        torrents = a.torrents
+        torrentsAllowed = a.allowed
+        done = a.done
         index = min(index, max(0, shown.count - 1))
+    }
+
+    /// dev (srcs:<n>): five answers half a second apart, up to n lines, without any addon
+    static func dev(_ n: Int) -> SourcesModel {
+        func answer(_ k: Int) -> Data {
+            let rows: [[String: Any]] = (0..<n * k / 5).map { i in
+                ["addon": "Addon \(i % 5 + 1)", "title": "Test video \(i)", "url": "http://127.0.0.1:9/\(i).mkv",
+                 "filename": "Some.Quite.Long.Test.Video.Name.2024.2160p.WEB-DL.DDP5.1.HEVC-\(i).mkv", "size": 9_000_000_000 + i * 7_000_000,
+                 "resolution": i % 3 == 0 ? 2160 : 1080, "hdr": i % 2 == 0 ? ["HDR10", "DV"] : ["SDR"], "codec": "HEVC", "audio": ["Atmos"],
+                 "cached": i % 2 == 0, "service": "Test", "languages": ["en"], "channels": "5.1"]
+            }
+            let from: [[String: Any]] = (1...5).map { ["id": $0, "name": "Addon \($0)", "state": $0 <= k ? "ok" : "loading", "count": n / 5] }
+            return (try? JSONSerialization.data(withJSONObject: ["req": "dev", "streams": rows, "addons": from, "total": rows.count, "done": k == 5])) ?? Data()
+        }
+        let all = (1...5).map(answer)
+        let m = SourcesModel(target: PlayTarget(kind: "movie", tmdb: 0, title: "Test"), known: all[0])
+        Task { for d in all.dropFirst() { try? await Task.sleep(for: .milliseconds(600)); m.apply(d) } }
+        return m
     }
 
     /// a pick returns the stream as the core sent it
@@ -216,7 +277,51 @@ final class SourcesModel {
 @MainActor @Observable
 private final class SheetPlace {
     var gone: CGFloat = 0
+    #if os(iOS)
+    /// the list, for the handle: dragged by its top the sheet does what it does dragged by its rows
+    @ObservationIgnored weak var list: UIScrollView?
+    @ObservationIgnored private var from: CGFloat?
+
+    func drag(_ v: DragGesture.Value) {
+        guard let list else { return }
+        // sideways: the addons' row under the finger scrolls
+        if from == nil {
+            guard abs(v.translation.height) > abs(v.translation.width) else { return }
+            list.setContentOffset(list.contentOffset, animated: false)
+            from = list.contentOffset.y + v.translation.height
+        }
+        guard let from else { return }
+        list.contentOffset.y = min(from - v.translation.height, max(0, list.contentSize.height - list.bounds.height))
+    }
+    /// true: far or fast enough, it goes
+    func letGo(_ v: DragGesture.Value) -> Bool {
+        guard let list, from != nil else { return false }
+        from = nil
+        let y = list.contentOffset.y
+        if y < -64 || (y < -12 && v.velocity.height > 700) { return true }
+        if y < 0 { list.setContentOffset(.zero, animated: true) }
+        return false
+    }
+    #endif
 }
+
+#if os(iOS)
+/// tells the place which scroll view the list is
+private struct ListFinder: UIViewRepresentable {
+    let place: SheetPlace
+    final class Spot: UIView {
+        var place: SheetPlace?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var v = superview
+            while let x = v, !(x is UIScrollView) { v = x.superview }
+            if let s = v as? UIScrollView { place?.list = s }
+        }
+    }
+    func makeUIView(context: Context) -> Spot { let v = Spot(); v.isUserInteractionEnabled = false; v.place = place; return v }
+    func updateUIView(_ v: Spot, context: Context) {}
+}
+#endif
 
 struct SourcesView: View {
     @Environment(AppModel.self) private var app
@@ -274,6 +379,12 @@ struct SourcesView: View {
             head(pad: 24)
                 .padding(.top, 20).padding(.bottom, 4)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headH = $0 }
+                #if os(iOS)
+                .contentShape(.rect)
+                .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                    .onChanged { place.drag($0) }
+                    .onEnded { if place.letGo($0), app.sources != nil { Haptics.soft(0.5); app.sources = nil } })
+                #endif
                 .modifier(SheetTop(place: place, full: full, gap: gap))
         }
         .frame(width: W, height: H, alignment: .top)
@@ -418,6 +529,9 @@ struct SourcesView: View {
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: top)
+                        #if os(iOS)
+                        .background { if up { ListFinder(place: place) } }
+                        #endif
                         .overlay(alignment: .top) { if closes > 0 { Color.clear.frame(height: closes).contentShape(.rect).onTapGesture { app.sources = nil } } }
                     if shown.isEmpty && !model.done {
                         waiting(height: height - (up ? headH : 0), radius: radius, pad: pad - side).padding(.horizontal, side)
@@ -667,6 +781,32 @@ struct Badge: View {
     }
 }
 
+/// how a torrent that's awaited is doing (playback.waiting; nil: none is)
+struct TorrentWait: Decodable, Equatable {
+    let phase: String
+    let speed: Double
+    let people: Int
+    let giveUp: Bool
+
+    static func now() async -> TorrentWait? {
+        guard let d = try? await Core.shared.raw("playback.waiting") else { return nil }
+        return try? JSONDecoder().decode(TorrentWait.self, from: d)
+    }
+    /// bytes a second, as downloads say it
+    var rate: String {
+        if speed < 1e6 { return "\(Int((speed / 1000).rounded())) KB/s" }
+        let m = speed / 1e6
+        return m.formatted(.number.precision(.fractionLength(m < 10 ? 1 : 0)).grouping(.never)) + " MB/s"
+    }
+    var said: String {
+        switch phase {
+        case "looking": L("Looking for people sharing this…")
+        case "stalled": L("No data right now, waiting a little…")
+        default: speed >= 1000 ? L("Downloading, %1", rate) : L("Connecting…")
+        }
+    }
+}
+
 /// "finding the best source": a glass card in the middle over the frosted page, up from the search
 /// until the first video frame; back cancels (qml Finder)
 @MainActor @Observable
@@ -682,8 +822,16 @@ final class FinderModel {
     private(set) var slow = false
     /// the level under what's loading (nil: none): one press plays in it
     private(set) var lower: String?
-    /// a key went up to the back button
-    var onBack = false
+    /// where the keys are: back, a torrent's way on, the advice's button (0, 1, 2)
+    private var spot = 2
+    var onBack: Bool { spot == 0 }
+    func onSkip(_ can: Bool) -> Bool { can && (spot == 1 || spot == 2 && !(slow && lower != nil)) }
+    func step(_ d: Int, canSkip can: Bool) {
+        if d < 0 { spot = onSkip(can) || !can || spot == 0 ? 0 : 1 } else { spot = spot == 0 && can ? 1 : 2 }
+    }
+    /// a torrent's button comes once it took a moment: an ok pressed twice mustn't skip it
+    private(set) var skipReady = false
+    @ObservationIgnored private var skipLater: Task<Void, Never>?
     @ObservationIgnored var trailer = false
     @ObservationIgnored private var strikes = 0
     @ObservationIgnored private var stream: [String: Any]?
@@ -709,6 +857,8 @@ final class FinderModel {
     }
     private func advise() {
         guard !slow, !trailer, AppModel.current?.finder === self else { return }
+        // a torrent says how it's doing itself
+        if strikes < 3, AppModel.current?.torrentWait != nil { return }
         withAnimation(.easeOut(duration: 0.42)) { slow = true }
         askLower()
     }
@@ -736,6 +886,12 @@ final class FinderModel {
     func starting(_ s: [String: Any], again: Bool = false) {
         shown = true
         stream = s
+        skipLater?.cancel()
+        skipReady = false
+        skipLater = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.3)) { self?.skipReady = true } }
+        }
         if slow { askLower() }
         status = again ? L("Trying another source…") : L("Starting")
         var bits: [String] = []
@@ -772,9 +928,16 @@ struct FinderView: View {
                 }
                 // qml: 14 and 6 spacer items around it, each with the column's 18 on both sides
                 Spinner(size: 60 * u).padding(.top, (tight ? 24 : 32) * u).padding(.bottom, (tight ? 16 : 24) * u)
-                Text(model.status).font(Theme.display(29 * u, .semibold)).foregroundStyle(Theme.fg)
+                Text(app.torrentWait?.said ?? model.status).font(Theme.display(29 * u, .semibold)).monospacedDigit().foregroundStyle(Theme.fg)
+                    .multilineTextAlignment(.center)
                 if !model.detail.isEmpty {
                     Text(model.detail).font(Theme.text(23 * u, .medium)).foregroundStyle(Theme.fg2).lineLimit(1)
+                }
+                if app.finderSkips {
+                    GlassButton(text: L("Try another source"), focused: model.onSkip(true), u: u)
+                        .onTap { app.skipSource() }
+                        .padding(.top, 12 * u)
+                        .transition(.opacity)
                 }
             }
             .padding(.horizontal, 64 * u)
@@ -820,7 +983,7 @@ struct FinderView: View {
             Text(model.lower != nil ? L("Try another network, or a lower quality for now.") : L("Try another network if you have one."))
                 .font(Theme.text(23 * u)).foregroundStyle(Theme.fg2)
             if let l = model.lower {
-                GlassButton(text: L("Play in %1", Quality.name(l)), primary: Theme.touch, focused: !model.onBack, u: u)
+                GlassButton(text: L("Play in %1", Quality.name(l)), primary: Theme.touch, focused: !model.onBack && !model.onSkip(app.finderSkips), u: u)
                     .onTap { app.playLower() }
                     .padding(.top, 16 * u)
             }

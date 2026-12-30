@@ -755,8 +755,11 @@ final class Osd {
         if l.kind == "timing" { picker = nil; openTiming(); return }
         if l.kind == "more" { expanded.toggle(); return }
         if l.kind == "size" {
-            let i = Self.sizes.firstIndex(of: player.subSize) ?? 1
-            player.setSubSize(Self.sizes[(i + 1) % Self.sizes.count])
+            AppModel.current?.choices = ChoicesModel(title: L("Subtitle Size"), detail: L("For this title"),
+                                                     options: Self.sizes.map { .init(id: String($0), label: Self.sizeName($0)) },
+                                                     current: String(player.subSize)) { [weak player] v in
+                if let n = Int(v) { player?.setSubSize(n) }
+            }
             return
         }
         if l.kind == "wait" { return }
@@ -1385,6 +1388,35 @@ struct TimingSheet: View {
     }
 }
 
+/// the video ran dry: a spinner, and for a torrent how fast it comes and from how many
+private struct BufferingView: View {
+    @Environment(AppModel.self) private var app
+    let u: CGFloat
+
+    var body: some View {
+        Spinner(size: 72 * u)
+            .shadow(color: .black.opacity(0.45), radius: 10 * u)
+            .overlay(alignment: .top) {
+                if let w = app.torrentWait {
+                    Text(w.rate + "  ·  " + L("%1 connected", w.people)).font(Theme.text(24 * u, .semibold)).monospacedDigit()
+                        .foregroundStyle(Theme.fg).shadow(color: .black.opacity(0.6), radius: 6 * u)
+                        .fixedSize().offset(y: 92 * u)
+                }
+            }
+            .task {
+                while !Task.isCancelled {
+                    let w = await TorrentWait.now()
+                    if Task.isCancelled { return }
+                    app.torrentWait = w
+                    // not a torrent: nothing to ask again
+                    if w == nil { return }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+            .onDisappear { app.torrentWait = nil }
+    }
+}
+
 /// the video full window with the tv osd over it
 struct PlayerView: View {
     @Environment(AppModel.self) private var app
@@ -1457,6 +1489,13 @@ struct PlayerView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .padding(.top, 64 * lowU + (split?.bottom ?? 0))
                 }
+            }
+            if player.buffering, player.state == .playing, osd?.switching == nil {
+                BufferingView(u: lowU)
+                    .frame(width: W, height: split?.top ?? app.size.height)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.animation(.easeOut(duration: 0.18)))
             }
             if let t = osd?.switching {
                 SwitchingCard(text: t, u: app.u)
@@ -1564,7 +1603,7 @@ struct PlayerView: View {
         .onChange(of: player.state) {
             osd?.pillCheck()
             if player.state == .opening { osd?.forgetAll() }
-            if player.state != .opening { osd?.stopSwitch(); app.startWatch?.cancel() }
+            if player.state != .opening { osd?.stopSwitch(); app.startWatch?.cancel(); app.torrentWait = nil }
             if player.state == .playing { osd?.show(5); if !player.trailer { app.scheduleTip() }; player.setSubtitleLift(true); if osd?.allGroups == nil { osd?.prefetchAll() } }
             if case .failed(let why) = player.state { app.playFailed(why); return }
             guard player.state == .ended else { return }

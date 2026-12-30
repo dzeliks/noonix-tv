@@ -213,11 +213,16 @@ final class SetupModel {
         onButtons = true; button = 0
         app.flow.changed = { [weak self, weak app] in Task { await self?.refresh(app: app) } }
         await refresh(app: app)
+        await loadLangs()
+        langOptions = await json("languages.options") as? [String: Any]
+    }
+
+    /// asked again once there's a profile: before that there's no answer, and the language steps save what's here
+    private func loadLangs() async {
         if let p = await json("sources.prefs") as? [String: Any] {
             languages = p["languages"] as? [String] ?? languages
             subtitles = p["subtitles"] as? [String] ?? subtitles
         }
-        langOptions = await json("languages.options") as? [String: Any]
     }
 
     func refresh(app: AppModel? = nil) async {
@@ -239,10 +244,7 @@ final class SetupModel {
         _ = await json("setup.setBalkan", ["on": on, "first": first])
         await refresh()
         langOptions = await json("languages.options") as? [String: Any] ?? langOptions
-        if let p = await json("sources.prefs") as? [String: Any] {
-            languages = p["languages"] as? [String] ?? languages
-            subtitles = p["subtitles"] as? [String] ?? subtitles
-        }
+        await loadLangs()
     }
 
     func run(_ l: Line, app: AppModel) {
@@ -262,7 +264,7 @@ final class SetupModel {
         } else if a == "refresh" {
             setApp("refresh_match", appS["refresh_match"] as? Bool != true)
         } else if a == "add" {
-            app.addProfile { [weak self] in Task { await self?.refresh() } }
+            app.addProfile { [weak self] in Task { await self?.refresh(); await self?.loadLangs() } }
         } else if a.hasPrefix("edit:"), let i = Int(a.dropFirst(5)), let p = profiles[safe: i], let id = (p["id"] as? NSNumber)?.intValue {
             let profile = Profile(id: id, name: p["name"] as? String ?? "", color: p["color"] as? String ?? "green",
                                   trakt: p["trakt"] as? String ?? "", avatar: p["avatar"] as? String)
@@ -346,7 +348,7 @@ final class SetupModel {
             Task { await balkan(true, first: true) }
         }
         if name == "profiles", profiles.isEmpty {
-            app.addProfile { [weak self] in Task { await self?.refresh() } }
+            app.addProfile { [weak self] in Task { await self?.refresh(); await self?.loadLangs() } }
             return
         }
         // no addon or extension: say plainly what that leaves, once. neutral on purpose: own videos
@@ -357,7 +359,7 @@ final class SetupModel {
                 detail: Platform.tv ? L("Noonix TV will play only the videos on your network shares. You can add an addon or extension any time in Settings › Sources.")
                     : Platform.ios ? L("Noonix TV will play only the videos you copy into Files › Noonix TV. You can add an addon or extension any time in Settings › Sources.")
                     : L("Noonix TV will play only the videos in your folders. You can add an addon or extension any time in Settings › Sources."),
-                ok: L("Continue"), cancel: L("Add One"),
+                symbol: "puzzlepiece.extension", ok: L("Continue"), cancel: L("Add One"),
                 yes: { [weak self, weak app] in
                     guard let self, let app else { return }
                     self.noSourceSure = true
@@ -375,7 +377,7 @@ final class SetupModel {
             app.confirm = ConfirmModel(
                 title: L("Skip the speed check?"),
                 detail: L("Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Quality."),
-                ok: L("Skip Anyway"), cancel: L("Run It"),
+                symbol: "gauge.with.needle", ok: L("Skip Anyway"), cancel: L("Run It"),
                 yes: { [weak self, weak app] in
                     guard let self, let app else { return }
                     self.skipSure = true
@@ -444,9 +446,8 @@ final class SetupModel {
             button = 0
             index = firstLine(app: app)
             shift = far * dir
-            // the new step lays out off screen, then slides: a long list built in the slide's first
-            // frame made it hitch
-            try? await Task.sleep(for: .milliseconds(34))
+            // the new step lays out off screen, then slides (40 to 115 ms on an iphone 13 pro)
+            await calm()
             withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.36)) { shift = 0 }
             try? await Task.sleep(for: .milliseconds(360))
             turning = false
@@ -589,6 +590,8 @@ struct SetupView: View {
             }
         }
         .opacity(model.paneOpacity)
+        // the step moves as one piece: a part placed during the slide went its own way
+        .geometryGroup()
         .offset(x: model.shift * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: lines.count) {

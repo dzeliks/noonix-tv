@@ -90,12 +90,18 @@ struct DataErrorView: View {
     }
 }
 
-/// a yes / no question over everything (qml Confirm): title, a line on what happens, two buttons.
+/// a yes / no question over everything (qml Confirm): a card with its picture, the title, what happens, two buttons.
 /// cancel has the focus, so a stray ok or back is harmless
 @MainActor @Observable
 final class ConfirmModel {
     let title: String
     let detail: String
+    /// over the title (nil: none)
+    let symbol: String?
+    /// a finger sees that one white (the keys start on cancel either way)
+    let suggestYes: Bool
+    /// the buttons are one over the other: up and down go between them
+    @ObservationIgnored var stacked = false
     let ok: String
     let cancel: String
     let yes: () -> Void
@@ -104,9 +110,11 @@ final class ConfirmModel {
     var answered = false
     var choice = 1          // 0 yes, 1 cancel
 
-    init(title: String, detail: String, ok: String, cancel: String = L("Cancel"), yes: @escaping () -> Void, no: (() -> Void)? = nil) {
+    init(title: String, detail: String, symbol: String? = nil, suggestYes: Bool = false, ok: String, cancel: String = L("Cancel"), yes: @escaping () -> Void, no: (() -> Void)? = nil) {
         self.title = title
         self.detail = detail
+        self.symbol = symbol
+        self.suggestYes = suggestYes
         self.ok = ok
         self.cancel = cancel
         self.yes = yes
@@ -121,43 +129,69 @@ struct ConfirmView: View {
 
     var body: some View {
         let u = app.u
-        // one width for both buttons: the longer label decides
-        let bw = max(300 * u, (CGFloat(max(model.ok.count, model.cancel.count)) * 15 + 120) * u)
+        let W = app.fit(820), pad = (app.short && !app.upright ? 40 : 56) * u, inner = W - 2 * pad
+        let one = model.ok.isEmpty, gap = 20 * u
+        // side by side, or one over the other where they don't fit (the one that's suggested on top)
+        let long = Self.width(model.ok, model.cancel, 27 * u) + 56 * u
+        let stacked = !one && long > (inner - gap) / 2
+        let _ = model.stacked = stacked
         ZStack {
-            Rectangle().fill(.ultraThinMaterial).overlay { Color.black.opacity(0.74) }
+            Rectangle().fill(.ultraThinMaterial).overlay { Color.black.opacity(0.5) }
                 .ignoresSafeArea()
                 .onTapGesture { app.confirm = nil }
             VStack(spacing: 0) {
+                if let sym = model.symbol {
+                    Image(systemName: sym).font(.system(size: 38 * u, weight: .medium)).foregroundStyle(Theme.fg)
+                        .frame(width: 88 * u, height: 88 * u)
+                        .background { Circle().fill(.white.opacity(0.12)) }
+                        .padding(.bottom, 26 * u)
+                }
                 Text(model.title)
-                    .font(Theme.display(64 * u, .bold))
-                    .foregroundStyle(Theme.fg)
-                    .multilineTextAlignment(.center)
+                    .font(Theme.display(40 * u, .bold)).foregroundStyle(Theme.fg)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !model.detail.isEmpty {
                     Text(model.detail)
-                        .font(Theme.text(28 * u))
-                        .foregroundStyle(Theme.fg2)
-                        .multilineTextAlignment(.center)
+                        .font(Theme.text(26 * u)).foregroundStyle(Theme.fg2)
                         .lineSpacing(4 * u)
-                        .frame(maxWidth: min(900 * u, app.size.width - 48))
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 26 * u)
+                        .padding(.top, 16 * u)
                 }
-                // an upright phone: the buttons one over the other
-                let row = app.upright ? AnyLayout(VStackLayout(spacing: 18 * u)) : AnyLayout(HStackLayout(spacing: 28 * u))
+                let row = stacked ? AnyLayout(VStackLayout(spacing: 16 * u)) : AnyLayout(HStackLayout(spacing: gap))
                 row {
-                    // no ok text: a notice with one button
-                    ForEach(Array([model.ok, model.cancel].enumerated()).filter { !$0.element.isEmpty }, id: \.offset) { i, t in
-                        GlassButton(text: t, focused: model.choice == i, u: u, flat: true, width: bw)
-                            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.choice != i { model.choice = i } } }
-                            .onTap { i == 0 ? app.confirmYes() : (app.confirm = nil) }
+                    if stacked { button(model.suggestYes ? 0 : 1, inner, u); button(model.suggestYes ? 1 : 0, inner, u) } else {
+                        // no ok text: a notice with one button
+                        if !one { button(0, (inner - gap) / 2, u) }
+                        button(1, one ? inner : (inner - gap) / 2, u)
                     }
                 }
-                .padding(.top, 56 * u)
+                .padding(.top, 44 * u)
             }
-            .padding(.leading, Theme.plainMargin(u)).padding(.trailing, Theme.rightMargin(u))
+            .multilineTextAlignment(.center)
+            .padding(pad)
+            .frame(width: W)
+            .panelGlass(56 * u, u: u)
+            .contentShape(.rect(cornerRadius: 56 * u))
+            // beside a button isn't outside
+            .onTapGesture {}
             .scaleEffect(shown ? 1 : 0.96)
         }
         .onAppear { withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.22)) { shown = true } }
+    }
+
+    private func button(_ i: Int, _ w: CGFloat, _ u: CGFloat) -> some View {
+        GlassButton(text: i == 0 ? model.ok : model.cancel, primary: (i == 0) == model.suggestYes, focused: model.choice == i, u: u, flat: true, width: w)
+            .mouseMoves { phase in if case .active = phase, Input.hoverLive { if model.choice != i { model.choice = i } } }
+            .onTap { i == 0 ? app.confirmYes() : (app.confirm = nil) }
+    }
+
+    /// the longer label as the button draws it
+    private static func width(_ a: String, _ b: String, _ size: CGFloat) -> CGFloat {
+        #if os(macOS)
+        let font = NSFont.systemFont(ofSize: Theme.fs(size), weight: .semibold)
+        #else
+        let font = UIFont.systemFont(ofSize: Theme.fs(size), weight: .semibold)
+        #endif
+        return [a, b].map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
     }
 }
 
@@ -167,6 +201,8 @@ extension AppModel {
         switch k {
         case .left: if !c.ok.isEmpty { c.choice = 0 }
         case .right: c.choice = 1
+        case .down: if c.stacked { c.choice = c.suggestYes ? 1 : 0 }
+        case .up: if c.stacked { c.choice = c.suggestYes ? 0 : 1 }
         case .ok: if c.choice == 0 { confirmYes() } else { confirm = nil }
         case .back: confirm = nil
         default: break

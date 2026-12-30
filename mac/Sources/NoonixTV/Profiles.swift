@@ -174,7 +174,10 @@ final class ProfileEditModel {
     var editId = 0
     var files: [String] = []
     var dir = ""
-    var choice = 0 { didSet { if !pictured { lastColour = Self.colours[choice] } } }
+    @ObservationIgnored private var fullDir = ""
+    var choice = 0 { didSet { if choice < Self.colours.count { lastColour = Self.colours[choice] } } }
+    /// a phone or an ipad: the last look is "+", a picture from its photos
+    static let canPick = Platform.ios && !Platform.tv
     var lastColour = "green"
     /// the focus is on the looks (else the keyboard)
     var onLooks = false
@@ -184,8 +187,9 @@ final class ProfileEditModel {
     @ObservationIgnored var done: (Profile, Bool) -> Void = { _, _ in }
     @ObservationIgnored var cancel: () -> Void = {}
 
-    var choices: [String] { Self.colours + files }
-    var pictured: Bool { choice >= Self.colours.count }
+    var choices: [String] { Self.colours + files + (Self.canPick ? ["+"] : []) }
+    var picking: Bool { choices[safe: choice] == "+" }
+    var pictured: Bool { choice >= Self.colours.count && !picking }
     var colour: String { pictured ? lastColour : Self.colours[choice] }
     var avatar: String { pictured ? choices[choice] : "" }
 
@@ -210,9 +214,39 @@ final class ProfileEditModel {
             if let d = try? await Core.shared.raw("profiles.avatars"),
                let r = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
                 files = r["files"] as? [String] ?? []
-                dir = (r["dir"] as? String ?? "").replacingOccurrences(of: NSHomeDirectory(), with: "~")
+                fullDir = r["dir"] as? String ?? ""
+                dir = fullDir.replacingOccurrences(of: NSHomeDirectory(), with: "~")
             }
             then?()
+        }
+    }
+
+    func pickPhoto() {
+        #if os(iOS)
+        guard !fullDir.isEmpty else { return }
+        PhotoPick.open(into: fullDir) { [weak self] path in
+            guard let self, let path else { return }
+            guard !path.isEmpty else { AppModel.current?.toast(L("Couldn't read that file")); return }
+            loadFiles { [weak self] in
+                guard let self, let i = files.firstIndex(of: path) else { return }
+                withAnimation(.snappy(duration: 0.3)) { self.choice = Self.colours.count + i }
+            }
+        }
+        #endif
+    }
+    static func picked(_ file: String) -> Bool { (file as NSString).lastPathComponent.hasPrefix("picture-") }
+    /// held: a picture picked here goes again
+    func unpick(_ i: Int) {
+        guard let f = choices[safe: i], i >= Self.colours.count, Self.picked(f) else { return }
+        Haptics.pop()
+        let was = choice
+        Task {
+            guard let d = try? await Core.shared.raw("profiles.removeAvatar", ["file": f]),
+                  let r = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
+            withAnimation(.snappy(duration: 0.3)) {
+                choice = was == i ? max(0, Self.colours.firstIndex(of: lastColour) ?? 0) : was > i ? was - 1 : was
+                files = r["files"] as? [String] ?? []
+            }
         }
     }
 
@@ -264,6 +298,7 @@ final class ProfileEditModel {
             switch k {
             case .left: choice = max(0, choice - 1)
             case .right: choice = min(choices.count - 1, choice + 1)
+            case .ok where picking: pickPhoto()
             case .down, .ok: onLooks = false
             default: break
             }
@@ -293,103 +328,205 @@ struct ProfileEditView: View {
     @State private var pointedLook: Int?
     @State private var open = 0
     @State private var cardH: CGFloat = 0
-    /// a phone's keyboard is up (or never comes): the card shows, whole and already in place
-    @State private var settled = false
-    /// the room it has: the screen, or what's above a docked keyboard
-    private func fit(_ u: CGFloat) -> CGFloat { cardH > 0 ? min(1, (min(app.size.height, app.keyboardTop) - 48 * u) / cardH) : 1 }
+    @State private var shown = false
+    /// the phone's keyboard is on its way: the card goes where it'll fit over it at once (as high as it was last
+    /// time), not to the middle and up again
+    @State private var coming = false
+    @Namespace private var ring
+
+    /// where the keyboard's top is, or is about to be
+    private var floor: CGFloat {
+        if app.keyboardTop.isFinite { return min(app.size.height, app.keyboardTop) }
+        return coming ? app.size.height - Self.keyboard(app.size) : app.size.height
+    }
+    /// how high the phone's keyboard was the last time, held this way
+    private static func key(_ s: CGSize) -> String { s.height > s.width ? "keyboard_h_up" : "keyboard_h_side" }
+    private static func keyboard(_ s: CGSize) -> CGFloat {
+        let k = UserDefaults.standard.double(forKey: key(s))
+        return k > 0 ? k : s.height > s.width ? (Platform.phone ? 336 : 400) : (Platform.phone ? 210 : 470)
+    }
 
     var body: some View {
         let u = app.u
         let ime = model.mode == "ime", osk = model.mode == "osk"
         // the content as wide as the keyboard (the same size everywhere)
         let inner = Theme.keyboardW * u
-        let count = CGFloat(model.choices.count)
-        VStack(spacing: 26 * u) {
-            Text(model.editId != 0 ? L("Edit Profile") : L("New Profile")).font(Theme.display(40 * u, .bold)).foregroundStyle(Theme.fg)
-            // a phone's keyboard leaves little room: the looks below show the colour already
-            if !(Platform.phone && ime && app.keyboardTop.isFinite) {
-                Avatar(colour: model.colour, letter: String(model.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased(),
-                       size: 150 * u, image: model.avatar)
-            }
-            // the looks: the colours, then the pictures
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 18 * u) {
-                        ForEach(Array(model.choices.enumerated()), id: \.offset) { i, c in
-                            let foc = i == model.choice && model.onLooks
-                            let pointed = pointedLook == i
-                            ZStack {
-                                Avatar(colour: i < ProfileEditModel.colours.count ? c : model.lastColour, letter: "",
-                                       size: 64 * u, image: i < ProfileEditModel.colours.count ? nil : c)
-                                    .scaleEffect(foc || pointed ? 1.14 : 1)
-                                    .animation(.easeOut(duration: 0.14), value: foc || pointed)
-                                Circle().stroke(.white, lineWidth: 4 * u).frame(width: 80 * u, height: 80 * u)
-                                    .opacity(i == model.choice ? (foc ? 1 : 0.45) : pointed ? 0.3 : 0)
-                            }
-                            .frame(width: 72 * u, height: 92 * u)
-                            .id(i)
-                            .contentShape(.rect)
-                            .hover { inside in pointedLook = inside ? i : pointedLook == i ? nil : pointedLook }
-                            .modifier(RowPress())
-                            .onTapGesture { model.choice = i; model.onLooks = false }
-                        }
+        // a phone on its side with its keyboard up: the face beside the rest, there's no height for both
+        let side = Platform.phone && !app.upright && ime
+        let face = (side ? 190 : 150) * u
+        let W = side ? inner + face + 56 * u : inner
+        let room = floor - 24 * u - max(24 * u, Theme.safeTop)
+        let k = cardH > 0 ? min(1, room / cardH) : 1
+        ZStack {
+            // beside it: keeps what's typed
+            Color.black.opacity(shown ? 0.3 : 0.001).contentShape(.rect).onTapGesture { model.outside() }
+                .animation(.easeOut(duration: 0.25), value: shown)
+            Group {
+                if side {
+                    HStack(spacing: 56 * u) {
+                        VStack(spacing: 22 * u) { title(u); avatar(face, u) }.frame(width: face)
+                        VStack(spacing: 22 * u) { looks(inner, u); field(ime, u); actions(inner, osk: osk, ime: ime, u) }.frame(width: inner)
                     }
-                    .padding(.horizontal, 10 * u)
+                } else {
+                    VStack(spacing: 26 * u) {
+                        title(u)
+                        avatar(face, u)
+                        looks(inner, u)
+                        field(ime, u)
+                        actions(inner, osk: osk, ime: ime, u)
+                    }
                 }
-                .scrollIndicators(.never)
-                .frame(width: min(inner, count * 90 * u - 18 * u + 20 * u), height: 92 * u)
-                .onChange(of: model.choice) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.22)) { proxy.scrollTo(model.choice, anchor: .center) } } }
             }
-            EntryField(text: model.name, placeholder: L("Name"), active: true, size: 28 * u, u: u,
-                       ime: ime ? ImeField(text: model.name, limit: 20, open: open, words: true, shown: true, size: 28 * u, placeholder: L("Name"),
-                                             edited: { model.name = $0 }, done: { model.create() }) : nil)
-                .contentShape(.rect)
-                .onTapGesture {
-                    model.onLooks = false
-                    // a finger on the field: the system's keyboard types (never both)
-                    if Theme.touch, !ime { model.mode = "ime"; open += 1 }
-                }
-            if !osk {
-                // the phone's or a real keyboard: no done of ours on it (does what a click beside the card does)
-                GlassButton(text: model.editId != 0 ? L("Save") : L("Create"), primary: true, focused: false, u: u)
-                    .onTap { model.create() }
-                if !ime {
-                    Text(Platform.ios ? L("Click a colour above.") : L("Click a colour or a picture above. Pictures: PNG or JPG files in %1", model.dir))
-                        .font(Theme.text(22 * u)).foregroundStyle(Theme.fg3)
-                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                }
-            } else {
-                KeyboardView(model: model.kb, u: u / 2, width: inner, active: !model.onLooks)
-                Text(Platform.tv ? L("Up to pick a colour.") : L("Up to pick a colour or a picture. Pictures: PNG or JPG files in %1", Platform.ios ? "Files › Noonix TV › Avatars" : model.dir))
-                    .font(Theme.text(22 * u)).foregroundStyle(Theme.fg3)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            }
+            .frame(width: W)
+            .padding(48 * u)
+            .panelGlass(56 * u, u: u, lift: -0.22)
+            .contentShape(.rect(cornerRadius: 56 * u))
+            .onTapGesture {}
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardH = $0 }
+            .fixedSize()
+            // one piece: it comes up, and moves with the keyboard, whole
+            .geometryGroup()
+            .scaleEffect(k * (shown ? 1 : 0.9))
+            .opacity(shown ? 1 : 0)
+            .offset(y: (floor - app.size.height) / 2 + (shown ? 0 : 46 * u))
+            .animation(.smooth(duration: 0.32), value: floor)
         }
-        .frame(width: inner)
-        .padding(48 * u)
-        .panelGlass(56 * u, u: u, lift: -0.22)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardH = $0 }
-        // a docked phone keyboard: up above it
-        // a phone with the glass keyboard (a pad): the whole card in view
-        .fixedSize()
-        .scaleEffect(fit(u))
-        .frame(width: (inner + 96 * u) * fit(u), height: cardH > 0 ? cardH * fit(u) : nil)
-        .offset(y: -max(0, app.size.height / 2 + cardH * fit(u) / 2 + 24 * u - app.keyboardTop))
-        // it fades in as one, never measured or lifted on screen
-        .animation(.easeOut(duration: 0.2)) { $0.opacity(settled && cardH > 0 ? 1 : 0) }
-        .onAppear {
-            guard ime else { settled = true; return }
-            open += 1
-            Task {
-                // the system's keyboard first (it slides up on its own), then the card over it
-                for _ in 0..<12 where !app.keyboardTop.isFinite { try? await Task.sleep(for: .milliseconds(50)) }
-                if app.keyboardTop.isFinite { try? await Task.sleep(for: .milliseconds(260)) }
-                settled = true
-            }
-        }
-        // in the middle of the app, over whatever asked for it; nothing behind it takes the mouse
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { Color.black.opacity(0.001).contentShape(.rect).onTapGesture { model.outside() } }
+        .onAppear {
+            coming = ime
+            Task {
+                // laid out first: built during its own animation it lost half the frames
+                await calm()
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { shown = true }
+                guard ime else { return }
+                open += 1
+                // a real keyboard is connected: none comes up
+                try? await Task.sleep(for: .milliseconds(1200))
+                coming = false
+            }
+        }
+        .onChange(of: app.keyboardTop) { _, t in
+            guard t.isFinite, t < app.size.height else { return }
+            coming = false
+            UserDefaults.standard.set(Double(app.size.height - t), forKey: Self.key(app.size))
+        }
+    }
+
+    private func title(_ u: CGFloat) -> some View {
+        Text(model.editId != 0 ? L("Edit Profile") : L("New Profile")).font(Theme.display(40 * u, .bold)).foregroundStyle(Theme.fg)
+            .lineLimit(1).fixedSize()
+    }
+
+    /// how it'll look; on a phone a tap on it picks a photo
+    private func avatar(_ size: CGFloat, _ u: CGFloat) -> some View {
+        ZStack {
+            Avatar(colour: model.colour, letter: String(model.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased(),
+                   size: size, image: model.avatar)
+                .id(model.colour + model.avatar)
+                .transition(.scale(scale: 0.86).combined(with: .opacity))
+        }
+        .frame(width: size, height: size)
+        .animation(.spring(response: 0.34, dampingFraction: 0.7), value: model.colour + model.avatar)
+        .shadow(color: .black.opacity(0.35), radius: 22 * u, y: 12 * u)
+        .overlay(alignment: .bottomTrailing) {
+            if ProfileEditModel.canPick {
+                Image(systemName: "camera.fill").font(.system(size: 21 * u, weight: .semibold)).foregroundStyle(Theme.focusFg)
+                    .frame(width: 50 * u, height: 50 * u)
+                    .background { Circle().fill(.white) }
+                    .shadow(color: .black.opacity(0.3), radius: 8 * u, y: 3 * u)
+                    .offset(x: 4 * u, y: 4 * u)
+            }
+        }
+        .contentShape(.circle)
+        .modifier(RowPress())
+        .onTapGesture { if ProfileEditModel.canPick { Haptics.soft(0.6); model.pickPhoto() } }
+        .accessibilityLabel(ProfileEditModel.canPick ? L("Choose a photo") : "")
+        .accessibilityHidden(!ProfileEditModel.canPick)
+    }
+
+    /// the looks: the colours, then the pictures
+    private func looks(_ inner: CGFloat, _ u: CGFloat) -> some View {
+        let count = CGFloat(model.choices.count), colours = ProfileEditModel.colours.count
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 18 * u) {
+                    ForEach(Array(model.choices.enumerated()), id: \.element) { i, c in
+                        let on = i == model.choice, foc = on && model.onLooks
+                        let pointed = pointedLook == i
+                        ZStack {
+                            if c == "+" {
+                                Circle().fill(.white.opacity(0.12)).frame(width: 64 * u, height: 64 * u)
+                                    .overlay { Image(systemName: "photo.badge.plus").font(.system(size: 25 * u, weight: .medium)).foregroundStyle(Theme.fg) }
+                            } else {
+                                Avatar(colour: i < colours ? c : model.lastColour, letter: "", size: 64 * u, image: i < colours ? nil : c)
+                                    .scaleEffect(foc || pointed ? 1.14 : on ? 0.92 : 1)
+                            }
+                            // it goes from one to the next
+                            if on {
+                                Circle().stroke(.white.opacity(foc || Theme.touch ? 1 : 0.6), lineWidth: 4 * u).frame(width: 80 * u, height: 80 * u)
+                                    .matchedGeometryEffect(id: "ring", in: ring)
+                            } else if pointed {
+                                Circle().stroke(.white.opacity(0.3), lineWidth: 4 * u).frame(width: 80 * u, height: 80 * u)
+                            }
+                        }
+                        .frame(width: 72 * u, height: 92 * u)
+                        .id(i)
+                        .contentShape(.rect)
+                        .hover { inside in pointedLook = inside ? i : pointedLook == i ? nil : pointedLook }
+                        .modifier(RowPress())
+                        .onTapGesture {
+                            if c == "+" { Haptics.soft(0.6); model.pickPhoto(); return }
+                            if model.choice != i { Haptics.select() }
+                            model.choice = i; model.onLooks = false
+                        }
+                        #if !os(tvOS)
+                        .onLongPressGesture(minimumDuration: 0.45) { if Theme.touch { model.unpick(i) } }
+                        #endif
+                    }
+                }
+                .padding(.horizontal, 10 * u)
+                .animation(.spring(response: 0.32, dampingFraction: 0.78), value: model.choice)
+            }
+            .scrollIndicators(.never)
+            .frame(width: min(inner, count * 90 * u - 18 * u + 20 * u), height: 92 * u)
+            .onChange(of: model.choice) { if !Input.pointerHolds { withAnimation(.easeOut(duration: 0.22)) { proxy.scrollTo(model.choice, anchor: .center) } } }
+        }
+    }
+
+    private func field(_ ime: Bool, _ u: CGFloat) -> some View {
+        EntryField(text: model.name, placeholder: L("Name"), active: true, size: 28 * u, u: u,
+                   ime: ime ? ImeField(text: model.name, limit: 20, open: open, words: true, shown: true, size: 28 * u, placeholder: L("Name"),
+                                         edited: { model.name = $0 }, done: { model.create() }) : nil)
+            .contentShape(.rect)
+            .onTapGesture {
+                model.onLooks = false
+                // a finger on the field: the system's keyboard types (never both)
+                if Theme.touch, !ime { model.mode = "ime"; open += 1 }
+            }
+    }
+
+    @ViewBuilder private func actions(_ inner: CGFloat, osk: Bool, ime: Bool, _ u: CGFloat) -> some View {
+        let empty = model.name.trimmingCharacters(in: .whitespaces).isEmpty
+        if !osk {
+            // the phone's or a real keyboard: no done of ours on it (does what a click beside the card does)
+            GlassButton(text: model.editId != 0 ? L("Save") : L("Create"), primary: true, focused: false, u: u, width: Theme.touch ? inner : nil)
+                .opacity(empty ? 0.4 : 1)
+                .animation(.easeOut(duration: 0.18), value: empty)
+                .onTap { model.create() }
+            if !ime {
+                hint(Platform.ios ? L("Click a colour above.") : L("Click a colour or a picture above. Pictures: PNG or JPG files in %1", model.dir), u)
+            } else if model.files.contains(where: ProfileEditModel.picked), app.upright {
+                hint(L("Hold a picture to remove it"), u)
+            }
+        } else {
+            KeyboardView(model: model.kb, u: u / 2, width: inner, active: !model.onLooks)
+            hint(Platform.tv ? L("Up to pick a colour.") : L("Up to pick a colour or a picture. Pictures: PNG or JPG files in %1", Platform.ios ? "Files › Noonix TV › Avatars" : model.dir), u)
+        }
+    }
+
+    private func hint(_ t: String, _ u: CGFloat) -> some View {
+        Text(t).font(Theme.text(22 * u)).foregroundStyle(Theme.fg3)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }
 }
 

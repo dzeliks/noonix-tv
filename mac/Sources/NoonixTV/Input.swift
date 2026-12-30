@@ -37,9 +37,11 @@ final class FingerDown {
             light { [at] b in at.map { b.r.contains($0) } ?? false }
         }
     }
+    /// only what's on the layer on top: a row's place is known behind a popup too
     private func light(_ on: (PressRect) -> Bool) {
+        let top = AppModel.current?.topLayer ?? 0
         for b in boxes.allObjects {
-            let on = on(b)
+            let on = b.layer == top && on(b)
             if b.down != on { b.down = on }
         }
     }
@@ -76,6 +78,15 @@ final class FingerDown {
         if let now = option, now !== was { Haptics.select() }
     }
 
+    /// something opened over what's lit, closed, or the page changed. a tap that opened it still fades by itself
+    func layered(up: Bool) {
+        if up && !held { return }
+        fade?.cancel()
+        options = false
+        at = nil
+        light { _ in false }
+    }
+
     /// up again: the option it slid to is picked, a tap stays lit as long as a short press would
     func lift(_ ok: Bool = true) {
         held = false
@@ -103,6 +114,8 @@ final class FingerDown {
 final class PressRect {
     @ObservationIgnored var r = CGRect.zero { didSet { if !known { known = true; FingerDown.shared.add(self) } } }
     @ObservationIgnored private var known = false
+    /// what it's drawn on (AppModel.topLayer)
+    @ObservationIgnored fileprivate var layer = 0.0
     fileprivate(set) var down = false
     /// an option of a popup: what lifting a finger off it does
     @ObservationIgnored fileprivate var act: (() -> Void)?
@@ -111,6 +124,17 @@ final class PressRect {
 extension EnvironmentValues {
     /// a popup's options all fit: a finger slides over them (one that scrolls takes the drag itself)
     @Entry var slides = false
+    /// which of the things over each other this is on (AppModel.topLayer)
+    @Entry var pressLayer = 0.0
+}
+
+private struct PressPlace: ViewModifier {
+    let box: PressRect
+    @Environment(\.pressLayer) private var layer
+    func body(content: Content) -> some View {
+        let _ = box.layer = layer
+        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.r = $0 }
+    }
 }
 
 /// a popup's option: lit for the keys and the mouse as told, for a finger while it's on it (qml Pointer's slide)
@@ -224,10 +248,13 @@ extension View {
         }
     }
 
+    /// drawn over the page at `z`: a finger lights only what's on the one on top
+    func layer(_ z: Double) -> some View { environment(\.pressLayer, z).zIndex(z) }
+
     /// keeps `box` on the view's place on screen (box.down = pressed)
     func pressBox(_ box: PressRect) -> some View {
         #if os(iOS)
-        onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.r = $0 }
+        modifier(PressPlace(box: box))
         #else
         self
         #endif
@@ -278,6 +305,21 @@ enum InputMode {
 func withAnimation<R>(_ animation: Animation? = .default, _ body: () throws -> R) rethrows -> R {
     if animation != nil, Thread.isMainThread { MainActor.assumeIsolated { Frames.shared.boost(1.0) } }
     return try SwiftUI.withAnimation(animation, body)
+}
+
+/// until what was just built is laid out and drawn (the main thread answers in time twice in a row): an
+/// animation started before that loses its first frames, and what's measured late moves by itself
+@MainActor
+func calm(most: Double = 0.35) async {
+    let end = CACurrentMediaTime() + most
+    var good = 0
+    while good < 2 {
+        let t = CACurrentMediaTime()
+        try? await Task.sleep(for: .milliseconds(8))
+        let now = CACurrentMediaTime()
+        if now > end || Task.isCancelled { return }
+        good = now - t < 0.016 ? good + 1 : 0
+    }
 }
 
 /// one display link for every glide (ios: up to 120 hz on promotion screens). a step returns false once done
@@ -1138,6 +1180,7 @@ enum DevKeys {
             return
         }
         if line == "addprofile" { Input.touched(); AppModel.current?.addProfile(); return }
+        if line.hasPrefix("srcs:"), let n = Int(line.dropFirst(5)) { Input.touched(); let m = SourcesModel.dev(n); Task { await m.ready(); Dev.mark("in"); AppModel.current?.sources = m }; return }
         if line.hasPrefix("kind:") { withAnimation(.easeOut(duration: 0.24)) { AppModel.current?.search.kind = String(line.dropFirst(5)) }; return }
         if line.hasPrefix("page:"), let p = Page(rawValue: String(line.dropFirst(5))) { Input.touched(); AppModel.current?.choose(p); AppModel.current?.navFocused = false; return }
         // what a finger at x,y (window points) would land on: hit:<x>,<y>:<file>

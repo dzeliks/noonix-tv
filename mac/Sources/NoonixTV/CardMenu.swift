@@ -141,7 +141,7 @@ final class CardMenu {
             app.confirm = ConfirmModel(
                 title: L("Clear Watch Progress?"),
                 detail: L("%1 starts over here, and its plays and paused spot are removed from Trakt too.", name),
-                ok: L("Clear"),
+                symbol: "trash", ok: L("Clear"),
                 yes: { Task { if await send().value { app.toast(L("Watch progress cleared")) } } })
             return
         }

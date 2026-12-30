@@ -14,6 +14,7 @@ import SwiftUI
 final class SplashModel {
     /// the intro since (pink in, lockup up); nil before the window shows it
     var introStart: Date?
+    @ObservationIgnored private var introAsked = false
     var introRunning = false
     /// playing since; nil while what's underneath is still loading
     var start: Date?
@@ -56,15 +57,14 @@ final class SplashModel {
 
     /// the window is up: the intro runs while what's underneath loads
     func beginIntro() {
-        guard Self.intro, introStart == nil else { return }
-        let began = Date()
-        introStart = began
-        introRunning = true
+        guard Self.intro, !introAsked else { return }
+        introAsked = true
         Task {
-            try? await Task.sleep(for: .milliseconds(Int(Self.riseMs * Self.slow)))
-            // the phone's keyboard loads the first time it's asked for (a stall on the way into search): in the
-            // breath, where nothing moves
-            if Theme.touch { Platform.warmKeyboard() }
+            // the app's first layout comes with the window: the rise starts once it's through
+            await calm()
+            let began = Date()
+            introStart = began
+            introRunning = true
             try? await Task.sleep(for: .seconds(max(0, Self.introMs * Self.slow / 1000 - Date().timeIntervalSince(began))))
             introRunning = false
             if playAsked { playAsked = false; play() }

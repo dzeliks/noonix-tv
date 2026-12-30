@@ -90,8 +90,28 @@ enum Platform {
     }
 
     /// the system keyboard goes away (ios)
+    /// the phone's keyboard loads the first time it's asked for (0.2 s on the way into search): done ahead, once
+    /// the hands have rested on a page for a while
+    static func warmKeyboardSoon() {
+        #if os(iOS)
+        guard !Dev.exp.contains("nokeys") else { return }
+        Task { @MainActor in
+            while true {
+                try? await Task.sleep(for: .milliseconds(700))
+                guard let app = AppModel.current else { return }
+                // it came up by itself
+                if app.keyboardTop.isFinite { return }
+                let f = FingerDown.shared
+                if app.splash == nil, app.setup.map({ !$0.turning && app.topLayer == 5.5 }) ?? !app.pageCovered, !app.entry.isOpen, app.page != .search, !f.held,
+                   Date().timeIntervalSince(f.last) > 2 { break }
+            }
+            warmKeyboard()
+        }
+        #endif
+    }
+
     /// a field that takes the keys and lets them go in one turn: the keyboard loads without showing
-    static func warmKeyboard() {
+    private static func warmKeyboard() {
         #if os(iOS)
         guard let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first(where: \.isKeyWindow) else { return }
         let f = UITextField(frame: CGRect(x: -100, y: -100, width: 10, height: 10))

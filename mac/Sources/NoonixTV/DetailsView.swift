@@ -517,7 +517,7 @@ struct DetailsView: View {
                 .transition(.opacity)
             // the more info page over all of it (back closes it first: AppModel.back)
             if model.infoOpen {
-                InfoView(model: model).transition(.opacity)
+                InfoView(model: model).transition(.opacity).environment(\.pressLayer, app.topLayer)
             }
             #if !os(tvOS)
             // Play Trailer from the title itself (the info page has its own)

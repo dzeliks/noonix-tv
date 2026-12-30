@@ -451,6 +451,28 @@ final class AppModel {
     /// upright: a page over the tab's own (a settings section, a row opened as a list)
     var layerUp: Bool { upright && detailStack.isEmpty && (listed.map { !$0.closing } ?? false || page == .settings && settings.opened) }
     var canPullLayer: Bool { layerUp && !pageCovered && !entry.isOpen && splash == nil }
+    /// the waiting card has its way on: a torrent, once it took a moment
+    var finderSkips: Bool { torrentWait != nil && finder?.skipReady == true }
+    /// what's on top of everything: the same numbers as RootView's layers
+    var topLayer: Double {
+        if entry.isOpen { return 9.6 }
+        if confirm != nil { return 9.4 }
+        if choices != nil || bindSheet != nil || speed != nil { return 9.2 }
+        if exitChoice != nil || help != nil { return 9 }
+        if extSheet != nil || folderPicker != nil || profileSheet != nil { return 8.8 }
+        if traktChoice != nil { return 8.7 }
+        if trakt != nil || site != nil || whatsNew != nil { return 6 }
+        if profileEdit != nil { return 5.8 }
+        if setup != nil { return 5.5 }
+        if picker != nil { return 5 }
+        if menu != nil { return 4.5 }
+        if finder?.shown == true { return 4 }
+        if playing { return 3 }
+        if sources != nil { return 2 }
+        if let d = detailStack.last { return Self.titleLayer(detailStack.count - 1) + (d.infoOpen || d.trailerOn ? 0.005 : 0) }
+        return layerUp ? 0.5 : 0
+    }
+    static func titleLayer(_ i: Int) -> Double { 1 + 0.01 * Double(i) }
     /// how far it's pulled out to the right
     var layerDrag: CGFloat = 0
     /// a row opened as a list (UprightList)
@@ -588,7 +610,7 @@ final class AppModel {
         AppModel.current = self
         _ = Net.shared
         Core.shared.start()
-        splash?.onDone = { [weak self] in self?.splash = nil }
+        splash?.onDone = { [weak self] in self?.splash = nil; Platform.warmKeyboardSoon() }
         // what's underneath gets its content first; anyway after 3 s
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -633,7 +655,7 @@ final class AppModel {
             let who = o["device"] as? String == "lg" ? L("An LG TV") : o["device"] as? String == "samsung" ? L("A Samsung TV") : L("A device")
             confirm = ConfirmModel(title: L("Allow this TV?"),
                 detail: L("%1 at %2 wants to play torrents through this computer. Allow only TVs in your home: what they download is your responsibility, as if you watched it here.", who, ip),
-                ok: L("Allow"),
+                symbol: "tv", ok: L("Allow"),
                 yes: { Task { _ = try? await Core.shared.raw("tvServer.allow", ["ip": ip, "allow": true]) } },
                 no: { Task { _ = try? await Core.shared.raw("tvServer.allow", ["ip": ip, "allow": false]) } })
         }
@@ -1277,15 +1299,39 @@ final class AppModel {
         Task { await player.play(t, stream: stream, picked: picked) }
     }
 
+    /// a torrent that's awaited: it starts, or the video ran dry
+    var torrentWait: TorrentWait?
+    /// enough of waiting for this one: the next ranked one, or the list to pick from
+    func skipSource() {
+        guard let t = playTarget else { return }
+        if fallbacks.isEmpty { cancelFind(); openSources(t); return }
+        retried = true
+        begin(fallbacks.removeFirst())
+    }
+
     @ObservationIgnored var startWatch: Task<Void, Never>?
     /// a source that never starts: on to the next (qml startTimer). a torrent first finds people; a file here waits
     func watchStart(_ stream: [String: Any]) {
         startWatch?.cancel()
+        torrentWait = nil
         guard stream["local"] as? Bool != true else { return }
-        // a torrent, or usenet (the nzb and every volume's first part come before the video)
-        let secs = (stream["infoHash"] != nil || stream["packed"] != nil) && stream["url"] == nil ? 75.0 : stream["cached"] as? Bool == true ? 15.0 : 25.0
+        let own = stream["url"] == nil, torrent = own && stream["infoHash"] != nil
+        // a torrent says itself when it's no use waiting, this is only in case it can't. usenet: the nzb and
+        // every volume's first part come before the video
+        let secs = torrent ? 200.0 : own && stream["packed"] != nil ? 75.0 : stream["cached"] as? Bool == true ? 15.0 : 25.0
         startWatch = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(secs))
+            if torrent {
+                let end = Date().addingTimeInterval(secs)
+                while Date() < end {
+                    try? await Task.sleep(for: .seconds(1))
+                    let w = await TorrentWait.now()
+                    guard !Task.isCancelled, let self, self.player.state == .opening else { return }
+                    self.torrentWait = w
+                    if w?.giveUp == true { break }
+                }
+            } else {
+                try? await Task.sleep(for: .seconds(secs))
+            }
             guard !Task.isCancelled, let self, self.player.state == .opening else { return }
             self.finder?.timedOut()
             self.playFailed("no start", say: L("That source took too long, trying another"))
@@ -1331,7 +1377,12 @@ final class AppModel {
     }
 
     func openSources(_ t: PlayTarget, known: Data? = nil) {
-        sources = SourcesModel(target: t, known: known)
+        #if os(iOS)
+        Frames.shared.boost()
+        #endif
+        let m = SourcesModel(target: t, known: known)
+        guard known != nil else { sources = m; return }
+        Task { await m.ready(); sources = m }
     }
 
     /// the player said no: one of the next ranked sources once, then the popup
@@ -1415,13 +1466,13 @@ final class AppModel {
         switch k {
         case .offline:
             confirm = ConfirmModel(title: L("You're offline"), detail: L("Noonix TV can't reach the internet right now. Check the connection, then try again."),
-                                   ok: L("Try again"), cancel: L("Close"), yes: { [weak self] in if let t { self?.play(t) } })
+                                   symbol: "wifi.slash", suggestYes: true, ok: L("Try again"), cancel: L("Close"), yes: { [weak self] in if let t { self?.play(t) } })
         case .noSources:
             confirm = ConfirmModel(title: L("No sources found"), detail: L("None of your sources has this one right now. New releases often show up a little later."),
-                                   ok: L("Show sources"), cancel: L("Close"), yes: { [weak self] in if let t { self?.openSources(t, known: known) } })
+                                   symbol: "magnifyingglass", suggestYes: true, ok: L("Show sources"), cancel: L("Close"), yes: { [weak self] in if let t { self?.openSources(t, known: known) } })
         case .noneLeft:
             confirm = ConfirmModel(title: L("No other source left"), detail: L("Every other source for this one was tried already. Pick one from the full list, or keep watching this one."),
-                                   ok: L("Show sources"), cancel: L("Keep watching"), yes: { [weak self] in
+                                   symbol: "list.bullet", suggestYes: true, ok: L("Show sources"), cancel: L("Keep watching"), yes: { [weak self] in
                                        guard let self, let t else { return }
                                        // the list lives under the player
                                        if self.playing { self.stopPlayback() }
@@ -1437,7 +1488,7 @@ final class AppModel {
                 : why == "no start"
                 ? L("Nothing started in time. Your connection might be the issue: try another network, or a lower quality in Settings › Quality.")
                 : L("The source stopped answering or its link ran out. Another source usually works.")
-            confirm = ConfirmModel(title: L("Couldn't play this"), detail: detail, ok: L("Pick another source"), cancel: L("Close"),
+            confirm = ConfirmModel(title: L("Couldn't play this"), detail: detail, symbol: "exclamationmark.triangle", suggestYes: true, ok: L("Pick another source"), cancel: L("Close"),
                                    yes: { [weak self] in if let t { self?.openSources(t) } })
         }
     }
@@ -1606,9 +1657,9 @@ final class AppModel {
         if finder != nil {
             switch k {
             case .back: cancelFind()
-            case .up, .left: finder?.onBack = true
-            case .down, .right: finder?.onBack = false
-            case .ok: if finder?.onBack == true { cancelFind() } else { playLower() }
+            case .up, .left: finder?.step(-1, canSkip: finderSkips)
+            case .down, .right: finder?.step(1, canSkip: finderSkips)
+            case .ok: if finder?.onBack == true { cancelFind() } else if finder?.onSkip(finderSkips) == true { skipSource() } else { playLower() }
             default: break
             }
             return true

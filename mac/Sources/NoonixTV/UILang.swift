@@ -26,11 +26,25 @@ final class UILang: @unchecked Sendable {
         if c != code { code = c }
     }
 
-    private func load() {
-        guard let u = Bundle.main.url(forResource: "noonix-tv_sr_Latn", withExtension: "ts"), let p = XMLParser(contentsOf: u) else { return }
+    /// read ahead on another thread while the app starts (NoonixApp): 200 kb of xml held up the first frames
+    private static let ahead: (group: DispatchGroup, got: Got) = {
+        let g = DispatchGroup(), got = Got()
+        DispatchQueue.global(qos: .userInteractive).async(group: g) { got.r = read() }
+        return (g, got)
+    }()
+    private final class Got: @unchecked Sendable { var r: TsReader? }
+    static func preload() { _ = ahead }
+    private static func read() -> TsReader? {
+        guard let u = Bundle.main.url(forResource: "noonix-tv_sr_Latn", withExtension: "ts"), let p = XMLParser(contentsOf: u) else { return nil }
         let r = TsReader()
         p.delegate = r
         p.parse()
+        return r
+    }
+
+    private func load() {
+        Self.ahead.group.wait()
+        guard let r = Self.ahead.got.r else { return }
         // the first context wins ("History" is a nav title before it's a setting value)
         for (s, t) in r.out where sr[s] == nil { sr[s] = t }
         srCore = r.core

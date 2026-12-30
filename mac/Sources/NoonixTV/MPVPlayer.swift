@@ -194,6 +194,7 @@ final class MPVPlayer {
         mpv_observe_property(m, 7, "volume", MPV_FORMAT_DOUBLE)
         mpv_observe_property(m, 8, "mute", MPV_FORMAT_FLAG)
         mpv_observe_property(m, 10, "paused-for-cache", MPV_FORMAT_FLAG)
+        mpv_observe_property(m, 11, "seeking", MPV_FORMAT_FLAG)
         mpv_set_wakeup_callback(m, { ctx in
             guard let ctx else { return }
             // any mpv thread: the events are read on the main thread
@@ -374,6 +375,8 @@ final class MPVPlayer {
             set("pause", "yes")
             let start = (r["start"] as? NSNumber)?.doubleValue ?? 0
             firstReady = false
+            // a torrent's address (torrent.rs) answers once its data comes: the app decides how long to wait, not mpv
+            set("network-timeout", url.range(of: #"^http://127\.0\.0\.1:\d+/[0-9a-f]{40}/"#, options: .regularExpression) != nil ? "240" : "60")
             command(["loadfile", url, "replace", "-1", start > 0 ? "start=\(Int(start))" : ""].filter { !$0.isEmpty })
         } catch {
             if mine == opening { state = .failed(error.localizedDescription) }
@@ -616,7 +619,13 @@ final class MPVPlayer {
                     if abs(c - cacheAhead) >= 1 { cacheAhead = c }
                 case ("volume", MPV_FORMAT_DOUBLE): volume = data.assumingMemoryBound(to: Double.self).pointee
                 case ("mute", MPV_FORMAT_FLAG): muted = data.assumingMemoryBound(to: Int32.self).pointee != 0
-                case ("paused-for-cache", MPV_FORMAT_FLAG): cacheWait(data.assumingMemoryBound(to: Int32.self).pointee != 0)
+                case ("paused-for-cache", MPV_FORMAT_FLAG):
+                    dry = data.assumingMemoryBound(to: Int32.self).pointee != 0
+                    cacheWait(dry)
+                    bufferCheck()
+                case ("seeking", MPV_FORMAT_FLAG):
+                    seeking = data.assumingMemoryBound(to: Int32.self).pointee != 0
+                    bufferCheck()
                 case ("eof-reached", MPV_FORMAT_FLAG):
                     if data.assumingMemoryBound(to: Int32.self).pointee != 0, state == .playing {
                         position = exactPosition
@@ -866,6 +875,21 @@ final class MPVPlayer {
     /// waiting for data while playing (qml m_stall), and when the picture last (re)started: a wait right after a seek is the seek's
     @ObservationIgnored private var stallAt: Date?
     @ObservationIgnored private var restartAt = Date.distantFuture
+
+    /// no picture until more data is here. a short wait (a jump into what's loaded) doesn't say so
+    private(set) var buffering = false
+    @ObservationIgnored private var dry = false
+    @ObservationIgnored private var seeking = false
+    @ObservationIgnored private var bufferSoon: Task<Void, Never>?
+    private func bufferCheck() {
+        bufferSoon?.cancel()
+        guard dry || seeking else { if buffering { buffering = false }; return }
+        guard !buffering else { return }
+        bufferSoon = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { self?.buffering = true }
+        }
+    }
 
     private func cacheWait(_ on: Bool) {
         if on, state == .playing, !paused, Date().timeIntervalSince(restartAt) > 4 {

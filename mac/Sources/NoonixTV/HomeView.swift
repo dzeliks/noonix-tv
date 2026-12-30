@@ -538,6 +538,8 @@ struct Backdrop: View {
     /// the one before, whole under the new one while it fades in (qml's two layers): no dip to black
     @State private var under: NSImage?
     @State private var last: Date = .distantPast
+    /// the words are the new title's at once: a picture that isn't here yet leaves a breathing blank, never the last title's
+    @State private var waiting = false
 
     private func picture(_ img: NSImage) -> some View {
         Color.clear
@@ -549,15 +551,33 @@ struct Backdrop: View {
     var body: some View {
         ZStack {
             Dusk()
-            if let under { picture(under) }
-            if let shown {
-                picture(shown).transition(.asymmetric(insertion: .opacity, removal: .identity))
+            if waiting { Rectangle().fill(Theme.skeleton).skeletonWait().transition(.opacity) }
+            if let under, !waiting { picture(under).transition(.opacity) }
+            if let shown, !waiting {
+                picture(shown).transition(.asymmetric(insertion: .opacity, removal: waiting ? .opacity : .identity))
             }
         }
         .task(id: url) {
             guard let s = url, let u = URL(string: s) else { return }
+            let late = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(140))
+                if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.3)) { waiting = true } }
+            }
             let img = await ImageStore.shared.load(u, px: 1920)
-            guard let img, !Task.isCancelled, img !== shown else { return }
+            late.cancel()
+            guard !Task.isCancelled else { return }
+            guard let img else {
+                // it won't come: plain dark, nothing breathes on
+                if waiting { shown = nil; under = nil; withAnimation(.easeInOut(duration: 0.3)) { waiting = false } }
+                return
+            }
+            if waiting {
+                withTransaction(Transaction(animation: nil)) { under = nil; if img !== shown { shown = nil } }
+                last = Date()
+                withAnimation(.easeInOut(duration: 0.4)) { shown = img; waiting = false }
+                return
+            }
+            guard img !== shown else { return }
             // a new picture before the last fade finished: snap to it
             let snap = Date().timeIntervalSince(last) < 0.52
             last = Date()

@@ -469,7 +469,7 @@ final class SpeedCheckModel {
         app.confirm = ConfirmModel(
             title: L("Skip the internet check?"),
             detail: L("Without it the picture quality follows this device alone, so some videos may stutter or not play at all. You can set it yourself any time in Settings › Quality."),
-            ok: L("Skip Anyway"), cancel: L("Keep Measuring"),
+            symbol: "gauge.with.needle", ok: L("Skip Anyway"), cancel: L("Keep Measuring"),
             yes: { [weak self] in self?.skip() })
     }
 

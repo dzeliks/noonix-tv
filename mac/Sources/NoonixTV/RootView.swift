@@ -64,6 +64,10 @@ struct RootView: View {
             .onChange(of: app.playing) { Launch.turn(playing: app.playing, turned: app.turned, big: min(g.size.width, g.size.height) >= 600) }
             .onChange(of: app.turned) { Launch.turn(playing: app.playing, turned: app.turned, big: min(g.size.width, g.size.height) >= 600) }
             #endif
+            #if os(iOS)
+            .onChange(of: app.topLayer) { was, now in FingerDown.shared.layered(up: now > was) }
+            .onChange(of: app.page) { FingerDown.shared.layered(up: false) }
+            #endif
             .onChange(of: app.watchingNow, initial: true) { if app.watchingNow { app.watchStarted() } }
             .onChange(of: app.currentProfile?.id) { if app.watching { app.reloginCheck() } }
         }
@@ -155,6 +159,7 @@ struct RootView: View {
                             #endif
                         }
                             .environment(\.railRoom, false)
+                            .environment(\.pressLayer, AppModel.titleLayer(app.detailStack.firstIndex { $0 === d } ?? 0))
                             .onAppear { Dev.mark("details") }
                             .compositingGroup()
                             .overlay { if below { Color.black.opacity(0.25 * (1 - pull / max(1, W))).allowsHitTesting(false) } }
@@ -186,69 +191,71 @@ struct RootView: View {
                     .onTapGesture { app.sources = nil }
                     .transition(.opacity).zIndex(1.9)
                 SourcesView(model: s)
-                    .transition(.move(edge: app.upright ? .bottom : .trailing)).zIndex(2)
+                    // slides in as one: each line placed on its own was drawn again every frame
+                    .geometryGroup()
+                    .transition(.move(edge: app.upright ? .bottom : .trailing)).layer(2)
             }
             if app.playing {
-                PlayerView(player: app.player).transition(.opacity).zIndex(3)
+                PlayerView(player: app.player).transition(.opacity).layer(3)
             }
             if let f = app.finder, f.shown {
-                FinderView(model: f).transition(.opacity).zIndex(4)
+                FinderView(model: f).transition(.opacity).layer(4)
             }
             if let m = app.menu {
-                CardMenuView(model: m).transition(.opacity).zIndex(4.5)
+                CardMenuView(model: m).transition(.opacity).layer(4.5)
             }
             // always there, off the right edge until a toast slides it in: an inserted glass capsule
             // popped instead of travelling (its own glass transition, and three animations on one value)
             ToastSlot().zIndex(7)
             if app.waiting { Color.black.transition(.opacity).zIndex(20) }
             if let p = app.picker {
-                ProfilePicker(model: p).transition(.opacity).zIndex(5)
+                ProfilePicker(model: p).transition(.opacity).layer(5)
             }
             if let t = app.trakt {
-                TraktCodeView(model: t).transition(.opacity.combined(with: .scale(scale: 0.96))).zIndex(6)
+                TraktCodeView(model: t).transition(.opacity.combined(with: .scale(scale: 0.96))).layer(6)
             }
             if let t = app.traktChoice {
-                TraktChoiceView(model: t).transition(.opacity.combined(with: .scale(scale: 0.96))).zIndex(8.7)
+                TraktChoiceView(model: t).transition(.opacity.combined(with: .scale(scale: 0.96))).layer(8.7)
             }
             if let s = app.site {
-                SiteCardView(model: s).transition(.opacity.combined(with: .scale(scale: 0.96))).zIndex(6)
+                SiteCardView(model: s).transition(.opacity.combined(with: .scale(scale: 0.96))).layer(6)
             }
             if let w = app.whatsNew {
-                WhatsNewView(model: w).transition(.opacity.combined(with: .scale(scale: 0.96))).zIndex(6)
+                WhatsNewView(model: w).transition(.opacity.combined(with: .scale(scale: 0.96))).layer(6)
             }
             if let s = app.setup {
-                SetupView(model: s).transition(.opacity).zIndex(5.5)
+                SetupView(model: s).transition(.opacity).layer(5.5)
             }
             // the profile card floats over the picker or the wizard, which show through its glass
             if let p = app.profileEdit {
-                ProfileEditView(model: p).transition(.opacity.combined(with: .scale(scale: 0.96))).zIndex(5.8)
+                ProfileEditView(model: p).transition(.asymmetric(insertion: .identity, removal: .opacity.combined(with: .scale(scale: 0.96)))).layer(5.8)
             }
             if let c = app.exitChoice {
-                ExitPromptView(choice: c).transition(.opacity).zIndex(9)
+                ExitPromptView(choice: c).transition(.opacity).layer(9)
             }
             if let c = app.confirm {
-                ConfirmView(model: c).transition(.opacity).zIndex(9.4)
+                ConfirmView(model: c).transition(.opacity).layer(9.4)
             }
             if let e = app.extSheet {
-                ExtensionSheetView(model: e).transition(.opacity).zIndex(8.8)
+                ExtensionSheetView(model: e).transition(.opacity).layer(8.8)
             }
             if let f = app.folderPicker {
-                FolderPickerView(model: f).transition(.opacity).zIndex(8.8)
+                FolderPickerView(model: f).transition(.opacity).layer(8.8)
             }
             if let p = app.profileSheet {
-                ProfileSheetView(model: p).transition(.opacity).zIndex(8.8)
+                ProfileSheetView(model: p).transition(.opacity).layer(8.8)
             }
             if let h = app.help {
-                SourcesHelpView(model: h).transition(.opacity).zIndex(9)
+                SourcesHelpView(model: h).transition(.opacity).layer(9)
             }
             if let c = app.choices {
-                ChoicesView(model: c).transition(.opacity).zIndex(9.2)
+                ChoicesView(model: c).transition(.opacity).layer(9.2)
             }
             if let b = app.bindSheet {
-                BindSheetView(model: b).transition(.opacity).zIndex(9.2)
+                BindSheetView(model: b).transition(.opacity).layer(9.2)
             }
             if let s = app.speed {
-                SpeedCheckView(model: s).transition(.opacity).zIndex(9.2)
+                SpeedCheckView(model: s).transition(.opacity).layer(9.2)
             }
             // the key card slides up into place and drops away, the page dims behind it. over every
             // sheet: the folder picker and the extension sheet ask for text too
@@ -259,7 +266,7 @@ struct RootView: View {
                     .transition(.asymmetric(
                         insertion: .offset(y: 280 * app.u).combined(with: .opacity).animation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.44)),
                         removal: .offset(y: 280 * app.u).combined(with: .opacity).animation(.easeIn(duration: 0.23))))
-                    .zIndex(9.6)
+                    .layer(9.6)
             }
         }
         // a push and a pop like the system's navigation stack (a fade on apple tv)

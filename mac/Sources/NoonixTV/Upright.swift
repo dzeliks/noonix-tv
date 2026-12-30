@@ -43,7 +43,7 @@ struct UprightShell: View {
             .animation(.easeInOut(duration: AppModel.pageFade), value: app.page)
 
             // a row opened as a list, over the page and under the header
-            if let l = app.listed { UprightList(model: l).id(ObjectIdentifier(l)) }
+            if let l = app.listed { UprightList(model: l).id(ObjectIdentifier(l)).environment(\.pressLayer, 0.5) }
 
             // a row's name passing under the page's never reads through it
             // (a piece of the backdrop itself: two hues have no one colour up here)
@@ -620,6 +620,7 @@ struct UprightSettings: View {
                 .modifier(PullShift(under: true))
             if m.opened {
                 section(m, u)
+                    .environment(\.pressLayer, 0.5)
                     // a new theme fades in with both half there: something solid under them, or the list shows
                     .background { ZStack { LinearGradient(colors: [Dusk.top, Dusk.deep], startPoint: .top, endPoint: .bottom); Wallpaper() }.ignoresSafeArea() }
                     .modifier(PullShift(under: false))
