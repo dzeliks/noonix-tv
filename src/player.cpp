@@ -19,6 +19,7 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QDir>
 #include <QFile>
@@ -354,6 +355,9 @@ void Player::loadFile(const QString &url, double start)
         // starts paused: the tv's refresh rate is matched before the first frame moves
         setOpt("pause", QStringLiteral("yes"));
         setOpt("start", start > 0 ? QString::number(start, 'f', 1) : QStringLiteral("none"));
+        // a torrent's address (torrent.rs) answers once its data comes: the app decides how long to wait, not mpv
+        static const QRegularExpression torrent(QStringLiteral("^http://127\\.0\\.0\\.1:\\d+/[0-9a-f]{40}/"));
+        setOpt("network-timeout", url.contains(torrent) ? QStringLiteral("240") : QStringLiteral("30"));
         const QByteArray u = url.toUtf8();
         m_markFrame = true;
         m_firstReady = false;

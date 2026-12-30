@@ -9,6 +9,20 @@ FocusScope {
     property var details: null
     property string episodeTitle: ""
     property string status: ""
+    // the torrent it waits for (playback.waiting), null for anything else
+    property var waiting: null
+    // its button comes once it took a moment: an ok pressed twice mustn't skip it
+    readonly property bool canSkip: waiting !== null && skipReady
+    property bool skipReady: false
+    Timer { id: skipLater; interval: 3000; onTriggered: f.skipReady = true }
+    signal skip()
+    readonly property string said: {
+        var w = waiting
+        if (!w) return status
+        return w.phase === "looking" ? qsTr("Looking for people sharing this…")
+             : w.phase === "stalled" ? qsTr("No data right now, waiting a little…")
+             : w.speed >= 1000 ? qsTr("Downloading, %1").arg(Theme.rate(w.speed)) : qsTr("Connecting…")
+    }
     property string detail: ""
     property bool active: false
     signal cancel()
@@ -19,8 +33,8 @@ FocusScope {
     property string lower: ""
     property var stream: null
     signal playLower(string level)
-    onActiveChanged: { onBack = false; slow = false; strikes = 0; lower = ""; stream = null }
-    Timer { interval: 35000; running: f.active && !f.slow && f.target !== null && !f.isTrailer; onTriggered: f.advise() }
+    onActiveChanged: { spot = 2; skipLater.stop(); skipReady = false; slow = false; strikes = 0; lower = ""; stream = null }
+    Timer { interval: 35000; running: f.active && !f.slow && f.target !== null && !f.isTrailer && f.waiting === null; onTriggered: f.advise() }
     property bool isTrailer: false
     function timedOut() { if (++strikes > 2) advise() }
     function advise() {
@@ -75,6 +89,8 @@ FocusScope {
     // again: the one before it didn't play
     function starting(s, again) {
         grace.stop(); opacity = 1
+        skipReady = false
+        skipLater.restart()
         stream = s
         if (slow) askLower()
         status = again ? qsTr("Trying another source…") : qsTr("Starting")
@@ -92,14 +108,22 @@ FocusScope {
 
     Keys.onEscapePressed: cancel()
     Keys.onBackPressed: cancel()
-    // up reaches the back button, down the advice's
-    property bool onBack: false
-    Keys.onUpPressed: onBack = true
-    Keys.onLeftPressed: onBack = true
-    Keys.onDownPressed: onBack = false
-    Keys.onRightPressed: onBack = false
-    Keys.onReturnPressed: onBack ? cancel() : takeLower()
-    Keys.onEnterPressed: onBack ? cancel() : takeLower()
+    // back, then the way on from a torrent, then the advice's: 0, 1, 2
+    property int spot: 2
+    readonly property bool onBack: spot === 0
+    readonly property bool canLower: slow && lower !== ""
+    readonly property bool onSkip: canSkip && (spot === 1 || spot === 2 && !canLower)
+    function step(d) {
+        if (d < 0) spot = onSkip || !canSkip ? 0 : spot === 0 ? 0 : 1
+        else spot = spot === 0 && canSkip ? 1 : 2
+    }
+    function ok() { if (onBack) cancel(); else if (onSkip) skip(); else takeLower() }
+    Keys.onUpPressed: step(-1)
+    Keys.onLeftPressed: step(-1)
+    Keys.onDownPressed: step(1)
+    Keys.onRightPressed: step(1)
+    Keys.onReturnPressed: ok()
+    Keys.onEnterPressed: ok()
     Keys.onPressed: function (e) { e.accepted = true }   // nothing else while it searches
 
     // the page behind, frosted
@@ -155,8 +179,9 @@ FocusScope {
             id: statusLine
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            Appear { target: statusLine; key: statusLine.text }
-            text: f.status
+            // the speed changing in it isn't a new line
+            Appear { target: statusLine; key: f.waiting ? f.waiting.phase : f.status }
+            text: f.said
             color: Theme.fg
             font { family: Theme.display; pixelSize: Theme.fs(29 * f.u); weight: Font.DemiBold }
         }
@@ -170,6 +195,16 @@ FocusScope {
             text: f.detail
             color: Theme.fg2
             font { family: Theme.text; pixelSize: Theme.fs(23 * f.u); weight: Font.Medium }
+        }
+        Item { visible: f.canSkip; width: 1; height: 8 * f.u }
+        GlassButton {
+            visible: f.canSkip
+            anchors.horizontalCenter: parent.horizontalCenter
+            u: f.u
+            text: qsTr("Try another source")
+            focused: f.activeFocus && f.onSkip
+            pointerFocus: false
+            onClicked: f.skip()
         }
     }
 
@@ -220,7 +255,7 @@ FocusScope {
                 u: f.u
                 text: qsTr("Play in %1").arg(Theme.qualityName(f.lower))
                 primary: Theme.touch
-                focused: f.activeFocus && !f.onBack
+                focused: f.activeFocus && !f.onBack && !f.onSkip
                 pointerFocus: false
                 onClicked: f.takeLower()
             }

@@ -352,6 +352,26 @@
             <source>Play in %1</source>
             <translation>Pusti u kvalitetu %1</translation>
         </message>
+        <message>
+            <source>Looking for people sharing this…</source>
+            <translation>Tražim ljude koji ovo dele…</translation>
+        </message>
+        <message>
+            <source>No data right now, waiting a little…</source>
+            <translation>Trenutno ništa ne stiže, čekam još malo…</translation>
+        </message>
+        <message>
+            <source>Downloading, %1</source>
+            <translation>Preuzimam, %1</translation>
+        </message>
+        <message>
+            <source>Connecting…</source>
+            <translation>Povezujem se…</translation>
+        </message>
+        <message>
+            <source>Try another source</source>
+            <translation>Probaj drugi izvor</translation>
+        </message>
     </context>
     <context>
         <name>FolderPicker</name>
@@ -1387,6 +1407,10 @@ Ono što ne valja sređuje se automatski.</translation>
             <source>Skip Credits</source>
             <translation>Preskoči odjavnu špicu</translation>
         </message>
+        <message>
+            <source>%1 connected</source>
+            <translation>povezano: %1</translation>
+        </message>
     </context>
     <context>
         <name>ProfileAdd</name>
@@ -1449,6 +1473,14 @@ Ono što ne valja sređuje se automatski.</translation>
         <message>
             <source>Click a colour or a picture above. Pictures: PNG or JPG files in %1</source>
             <translation>Klikni boju ili sliku gore. Slike: PNG ili JPG fajlovi u %1</translation>
+        </message>
+        <message>
+            <source>Choose a photo</source>
+            <translation>Izaberi sliku</translation>
+        </message>
+        <message>
+            <source>Hold a picture to remove it</source>
+            <translation>Drži sliku da je ukloniš</translation>
         </message>
     </context>
     <context>

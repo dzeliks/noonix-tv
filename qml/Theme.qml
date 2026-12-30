@@ -192,6 +192,9 @@ QtObject {
     readonly property real radius: 22 * u
 
     // springs shared by every focus lift, so the whole ui moves alike
+    // how much of the screen the phone's keyboard took the last time, held up and sideways (a first guess)
+    property real keysUp: 0.38
+    property real keysSide: 0.52
     readonly property real springK: 4.2
     readonly property real springDamp: 0.62
     // the mouse lighting a button up (and letting it go): one eased step, no spring, white over the
@@ -200,11 +203,32 @@ QtObject {
     // the mouse: the lists under it and when the wheel last moved one
     // shields up (setup, sheets): the pages under them take no finger drags
     property int shields: 0
+    // the ones up, the last one on top, and how often that changed (Pointer: only what's on top lights)
+    property var shieldList: []
+    property int shieldTurn: 0
+    function shield(s, up) {
+        shieldList = up ? shieldList.concat([s]) : shieldList.filter(function (o) { return o !== s })
+        shields = shieldList.length
+        shieldTurn++
+    }
+    // behind the shield on top
+    function covered(item) {
+        if (!shields) return false
+        var top = shieldList[shields - 1].parent
+        for (var d = item; d; d = d.parent) if (d === top) return false
+        return true
+    }
     property var wheelList: null
     property var wheelRow: null
     property double wheelAt: 0
 
     function px(v) { return v * u }
+    // bytes a second, as downloads say it
+    function rate(b) {
+        if (b < 1e6) return Math.round(b / 1000) + " KB/s"
+        var m = b / 1e6
+        return (m < 10 ? m.toFixed(1).replace(".", Qt.locale().decimalPoint) : String(Math.round(m))) + " MB/s"
+    }
     function time(secs) {
         secs = Math.max(0, Math.floor(secs || 0))
         var h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, s = secs % 60

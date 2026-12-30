@@ -15,11 +15,11 @@ MouseArea {
     function count() {
         if (visible === counted) return
         counted = visible
-        Theme.shields += visible ? 1 : -1
+        Theme.shield(shield, visible)
     }
     onVisibleChanged: count()
     Component.onCompleted: count()
-    Component.onDestruction: if (counted) Theme.shields--
+    Component.onDestruction: if (counted) Theme.shield(shield, false)
     function onSheet(item, x, y) {
         var kids = item.children
         for (var i = 0; i < kids.length; ++i) {

@@ -124,7 +124,8 @@ FocusScope {
                         id: trailerTile
                         anchors.fill: parent
                         enabled: !!(info.d && info.d.trailer)
-                        readonly property bool lit: enabled && Theme.lit(info.zone === "trailer" && info.activeFocus, tPt)
+                        // the mouse lights it wherever the keys are (after a trailer they can be on the page under this)
+                        readonly property bool lit: enabled && (Theme.pointing ? Theme.lit(true, tPt) : info.zone === "trailer" && info.activeFocus)
                         scale: lit && !tPt.down ? 1.03 : 1
                         Behavior on scale { SpringAnimation { spring: Theme.springK; damping: Theme.springDamp; epsilon: 0.0005 } }
                         Art {
@@ -238,7 +239,7 @@ FocusScope {
                         id: person
                         required property var modelData
                         required property int index
-                        readonly property bool lit: Theme.lit(info.zone === "cast" && info.activeFocus && castList.currentIndex === index, pPt)
+                        readonly property bool lit: Theme.pointing ? Theme.lit(true, pPt) : info.zone === "cast" && info.activeFocus && castList.currentIndex === index
                         width: 176 * info.u
                         height: castList.height
                         Rectangle {
@@ -260,7 +261,8 @@ FocusScope {
                             Art {
                                 id: photo
                                 anchors.fill: parent
-                                anchors.margins: person.lit ? 6 * info.u : 0
+                                // inset, not smaller: another size loads the photo again (the initials showed)
+                                inset: person.lit ? 6 * info.u : 0
                                 radius: width / 2
                                 source: person.modelData.photo || ""
                                 visible: !!person.modelData.photo

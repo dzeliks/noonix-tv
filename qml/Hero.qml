@@ -82,11 +82,15 @@ Item {
     function follow() {
         if (!b0 || !b1) return
         var front = shown === 0 ? b0 : b1, next = shown === 0 ? b1 : b0
-        if (front.source == wanted) return
+        if (front.source == wanted) { late.stop(); waiting = false; return }
         // back to the picture the other layer still holds: no load, so no status change to wait for
         if (next.source == wanted && next.status === Image.Ready) { show(shown === 0 ? 1 : 0); return }
         next.source = wanted
+        if (next.status !== Image.Ready) late.restart()
     }
+    // the words are the new title's at once: a picture that isn't here yet leaves a breathing blank, never the last title's
+    property bool waiting: false
+    Timer { id: late; interval: 140; onTriggered: hero.waiting = true }
     // a new picture before the last fade finished: snap to it, no pile of half fades
     property bool snap: false
     property double lastSwap: 0
@@ -94,6 +98,8 @@ Item {
         var now = Date.now()
         snap = now - lastSwap < 520
         lastSwap = now
+        late.stop()
+        waiting = false
         shown = i
     }
     property Image b0
@@ -103,6 +109,14 @@ Item {
     Item {
         id: art
         anchors.fill: parent
+        Loader {
+            anchors.fill: parent
+            active: hero.waiting && String(hero.wanted) !== ""
+            sourceComponent: Rectangle {
+                color: Qt.rgba(1, 1, 1, 0.16 * blank.k)
+                Breath { id: blank; on: hero.visible }
+            }
+        }
         Repeater {
             model: 2
             Image {
@@ -112,8 +126,8 @@ Item {
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 sourceSize.width: Math.round(hero.width * Theme.dpr * Theme.backdropScale)
-                opacity: front ? 1 : 0
-                Behavior on opacity { enabled: !hero.snap; NumberAnimation { duration: hero.slow ? 1100 : 520; easing.type: Easing.InOutQuad } }
+                opacity: front && !hero.waiting ? 1 : 0
+                Behavior on opacity { enabled: !hero.snap || hero.waiting; NumberAnimation { duration: hero.slow ? 1100 : 520; easing.type: Easing.InOutQuad } }
                 onStatusChanged: if (status === Image.Ready && !front && source == hero.wanted) hero.show(index)
                 Component.onCompleted: index === 0 ? hero.b0 = layer : hero.b1 = layer
             }

@@ -280,7 +280,7 @@ FocusScope {
     // skipping asks first: a guess at what plays here can pick a quality that doesn't
     function skipOrRun() {
         if (!(net && net.running)) { run(); return }
-        skipAsk.open({ title: qsTr("Skip the internet check?"),
+        skipAsk.open({ symbol: "gauge", title: qsTr("Skip the internet check?"),
                        detail: Theme.dev(qsTr("Without it the picture quality follows this device alone, so some videos may stutter or not play at all. You can set it yourself any time in Settings › Quality.")),
                        ok: qsTr("Skip Anyway"), cancel: qsTr("Keep Measuring"), yes: sc.skip })
     }

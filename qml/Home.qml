@@ -416,6 +416,8 @@ FocusScope {
             if (d === 2) close = out.slice()
             if (items[c + d]) out.push(items[c + d])
             if (c - d >= 0 && items[c - d]) out.push(items[c - d])
+            // along the row the second one's picture too: a quick press gets there before it could load
+            if (d === 2 && items[c + 2]) close.push(items[c + 2])
             for (var side = -1; side <= 1; side += 2) {
                 var r = rows.currentIndex + side * d
                 if (r < 0 || r >= shown.length) continue

@@ -1085,7 +1085,18 @@ FocusScope {
     // buffering
     Spinner {
         anchors.centerIn: parent
+        id: bufferSpin
         width: 72 * osd.u; height: width
         visible: Player.buffering
+    }
+    // a torrent that ran dry: whether it comes back
+    Text {
+        anchors { horizontalCenter: parent.horizontalCenter; top: bufferSpin.bottom; topMargin: 20 * osd.u }
+        readonly property var w: win.torrentWait
+        visible: bufferSpin.visible && !!w
+        text: w ? Theme.rate(w.speed) + "  ·  " + qsTr("%1 connected").arg(w.people) : ""
+        color: Theme.fg
+        style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.5)
+        font { family: Theme.text; pixelSize: Theme.fs(24 * osd.u); weight: Font.DemiBold; features: { "tnum": 1 } }
     }
 }

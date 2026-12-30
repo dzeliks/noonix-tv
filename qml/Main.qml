@@ -791,6 +791,7 @@ Window {
         // signed in to trakt: its plays go there too, so ask first (and no undo after)
         if (profile && profile.trakt && profile.trakt !== "none") {
             confirmClear.open({
+                symbol: "trash",
                 title: qsTr("Clear Watch Progress?"),
                 detail: qsTr("%1 starts over here, and its plays and paused spot are removed from Trakt too.").arg(menuTitle),
                 ok: qsTr("Clear"),
@@ -914,22 +915,23 @@ Window {
         var why = String(raw || "").toLowerCase()
         var o
         if (kind === "offline")
-            o = { title: qsTr("You're offline"), detail: qsTr("Noonix TV can't reach the internet right now. Check the connection, then try again."),
+            o = { symbol: "wifioff", title: qsTr("You're offline"), detail: qsTr("Noonix TV can't reach the internet right now. Check the connection, then try again."),
                   ok: qsTr("Try again"), cancel: qsTr("Close"), yes: function () { if (t) win.startPlay(t, null, win.playFrom) } }
         else if (kind === "nosources")
-            o = { title: qsTr("No sources found"), detail: qsTr("None of your sources has this one right now. New releases often show up a little later."),
+            o = { symbol: "search", title: qsTr("No sources found"), detail: qsTr("None of your sources has this one right now. New releases often show up a little later."),
                   ok: qsTr("Show sources"), cancel: qsTr("Close"), yes: function () { if (t) win.openSources(t, known || null) } }
         else if (kind === "noneleft")
-            o = { title: qsTr("No other source left"), detail: qsTr("Every other source for this one was tried already. Pick one from the full list, or keep watching this one."),
+            o = { symbol: "list", title: qsTr("No other source left"), detail: qsTr("Every other source for this one was tried already. Pick one from the full list, or keep watching this one."),
                   ok: qsTr("Show sources"), cancel: qsTr("Keep watching"), yes: function () { if (t) win.openSources(t) } }
         else
-            o = { title: qsTr("Couldn't play this"),
+            o = { symbol: "warning", title: qsTr("Couldn't play this"),
                   detail: /format|nothing to play|no audio or video/.test(why) ? qsTr("This file is in a format that can't be played here. Another source usually works.")
                         : /output|decod/.test(why) ? Theme.dev(qsTr("This device couldn't play the picture or sound of this file. Another source usually works."))
                         : /torrent|peer/.test(why) ? qsTr("Nobody is sharing this torrent right now. Another source usually works.")
                         : why === "no start" ? qsTr("Nothing started in time. Your connection might be the issue: try another network, or a lower quality in Settings › Quality.")
                         : qsTr("The source stopped answering or its link ran out. Another source usually works."),
                   ok: qsTr("Pick another source"), cancel: qsTr("Close"), yes: function () { if (t) win.openSources(t) } }
+        o.suggestYes = true
         problem.back = win.activeFocusItem
         problem.open(o)
     }
@@ -1074,16 +1076,51 @@ Window {
     // a source that never starts: on to the next (a torrent first finds people; a file here waits)
     function watchStart(stream) {
         startTimer.stop()
+        waitTurn++
+        torrentWait = null
         if (!stream || stream.local) return
-        // a torrent, or usenet (the nzb and every volume's first part come before the video)
-        startTimer.interval = (stream.infoHash || stream.packed) && !stream.url ? 75000 : stream.cached === true ? 15000 : 25000
+        // a torrent says itself when it's no use waiting (waitPoll), this is only in case it can't. usenet: the nzb
+        // and every volume's first part come before the video
+        startTimer.interval = stream.infoHash && !stream.url ? 200000 : stream.packed && !stream.url ? 75000 : stream.cached === true ? 15000 : 25000
         startTimer.restart()
     }
     Timer {
         id: startTimer
-        onTriggered: if (Player.state === "opening" || Player.state === "loading") {
-            finder.timedOut()
-            win.sourceFailed("no start", qsTr("That source took too long, trying another"))
+        onTriggered: win.tooLong()
+    }
+    function tooLong() {
+        if (Player.state !== "opening" && Player.state !== "loading") return
+        finder.timedOut()
+        win.sourceFailed("no start", qsTr("That source took too long, trying another"))
+    }
+    // a torrent that's awaited (starting, or the video ran dry): whether data comes, how fast, from how many
+    property var torrentWait: null
+    property int waitTurn: 0
+    Timer {
+        id: waitPoll
+        interval: 1000
+        repeat: true
+        triggeredOnStart: true
+        running: startTimer.running || (win.videoUp && Player.buffering)
+        onRunningChanged: if (!running) { win.waitTurn++; win.torrentWait = null }
+        onTriggered: {
+            var turn = win.waitTurn
+            Api.call("playback.waiting", {}, function (ok, d) {
+                if (turn !== win.waitTurn) return
+                win.torrentWait = ok ? d : null
+                if (ok && d && d.giveUp && startTimer.running) win.tooLong()
+            })
+        }
+    }
+    // enough of waiting for this one: the next ranked one, or the list to pick from
+    function skipSource() {
+        var t = playTarget
+        if (fallbacks.length) {
+            retried = true
+            begin(fallbacks.shift())
+        } else {
+            cancelFind()
+            if (t) openSources(t)
         }
     }
     // the next ranked one, a fresh list when they ran out (what failed is marked by then), else the popup.
@@ -1242,6 +1279,8 @@ Window {
         anchors.fill: parent
         onCancel: win.cancelFind()
         onPlayLower: function (level) { win.playLower(level) }
+        waiting: win.torrentWait
+        onSkip: win.skipSource()
     }
     // youtube's player in the app (embedTrailer): only while it's open, each one starts chromium
     Loader {
@@ -1357,6 +1396,16 @@ Window {
         Api.call("playback.importSub", { path: path }, function (ok) {
             if (!ok) toast.show(qsTr("Couldn't read that file"))
         })
+    }
+    // android closes an app's sockets while it's away: torrents, shares and downloads start theirs again
+    property bool wasAway: false
+    Connections {
+        target: Qt.application
+        enabled: Theme.android
+        function onStateChanged() {
+            if (Qt.application.state === Qt.ApplicationSuspended || Qt.application.state === Qt.ApplicationHidden) win.wasAway = true
+            else if (Qt.application.state === Qt.ApplicationActive && win.wasAway) { win.wasAway = false; Api.call("app.awake", {}, function () {}) }
+        }
     }
     // the core saved where a video stopped (or trakt took it): the rows showing it load again
     Timer {
@@ -1912,7 +1961,7 @@ Window {
             if (name === "tvServer.ask" && d && d.ip) {
                 var who = d.device === "lg" ? qsTr("An LG TV") : d.device === "samsung" ? qsTr("A Samsung TV") : qsTr("A device")
                 tvAsk.back = win.activeFocusItem
-                tvAsk.open({ title: qsTr("Allow this TV?"), ok: qsTr("Allow"),
+                tvAsk.open({ symbol: "tv", title: qsTr("Allow this TV?"), ok: qsTr("Allow"),
                     detail: qsTr("%1 at %2 wants to play torrents through this computer. Allow only TVs in your home: what they download is your responsibility, as if you watched it here.").arg(who).arg(d.ip),
                     yes: function () { Api.call("tvServer.allow", { ip: d.ip, allow: true }, function () {}) },
                     no: function () { Api.call("tvServer.allow", { ip: d.ip, allow: false }, function () {}) } })
@@ -1922,6 +1971,12 @@ Window {
 
     // a tv asking for this computer's torrents: over everything, focus goes back where it was
     // a playback problem, said in a popup: what happened and the way on from it
+    Choices {
+        id: subSizes
+        anchors.fill: parent
+        z: 9
+        onClosed: tracks.focusList()
+    }
     Confirm {
         id: problem
         property Item back: null

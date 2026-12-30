@@ -44,9 +44,13 @@ FocusScope {
         frame.reveal = 0
         visible = true
         refresh()
-        Api.call("sources.prefs", {}, function (ok, d) { if (ok) setup.langs = { languages: d.languages, subtitles: d.subtitles } })
+        setup.loadLangs()
         Api.call("languages.options", {}, function (ok, d) { if (ok) setup.langOptions = d })
         continueBtn.forceActiveFocus()
+    }
+    // asked again once there's a profile: before that there's no answer, and the language steps save what's here
+    function loadLangs() {
+        Api.call("sources.prefs", {}, function (ok, d) { if (ok) setup.langs = { languages: d.languages, subtitles: d.subtitles } })
     }
     // balkan mode for the whole install; on = "balkan" in the subtitle languages
     // first: set up in serbian, balkan mode leads the subtitles and english follows
@@ -54,7 +58,7 @@ FocusScope {
         Api.call("setup.setBalkan", { on: on, first: !!first }, function () {
             setup.refresh()
             Api.call("languages.options", {}, function (ok, d) { if (ok) setup.langOptions = d })
-            Api.call("sources.prefs", {}, function (ok, d) { if (ok) setup.langs = { languages: d.languages, subtitles: d.subtitles } })
+            setup.loadLangs()
         })
     }
     function toggleLang(list, code) {
@@ -300,7 +304,7 @@ FocusScope {
         // no addon or extension: say plainly what that leaves, once. neutral on purpose: own videos
         // are a full answer, nothing here points anywhere
         if (name === "videos" && !flow.addons.length && !flow.exts.length && !noSourceSure) {
-            skipAsk.open({ title: qsTr("Continue without an addon or extension?"),
+            skipAsk.open({ symbol: "puzzle", title: qsTr("Continue without an addon or extension?"),
                            detail: qsTr("Noonix TV will play only the videos in your folders. You can add an addon or extension any time in Settings › Sources."),
                            ok: qsTr("Continue"), cancel: qsTr("Add One"),
                            yes: function () { setup.noSourceSure = true; setup.next() },
@@ -310,7 +314,7 @@ FocusScope {
         }
         // on without a reading: say what that risks, once
         if (name === "benchmark" && !speed.running && !speed.netDone && !speed.devDone && !skipSure) {
-            skipAsk.open({ title: qsTr("Skip the speed check?"),
+            skipAsk.open({ symbol: "gauge", title: qsTr("Skip the speed check?"),
                            detail: Theme.dev(qsTr("Without it Noonix TV can only guess what this connection and this device can play, so some videos may stutter or not play at all. You can set the picture quality yourself any time in Settings › Quality.")),
                            ok: qsTr("Skip Anyway"), cancel: qsTr("Run It"),
                            yes: function () { setup.skipSure = true; setup.next() },
@@ -782,6 +786,6 @@ FocusScope {
         id: add
         anchors.fill: parent
         onCancel: { visible = false; continueBtn.forceActiveFocus() }
-        onDone: function (p) { visible = false; setup.refresh(); win.loadProfiles(); continueBtn.forceActiveFocus() }
+        onDone: function (p) { visible = false; setup.refresh(); setup.loadLangs(); win.loadProfiles(); continueBtn.forceActiveFocus() }
     }
 }

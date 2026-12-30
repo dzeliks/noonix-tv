@@ -187,6 +187,7 @@ FocusScope {
         return 1
     }
 
+    function focusList() { list.forceActiveFocus() }
     function back() { close() }
     Keys.onEscapePressed: back()
     Keys.onBackPressed: back()
@@ -247,7 +248,12 @@ FocusScope {
             if (l.kind === "file") { tr.close(); tr.addFile(); return }
             if (l.kind === "timing") { tr.close(); tr.timing(); return }
             if (l.kind === "more") { tr.expanded = !tr.expanded; return }
-            if (l.kind === "size") { Player.setSubSize(tr.sizes[(tr.sizes.indexOf(Player.subSize) + 1) % tr.sizes.length]); return }
+            if (l.kind === "size") {
+                subSizes.open({ title: qsTr("Subtitle Size"), detail: qsTr("For this title"), current: String(Player.subSize),
+                                options: tr.sizes.map(function (n) { return { id: String(n), label: tr.sizeName(n) } }),
+                                pick: function (id) { Player.setSubSize(parseInt(id)) } })
+                return
+            }
             if (l.kind === "wait") return
             if (l.kind === "pick") { tr.pickAll(l); return }
             if (l.kind === "sub") Player.setSubtitleTrack(l.id); else Player.setAudioTrack(l.id)

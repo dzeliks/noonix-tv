@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 
 // a new profile (or an edit of one): a name on the search keyboard and a look: one of the
 // colours or a picture from the avatars folder (~/.local/share/noonix-tv/avatars; android: + picks
@@ -73,29 +74,43 @@ FocusScope {
     }
     // names start with a capital, like on a phone
     onNameChanged: kb.shift = name === ""
-    // it fades in as one, never measured or lifted on screen: with the phone's keyboard, that comes
-    // up first (it slides on its own), then the card over it, already in place
+    // it springs up as one, already at its place: with the phone's keyboard that's over where it'll be
+    // (as high as it was last time), both come up together. a height that turns out other only eases it there
+    property real shownK: 0
     property bool settled: false
-    function appear() {
-        settled = false; opacity = 0; fadeIn.stop()
-        visible = true; keys.forceActiveFocus()
-        if (ime.on) Qt.callLater(ime.open)
-        settleWait.tries = 0; settleWait.restart()
+    property bool coming: false
+    readonly property bool upright: height > width
+    readonly property bool side: Desktop.phone && !upright && mode === "ime"
+    readonly property real floorY: {
+        var y = pa.mapFromItem(null, 0, ime.keyboardTop).y
+        return ime.docked ? Math.min(height, y) : coming ? height * (1 - (upright ? Theme.keysUp : Theme.keysSide)) : height
     }
+    onFloorYChanged: if (visible && ime.docked && height > 0 && !docked.running) docked.restart()
     Timer {
-        id: settleWait
-        property int tries: 0
-        interval: 50
-        repeat: true
+        id: docked
+        interval: 300
         onTriggered: {
-            var up = ime.on && Qt.inputMethod.visible && ime.kbr.height > 0
-            if (ime.on && !up && ++tries < 12) return
-            stop()
-            if (up) settleLate.restart(); else { pa.settled = true; fadeIn.start() }
+            if (!ime.docked) return
+            pa.coming = false
+            var k = 1 - pa.floorY / pa.height
+            if (pa.upright) Theme.keysUp = k; else Theme.keysSide = k
         }
     }
-    Timer { id: settleLate; interval: 260; onTriggered: { pa.settled = true; fadeIn.start() } }
-    NumberAnimation { id: fadeIn; target: pa; property: "opacity"; to: 1; duration: 200; easing.type: Easing.OutCubic }
+    // a real keyboard is connected: none comes up
+    Timer { id: noKeys; interval: 1200; onTriggered: pa.coming = false }
+    function appear() {
+        rise.stop(); shownK = 0; settled = false
+        coming = ime.on && Theme.touch
+        visible = true; keys.forceActiveFocus()
+        // laid out first: its first frame is the long one
+        firstFrame.restart()
+    }
+    Timer {
+        id: firstFrame
+        interval: 34
+        onTriggered: { pa.settled = true; rise.start(); if (ime.on) { ime.open(); noKeys.restart() } }
+    }
+    NumberAnimation { id: rise; target: pa; property: "shownK"; to: 1; duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.1 }
     function open(used) {
         taken = used || []; name = ""; editId = 0; kb.shift = true
         var free = 0
@@ -131,15 +146,52 @@ FocusScope {
 
     // a click beside the card keeps what's typed (back still cancels)
     Shield { onOutside: pa.name.trim() ? pa.create() : pa.cancel() }
+    component Face: Item {
+        id: face
+        property real size: 150 * pa.u
+        width: size; height: size
+        readonly property string look: pa.colour + pa.avatar
+        onLookChanged: if (pa.shownK === 1) pop.restart()
+        SequentialAnimation {
+            id: pop
+            NumberAnimation { target: circle; property: "scale"; from: 0.88; to: 1; duration: 300; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
+        }
+        RectangularShadow { anchors.fill: circle; radius: circle.radius; offset.y: 12 * pa.u; blur: 40 * pa.u; color: Qt.rgba(0, 0, 0, 0.35) }
+        Avatar {
+            id: circle
+            size: face.size
+            colour: pa.colour
+            image: pa.avatar
+            letter: pa.name.trim().charAt(0).toUpperCase()
+            scale: facePt.down ? 0.95 : 1
+        }
+        // a tap on it: a picture from the gallery
+        Rectangle {
+            visible: pa.canPick && Theme.touch
+            anchors { right: parent.right; bottom: parent.bottom; margins: -4 * pa.u }
+            width: 50 * pa.u; height: width; radius: width / 2
+            color: "white"
+            Symbol { anchors.centerIn: parent; width: 28 * pa.u; height: width; name: "camera"; color: Theme.focusFg }
+        }
+        Pointer { id: facePt; enabled: pa.canPick; okKey: false; takesFocus: false; onTapped: pa.pick() }
+    }
+    Item {
+    id: body
+    width: card.width; height: card.height
+    x: (pa.width - width) / 2
+    // over a phone's keyboard, as small as it has to be there
+    readonly property real room: pa.floorY - 48 * pa.u
+    readonly property real fit: Math.min(1, room / Math.max(1, height))
+    readonly property real restY: (pa.floorY - height) / 2
+    y: restY + (1 - pa.shownK) * 46 * pa.u
+    Behavior on y { enabled: pa.settled && pa.shownK === 1; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    scale: fit * (0.9 + 0.1 * pa.shownK)
+    opacity: Math.min(1, pa.shownK * 1.6)
     Glass {
         id: card
-        anchors.centerIn: parent
-        // a docked phone keyboard: up above it
-        anchors.verticalCenterOffset: -Math.max(0, pa.height / 2 + height / 2 + 24 * pa.u - pa.mapFromItem(null, 0, ime.keyboardTop).y)
-        Behavior on anchors.verticalCenterOffset { enabled: pa.settled; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         // the content as wide as the keyboard (the same size everywhere)
-        width: (Theme.keyboardW + 2 * 48) * pa.u
-        height: col.height + 2 * 48 * pa.u
+        width: (Theme.keyboardW + 2 * 48 + (pa.side ? 190 + 56 : 0)) * pa.u
+        height: Math.max(col.height, pa.side ? faceCol.height : 0) + 2 * 48 * pa.u
         Resize on height {}
         radius: 56 * pa.u
         kind: "panel"
@@ -147,24 +199,34 @@ FocusScope {
         backdrop: pa.backdrop
         frostTex: pa.frost
     }
+    // a phone on its side with its keyboard up: the face beside the rest, there's no height for both
+    Column {
+        id: faceCol
+        visible: pa.side
+        anchors { left: card.left; leftMargin: 48 * pa.u; verticalCenter: card.verticalCenter }
+        width: 190 * pa.u
+        spacing: 22 * pa.u
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: pa.editId ? qsTr("Edit Profile") : qsTr("New Profile")
+            color: Theme.fg
+            font { family: Theme.display; pixelSize: Theme.fs(34 * pa.u); weight: Font.Bold }
+        }
+        Face { size: 190 * pa.u }
+    }
     Column {
         id: col
-        anchors { horizontalCenter: card.horizontalCenter; top: card.top; topMargin: 48 * pa.u }
-        width: card.width - 2 * 48 * pa.u
-        spacing: 26 * pa.u
+        anchors { right: card.right; rightMargin: 48 * pa.u; top: card.top; topMargin: 48 * pa.u }
+        width: Theme.keyboardW * pa.u
+        spacing: (pa.side ? 22 : 26) * pa.u
         Text {
+            visible: !pa.side
             anchors.horizontalCenter: parent.horizontalCenter
             text: pa.editId ? qsTr("Edit Profile") : qsTr("New Profile")
             color: Theme.fg
             font { family: Theme.display; pixelSize: Theme.fs(40 * pa.u); weight: Font.Bold }
         }
-        Avatar {
-            anchors.horizontalCenter: parent.horizontalCenter
-            size: 150 * pa.u
-            colour: pa.colour
-            image: pa.avatar
-            letter: pa.name.trim().charAt(0).toUpperCase()
-        }
+        Face { visible: !pa.side; anchors.horizontalCenter: parent.horizontalCenter }
         // the looks: colours, then the pictures
         ListWheel { view: looks; across: true }
         ListView {
@@ -184,6 +246,19 @@ FocusScope {
             preferredHighlightEnd: width / 2 + 36 * pa.u
             highlightMoveDuration: 220
             highlightMoveVelocity: -1
+            // the ring goes from one look to the next
+            Rectangle {
+                parent: looks.contentItem
+                readonly property Item on: looks.currentItem
+                visible: !!on
+                x: on ? on.x + (on.width - width) / 2 : 0
+                y: (looks.height - height) / 2
+                width: 80 * pa.u; height: width; radius: width / 2
+                color: "transparent"
+                border { width: 4 * pa.u; color: "white" }
+                opacity: looks.activeFocus || Theme.touch ? 1 : 0.6
+                Behavior on x { enabled: pa.shownK === 1; NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
+            }
             delegate: Item {
                 required property var modelData
                 required property int index
@@ -199,7 +274,7 @@ FocusScope {
                     colour: index < pa.colours.length ? modelData : pa.lastColour
                     image: index < pa.colours.length || modelData === "+" ? "" : modelData
                     letter: ""
-                    scale: parent.foc || parent.pointed ? 1.14 : 1
+                    scale: parent.foc || parent.pointed ? 1.14 : index === pa.choice ? 0.92 : 1
                     Behavior on scale { NumberAnimation { duration: 140 } }
                 }
                 // a picture from the gallery
@@ -225,7 +300,8 @@ FocusScope {
                     color: "transparent"
                     border.width: 4 * pa.u
                     border.color: "white"
-                    opacity: index === pa.choice ? (parent.foc ? 1 : 0.45) : parent.pointed ? 0.3 : 0
+                    visible: parent.pointed && index !== pa.choice
+                    opacity: 0.3
                 }
                 Pointer {
                     okKey: false
@@ -284,6 +360,10 @@ FocusScope {
         GlassButton {
             visible: pa.mode !== "osk"
             anchors.horizontalCenter: parent.horizontalCenter
+            width: Theme.touch ? parent.width : implicitWidth
+            swell: Theme.touch ? 0.02 : 0.08
+            opacity: pa.name.trim() ? 1 : 0.4
+            Behavior on opacity { NumberAnimation { duration: 180 } }
             text: pa.editId ? qsTr("Save") : qsTr("Create")
             primary: true
             pointerFocus: false
@@ -328,6 +408,7 @@ FocusScope {
             }
         }
         Text {
+            visible: !pa.side
             anchors.horizontalCenter: parent.horizontalCenter
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
@@ -339,5 +420,6 @@ FocusScope {
             color: Theme.fg3
             font { family: Theme.text; pixelSize: Theme.fs(22 * pa.u) }
         }
+    }
     }
 }

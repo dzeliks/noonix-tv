@@ -185,7 +185,7 @@ Item {
         anchors { right: parent.right; rightMargin: 30 * t.u; verticalCenter: parent.verticalCenter }
         // a short value keeps some room: copy turning into copied can't push the detail onto a new line
         width: t.slider && !t.wideSlider ? track.width + 24 * t.u + Math.max(val.implicitWidth, 150 * t.u)
-                        : Math.max(sw.visible ? sw.width : 0, dt.visible && !val.visible ? dt.width + 4 * t.u : 0, val.visible ? Math.max(val.implicitWidth, 100 * t.u) + (dt.visible ? 28 * t.u : 0) : 0, rank.visible ? rank.width : 0)
+                        : Math.max(sw.visible ? sw.width + (rank.visible ? rank.width + 18 * t.u : 0) : 0, dt.visible && !val.visible ? dt.width + 4 * t.u : 0, val.visible ? Math.max(val.implicitWidth, 100 * t.u) + (dt.visible ? 28 * t.u : 0) : 0, rank.visible ? rank.width : 0)
         height: parent.height
         opacity: t.dim && !t.lit ? 0.45 : 1
         Text {

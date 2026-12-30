@@ -14,9 +14,13 @@ MouseArea {
     // the touch a finger feels on a tap (android, like ios): "soft" a button or row, "select" a switch
     // or choice, "" none (cards: their page opening is enough). a hold that brings a menu always pops
     property string tick: ""
-    readonly property bool down: tap.pressed || glow.running
+    // the shields as the finger landed (-1: behind one, touch handlers see through a mouse area): a press is
+    // over as something opens over it or closes
+    property int turn: -1
+    readonly property bool pressing: tap.pressed && turn === Theme.shieldTurn
+    readonly property bool down: pressing || glow.running
     // a row's light: a moment after the finger lands, so a swipe that starts on it never lights it
-    readonly property bool lights: tap.pressed && !lightLater.running || glow.running
+    readonly property bool lights: pressing && !lightLater.running || glow.running
     signal pointed()
     signal tapped()
     signal held()
@@ -66,19 +70,22 @@ MouseArea {
         acceptedButtons: Qt.LeftButton
         onPressedChanged: {
             if (pressed) {
+                pt.turn = Theme.covered(pt) ? -1 : Theme.shieldTurn
+                if (pt.turn < 0) return
                 pt.longDone = false
                 glow.stop()
                 // a finger lights what it's on while it's down (a mouse already did by pointing)
                 sinkHold.stop(); sinkBack.stop()
                 if (Theme.android) lightLater.restart(); else sinkIn.restart()
                 if (hold.enabled && Theme.android) sinkHold.restart()
-            } else if (!pt.longDone) {
+            } else if (pt.turn >= 0 && !pt.longDone) {
                 lightLater.stop()
                 if (glow.running) return
                 sinkIn.stop(); sinkHold.stop(); sinkBack.restart()
             }
         }
         onTapped: {
+            if (pt.turn < 0) return
             if (pt.longDone) { pt.longDone = false; return }
             if (pt.tick && Theme.touch) Desktop.haptic(pt.tick)
             if (Theme.touch) { sinkHold.stop(); sinkBack.stop(); if (pt.depth < 1) sinkIn.restart(); glow.restart() }
@@ -92,7 +99,7 @@ MouseArea {
         id: lightLater
         interval: 90
         onTriggered: {
-            if (!tap.pressed) return
+            if (!pt.pressing) return
             sinkIn.restart()
             if (pt.shown()) pt.go()
         }
@@ -102,6 +109,7 @@ MouseArea {
         acceptedDevices: PointerDevice.TouchScreen
         enabled: pt.menuOnHold
         onLongPressed: {
+            if (pt.turn < 0) return
             pt.longDone = true
             Desktop.haptic("pop")
             sinkIn.stop(); sinkHold.stop(); sinkBack.restart()

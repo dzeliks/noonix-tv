@@ -28,8 +28,9 @@ FocusScope {
 
     // left of the tabs is the avatar (-1): ok there asks who's watching
     readonly property bool onAvatar: index < 0 && Theme.lit(activeFocus, avatarPt)
-    // white capsule for the remote's focus (the mouse: only while it's on a tab); a finger just sees where it is
-    readonly property bool lit: activeFocus && !Theme.touch && (!Theme.pointing || tabsHover.hovered)
+    // white capsule: the remote's focus, or the mouse on the selected tab itself (on another, or beside them, it
+    // stays grey); a finger just sees where it is
+    readonly property bool lit: activeFocus && !Theme.touch && (!Theme.pointing || !!capsule.target && capsule.target.hovered)
     // the rail runs up and down; right goes into the page
     function step(d) {
         if (d < 0) { if (index > 0) { index--; chosen(tabs[index].id) } else if (profile) index = -1 }
@@ -113,7 +114,6 @@ FocusScope {
         }
         Tabs {
             id: tabRow; x: 7 * nav.u
-            HoverHandler { id: tabsHover }
         }
         // a black copy of the tabs seen only through the capsule, so letters ink as it passes
         Item {
