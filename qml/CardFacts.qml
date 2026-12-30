@@ -33,7 +33,7 @@ Rectangle {
                     // one line sits level with its icon
                     y: lineCount === 1 ? (34 * cf.u - height) / 2 : 0
                     wrapMode: Text.Wrap
-                    maximumLineCount: 5
+                    maximumLineCount: 12
                     elide: Text.ElideRight
                     text: modelData.t
                     color: modelData.warn ? "#FFB340" : Theme.fg

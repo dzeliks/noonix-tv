@@ -105,7 +105,7 @@ struct CardFacts: View {
                             .foregroundStyle(f.warn ? amber : Theme.fg2)
                             .frame(width: 34 * u)
                         Text(f.text).font(Theme.text(25 * u)).foregroundStyle(f.warn ? amber : Theme.fg)
-                            .lineLimit(5)
+                            .lineLimit(12)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

@@ -422,12 +422,12 @@ FocusScope {
         border.color: Qt.rgba(1, 1, 1, editLine.activeFocus ? 0.3 : 0.14)
         Symbol {
             id: glassIcon
-            anchors { left: parent.left; leftMargin: 24 * search.u; verticalCenter: parent.verticalCenter }
-            width: 26 * search.u; height: width; name: "search"; weight: 2.2; color: Theme.fg2
+            anchors { left: parent.left; leftMargin: search.up ? 16 * Theme.pt : 26 * search.u; verticalCenter: parent.verticalCenter }
+            width: search.up ? 20 * Theme.pt : 30 * search.u; height: width; name: "search"; weight: 2.2; color: Theme.fg2
         }
         FieldText {
             visible: !search.editable
-            anchors { left: glassIcon.right; leftMargin: 16 * search.u; right: parent.right; rightMargin: 24 * search.u; verticalCenter: parent.verticalCenter }
+            anchors { left: glassIcon.right; leftMargin: search.up ? 6 * Theme.pt : 13 * search.u; right: parent.right; rightMargin: 24 * search.u; verticalCenter: parent.verticalCenter }
             text: search.ime ? imeIn.displayText : search.query
             placeholder: qsTr("Movies and shows")
             active: search.visible && (search.ime ? imeIn.activeFocus : keys.activeFocus)
@@ -437,7 +437,7 @@ FocusScope {
             id: editLine
             visible: search.editable
             enabled: visible
-            anchors { left: glassIcon.right; leftMargin: 25 * search.u; right: parent.right; rightMargin: 24 * search.u; verticalCenter: parent.verticalCenter }
+            anchors { left: glassIcon.right; leftMargin: search.up ? 6 * Theme.pt + 9 * search.u : 22 * search.u; right: parent.right; rightMargin: 24 * search.u; verticalCenter: parent.verticalCenter }
             value: search.query
             placeholder: qsTr("Movies and shows")
             size: search.up ? 16 * Theme.pt : 26 * search.u

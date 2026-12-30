@@ -720,7 +720,9 @@ FocusScope {
 
     SourcesHelp {
         id: torrentHelp
-        parent: win.sheetLayer
+        // over this sheet: the pages' own layer is under it
+        parent: sheet.parent
+        z: 9
         anchors.fill: parent
         onAnswered: function (yes) {
             Api.call("setup.torrents", { on: yes }, function () { if (sheet.target) sheet.start(sheet.target, sheet.title) })
