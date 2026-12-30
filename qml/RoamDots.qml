@@ -7,8 +7,8 @@ Row {
     property int at: 0
     property real t: 0
     property real dot: 8
-    // the fill moves by whole pixels: each step draws the window again
-    readonly property real px: 1 / Screen.devicePixelRatio
+    // the fill moves by whole pixels, two at a time where they're tiny: each step draws the window again
+    readonly property real px: Math.max(1, Math.round(Screen.devicePixelRatio * 0.75)) / Screen.devicePixelRatio
     spacing: dot
     Repeater {
         model: dots.count
