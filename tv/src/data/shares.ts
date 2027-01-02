@@ -4,6 +4,7 @@
 import { json } from "./http"
 import * as store from "./store"
 import * as engine from "./engine"
+import { FOLDERS, Near, VIDEO, matching, stem } from "./beside"
 import { tr } from "../i18n"
 
 export type Kind = "smb" | "dav" | "davs" | "ftp"
@@ -182,7 +183,42 @@ export interface Folder {
     folders: { name: string; path: string }[]
 }
 
-export const VIDEO = /\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mpg|mpeg|ogv|flv)$/i
+export interface Sidecar extends Near { path: string }
+
+/** bigger than this is no subtitle */
+const TEXT_MAX = 8 * 1024 * 1024
+
+/** the subtitle files of a share's video: next to it, in a Subs folder there, or in that one's folder named after it */
+export function subtitles(path: string): Promise<Sidecar[]> {
+    let a: { share: Share; rest: string }
+    try { a = at(path) } catch (e) { return Promise.reject(e) }
+    const cut = a.rest.lastIndexOf("/")
+    const dir = cut < 0 ? "" : a.rest.slice(0, cut + 1), file = a.rest.slice(cut + 1)
+    const head = path.slice(0, path.lastIndexOf("/") + 1)
+    const names = function (l: Entry[]): string[] {
+        return l.filter(function (e) { return !e.dir && (e.size <= TEXT_MAX || VIDEO.test(e.name)) }).map(function (e) { return e.name })
+    }
+    let out: Sidecar[] = []
+    const add = function (sub: string, l: Near[]): void {
+        out = out.concat(l.map(function (x): Sidecar { return { path: head + sub + x.name, name: x.name, tag: x.tag, forced: x.forced, hi: x.hi } }))
+    }
+    // one that doesn't answer is left out
+    const inside = function (sub: string): Promise<Entry[]> { return entries(a.share, dir + sub).catch(function () { return [] as Entry[] }) }
+    return entries(a.share, dir.replace(/\/$/, "")).then(function (l) {
+        const videos = names(l)
+        add("", matching(file, videos, videos))
+        return l.filter(function (e) { return e.dir && FOLDERS.test(e.name) }).reduce(function (p, d) {
+            return p.then(function () { return inside(d.name) }).then(function (s): Promise<void> {
+                add(d.name + "/", matching(file, videos, names(s)))
+                // Subs/<the video's name>/2_English.srt
+                const own = s.filter(function (e) { return e.dir && e.name.toLowerCase() === stem(file).toLowerCase() })[0]
+                if (!own) return Promise.resolve()
+                const sub = d.name + "/" + own.name
+                return inside(sub).then(function (m) { add(sub + "/", matching(file, [], names(m))) })
+            })
+        }, Promise.resolve())
+    }).then(function () { return out })
+}
 
 /** a share's folder for the picker */
 export function browse(path: string): Promise<Folder> {

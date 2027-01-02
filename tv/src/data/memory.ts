@@ -76,19 +76,27 @@ export function failed(s: Stream): void { if (dead.indexOf(fileKey(s)) < 0) dead
 /** never by itself: another title's file, a reported one, one that just failed */
 export function skipped(s: Stream): boolean { return !!s.off || isBad(s) || dead.indexOf(fileKey(s)) >= 0 }
 
+/** good enough to go before the ranking for its make alone: not one to wait for or that stalls */
+export function steady(s: Stream, ready: boolean): boolean {
+    return !s.warn && !s.unsure && !s.thin && (ready ? s.cached === true : s.cached !== false)
+}
+
 /** the list in the viewers' order; the rest keeps the ranking */
 export function order(kind: string, tmdb: number, list: Stream[], season?: number, episode?: number): Stream[] {
     const m = get()
     const g = m.good[kind + ":" + tmdb]
     const mine = (m.picked || {})[pickKey(kind, tmdb, season, episode)]
+    const ready = list.some(function (s) { return s.cached === true && !s.off })
     const tier = function (s: Stream): number {
         const f = fileKey(s)
         if (m.bad.indexOf(f) >= 0 || dead.indexOf(f) >= 0) return 5
         if (f === mine && s.cached !== false) return 0
         if (s.off) return 4
+        // your own file plays from the network share: before anything liked online
+        if (s.share) return 0.5
         if (g && g.files.indexOf(f) >= 0 && s.cached !== false) return 1
         const grp = groupOf(s)
-        if (g && grp && g.groups.indexOf(grp) >= 0 && !s.warn && !s.unsure && s.cached !== false) return 2
+        if (g && grp && g.groups.indexOf(grp) >= 0 && steady(s, ready)) return 2
         return 3
     }
     return list.map(function (s, i) { return { s: s, t: tier(s), i: i } })

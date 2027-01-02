@@ -109,7 +109,9 @@ function open(share, rest) {
                         if (!onData(d)) res.pause()
                         if (!left) { res.destroy(); onEnd(null) }
                     })
-                    res.on("end", function () { if (left) onEnd(left === count ? new Error("dav: empty") : null) })
+                    // cut off (a long pause, the server gone): an error, or the player waits for the rest forever
+                    res.on("end", function () { if (left) onEnd(new Error(left === count ? "dav: empty" : "dav: short")) })
+                    res.on("aborted", function () { if (left) onEnd(new Error("dav: short")) })
                     res.on("error", function (e) { onEnd(e) })
                 }, function (e) { onEnd(e) })
                 return {

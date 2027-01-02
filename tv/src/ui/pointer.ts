@@ -1,7 +1,7 @@
 // the browser version's mouse, touch and keyboard (the tv apps go by the remote): a click focuses what it's on
 // and presses ok there, a right click is ok held there (its menu), the wheel and swipes are the arrows, the
 // browser's back (and a phone's back gesture) is back, a real keyboard types where there's typing.
-// on lg the remote's pointer clicks and scrolls the same way, its keys stay the remote's
+// on lg the remote's pointer hovers, clicks and scrolls the same way, its keys stay the remote's
 import { Action, holdMs } from "../keys"
 import { platform } from "../platform"
 import { Screen } from "./app"
@@ -17,8 +17,29 @@ export function indexIn(t: Node | null, els: ArrayLike<Node>): number {
 /** the last press came from a finger (its tap also sends mouse moves, which aren't a mouse) */
 export let touching = false
 
+let atX = -1, atY = -1, before = false
+let last: MouseEvent | null = null
+/** the pointer really moved: a page drawn again under a still one, or a finger's tap, sends moves too. by where it
+ *  was only on a tv, whose engine may not fill in movementX (a tap elsewhere would count in a browser) */
+export function movedBy(e: MouseEvent): boolean {
+    if (e !== last) {
+        last = e
+        before = !!(e.movementX || e.movementY) || platform.os !== "browser" && atX >= 0 && (e.screenX !== atX || e.screenY !== atY)
+        atX = e.screenX
+        atY = e.screenY
+    }
+    return before
+}
+
+/** lg's cursorStateChange: the remote's pointer came (true) or went */
+export function pointerShown(e: Event): boolean {
+    const d = (e as any).detail
+    return !(d && d.visibility === false)
+}
+
 export function install(stage: HTMLElement, top: () => Screen | undefined, act: (a: Action) => void): void {
-    window.addEventListener("mousemove", function (e: MouseEvent) { if (e.movementX || e.movementY) used("pointer") }, true)
+    window.addEventListener("mousemove", function (e: MouseEvent) { if (movedBy(e)) used("pointer") }, true)
+    document.addEventListener("cursorStateChange", function (e: Event) { if (!pointerShown(e)) used("keys") })
     window.addEventListener("mousedown", function () { used("pointer") }, true)
     window.addEventListener("touchstart", function () { used("pointer") }, true)
 
@@ -105,7 +126,7 @@ export function install(stage: HTMLElement, top: () => Screen | undefined, act: 
     }, true)
     window.addEventListener("mousemove", function (e: MouseEvent) {
         // a real mouse moved (a finger's tap repeats its spot)
-        if (touching && (e.movementX || e.movementY)) touching = false
+        if (touching && movedBy(e)) touching = false
     }, true)
     // two fingers (a pinch on the picture) are never a swipe or a row's drag
     let multi = false

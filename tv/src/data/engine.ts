@@ -49,6 +49,11 @@ function launch(): void {
 }
 const bridges: any[] = []
 
+/** something of this tv's engine is open (a paused video asks for nothing): it stays up */
+export function beat(): void {
+    if (onTv()) json({ url: LOCAL + "/heartbeat", timeout: 5, retries: 0 }).catch(function () { /* it isn't running */ })
+}
+
 let starting: Promise<void> | null = null
 
 /** the engine answers before a torrent link of this tv's plays (a server set in settings is the user's to run) */

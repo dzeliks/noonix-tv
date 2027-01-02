@@ -24,11 +24,13 @@ const entry = join(out, "entry.ts")
 writeFileSync(entry, `export * as memory from ${JSON.stringify(join(here, "../src/data/memory.ts"))}
 export * as sources from ${JSON.stringify(join(here, "../src/data/sources.ts"))}
 export * as torrentwait from ${JSON.stringify(join(here, "../src/data/torrentwait.ts"))}
+export * as quality from ${JSON.stringify(join(here, "../src/data/quality.ts"))}
+export * as settings from ${JSON.stringify(join(here, "../src/data/settings.ts"))}
 export * as look from ${JSON.stringify(join(here, "../src/ui/look.ts"))}
 `)
 await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile: join(out, "t.mjs"), logLevel: "silent",
     define: { __SR__: "{}", __TMDB_KEY__: "\"\"", __TMDB_TOKEN__: "\"\"", __HIDE__: "\"\"", __VERSION__: "\"test\"" } })
-const { memory, sources, look, torrentwait } = await import(pathToFileURL(join(out, "t.mjs")).href)
+const { memory, sources, quality, settings, look, torrentwait } = await import(pathToFileURL(join(out, "t.mjs")).href)
 rmSync(out, { recursive: true, force: true })
 
 function stream(name, more) {
@@ -96,6 +98,39 @@ test("ranking: ready links first, then sharper, a cam never", function () {
     assert.deepEqual(got, ["Hdr", "Hd", "Sd", "Shared", "Lonely", "Silent"])
 })
 
+const names = (list) => sources.rank(list, 120).map((s) => s.title.split("\n")[0])
+
+test("ranking: torrents need people for their bitrate, one to fetch first goes last", function () {
+    const t = (name, resolution, gb, seeders) => stream(name, { resolution, size: gb * 1e9, seeders, torrent: true })
+    assert.deepEqual(names([t("Few4k", 2160, 14, 20), t("Fine", 1080, 4, 40)]), ["Fine", "Few4k"])
+    assert.deepEqual(names([t("Fine", 1080, 4, 400), t("Enough4k", 2160, 14, 40)]), ["Enough4k", "Fine"])
+    // 40 people are enough for 4 gb, not for 40
+    assert.deepEqual(names([t("Huge", 1080, 40, 40), t("Small", 1080, 4, 40)]), ["Small", "Huge"])
+    assert.deepEqual(names([t("Some", 1080, 4, 12), t("Many", 1080, 4, 300)]), ["Many", "Some"])
+    assert.deepEqual(names([stream("Cold4k", { resolution: 2160, cached: false }), t("Few", 1080, 4, 5), stream("Ready720", { resolution: 720, cached: true })]),
+        ["Ready720", "Few", "Cold4k"])
+})
+
+test("ranking: the hdr setting decides within a resolution", function () {
+    const list = () => [stream("Sdr", { resolution: 2160, cached: true, hdr: ["SDR"] }), stream("Hdr", { resolution: 2160, cached: true, hdr: ["DV", "HDR10"] }),
+        stream("Hd", { cached: true, hdr: ["HDR10"] })]
+    const put = (hdr) => localStorage.setItem("noonix:settings", JSON.stringify({ hdr, quality: "max" }))
+    put("on")
+    assert.deepEqual(names(list()), ["Hdr", "Sdr", "Hd"])
+    put("off")
+    assert.deepEqual(names(list()), ["Sdr", "Hdr", "Hd"])
+    localStorage.removeItem("noonix:settings")
+})
+
+test("the release that played last doesn't go first when it would stall", function () {
+    const s = (more) => stream("Show.S01E02.1080p.WEB-DL-GRP.mkv", more)
+    assert.equal(memory.steady(s({ cached: true }), true), true)
+    assert.equal(memory.steady(s({}), true), false)
+    assert.equal(memory.steady(s({}), false), true)
+    assert.equal(memory.steady(s({ cached: false }), false), false)
+    assert.equal(memory.steady(s({ torrent: true, thin: true }), false), false)
+})
+
 test("low memory mode: nothing above 1080p, but your own files and a title that only has 4k", function () {
     const uhd = stream("Uhd", { resolution: 2160, cached: true }), hd = stream("Hd", { cached: true }), own = stream("Own", { resolution: 2160, share: true })
     const titles = (list) => sources.rank(list).map((s) => s.title.split("\n")[0])
@@ -103,7 +138,8 @@ test("low memory mode: nothing above 1080p, but your own files and a title that 
     globalThis.window ||= globalThis
     globalThis.document = { documentElement: {} }
     mode("on")
-    assert.equal(sources.maxResolution(), 1080)
+    assert.equal(quality.current().id, "hd")
+    assert.deepEqual(quality.offered().map((l) => l.id), ["light", "hd"])
     assert.deepEqual(titles([uhd, hd]), ["Hd"])
     assert.deepEqual(titles([uhd, hd, own]).sort(), ["Hd", "Own"])
     assert.deepEqual(titles([uhd]), ["Uhd"])
@@ -111,6 +147,53 @@ test("low memory mode: nothing above 1080p, but your own files and a title that 
     assert.deepEqual(titles([uhd, hd]), ["Uhd", "Hd"])
     localStorage.removeItem("noonix:settings")
     delete globalThis.document
+})
+
+test("picture quality: by the processor once it's measured", function () {
+    const most = function (points, more) {
+        if (points) localStorage.setItem("noonix:frames", JSON.stringify(points))
+        else localStorage.removeItem("noonix:frames")
+        localStorage.setItem("noonix:settings", JSON.stringify(more || {}))
+        return quality.most().id
+    }
+    const uhd = quality.level("4k").cpu, max = quality.level("max").cpu
+    assert.deepEqual([0, uhd - 1, uhd, max - 1, max, 9 * max].map((p) => most(p)), ["max", "hd", "4k", "4k", "max", "max"])
+    // the phone core the points were set by is a tv's kind: it takes everything
+    assert.ok(max < 180)
+    assert.equal(most(9 * max, { lowMode: "on" }), "hd")
+    // a pick from before can't ask for more than the tv takes
+    most(uhd - 1, { quality: "max" })
+    assert.equal(quality.chosen().id, "hd")
+    localStorage.removeItem("noonix:frames")
+    localStorage.removeItem("noonix:settings")
+})
+
+test("picture quality: the levels as the other builds have them, old picks carried over", function () {
+    const put = (s) => localStorage.setItem("noonix:settings", JSON.stringify(s))
+    for (const [old, now] of [["2160", "4k"], ["1080", "hd"], ["720", "light"], ["auto", "auto"], ["max", "max"]]) {
+        put({ quality: old })
+        assert.equal(settings.all().quality, now)
+    }
+    assert.deepEqual([300, 120, 60, 30, 10].map((m) => quality.fits(m).id), ["max", "max", "4k", "hd", "light"])
+    const remux = { resolution: 2160, source: "Remux", mbps: 70 }, web = { resolution: 2160, source: "WEB-DL", mbps: 20 }, hd = { resolution: 1080, source: "WEB-DL", mbps: 6 }
+    put({ quality: "4k" })
+    assert.deepEqual([remux, web, hd].map((s) => quality.over(s, quality.current())), [true, false, false])
+    put({ quality: "max" })
+    assert.deepEqual([remux, web, hd].map((s) => quality.below(s).id), ["4k", "hd", "light"])
+    // lighter for now: held, and gone with a new pick
+    quality.hold(quality.level("hd"))
+    assert.deepEqual([quality.current().id, quality.holding().id], ["hd", "hd"])
+    quality.hold(null)
+    assert.equal(quality.current().id, "max")
+    localStorage.removeItem("noonix:settings")
+})
+
+test("your own file isn't held to the picture quality", function () {
+    localStorage.setItem("noonix:settings", JSON.stringify({ quality: "light" }))
+    const own = stream("Own", { resolution: 2160, share: true, size: 60 * 1073741824 }), net = stream("Net", { resolution: 2160 })
+    sources.rank([own, net])
+    assert.deepEqual([own.warn, net.warn], [null, "level"])
+    localStorage.removeItem("noonix:settings")
 })
 
 test("a library file on a share comes first, with no addons and no imdb id", async function () {

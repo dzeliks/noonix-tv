@@ -1,6 +1,6 @@
 // home, movies and shows: the hero (whatever the focus is on) and the rows under it (qml Home, Hero, MediaRow)
 import { platform } from "../platform"
-import { indexIn, touching } from "./pointer"
+import { indexIn, movedBy, pointerShown, touching } from "./pointer"
 import { h, clear } from "./dom"
 import { optionsHint } from "./hints"
 import { tr } from "../i18n"
@@ -86,13 +86,17 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
     let sideTimer = 0
     // the keys are up on the hero's details button
     let onInfo = false
-    // the browser version: the mouse or a finger was last, and is on no card / has tapped none
+    // the mouse, lg's pointer or a finger was last, and is on no card / has tapped none
     let pointing = finger
     let onCard = false
     let picked = false
     let pickTimer = 0
     // the key that took over from the mouse while the hero ran: it only brings the selection back
     let woke = 0
+    // the keys left alone on the top row: once the hero runs nothing shows as selected, the next key only brings
+    // the selection back, where it was
+    let resting = false
+    let leaveTimer = 0
     let covered = false
 
     function build(id: string): void {
@@ -113,7 +117,7 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         current = 0
         moved = false
         shown = ""
-        onInfo = picked = false
+        onInfo = picked = resting = false
         auto.page(id)
         layoutRows()
         mine.forEach(function (r, i) {
@@ -218,13 +222,13 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         for (let i = current - 1; i >= 0; i--) { show(i, near <= reach); if (there(rows[i])) near++ }
         const any = rows.some(function (x) { return x.strip.items.length > 0 })
         const settled = rows.every(function (x) { return x.done })
-        hint.style.opacity = !focused || onInfo || !any ? "0" : "1"
+        hint.style.opacity = !focused || onInfo || resting && auto.on || !any ? "0" : "1"
         const word = settled && !any ? navigator.onLine === false ? tr("You're offline") : tr("Nothing came: is the TV online?") : ""
         if (emptyEl.textContent !== word) emptyEl.textContent = word
         if (!any && settled && focused) { focused = false; empty() }
         const top = atTop()
         if (!top) onInfo = false
-        auto.idle(!settings.all().turnsOff && top && any && (pointing ? !onCard && !picked : onInfo), finger ? 0 : 1200)
+        auto.idle(!settings.all().turnsOff && top && any && (pointing ? !onCard && !picked : onInfo || resting), finger ? 0 : 1200)
         set(el, "home" + (auto.on && !auto.byHand ? " slow" : ""))
         set(auto.button, "gbutton main" + (onInfo ? " lit" : ""))
         set(auto.el, "roam" + (top && any ? " on" : ""))
@@ -238,13 +242,24 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
     }
 
     /** the focus shows on the current row's card */
-    function lit(): boolean { return focused && !onInfo && !(pointing && auto.on) }
+    function lit(): boolean { return focused && !onInfo && !((pointing || resting) && auto.on) }
+
+    /** untouched for as long as a finger's pick lasts: the titles go on by themselves */
+    function rest(): void {
+        clearTimeout(leaveTimer)
+        resting = false
+        leaveTimer = window.setTimeout(function () {
+            if (!focused || pointing || onInfo || covered || document.hidden || !atTop()) return
+            resting = true
+            place()
+        }, 30000)
+    }
 
     function show(i: number, near: boolean): void {
         const r = rows[i]
         const d = near && there(r) ? "" : "none"
         if (r.el.style.display !== d) r.el.style.display = d
-        set(r.el, "row" + (i < current ? " gone" : i === current && focused && !onInfo ? " on" : ""))
+        set(r.el, "row" + (i < current ? " gone" : i === current && focused && !onInfo && !(resting && auto.on) ? " on" : ""))
         r.strip.place(lit() && i === current, near)
         if (near && r.more && r.strip.items.length && Math.max(r.strip.at, r.strip.first + 6) >= r.strip.items.length - 4) loadMore(r)
     }
@@ -369,6 +384,9 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         const r = rows[current]
         if (!r) return false
         moved = true
+        const slept = resting && auto.on
+        rest()
+        if (slept) { place(); if (a !== "back") return true }
         if (woke) {
             const now = Date.now() - woke < 50
             woke = 0
@@ -454,9 +472,10 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         return false
     }
 
-    // ---- the browser version's mouse: on a card or not
+    // ---- the mouse (lg: the remote's pointer): on a card or not
     const onMove = function (e: MouseEvent): void {
-        if (touching) return
+        if (touching || !pointing && !movedBy(e)) return
+        resting = false
         const t = e.target as Node | null
         const card = rows.some(function (r) { return indexIn(t, r.strip.cards) >= 0 })
         auto.hold(covered || document.hidden || auto.button.contains(t))
@@ -466,19 +485,31 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         onInfo = false
         if (!covered) place()
     }
+    // lg hides the pointer once it rests: the keys' turn, with what it last chose lit. titles going by themselves go on
+    const onCursor = function (e: Event): void {
+        if (!pointing || pointerShown(e)) return
+        const on = auto.on
+        pointing = onCard = false
+        unpick()
+        rest()
+        resting = on
+        if (!covered) place()
+    }
     const onTouch = function (): void { if (!pointing) { pointing = true; onCard = onInfo = false; if (!covered) place() } }
-    const onKey = function (): void {
-        if (!pointing) return
+    const onKey = function (e: KeyboardEvent): void {
+        // lg's own word for the pointer coming and going, no key
+        if (!pointing || e.keyCode === 1536 || e.keyCode === 1537) return
         if (auto.on && !covered) woke = Date.now()
         pointing = false
         unpick()
         if (!covered) place()
     }
-    const onHide = function (): void { auto.hold(covered || document.hidden) }
-    if (platform.os === "browser") {
+    const onHide = function (): void { auto.hold(covered || document.hidden); if (!document.hidden && !covered && focused) { rest(); place() } }
+    if (platform.os !== "tizen") {
         window.addEventListener("mousemove", onMove)
         window.addEventListener("touchstart", onTouch)
         window.addEventListener("keydown", onKey, true)
+        document.addEventListener("cursorStateChange", onCursor)
     }
     document.addEventListener("visibilitychange", onHide)
 
@@ -494,14 +525,16 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
             if (!rows.some(there)) return false
             focused = true
             onInfo = false
+            rest()
             place()
             return true
         },
-        leave(): void { focused = onInfo = false; place() },
-        covered(): void { covered = true; auto.hold(true); unpick() },
+        leave(): void { focused = onInfo = resting = false; clearTimeout(leaveTimer); place() },
+        covered(): void { covered = true; resting = false; clearTimeout(leaveTimer); auto.hold(true); unpick() },
         shown(): void {
             covered = false
             auto.hold(document.hidden)
+            rest()
             place()
             if (front.className === "backdrop on") frost.source(root, front, frost.homeShade)
             sideShade.update()
@@ -509,12 +542,12 @@ export function rowsPage(app: App, root: HTMLElement, empty: () => void): RowsPa
         },
         closed(): void {
             off()
-            clearTimeout(restTimer); clearTimeout(detailTimer); clearTimeout(sideTimer)
+            clearTimeout(restTimer); clearTimeout(detailTimer); clearTimeout(sideTimer); clearTimeout(leaveTimer)
             unpick()
             auto.stop()
             window.removeEventListener("online", backOnline); window.removeEventListener("offline", backOnline)
             window.removeEventListener("mousemove", onMove); window.removeEventListener("touchstart", onTouch)
-            window.removeEventListener("keydown", onKey, true); document.removeEventListener("visibilitychange", onHide)
+            window.removeEventListener("keydown", onKey, true); document.removeEventListener("cursorStateChange", onCursor); document.removeEventListener("visibilitychange", onHide)
         },
     }
 }

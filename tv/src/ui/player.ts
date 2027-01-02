@@ -10,10 +10,12 @@ import { Action } from "../keys"
 import { icon } from "./icons"
 import { hhmm } from "./meta"
 import * as look from "./look"
-import { backend } from "./backend"
+import { Track, backend } from "./backend"
 import { App, PlayReq, Screen, MenuEntry } from "./app"
 import * as tmdb from "../data/tmdb"
 import * as sources from "../data/sources"
+import * as quality from "../data/quality"
+import { warnText } from "./sources"
 import * as progress from "../data/progress"
 import * as trakt from "../data/trakt"
 import * as ear from "../data/ear"
@@ -38,6 +40,10 @@ const saveEvery = 10000
 const startWait = 25000
 /** fit or fill: kept for the run of the app, like the other clients */
 let fillOn = false
+/** what "how's this one?" is was shown this run of the app */
+let tipShown = false
+/** "play anyway" was said to these for the run of the app: a title and what its file is too much in */
+const fine: { [what: string]: boolean } = {}
 
 function clock(s: number): string {
     s = Math.max(0, Math.floor(s))
@@ -75,6 +81,10 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     let delay = 0
     let extTimer = 0
     let found: subtitles.Found[] | null = null
+    // the subtitle files next to a share's video, asked once
+    let near: Promise<subtitles.Found[]> | null = null
+    // subtitles picked (or off) by hand while this one plays: nothing found later goes over it
+    let subsTouched = false
     /** subtitle size in percent: the title's own, else the default from settings */
     let subSize = 100
     function setSubSize(n: number, mine: boolean): void {
@@ -149,51 +159,54 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     const el = h("div.player", null, poster, spinner, status, skipSrc, loadBack, slowCard, osd, skipBtn, nextCard)
 
     // ---- it isn't starting: three sources that timed out, or half a minute gone
-    let slow = false, strikes = 0, lower = -1, slowTimer = 0
+    let slow = false, strikes = 0, lower: Lighter | null = null, slowTimer = 0
     // where the keys are: back, a torrent's way on, the advice's button
     let spot = 2
     let canSkip = false
-    function onSkip(): boolean { return canSkip && (spot === 1 || spot === 2 && lower < 0) }
+    function onSkip(): boolean { return canSkip && (spot === 1 || spot === 2 && !lower) }
     function step(d: number): void {
         if (d < 0) spot = onSkip() || !canSkip || spot === 0 ? 0 : 1
         else spot = spot === 0 && canSkip ? 1 : 2
         drawWait()
     }
     function waitFresh(): void {
-        slow = false; strikes = 0; spot = 2; lower = -1
+        slow = false; strikes = 0; spot = 2; lower = null
         clearTimeout(slowTimer)
         slowTimer = window.setTimeout(advise, 35000)
         drawWait()
     }
     function advise(): void { if (!alive || started || slow || torrent) return; slow = true; drawWait() }
-    /** the next one down the list under this one's resolution (-1: none) */
-    function lighter(): number {
-        const cur = list[at]
-        if (cur && !cur.share) for (let i = at + 1; i < list.length; i++) if (list[i].resolution > 0 && list[i].resolution < cur.resolution) return i
-        return -1
+    /** the next one down the list that fits the picture quality one below this one's, and that quality */
+    interface Lighter { i: number; to: quality.Level }
+    function lighter(): Lighter | null {
+        const cur = list[at], to = cur && !cur.share ? quality.below(cur) : null
+        if (to) for (let i = at + 1; i < list.length; i++) {
+            const x = list[i]
+            if (x.resolution > 0 && !quality.over(x, to) && (x.resolution < cur.resolution || !!x.mbps && !!cur.mbps && x.mbps < cur.mbps * 0.8)) return { i: i, to: to }
+        }
+        return null
     }
-    function levelName(res: number): string { return res >= 1080 ? tr("Full HD") : tr("Light") }
     /** nothing plays yet and no popup said why: the wait is on */
     function waiting(): boolean { return !started && spinner.style.display !== "none" }
     function drawWait(): void {
         const on = waiting(), tips = on && slow
-        lower = tips ? lighter() : -1
+        lower = tips ? lighter() : null
         loadBack.style.display = on ? "" : "none"
         loadBack.className = "oback loadback" + (spot === 0 ? " lit" : "")
         skipSrc.style.display = on && canSkip ? "" : "none"
         skipSrc.className = "slowbtn waitskip" + (onSkip() ? " lit" : "")
         el.classList.toggle("slow", tips)
-        slowText.textContent = lower >= 0 ? tr("Try another network, or a lower quality for now.") : tr("Try another network if you have one.")
-        slowBtn.style.display = lower >= 0 ? "" : "none"
-        if (lower >= 0) slowBtn.textContent = tr("Play in %1", levelName(list[lower].resolution))
+        slowText.textContent = lower ? tr("Try another network, or a lower quality for now.") : tr("Try another network if you have one.")
+        slowBtn.style.display = lower ? "" : "none"
+        if (lower) slowBtn.textContent = tr("Play in %1", quality.name(lower.to))
         slowBtn.className = "slowbtn" + (spot === 0 || onSkip() ? "" : " lit")
     }
     function takeLower(): void {
-        if (lower < 0) return
-        const res = list[lower].resolution
-        sources.capForNow(res)
-        at = lower
-        app.toast(tr("%1 until you quit · Settings › Picture quality changes it for good", levelName(res)))
+        if (!lower) return
+        const to = lower.to
+        quality.hold(to)
+        at = lower.i
+        app.toast(tr("%1 until you quit · Settings › Picture quality changes it for good", quality.name(to)))
         waitFresh()
         start()
     }
@@ -344,13 +357,18 @@ export function playerScreen(app: App, first: PlayReq): Screen {
     function pickOrder(got: sources.Stream[]): sources.Stream[] {
         const group = playedGroup
         if (!group) return got
-        const same = function (s: sources.Stream): boolean { return s.bingeGroup === group && s.cached !== false && !s.unsure }
+        // (your own file stays first, as the ranking has it)
+        if (got.length && got[0].share) return got
+        const ready = got.some(function (s) { return s.cached === true && !s.off })
+        const same = function (s: sources.Stream): boolean { return s.bingeGroup === group && memory.steady(s, ready) }
         return got.filter(same).concat(got.filter(function (s) { return !same(s) }))
     }
 
     function start(): void {
         const s = list[at]
         waitStop()
+        // (the last one's time limit would put a second popup over this one)
+        clearTimeout(startTimer)
         if (!s) {
             spinner.style.display = "none"
             drawWait()
@@ -365,15 +383,33 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         subs.textContent = ""
         dropExt()
         found = null
+        near = null
+        subsTouched = false
         setSubSize(memory.subSize(req.item.kind, req.item.id) || settings.all().subSize, false)
         segs = []
         showSkip(null)
-        clearTimeout(startTimer)
         const open = function (url?: string) {
-            video.open(url || s.url)
+            video.open(url || s.url, s.resolution > 1080 || !s.resolution && quality.most().res > 1080)
             // a torrent first finds people and its file list on the server
             startTimer = window.setTimeout(function () { if (started) return; if (++strikes > 2) slow = true; fail("no start") }, s.torrent ? startWait * 3 : s.cached ? startWait * 0.6 : startWait)
             waitOn(s, true)
+        }
+        // your own file, and this tv can't do all of it: said before it opens, not as a black or silent picture (one
+        // picked in the sources list said so there)
+        const risk = req.item.kind + req.item.id + s.warn
+        if (s.share && s.warn && !(req.picked && at === 0) && !fine[risk]) {
+            spinner.style.display = "none"
+            drawWait()
+            clearTimeout(slowTimer)
+            const r = req, more = list.length > 1
+            // (a moment later: the player itself may not be up yet)
+            setTimeout(function () { if (alive && list[at] === s && !started) app.push(askPrompt(tr("This file may be too much for this TV"), [warnText(s.warn || ""), tr("It's on your network share: %1", s.filename || s.title)],
+                tr("Play anyway"), more ? tr("Pick another source") : tr("Close"), function () { fine[risk] = true; app.pop(); waitFresh(); start() }, function () {
+                    app.pop()
+                    app.pop()
+                    if (more) app.sources({ item: r.item, season: r.season, episode: r.episode, imdb: r.imdb })
+                }, "warning", true), true) }, 0)
+            return
         }
         // a file on a network share: the engine opens it and hands a link
         if (s.share) {
@@ -417,6 +453,25 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         ].filter(function (x) { return x !== null }) as MenuEntry[], above)
     }
 
+    /** the first play: what the ? button is for, once the picture has settled (qml MatchTip). ok: again next time the
+     *  app opens, don't show again: never */
+    let tipTimer = 0, over = false
+    function tip(): void {
+        if (!alive || tipShown) return
+        // loading again, or something else is being asked: a little later
+        if (!started || over || stallFrom || video.paused()) { tipTimer = window.setTimeout(tip, 2500); return }
+        tipShown = true
+        video.pause()
+        hide()
+        const done = function (): void { app.pop(); if (alive) video.play() }
+        app.push(askPrompt(tr("How's this one?"), [
+            source() === "pointer" ? tr("Click the ? button while watching to say if the source and subtitles fit.")
+                : tr("Press OK while watching, then pick the ? button, to say if the source and subtitles fit."),
+            { sym: "check", text: tr("Good match") }, { sym: "clock", text: tr("Out of sync") }, { sym: "subtitles", text: tr("Wrong subtitles") },
+            { sym: "warning", text: tr("Picture or sound") },
+        ], tr("Don't show again"), tr("OK"), function () { settings.put("tipOff", true); done() }, done, "feedback"), true)
+    }
+
     /** tmdb lists this title as a couple of minutes at most (a short film, a mini episode) */
     function listedShort(): Promise<boolean> {
         const it = req.item
@@ -447,29 +502,31 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         if (slowAsked || !(stalls >= 3 || stalled >= 12000)) return
         const cur = list[at]
         if (!cur || cur.share) return
-        // the next one down the list under this one's resolution
-        const to = lighter()
-        if (to < 0) return
+        const next = lighter()
+        if (!next) return
         slowAsked = true
-        const res = list[to].resolution, name = levelName(res)
-        app.push(askPrompt(tr("Playback keeps stopping to load"), [tr("%1 · try %2 for now?", cur.resolution >= 2160 ? tr("4K") : tr("Full HD"), name)],
+        const name = quality.name(next.to)
+        app.push(askPrompt(tr("Playback keeps stopping to load"), [tr("%1 · try %2 for now?", quality.name(quality.of(cur)), name)],
             tr("Switch"), tr("Keep watching"), function () {
                 app.pop()
-                sources.capForNow(res)
+                quality.hold(next.to)
                 save(false)
                 req.start = video.time()
                 started = false
-                at = to
+                at = next.i
                 app.toast(tr("%1 until you quit · Settings › Picture quality changes it for good", name))
                 start()
             }, function () { app.pop() }, "warning"), true)
     }
 
     let lastWhy = ""
+    // a share's file: when it was last opened again and where it was
+    let reopened = 0, lastTime = 0
     function fail(why: string): void {
         if (!alive) return
         lastWhy = why
-        if (list[at] && navigator.onLine !== false) memory.failed(list[at])
+        // (a file of your own isn't put last: its server may just have been asleep)
+        if (list[at] && !list[at].share && navigator.onLine !== false) memory.failed(list[at])
         console.warn("source " + (at + 1) + "/" + list.length + " failed: " + why)
         at++
         start()
@@ -525,6 +582,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 autoAudio()
                 autoSubs()
                 findSegments()
+                if (!tipShown && !settings.all().tipOff) { clearTimeout(tipTimer); tipTimer = window.setTimeout(tip, 2500) }
             }
         },
         waiting(): void {
@@ -546,9 +604,17 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             platform.keepAwake(false)
             waitStop()
             if (!started) fail(why)
-            else { spinner.style.display = "none"; say(tr("Playback stopped: the source broke off")) }
+            else if (list[at] && list[at].share && Date.now() - reopened > 30000) {
+                // a share's file after a long pause: the engine or the server let go of it. opened again where it was
+                reopened = Date.now()
+                save(false)
+                req.start = lastTime
+                started = false
+                start()
+            } else { spinner.style.display = "none"; say(tr("Playback stopped: the source broke off")) }
         },
         time(): void {
+            lastTime = video.time() || lastTime
             if (seekTo < 0) drawBar()
             checkSkip()
             if (req.item.kind === "show" && started && !nextOff && nextLeft < 0 && video.time() >= nextAt()) upNext()
@@ -585,6 +651,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         })
     }
     saveTimer = window.setInterval(function () { if (!video.paused()) save(false) }, saveEvery)
+    // paused for long: the tv's engine ends itself after 10 minutes of nobody asking, and a share's link with it
+    const beatTimer = window.setInterval(function () { if (list[at] && (list[at].share || list[at].torrent)) engine.beat() }, 120000)
 
     // ---- the osd
 
@@ -959,7 +1027,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         }
         const online = function (x: subtitles.Found): MenuEntry {
             shown[x.id] = true
-            const name = x.name.replace(/\.(srt|vtt|sub|ass)$/i, "")
+            const name = x.name.replace(/\.(srt|vtt|sub|ass|ssa)$/i, "")
             return { label: subtitles.languageName(x.lang) + "  ·  " + (name.length > 42 ? name.slice(0, 41) + "…" : name || x.addon),
                      icon: x.id === extId ? "dot" : undefined, run: function () { useExt(x, true); keep({ subsOff: false }) } }
         }
@@ -969,7 +1037,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             if (found) subtitles.best(found, c, release(), titleId()).slice(0, 2).forEach(function (x) { entries.push(online(x)) })
         })
         text.forEach(function (t) { if (rankOf(t) === order.length) rest.push(own(t)) })
-        if (!found && req.imdb) entries.push({ label: tr("Looking for subtitles…"), run: function () { foundList().then(function () { if (alive) subsMenu() }) } })
+        if (!found && (req.imdb || list[at] && list[at].share)) entries.push({ label: tr("Looking for subtitles…"), run: function () { foundList().then(function () { if (alive) subsMenu() }) } })
         if (ext) entries.push({ label: tr("Subtitle Timing") + (delay ? " (" + (delay > 0 ? "+" : "") + delay.toFixed(1) + " s)" : ""), icon: "clock", run: function () { timing() } })
         entries.push({ label: tr("Subtitle Size") + "  ·  " + sizeName(subSize), run: function () {
             app.menu(tr("Subtitle Size"), SUB_SIZES.map(function (n): MenuEntry {
@@ -1025,15 +1093,32 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         return s ? (s.filename || s.title) : ""
     }
 
+    function nearFiles(): Promise<subtitles.Found[]> {
+        const cur = list[at]
+        if (!cur || !cur.share) return Promise.resolve([] as subtitles.Found[])
+        if (!near) near = subtitles.near(cur.url).catch(function () { return [] as subtitles.Found[] })
+        return near
+    }
+
     function foundList(part?: (sofar: subtitles.Found[]) => void): Promise<subtitles.Found[]> {
         if (found) return Promise.resolve(found)
-        const t = subTarget()
-        if (!t) return Promise.resolve([])
-        return subtitles.find(t, part).then(function (f) { found = f; return f })
+        const t = subTarget(), cur = list[at]
+        // the files next to your own video come first in the list; both are asked at once, a slow share holds nothing up
+        let mine: subtitles.Found[] = [], net: subtitles.Found[] = []
+        const tell = function (): void { if (part) part(mine.concat(net)) }
+        return Promise.all([
+            nearFiles().then(function (l) { mine = l; if (l.length) tell() }),
+            t ? subtitles.find(t, function (f) { net = f; tell() }).then(function (f) { net = f }) : Promise.resolve(),
+        ]).then(function () {
+            const f = mine.concat(net)
+            if (list[at] === cur) found = f
+            return f
+        })
     }
 
     /** a track picked by hand, kept for the show's next episodes (a movie is its own thing) */
     function keep(change: memory.Tracks): void {
+        if (change.subsOff !== undefined) subsTouched = true
         if (req.item.kind === "show") memory.keepTracks(req.item.id, change)
     }
 
@@ -1070,26 +1155,52 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         const stray = own.some(function (t) { return t.on && (!order.length || !!t.lang && !order.some(function (c) { return subtitles.trackIn(c, t) })) })
         if (stray) { video.setText(-1); own.forEach(function (t) { t.on = false }) }
         if (!order.length) { light(); return }
+        const r = req, cur = list[at]
+        let begun = false
+        const begin = function (mine: subtitles.Found[]): void {
+            // slower than the wait below: they still lead once they're here
+            if (begun && !subtitles.leading(mine, order)) return
+            if (!alive || req !== r || list[at] !== cur || subsTouched || ext && !extAuto) return
+            begun = true
+            pickSubs(order, own, mine)
+        }
+        if (!cur || !cur.share) { begin([]); return }
+        // the files next to it go before everything else: a moment for them
+        window.setTimeout(function () { if (!begun) begin([]) }, 5000)
+        nearFiles().then(begin)
+    }
+
+    /** the best subtitles there are: a file next to the video in any of your languages, else language by language the
+     *  video's own track, then online */
+    function pickSubs(order: string[], own: Track[], mine: subtitles.Found[]): void {
         const ownFor = function (choice: string): number {
             for (let i = 0; i < own.length; i++) if (subtitles.trackIn(choice, own[i])) return i
             return -1
         }
         // the first choice the file has wins outright; past that the online ones count too
         const first = ownFor(order[0])
-        if (first >= 0) { if (!own[first].on) video.setText(own[first].id); return }
+        if (first >= 0 && !subtitles.leading(mine, order)) { if (!own[first].on) video.setText(own[first].id); return }
         const r = req
         const t0 = Date.now()
         // what's on from here: its place in the order and its fit (a better one replaces it later)
         let onK = -1, onFit = -1
         let sofar: subtitles.Found[] = []
+        let all = false
+        // didn't load, or has � for letters: the next best one then
+        const bad: { [id: string]: boolean } = {}
         const choose = function (f: subtitles.Found[], last: boolean): void {
-            if (!alive || req !== r) return
+            if (!alive || req !== r || subsTouched) return
             // the viewer picked something themselves: it stays
             if (ext && !extAuto) return
+            const disk = subtitles.leading(f.filter(function (x) { return !bad[x.id] }), order)
+            if (disk) {
+                if (!ext || extId !== disk.id) useExt(disk, false, true, function () { bad[disk.id] = true; choose(sofar, all) })
+                return
+            }
             for (let k = 0; k < order.length; k++) {
-                const mine = k ? ownFor(order[k]) : -1
-                if (mine >= 0) { if (!ext && !own[mine].on) video.setText(own[mine].id); return }
-                const pick = subtitles.best(f, order[k], release(), titleId())[0]
+                const pick = subtitles.best(f, order[k], release(), titleId()).filter(function (x) { return !x.own && !bad[x.id] })[0]
+                const track = ownFor(order[k])
+                if (track >= 0) { if (!ext && !own[track].on) video.setText(own[track].id); return }
                 if (!pick) continue
                 const s = subtitles.fit(pick, release(), titleId())
                 if (!ext) {
@@ -1100,19 +1211,25 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 }
                 onK = k
                 onFit = s
-                useExt(pick, false, true)
+                useExt(pick, false, true, function () { bad[pick.id] = true; choose(sofar, all) })
                 return
             }
-            if (last && !ext && !order.some(function (c) { return ownFor(c) >= 0 })) app.toast(tr("No subtitles found in your languages"))
+            if (!last || ext || order.some(function (c) { return ownFor(c) >= 0 })) return
+            // nobody can tell what it's in, but it came with the video and there's nothing else
+            const odd = f.filter(function (x) { return x.own && !x.aside && x.lang === "und" && !bad[x.id] })[0]
+            if (odd) useExt(odd, false, true, function () { bad[odd.id] = true; choose(sofar, all) })
+            else app.toast(tr("No subtitles found in your languages"))
         }
         window.setTimeout(function () { choose(sofar, false) }, 1600)
-        foundList(function (f) { sofar = f; choose(f, false) }).then(function (f) { choose(f, true) })
+        foundList(function (f) { sofar = f; choose(f, false) }).then(function (f) { sofar = f; all = true; choose(f, true) })
     }
 
-    function useExt(f: subtitles.Found, say: boolean, auto?: boolean): void {
+    function useExt(f: subtitles.Found, say: boolean, auto?: boolean, failed?: () => void): void {
         const r = req
-        subtitles.load(f.url).then(function (cues) {
+        subtitles.load(f.url, f.lang).then(function (cues) {
             if (!alive || req !== r) return
+            if (auto && subsTouched) return
+            if (failed && (subtitles.ruined(cues) || f.own && subtitles.otherCut(cues, video.duration()))) { failed(); return }
             video.setText(-1)
             ext = cues
             extAuto = !!auto
@@ -1124,7 +1241,10 @@ export function playerScreen(app: App, first: PlayReq): Screen {
             drawExt()
             light()
             if (say) app.toast(tr("Subtitles: %1", extName))
-        }, function () { if (say) app.toast(tr("Those subtitles didn't load")) })
+        }, function () {
+            if (say) app.toast(tr("Those subtitles didn't load"))
+            if (failed) failed()
+        })
     }
 
     function drawExt(): void { if (ext) subs.textContent = subtitles.at(ext, video.time() - delay) }
@@ -1448,7 +1568,8 @@ export function playerScreen(app: App, first: PlayReq): Screen {
         point: platform.platform.os === "tizen" ? undefined : point,
         text: platform.platform.os === "browser" ? typed : undefined,
         // a picker or a menu closed over it
-        shown(): void { picking = false; show() },
+        shown(): void { over = picking = false; show() },
+        covered(): void { over = true },
         closed(): void {
             alive = false
             platform.keepAwake(false)
@@ -1456,7 +1577,7 @@ export function playerScreen(app: App, first: PlayReq): Screen {
                 save(false)
                 trakt.scrobble(share() >= 0.92 ? "stop" : "pause", target(), share())
             }
-            clearTimeout(osdTimer); clearInterval(saveTimer); clearTimeout(startTimer); clearTimeout(slowTimer); clearTimeout(seekTimer); clearTimeout(nextTimer); clearInterval(extTimer)
+            clearTimeout(osdTimer); clearInterval(saveTimer); clearInterval(beatTimer); clearTimeout(tipTimer); clearTimeout(startTimer); clearTimeout(slowTimer); clearTimeout(seekTimer); clearTimeout(nextTimer); clearInterval(extTimer)
             document.removeEventListener("mousemove", onDrag)
             document.removeEventListener("mouseup", onDrop)
             document.removeEventListener("visibilitychange", onHidden)

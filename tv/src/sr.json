@@ -221,5 +221,14 @@
     "Previous or next tab, or season": "Prethodna ili sledeća kartica, ili sezona",
     "The d-pad or the left stick": "D-pad ili levi džojstik",
     "While playing: back or forward 30 seconds": "Tokom puštanja: 30 sekundi nazad ili napred",
-    "While typing": "Tokom kucanja"
+    "While typing": "Tokom kucanja",
+    "This file may be too much for this TV": "Ovaj fajl je možda previše za ovaj TV",
+    "It's on your network share: %1": "Na tvom je mrežnom folderu: %1",
+    "Play anyway": "Pusti svejedno",
+    "Press OK while watching, then pick the ? button, to say if the source and subtitles fit.": "Pritisni OK tokom gledanja, pa izaberi dugme ?, da kažeš da li se izvor i titlovi poklapaju.",
+    "Above the recommended quality": "Iznad preporučenog kvaliteta",
+    "No internet reading, so it goes by this TV alone": "Internet nije izmeren, pa se gleda samo ovaj TV",
+    "You can change the picture quality any time in Settings › Picture quality": "Kvalitet slike možeš da promeniš kad god želiš u Podešavanja › Kvalitet slike",
+    "processor points": "poena procesora",
+    "May have no sound on this TV (TrueHD)": "Možda nema zvuka na ovom TV-u (TrueHD)"
 }

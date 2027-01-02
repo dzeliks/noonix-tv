@@ -3,7 +3,7 @@ import { platform } from "../platform"
 import * as settings from "../data/settings"
 import * as frost from "./frost"
 
-/** low memory mode: lighter artwork, no blur, fewer cards kept, sources up to 1080p */
+/** low memory mode: lighter artwork, no blur, fewer cards kept (what it does to the sources: quality.ts) */
 export let lowMemory = false
 
 export function apply(): void {
@@ -16,12 +16,6 @@ export function apply(): void {
     const copies = !blur && !lowMemory
     frost.enable(copies)
     root.className = [platform.os, lowMemory ? "low" : "", blur ? "blur" : copies ? "frost" : "flat", platform.chrome && platform.chrome < 62 ? "static" : ""].filter(function (c) { return !!c }).join(" ")
-}
-
-/** the picture quality in use: 4k picked before low memory mode was on is 1080p in it */
-export function quality(): settings.Quality {
-    const q = settings.all().quality
-    return lowMemory && q === "2160" ? "1080" : q
 }
 
 function cssSupports(prop: string, value: string): boolean {

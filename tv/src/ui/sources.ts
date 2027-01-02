@@ -17,11 +17,13 @@ import * as memory from "../data/memory"
 const rowH = 132
 const visible = 5
 
-function warnText(w: string): string {
+export function warnText(w: string): string {
     switch (w) {
-        case "level": return settings.all().quality === "auto" ? tr("Too big for this TV") : tr("Above your picture quality")
+        case "level": return settings.all().quality === "auto" ? tr("Above the recommended quality") : tr("Above your picture quality")
+        case "panel": return tr("Too big for this TV")
         case "codec": return platform.os === "browser" ? tr("This browser may not decode it") : tr("This TV may not decode it")
         case "dv": return tr("Dolby Vision only: colours may be off")
+        case "truehd": return tr("May have no sound on this TV (TrueHD)")
         case "audio": return platform.os === "browser" ? tr("No sound in this browser (Dolby or DTS)") : tr("No sound on this TV (DTS)")
     }
     return ""

@@ -16,7 +16,8 @@ var VIDEO = /\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mpg|mpeg|ogv|flv)$/i
 var SKIP = ["sample", "samples", "extras", "featurettes", "trailers", "behind the scenes", "deleted scenes", "@eadir", "$recycle.bin"]
 var MIN = 20 * 1024 * 1024
 var TYPES = { mkv: "video/x-matroska", mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", avi: "video/x-msvideo",
-    mov: "video/quicktime", ts: "video/mp2t", m2ts: "video/mp2t", wmv: "video/x-ms-wmv", mpg: "video/mpeg", mpeg: "video/mpeg" }
+    mov: "video/quicktime", ts: "video/mp2t", m2ts: "video/mp2t", wmv: "video/x-ms-wmv", mpg: "video/mpeg", mpeg: "video/mpeg",
+    flv: "video/x-flv", ogv: "video/ogg", srt: "text/plain", vtt: "text/vtt" }
 
 var tokens = {}     // token -> { share, path, size, used }
 var streams = 0     // files being read now (the engine stays up while one plays)
@@ -155,7 +156,11 @@ function serve(t, req, res) {
             streams--
             if (s) s.stop()
             f.close()
-            if (e) console.log("[noonix engine] share read: " + (e.message || e))
+            if (e) {
+                console.log("[noonix engine] share read: " + (e.message || e))
+                // cut off short: the player has to hear about it, an answer that just ends leaves it waiting
+                return req.socket.destroy()
+            }
             try { res.end() } catch (x) { /* gone */ }
         }
         res.writeHead(range ? 206 : 200, head)

@@ -1,13 +1,17 @@
 // subtitles a video doesn't have (core subtitles.rs, cut down): opensubtitles.org (keyless), stremio's
 // opensubtitles addon and the user's own subtitle addons, all at once, each within SOURCE_WAIT; srt/vtt
 // parsed here and drawn by the player, so avplay and <video> alike
-import { json, send } from "./http"
+import { bytes, json } from "./http"
+import { spoken } from "./beside"
+import { decode } from "./charset"
 import * as store from "./store"
 import * as sources from "./sources"
+import * as shares from "./shares"
 import { tr } from "../i18n"
 import { Ident, family, fit as titleFit, range } from "./ident"
 
-export interface Found { id: string; lang: string; url: string; name: string; addon: string; downloads?: number }
+export interface Found { id: string; lang: string; url: string; name: string; addon: string; downloads?: number; /** a file next to the video on its share */ own?: boolean
+    /** only the foreign lines: offered, never put on by itself */ aside?: boolean; /** for the hard of hearing */ hi?: boolean }
 export interface Lang { code: string; name: string }
 export interface Cue { start: number; end: number; text: string }
 
@@ -33,14 +37,14 @@ const names: [string, string][] = [
 ]
 // what files and addons call them (core stremio.rs LANGS + iso639_tags)
 const tags: { [code: string]: string[] } = {
-    en: ["eng", "english"], sr: ["srp", "scc", "serbian", "srpski"], hr: ["hrv", "scr", "croatian"], bs: ["bos", "bosnian"],
+    en: ["eng", "english"], sr: ["srp", "scc", "serbian", "srpski"], hr: ["hrv", "scr", "croatian", "hrvatski"], bs: ["bos", "bosnian", "bosanski"],
     de: ["ger", "deu", "german"], fr: ["fre", "fra", "french", "vff", "truefrench"], es: ["spa", "spanish", "latino", "castellano"],
     it: ["ita", "italian"], pt: ["por", "pob", "portuguese"], ru: ["rus", "russian"], uk: ["ukr", "ukrainian"], pl: ["pol", "polish"],
     hi: ["hin", "hindi"], ja: ["jpn", "japanese"], ko: ["kor", "korean"], zh: ["chi", "zho", "chinese", "mandarin"],
     tr: ["tur", "turkish"], cs: ["cze", "ces", "czech"], hu: ["hun", "hungarian"], nl: ["dut", "nld", "dutch"],
     sv: ["swe", "swedish"], da: ["dan", "danish"], no: ["nor", "nob", "norwegian"], fi: ["fin", "finnish"],
-    el: ["gre", "ell", "greek"], ro: ["rum", "ron", "romanian"], bg: ["bul", "bulgarian"], sl: ["slv", "slovenian"],
-    mk: ["mac", "mkd", "macedonian"], lt: ["lit", "lithuanian"], ar: ["ara", "arabic"], he: ["heb", "hebrew"],
+    el: ["gre", "ell", "greek"], ro: ["rum", "ron", "romanian"], bg: ["bul", "bulgarian"], sl: ["slv", "slovenian", "slovenski"],
+    mk: ["mac", "mkd", "macedonian", "makedonski"], lt: ["lit", "lithuanian"], ar: ["ara", "arabic"], he: ["heb", "hebrew"],
     th: ["tha", "thai"], vi: ["vie", "vietnamese"],
 }
 tags.balkan = ["cnr", "montenegrin"].concat(tags.sr, tags.hr, tags.bs, ["sr", "hr", "bs"])
@@ -62,6 +66,7 @@ export function matches(choice: string, lang: string): boolean {
 export function languageName(lang: string): string {
     if (lang === "original") return tr("Original language")
     if (lang === "balkan") return tr("Balkan (Serbian, Bosnian, Croatian)")
+    if (lang === "und") return tr("Unknown")
     for (let i = 0; i < names.length; i++) if (matches(names[i][0], lang)) return tr(names[i][1])
     return lang.toUpperCase()
 }
@@ -146,7 +151,7 @@ function wantedCodes(): string[] {
 /** opensubtitles.org's id for a language (639-2/b; serbian is its own "scc") */
 function orgCode(c: string): string { return c === "sr" ? "scc" : (tags[c] || [])[0] || "" }
 
-/** its gzip link as plain utf-8 text */
+/** its gzip link as plain text (asked for as utf-8, it mostly sends the file as it was saved: load sorts it out) */
 export function orgPlain(link: string): string {
     const m = /^(https:\/\/dl\.opensubtitles\.org\/[a-z]{2}\/download\/src-api\/vrf-[0-9a-f]+\/)(?:sid-[^\/]+\/)?filead\/(\d+)\.gz$/.exec(link || "")
     return m ? m[1] + "subencoding-utf8/file/" + m[2] : ""
@@ -218,6 +223,7 @@ export function best(found: Found[], choice: string, release: string, id?: Ident
 /** how close a subtitle's name is to the release playing: words in common. one of another episode, or for
  *  two episodes in one file, goes last (the sites count some shows in another order) */
 export function fit(f: Found, release: string, id?: Ident | null): number {
+    if (f.own) return f.aside ? -50 : f.hi ? 990 : 1000
     const mine = words(release)
     const theirs = words(f.name)
     let n = 0
@@ -229,16 +235,72 @@ export function fit(f: Found, release: string, id?: Ident | null): number {
     return n
 }
 
+/** told from the text, serbian, croatian and bosnian are one: the viewer's own of them */
+function ownBalkan(code: string): string {
+    const l = ["sr", "hr", "bs"]
+    if (l.indexOf(code) < 0 || choices().some(function (c) { return matches(c, code) })) return code
+    return choices().filter(function (c) { return l.indexOf(c) >= 0 })[0] || code
+}
+
+/** the subtitle files that came with a share's video. the language from the name, else from what's written in them */
+export function near(path: string): Promise<Found[]> {
+    return shares.subtitles(path).then(function (l) {
+        const out = l.map(function (x): Found {
+            return { id: x.path, lang: codeOf({ label: "", lang: x.tag }) || "und", url: x.path, name: x.name, addon: "Network share", own: true, aside: x.forced, hi: x.hi }
+        })
+        // a folder can hold thirty of them, and an ftp server takes only so many connections
+        const odd = out.filter(function (f) { return f.lang === "und" }).slice(0, 8)
+        const lane = function (): Promise<void> {
+            const f = odd.shift()
+            if (!f) return Promise.resolve()
+            return load(f.url, "").then(function (cues) {
+                f.lang = ownBalkan(spoken(cues.map(function (c) { return c.text }).join("\n"))) || "und"
+            }, function (e: Error) {
+                // nothing to show in it. one that didn't come through stays, it may the next time
+                if (e && e.message === "no cues") out.splice(out.indexOf(f), 1)
+            }).then(lane)
+        }
+        return Promise.all([lane(), lane(), lane()]).then(function () { return out })
+    })
+}
+
+/** the file next to the video that goes on before anything else: in the first of these languages that has one */
+export function leading(found: Found[], order: string[]): Found | null {
+    for (let k = 0; k < order.length; k++) {
+        const hit = best(found.filter(function (f) { return !!f.own && !f.aside }), order[k], "")[0]
+        if (hit) return hit
+    }
+    return null
+}
+
+/** made for another cut or episode: lines well past the video's end, or none in its last quarter */
+export function otherCut(cues: Cue[], duration: number): boolean {
+    const last = cues.length ? cues[cues.length - 1].end : 0
+    return duration >= 600 && (last > duration + 90 || last < duration * 0.75)
+}
+
 const parsed: { [url: string]: Cue[] } = {}
 
-export function load(url: string): Promise<Cue[]> {
+/** lang: what it should be in, for a file that isn't utf-8 ("" = told from the text) */
+export function load(url: string, lang: string): Promise<Cue[]> {
     if (parsed[url]) return Promise.resolve(parsed[url])
-    return send({ url: url, timeout: 20, retries: 1, utf8: true }).then(function (text) {
+    return (shares.isShare(url) ? shares.playUrl(url) : Promise.resolve(url)).then(function (u) { return bytes({ url: u, timeout: 20, retries: 1 }) }).then(function (b) {
+        const code = codeOf({ label: "", lang: lang.toLowerCase() })
+        let text = decode(b, code)
+        const said = code ? "" : spoken(text)
+        if (said) text = decode(b, said)
         const cues = parse(unmangle(text))
         if (!cues.length) throw new Error("no cues")
         parsed[url] = cues
         return cues
     })
+}
+
+/** saved with � where its letters were: nothing brings them back */
+export function ruined(cues: Cue[]): boolean {
+    let n = 0
+    for (let i = 0; i < cues.length && n < 3; i++) if (cues[i].text.indexOf("\ufffd") >= 0) n++
+    return n >= 3
 }
 
 // cp1252's 0x80-0x9f, as the characters they turn into
@@ -271,10 +333,45 @@ function secs(t: string): number {
 
 const ad = /opensubtitles\.(org|com)|osdb\.link|advertise your product|become vip member|opensubtitles v3\+/i
 
-/** srt or vtt */
-export function parse(text: string): Cue[] {
+/** ass and ssa: the words of their lines, without the styles */
+function parseAss(text: string): Cue[] {
     const out: Cue[] = []
-    const blocks = text.replace(/^﻿/, "").replace(/\r/g, "").split(/\n\s*\n/)
+    text.split("\n").forEach(function (l) {
+        const m = /^Dialogue:[^,]*,([^,]*),([^,]*),(?:[^,]*,){6}(.*)$/.exec(l)
+        // \p draws shapes
+        if (!m || /\{[^}]*\\p[1-9]/.test(m[3])) return
+        const start = secs(m[1]), end = secs(m[2])
+        const body = m[3].replace(/\{[^}]*\}/g, "").replace(/\\[Nn]/g, "\n").replace(/\\h/g, " ").trim()
+        // effects put the same line there several times
+        if (start < 0 || end <= start || !body || ad.test(body) || out.slice(-50).some(function (c) { return c.start === start && c.text === body })) return
+        out.push({ start: start, end: end, text: body })
+    })
+    return out
+}
+
+/** the old .sub that counts frames ("{120}{180}Hello|there"). only with its speed on the first line: a tv doesn't say the video's */
+function parseFrames(text: string): Cue[] {
+    const out: Cue[] = []
+    let fps = 0
+    text.split("\n").forEach(function (l) {
+        const m = /^\s*\{(\d+)\}\{(\d*)\}(.*)$/.exec(l)
+        if (!m) return
+        const from = parseInt(m[1], 10), to = parseInt(m[2], 10) || 0
+        if (!fps) { if (from <= 1) fps = parseFloat(m[3].replace(",", ".")) || 0; return }
+        const body = m[3].replace(/\{[^}]*\}/g, "").replace(/\|/g, "\n").trim()
+        if (body && !ad.test(body)) out.push({ start: from / fps, end: to > from ? to / fps : from / fps + 3, text: body })
+    })
+    return out
+}
+
+/** srt, vtt, ass, ssa or a .sub in frames */
+export function parse(text: string): Cue[] {
+    text = text.replace(/^\ufeff/, "").replace(/\r/g, "")
+    const byStart = function (a: Cue, b: Cue): number { return a.start - b.start }
+    if (/^\s*\[Script Info\]/i.test(text)) return parseAss(text).sort(byStart)
+    if (/^\s*\{\d+\}\{\d*\}/.test(text)) return parseFrames(text).sort(byStart)
+    const out: Cue[] = []
+    const blocks = text.split(/\n\s*\n/)
     for (let i = 0; i < blocks.length; i++) {
         const lines = blocks[i].split("\n").filter(function (l) { return l.trim() !== "" })
         let k = 0
@@ -289,7 +386,7 @@ export function parse(text: string): Cue[] {
         // a site's own line slipped in ("advertise with us", an addon's banner)
         if (body && !ad.test(body)) out.push({ start: start, end: end, text: body })
     }
-    return out.sort(function (a, b) { return a.start - b.start })
+    return out.sort(byStart)
 }
 
 /** the line(s) showing at t */

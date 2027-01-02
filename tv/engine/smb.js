@@ -14,7 +14,7 @@ var ST = {
     END_OF_FILE: 0xc0000011, LOGON_FAILURE: 0xc000006d, ACCESS_DENIED: 0xc0000022, BAD_NETWORK_NAME: 0xc00000cc,
     NOT_FOUND: 0xc0000034, PATH_NOT_FOUND: 0xc000003a, ACCOUNT_DISABLED: 0xc0000072, PASSWORD_EXPIRED: 0xc0000071,
     ACCOUNT_RESTRICTION: 0xc000006e, NOT_A_DIRECTORY: 0xc0000103, FILE_IS_A_DIRECTORY: 0xc00000ba,
-    SESSION_EXPIRED: 0xc0000203, USER_SESSION_DELETED: 0xc0000203, NETWORK_NAME_DELETED: 0xc00000c9,
+    SESSION_EXPIRED: 0xc000035c, USER_SESSION_DELETED: 0xc0000203, NETWORK_NAME_DELETED: 0xc00000c9,
 }
 
 function ucs2(s) { return Buffer.from(s, "ucs2") }
@@ -267,6 +267,7 @@ function Conn(host, port) {
     this.maxRead = 65536
     this.dead = null
     this.used = Date.now()
+    this.files = 0             // open for playing: a paused video reads nothing for long
 }
 
 Conn.prototype.connect = function () {
@@ -295,6 +296,7 @@ Conn.prototype.close = function (err) {
 }
 
 Conn.prototype.onData = function (d) {
+    this.used = Date.now()
     this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d
     while (this.buf.length >= 4) {
         var len = this.buf.readUInt32BE(0) & 0xffffff
@@ -828,7 +830,10 @@ setInterval(function () {
     var now = Date.now()
     for (var k in clients) {
         var c = clients[k].conn
-        if (c.dead || (now - c.used > 60000 && !Object.keys(c.waiting).length)) { c.close(); delete clients[k] }
+        var asked = Object.keys(c.waiting).length
+        // a server that went to sleep mid-answer never says so
+        if (!c.dead && asked && now - c.used > 30000) c.close(new Error("smb: went quiet"))
+        if (c.dead || (now - c.used > 60000 && !asked && !c.files)) { c.close(); delete clients[k] }
     }
 }, 30000).unref()
 
@@ -845,11 +850,15 @@ function parts(rest) {
     return at < 0 ? { share: r, path: "" } : { share: r.slice(0, at), path: r.slice(at + 1) }
 }
 
+/** the connection or its login is gone, the file may well still be there */
+function lost(e) {
+    return !e.status || e.status === ST.SESSION_EXPIRED || e.status === ST.USER_SESSION_DELETED || e.status === ST.NETWORK_NAME_DELETED
+}
+
 /** with one retry on a dropped or expired session */
 function withConn(share, fn) {
     return client(share).then(fn).catch(function (e) {
-        var again = !e.status || e.status === ST.SESSION_EXPIRED || e.status === ST.NETWORK_NAME_DELETED
-        if (!again || /no answer|ECONNREFUSED|EHOSTUNREACH|ENOTFOUND/.test(String(e.message))) throw e
+        if (!lost(e) || /no answer|ECONNREFUSED|EHOSTUNREACH|ENOTFOUND/.test(String(e.message))) throw e
         forget(share)
         return client(share).then(fn)
     })
@@ -868,21 +877,46 @@ function list(share, rest) {
     })
 }
 
-/** an open file: { size, read(offset, length) -> Promise<Buffer>, block, close() } */
+/** an open file: { size, read(offset, length) -> Promise<Buffer>, block, close() }. a connection that goes while it's
+ *  open (a long pause, a server that slept) is made again and the file opened again, once per read */
 function open(share, rest) {
     var p = parts(rest)
     if (!p.share || !p.path) return Promise.reject(SmbError(ST.NOT_FOUND, "open"))
-    return withConn(share, function (c) {
-        return c.tree(p.share).then(function (t) {
-            return c.create(t, p.path, "file").then(function (f) {
-                if (f.dir) { c.closeFile(t, f.id); throw SmbError(ST.FILE_IS_A_DIRECTORY, "open") }
-                return {
-                    size: f.size, block: c.maxRead,
-                    read: function (offset, length) { return c.read(t, f.id, offset, length) },
-                    close: function () { c.closeFile(t, f.id) },
-                }
+    function once() {
+        return withConn(share, function (c) {
+            return c.tree(p.share).then(function (t) {
+                return c.create(t, p.path, "file").then(function (f) {
+                    if (f.dir) { c.closeFile(t, f.id); throw SmbError(ST.FILE_IS_A_DIRECTORY, "open") }
+                    c.files++
+                    return { c: c, t: t, f: f }
+                })
             })
         })
+    }
+    function release(h) { h.c.files--; h.c.closeFile(h.t, h.f.id) }
+    return once().then(function (first) {
+        var cur = first, closed = false, again = null
+        function reopen() {
+            if (!again) again = once().then(function (h) {
+                again = null
+                if (closed || h.f.size !== first.f.size) { release(h); throw new Error("smb: the file changed") }
+                cur.c.files--
+                cur = h
+            }, function (e) { again = null; throw e })
+            return again
+        }
+        function get(h, offset, length) { return h.c.read(h.t, h.f.id, offset, length) }
+        return {
+            size: first.f.size, block: first.c.maxRead,
+            read: function (offset, length) {
+                var was = cur
+                return get(was, offset, length).catch(function (e) {
+                    if (closed || !lost(e)) throw e
+                    return (cur === was ? reopen() : Promise.resolve()).then(function () { return get(cur, offset, length) })
+                })
+            },
+            close: function () { if (!closed) { closed = true; release(cur) } },
+        }
     })
 }
 

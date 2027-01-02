@@ -1,6 +1,7 @@
 // the speed check (core bench.rs, internet part): a few parallel downloads for 6 s, counted after
-// the first second (tcp warming up). auto picture quality follows the result (core quality.rs)
+// the first second (tcp warming up). auto picture quality follows the result (quality.ts)
 import * as store from "./store"
+import * as frames from "./frames"
 
 // cloudflare answers any size from the nearest edge; then the public test files of two hosters
 const DOWNS = [
@@ -19,20 +20,21 @@ export function last(): Result | null {
     return store.get<Result | null>("speed", null)
 }
 
-/** the tallest picture this line carries smoothly (quality.rs levels: 4k wants 50 mbit/s, full hd 12) */
-export function fits(mbps: number): number {
-    return mbps >= 50 ? 2160 : mbps >= 12 ? 1080 : 720
-}
-
 let running: Promise<Result> | null = null
+let cut: (() => void) | null = null
+let skipped = false
+
+/** ends the run going on: it fails */
+export function skip(): void { skipped = true; if (cut) cut() }
 
 /** onMbps follows along; a run already going is shared */
 export function run(onMbps: (m: number) => void): Promise<Result> {
     if (running) return running
     let i = 0
+    skipped = false
     const next = function (): Promise<number> {
         const url = DOWNS[i++]
-        if (!url) return Promise.reject(new Error("couldn't reach the speed test"))
+        if (!url || skipped) return Promise.reject(new Error("couldn't reach the speed test"))
         return measure(url, onMbps).catch(next)
     }
     running = next().then(function (mbps: number): Result {
@@ -40,7 +42,7 @@ export function run(onMbps: (m: number) => void): Promise<Result> {
         store.set("speed", r)
         return r
     })
-    const done = function () { running = null }
+    const done = function () { running = cut = null }
     running.then(done, done)
     return running
 }
@@ -83,9 +85,21 @@ function measure(url: string, onMbps: (m: number) => void): Promise<number> {
             if (bytes <= 0 || from < 0) fail(new Error("no data"))
             else ok(bytes * 8 / ((Date.now() - from) / 1000) / 1e6)
         }, 250)
+        cut = function () { stop(); fail(new Error("skipped")) }
         function stop(): void {
             clearInterval(timer)
             xhrs.forEach(function (x) { try { x.abort() } catch (e) { /* done */ } })
         }
+    })
+}
+
+/** this tv's processor points (frames.ts), the best run it had; 0: not measured */
+export function power(): number { return store.get<number>("frames", 0) }
+
+/** how fast this tv's processor is, in video frames. with the screen it says how sharp a picture this tv gets (quality.ts) */
+export function cpu(): Promise<number> {
+    return frames.measure().then(function (rate) {
+        store.set("frames", Math.max(power(), frames.points(rate)))
+        return power()
     })
 }

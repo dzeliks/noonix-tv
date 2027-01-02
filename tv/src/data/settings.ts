@@ -2,13 +2,18 @@
 import * as store from "./store"
 
 export type LowMode = "auto" | "on" | "off"
-/** the tallest picture to pick first: auto follows the tv */
-export type Quality = "auto" | "2160" | "1080" | "720"
+/** the picture quality levels (quality.ts); auto follows the tv and the speed check */
+export type Level = "light" | "hd" | "4k" | "max"
+export type Quality = "auto" | Level
+// up to 2.1.0 it was a height
+const oldQuality: { [q: string]: Level } = { "2160": "4k", "1080": "hd", "720": "light" }
 
 export interface Settings {
     lowMode: LowMode
     language: "en" | "sr"
     quality: Quality
+    /** hdr on this screen: auto goes by what the tv says */
+    hdr: LowMode
     /** release patterns: words (whole, any case) or /a regex/; preferred lift, hidden drop */
     preferred: string[]
     hidden: string[]
@@ -33,12 +38,14 @@ export interface Settings {
     server: string
     /** the look (themes.json); one that's gone is the first */
     theme: string
+    /** the player's "how's this one?" tip isn't shown any more */
+    tipOff: boolean
     /** home, movies and shows don't go through titles by themselves */
     turnsOff: boolean
 }
 
 const defaults: Settings = {
-    lowMode: "auto", language: "en", quality: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, notesAuto: true, skipSecs: 10, nextSecs: 5, nextEndSecs: 50, subSize: 100, torrents: null, server: "", theme: "", turnsOff: false,
+    lowMode: "auto", language: "en", quality: "auto", hdr: "auto", preferred: [], hidden: [], askProfile: true, fastIntro: false, notesAuto: true, skipSecs: 10, nextSecs: 5, nextEndSecs: 50, subSize: 100, torrents: null, server: "", theme: "", tipOff: false, turnsOff: false,
 }
 
 /** what the user typed, as a base url: "192.168.1.5" -> "http://192.168.1.5:11470" (stremio's port) */
@@ -55,6 +62,7 @@ export function all(): Settings {
     const s = store.get<Partial<Settings>>("settings", {})
     const out = {} as Settings
     for (const k in defaults) (out as any)[k] = (s as any)[k] !== undefined ? (s as any)[k] : (defaults as any)[k]
+    out.quality = oldQuality[out.quality] || out.quality
     return out
 }
 

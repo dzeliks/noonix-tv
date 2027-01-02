@@ -5,11 +5,10 @@ import { json } from "./http"
 import * as store from "./store"
 import * as settings from "./settings"
 import * as engine from "./engine"
-import * as speed from "./speed"
+import * as quality from "./quality"
 import * as memory from "./memory"
 import * as library from "./library"
-import { platform } from "../platform"
-import * as look from "../ui/look"
+import { hdrFound, panel, platform } from "../platform"
 import { address, parseRelease, parseSize, pattern } from "./release"
 import * as tmdb from "./tmdb"
 import { Ident, doubtful, fit, sameTitle } from "./ident"
@@ -48,6 +47,10 @@ export interface Stream {
     seeders: number | null
     bingeGroup: string | null
     languages: string[]
+    /** mbit/s on average, by its size and how long the title runs */
+    mbps?: number | null
+    /** a torrent with too few people sharing it for its bitrate, or nobody says how many */
+    thin?: boolean
     /** why it may not play well on this tv */
     warn: string | null
     /** another title, year or episode by its name: last in the list, never played by itself */
@@ -150,7 +153,8 @@ export function streams(t: Target): Promise<Stream[]> {
                 s.off = fits[i] === "other" || (fits[i] === "unknown" && named)
                 s.unsure = fits[i] === "unsure"
             })
-            const ranked = rank(all)
+            const d = t.tmdb ? tmdb.detailsNow(t.kind, t.tmdb) : null
+            const ranked = rank(all, d && d.runtime || undefined)
             return t.tmdb ? memory.order(t.kind, t.tmdb, ranked, t.season, t.episode) : ranked
         })
     })
@@ -286,30 +290,6 @@ export function checkServer(url: string): Promise<void> {
 
 // ---- ranking for this tv
 
-declare const webapis: any
-
-/** a full hd panel says so (samsung); lg's answer needs a service call, so it counts as 4k */
-function fullHdPanel(): boolean {
-    try { return typeof webapis !== "undefined" && webapis.productinfo && webapis.productinfo.isUdPanelSupported() === false } catch (e) { return false }
-}
-
-/** the tallest picture worth asking for here: the user's pick, else a full hd tv stays at 1080p and a speed
- *  check run here caps it to what the line carries. low memory mode never goes past 1080p */
-export function maxResolution(): number {
-    return Math.min(chosenResolution(), sessionCap)
-}
-function chosenResolution(): number {
-    const q = look.quality()
-    if (q !== "auto") return parseInt(q, 10)
-    const tv = look.lowMemory || fullHdPanel() ? 1080 : 2160
-    const line = speed.last()
-    return line ? Math.min(tv, speed.fits(line.mbps)) : tv
-}
-
-/** the player's "lighter for now" taken: held until the app closes (never stored) */
-let sessionCap = Infinity
-export function capForNow(res: number): void { sessionCap = res }
-
 /** the browser version: what its <video> says it takes ("" = no), asked once each */
 const plays: { [type: string]: boolean } = {}
 function browserPlays(type: string): boolean {
@@ -324,24 +304,34 @@ function browserPlays(type: string): boolean {
 /** what this tv's player is known to trip on */
 function trouble(s: Stream): string | null {
     if (s.source === "CAM") return "cam"
-    if (s.resolution > maxResolution()) return "level"
+    // your own file is what it is, whatever the quality picked: only the tv itself can be too little for it
+    if (s.share ? panel() > 0 && s.resolution > panel() * 1.1 : quality.over(s, quality.current())) return s.share ? "panel" : "level"
     if (platform.os === "browser") {
         // a browser decodes what it says it does: hevc and av1 only with the gpu's help, dolby and dts audio hardly
         if (s.codec === "HEVC" && !browserPlays('video/mp4; codecs="hvc1.1.6.L150.B0"')) return "codec"
         if (s.codec === "AV1" && !browserPlays('video/mp4; codecs="av01.0.08M.08"')) return "codec"
         const dolby = browserPlays('audio/mp4; codecs="ec-3"')
         if (s.audio.length && s.audio.every(function (a) { return /^(DTS|DTS-HD|TrueHD|Atmos)$/.test(a) || /^DD/.test(a) && !dolby })) return "audio"
-    } else if (s.codec === "AV1" && (platform.os !== "webos" || platform.version < 6)) return "codec"
+    } else {
+        // av1: lg from webOS 5, samsung from 2020 on, and only the 4k models of either (their format lists)
+        if (s.codec === "AV1" && (panel() === 1080 || platform.version < (platform.os === "webos" ? 5 : 5.5))) return "codec"
+        // 10-bit h.264 (older anime) is on no tv's list
+        if (s.codec === "AVC" && /\b(10[ ._-]?bit|hi10p?)\b/i.test(releaseText(s))) return "codec"
+    }
     // dolby vision with nothing under it: a tv without dv shows it purple and green
     if (s.hdr.length === 1 && s.hdr[0] === "DV") return "dv"
+    // no tv of either make decodes truehd (lg's and samsung's lists); a file often has a plain dolby track too, its
+    // name doesn't say: a warning, not a reason to go last
+    if (platform.os !== "browser" && s.audio.indexOf("TrueHD") >= 0 && s.audio.every(function (a) { return /^(TrueHD|Atmos|DTS|DTS-HD)$/.test(a) })) return "truehd"
     // samsung dropped dts in 2018
-    if (platform.os === "tizen" && s.audio.length && s.audio.every(function (a) { return a === "DTS" || a === "DTS-HD" })) return "audio"
+    if (platform.os === "tizen" && platform.version >= 4 && s.audio.length && s.audio.every(function (a) { return a === "DTS" || a === "DTS-HD" })) return "audio"
     return null
 }
 
 function releaseText(s: Stream): string { return (s.filename || "") + "\n" + s.title }
 
-export function rank(list: Stream[]): Stream[] {
+/** minutes: how long the title runs, for the sizes to say something */
+export function rank(list: Stream[], minutes?: number): Stream[] {
     const seen: { [k: string]: boolean } = {}
     const set = settings.all()
     // the user's own patterns, then the ones of the extensions that are on
@@ -352,34 +342,49 @@ export function rank(list: Stream[]): Stream[] {
         const k = (s.filename || s.title) + "|" + s.size
         if (seen[k]) return false
         seen[k] = true
+        s.mbps = s.size ? s.size * 8 / ((minutes || (s.resolution >= 2160 ? 120 : 50)) * 60) / 1e6 : null
         s.warn = trouble(s)
+        s.thin = s.torrent && (s.seeders || 0) < quality.seedersNeeded(s)
         const t = releaseText(s)
         return s.warn !== "cam" && !hidden.some(function (r) { return r.test(t) })
     })
-    // low memory mode leaves out what's above 1080p, but not your own files, nor when there's nothing else
-    if (look.lowMemory) {
+    // a tv that stays at full hd (low memory mode, its panel) leaves out what's above 1080p, but not your own files,
+    // nor when there's nothing else
+    if (quality.most().res <= 1080) {
         const light = function (s: Stream): boolean { return s.resolution <= 1080 }
         if (out.some(light)) out = out.filter(function (s) { return light(s) || !!s.share })
     }
+    const own = set.hdr !== "auto", screen = own ? set.hdr === "on" : hdrFound()
+    // what counts within a resolution (they're 360000 apart) stays under that in all: a liked pattern 180000,
+    // hdr 60000, people sharing 60000
     const score = function (s: Stream): number {
         let n = s.off ? -1e9 : 0
         // your own file first, as the core's local ones
         if (s.share) n += 1e8
-        if (!s.warn) n += 1e7
+        // above the level it still plays, maybe with a stutter: before the ones that have to be fetched first
+        if (!s.warn || s.warn === "truehd") n += 1e7
+        else if (s.warn === "level") n += 5e6
+        if (s.warn === "truehd") n -= 1e5
         if (s.cached === true) n += 4e6
-        // a torrent comes after the links that are ready: it has to find people first; nearly nobody sharing, or nobody says how many, last
-        // (below what any resolution adds, as the core's tier does: a 4k copy nobody shares stalls)
-        else if (s.torrent) n += s.seeders === null || s.seeders < 3 ? -3e6 : 1e6 + Math.min(s.seeders || 0, 500) * 100
-        else if (s.cached === null) n += 2e6
+        // a torrent comes after the links that are ready: it has to find people first. too few for its bitrate goes
+        // under every resolution that has enough (a 4k copy nobody shares stalls), more people lift it within its own
+        else if (s.torrent) {
+            const people = (s.seeders || 0) / quality.seedersNeeded(s)
+            n += s.thin ? -2e6 + people * 1e6 : 1e6 + (Math.min(people, 3) - 1) * 3e4
+        } else if (s.cached === false) n -= 45e5 // nothing to watch yet: last, however good it is
+        else n += 2e6
         // may be a namesake's, or two episodes in one file
         if (s.unsure) n -= 25e5
-        n += Math.min(s.resolution, maxResolution()) * 1000
+        n += Math.min(s.resolution, quality.current().res) * 1000
         // over the limit: the closest one first
-        if (s.warn === "level") n -= s.resolution * 10
-        if (s.hdr.length && s.hdr[0] !== "DV" || s.hdr.length > 1) n += 500
-        // a liked pattern lifts it within its tier (resolutions are 360000 apart), the first one most
+        if (s.warn === "level") n -= s.resolution * 10 + Math.min(s.mbps || 0, 200) * 20
+        // what the screen shows; not known: hdr by a hair
+        const hdr = s.hdr.some(function (x) { return x !== "SDR" && x !== "DV" })
+        if (screen === null) n += hdr ? 500 : 0
+        else if (hdr === screen) n += own ? 6e4 : 3e4
+        // a liked pattern lifts it within its tier, the first one most
         const t = releaseText(s)
-        for (let i = 0; i < liked.length; i++) if (liked[i].test(t)) { n += (liked.length - i) * 1000; break }
+        for (let i = 0; i < liked.length; i++) if (liked[i].test(t)) { n += 13e4 + Math.min(liked.length - i, 50) * 1000; break }
         if (s.source === "Remux") n -= 200 // a remux is huge for what a tv's wifi can carry
         // bigger is better within a tier, to about 40 gb
         n += Math.min(s.size || 0, 40 * 1073741824) / 1073741824

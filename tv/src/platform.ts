@@ -10,6 +10,8 @@ export interface Platform {
     chrome: number
     /** low memory mode starts on here, without asking */
     lowMemoryDefault: boolean
+    /** from the years that came with enough memory for 4k next to the app (2022 on) */
+    newer: boolean
     label: string
 }
 
@@ -24,6 +26,7 @@ export function lowMemory(version: number, from: number, sure: number, gb: numbe
 
 declare const tizen: any
 declare const webOS: any
+declare const PalmServiceBridge: any
 
 function detect(): Platform {
     const ua = navigator.userAgent
@@ -34,7 +37,7 @@ function detect(): Platform {
     if (/Tizen/.test(ua) || typeof tizen !== "undefined") {
         const v = /Tizen (\d+(?:\.\d+)?)/.exec(ua)
         const version = v ? parseFloat(v[1]) : 0
-        return { os: "tizen", version, chrome, lowMemoryDefault: lowMemory(version, 6.5, 7, gb), label: "Tizen " + (version || "?") }
+        return { os: "tizen", version, chrome, lowMemoryDefault: lowMemory(version, 6.5, 7, gb), newer: version >= 6.5, label: "Tizen " + (version || "?") }
     }
     if (/Web0S|webOS/.test(ua) || typeof webOS !== "undefined") {
         let version = 0
@@ -43,12 +46,52 @@ function detect(): Platform {
         }
         // a newer engine than the table knows: a newer tv
         if (chrome > webosByChrome[0][0]) version = 26
-        return { os: "webos", version, chrome, lowMemoryDefault: lowMemory(version, 22, 23, gb), label: "webOS " + (version || "?") }
+        return { os: "webos", version, chrome, lowMemoryDefault: lowMemory(version, 22, 23, gb), newer: version >= 22, label: "webOS " + (version || "?") }
     }
-    return { os: "browser", version: 0, chrome, lowMemoryDefault: false, label: "browser" }
+    return { os: "browser", version: 0, chrome, lowMemoryDefault: false, newer: true, label: "browser" }
 }
 
 export const platform = detect()
+
+let lines = 0
+/** the panel's lines: 1080, 2160, 4320; 0 while the tv hasn't said */
+export function panel(): number { return lines }
+
+let hdr: boolean | null = null
+/** the panel shows hdr; null while the tv hasn't said (lg only tells its own webOSTV.js, not in the app) */
+export function hdrFound(): boolean | null {
+    if (platform.os === "browser" && typeof window !== "undefined" && window.matchMedia) {
+        // an engine that doesn't know the question answers "not all"
+        const q = window.matchMedia("(dynamic-range: high)")
+        return q.media === "not all" ? null : q.matches
+    }
+    return hdr
+}
+
+let asking: any = null
+/** asked once at the start (samsung: after webapis.js is in) */
+export function askPanel(): void {
+    try {
+        if (platform.os === "tizen") {
+            try { hdr = !!(window as any).webapis.avinfo.isHdrTvSupport() } catch (e) { /* not said */ }
+            const info = (window as any).webapis.productinfo
+            lines = info.is8KPanelSupported && info.is8KPanelSupported() ? 4320 : info.isUdPanelSupported() ? 2160 : 1080
+        } else if (platform.os === "webos" && typeof PalmServiceBridge !== "undefined") {
+            // (held: a collected bridge drops the call)
+            asking = new PalmServiceBridge()
+            asking.onservicecallback = function (r: string) {
+                try {
+                    // only a plain answer counts: an old tv that doesn't know the word says nothing about its panel
+                    const uhd = String(JSON.parse(r).UHD)
+                    lines = uhd === "true" ? 2160 : uhd === "false" ? 1080 : 0
+                } catch (e) { /* not said */ }
+            }
+            asking.call("luna://com.webos.service.tv.systemproperty/getSystemInfo", JSON.stringify({ keys: ["UHD"] }))
+        }
+    } catch (e) {
+        console.warn("panel: " + e)
+    }
+}
 
 /** asks the tv for the remote's media and colour keys (tizen sends only the arrows, ok and back otherwise) */
 export function registerKeys(): void {

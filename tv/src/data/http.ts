@@ -16,22 +16,21 @@ export interface Req {
     /** seconds */
     timeout?: number
     retries?: number
-    /** read the body as utf-8 whatever the server says (old engines fall back to latin-1) */
-    utf8?: boolean
 }
 
-function once(req: Req): Promise<string> {
-    return new Promise<string>(function (resolve, reject) {
+function once(req: Req, raw: boolean): Promise<any> {
+    return new Promise<any>(function (resolve, reject) {
         const x = new XMLHttpRequest()
         x.open(req.method || "GET", req.url, true)
         x.timeout = (req.timeout || 15) * 1000
-        if (req.utf8 && x.overrideMimeType) x.overrideMimeType("text/plain; charset=utf-8")
+        if (raw) x.responseType = "arraybuffer"
         const headers = req.headers || {}
         for (const k in headers) x.setRequestHeader(k, headers[k])
         if (req.body !== undefined) x.setRequestHeader("content-type", "application/json")
         x.onload = function () {
-            if (x.status >= 200 && x.status < 300) resolve(x.responseText)
-            else reject(new HttpError(x.status, req.url, (x.responseText || "").slice(0, 300)))
+            if (x.status >= 200 && x.status < 300) resolve(raw ? new Uint8Array(x.response || new ArrayBuffer(0)) : x.responseText)
+            // responseText throws when bytes were asked for
+            else reject(new HttpError(x.status, req.url, raw ? "" : (x.responseText || "").slice(0, 300)))
         }
         x.onerror = x.ontimeout = function () { reject(new HttpError(0, req.url, "")) }
         x.send(req.body !== undefined ? JSON.stringify(req.body) : null)
@@ -39,15 +38,20 @@ function once(req: Req): Promise<string> {
 }
 
 /** sends, retrying network errors and 5xx/429 with a growing wait */
-export function send(req: Req): Promise<string> {
+export function send(req: Req): Promise<string> { return again(req, false) }
+
+/** the same, the answer as it came */
+export function bytes(req: Req): Promise<Uint8Array> { return again(req, true) }
+
+function again(req: Req, raw: boolean): Promise<any> {
     const tries = (req.retries === undefined ? 2 : req.retries) + 1
     let attempt = 0
-    const go = function (): Promise<string> {
+    const go = function (): Promise<any> {
         attempt++
-        return once(req).catch(function (e: HttpError) {
-            const again = e.status === 0 || e.status === 429 || e.status >= 500
-            if (!again || attempt >= tries) throw e
-            return new Promise<string>(function (r) { setTimeout(function () { r(go()) }, 400 * attempt * attempt) })
+        return once(req, raw).catch(function (e: HttpError) {
+            const retry = e.status === 0 || e.status === 429 || e.status >= 500
+            if (!retry || attempt >= tries) throw e
+            return new Promise<any>(function (r) { setTimeout(function () { r(go()) }, 400 * attempt * attempt) })
         })
     }
     return go()

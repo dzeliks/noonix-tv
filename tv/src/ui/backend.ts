@@ -1,9 +1,8 @@
 // what plays the video: the tv's <video> (lg, browsers), or samsung's avplay, which takes the mkv files
 // debrid links mostly are and 4k hdr (tizen's <video> does mp4 and hls only)
 import { h } from "./dom"
-import { platform } from "../platform"
+import { askPanel, panel, platform } from "../platform"
 import { tr } from "../i18n"
-import { maxResolution } from "../data/sources"
 
 export interface Track { id: number; label: string; on: boolean; /** the language code as the file says it, "" when it doesn't */ lang: string }
 
@@ -24,7 +23,8 @@ export interface Events {
 
 export interface Backend {
     el: HTMLElement
-    open(url: string): void
+    /** uhd: it's sharper than full hd (samsung's player has to know before it opens) */
+    open(url: string, uhd?: boolean): void
     play(): void
     pause(): void
     paused(): boolean
@@ -64,9 +64,10 @@ declare const webapis: any
 
 /** loads samsung's webapis (avplay) once, at start */
 export function prepare(): void {
-    if (platform.os !== "tizen" || typeof webapis !== "undefined") return
+    if (platform.os !== "tizen" || typeof webapis !== "undefined") { askPanel(); return }
     const s = document.createElement("script")
     s.src = "$WEBAPIS/webapis/webapis.js"
+    s.onload = askPanel
     document.head.appendChild(s)
 }
 
@@ -81,6 +82,7 @@ declare const PalmSystem: any
 
 /** the panel's own size (an app's window is 1920 wide on a 4k lg too) */
 function panelSize(): { w: number; h: number } {
+    if (panel() >= 2160) return { w: 3840, h: 2160 }
     try {
         const d = JSON.parse(PalmSystem.deviceInfo)
         if (d.screenWidth > 0 && d.screenHeight > 0) return { w: d.screenWidth, h: d.screenHeight }
@@ -260,7 +262,7 @@ function avplay(ev: Events): Backend {
 
     return {
         el,
-        open(url: string): void {
+        open(url: string, uhd?: boolean): void {
             // the video is drawn under the page: the page goes see-through while it plays
             if (!/ av\b/.test(document.documentElement.className)) document.documentElement.className += " av"
             stop()
@@ -281,7 +283,7 @@ function avplay(ev: Events): Backend {
                 av.setDisplayRect(0, 0, window.innerWidth, window.innerHeight)
                 av.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX")
                 // 4k streams need it asked for before prepare
-                if (!platform.lowMemoryDefault || maxResolution() > 1080) try { av.setStreamingProperty("SET_MODE_4K", "TRUE") } catch (e) { /* hd tv */ }
+                if (uhd || !platform.lowMemoryDefault) try { av.setStreamingProperty("SET_MODE_4K", "TRUE") } catch (e) { /* hd tv */ }
                 // starts after a few seconds in hand; after a stall it waits for more, so it doesn't stall again at once
                 try {
                     av.setBufferingParam("PLAYER_BUFFER_FOR_PLAY", "PLAYER_BUFFER_SIZE_IN_SECOND", 4)

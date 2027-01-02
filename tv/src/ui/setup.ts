@@ -13,7 +13,8 @@ import * as extensions from "../data/extensions"
 import * as engine from "../data/engine"
 import * as library from "../data/library"
 import { libraryScreen, librarySummary } from "./library"
-import { traktScreen, qualityName } from "./settings"
+import { traktScreen } from "./settings"
+import { speedScreen } from "./speedcheck"
 import { orderEl, symEl, cellEls, Cell } from "./list"
 import { languages, LangLine, Loose } from "./languages"
 import { dragRows } from "./drag"
@@ -24,6 +25,7 @@ import * as theme from "./theme"
 import { themes } from "../data/themes"
 import * as settings from "../data/settings"
 import * as sources from "../data/sources"
+import * as quality from "../data/quality"
 import * as store from "../data/store"
 import * as trakt from "../data/trakt"
 import * as profiles from "../data/profiles"
@@ -71,8 +73,8 @@ export function setupScreen(app: App, done: () => void): Screen {
     const offered = themes.slice(0, 6)
     if (offered.indexOf(theme.now) < 0) offered[5] = theme.now
     /** a theme picked: the step isn't skipped any more */
-    // the speed check running on the quality step: mbit/s so far (-1: starting)
-    let checking: number | null = null
+    // the speed check came up by itself on the quality step
+    let checked = false
     // lines in view at once: as many as fit above the buttons
     let shown = 5
 
@@ -153,21 +155,6 @@ export function setupScreen(app: App, done: () => void): Screen {
         }
         const head = function (label: string): Line[] { return [{ label: label, header: true, run: function () { /* a title */ } }] }
         return (l.chosen.length ? head(l.head) : []).concat(l.chosen.map(row), l.rest.length ? head(l.more) : [], l.rest.map(row))
-    }
-
-    function runSpeed(): void {
-        if (checking !== null) return
-        checking = -1
-        draw(false)
-        const mine = step
-        speed.run(function (m) { checking = m; if (step === mine) draw(false) }).then(function () {
-            checking = null
-            if (step === mine) draw(false)
-        }, function () {
-            checking = null
-            if (step === mine) draw(false)
-            app.toast(tr("Couldn't reach the speed test"))
-        })
     }
 
     /** the step into the pane: fresh (a new pane) or in place (something on it changed) */
@@ -286,19 +273,17 @@ export function setupScreen(app: App, done: () => void): Screen {
         } else if (name === "quality") {
             els.title.textContent = tr("Picture quality")
             els.sub.textContent = tr("Picked from the speed check. Higher ones may stutter here, lower ones always play smoothly. Sources above it still show, last and marked. You can change it in Settings.")
-            const l = speed.last()
-            lines = [{ label: tr("Speed check"),
-                detail: checking !== null ? "" : l ? tr("%1 Mbit/s: up to %2", String(l.mbps), qualityName(speed.fits(l.mbps))) : tr("How fast this TV's internet is"),
-                value: checking !== null ? (checking < 0 ? tr("Checking…") : tr("%1 Mbit/s…", String(checking))) : l ? tr("Again") : tr("Check"),
-                run: runSpeed }]
-            const pick = function (q: settings.Quality): Line {
-                return { label: q === "auto" ? tr("Auto") + " (" + qualityName(sources.maxResolution()) + ")" : qualityName(parseInt(q, 10)),
-                    checked: look.quality() === q, run: function () { settings.put("quality", q); draw(false) } }
-            }
-            lines = lines.concat([pick("auto")].concat(look.lowMemory ? [] : [pick("2160")], [pick("1080"), pick("720")]))
+            const l = speed.last(), q = settings.all().quality
+            const check = function (): void { checked = true; app.push(speedScreen(app.pop, true), true) }
+            lines = [{ label: tr("Speed check"), detail: l ? tr("%1 Mbit/s: up to %2", String(l.mbps), quality.name(quality.fits(l.mbps))) : tr("How fast this TV's internet is"),
+                value: l ? tr("Again") : tr("Check"), run: check },
+            { label: tr("Recommended") + " (" + quality.name(quality.recommended()) + ")", checked: q === "auto", run: function () { settings.put("quality", "auto"); draw(false) } }]
+            lines = lines.concat(quality.offered().map(function (x): Line {
+                return { label: quality.name(x), checked: q !== "auto" && quality.chosen() === x, run: function () { settings.put("quality", x.id); draw(false) } }
+            }))
             buttons = [{ label: tr("Continue"), run: next }]
             // the first time here: it measures by itself
-            if (fresh && !l && checking === null) setTimeout(runSpeed, 500)
+            if (fresh && (!l || !speed.power()) && !checked) setTimeout(function () { if (steps[step] === "quality" && !checked) check() }, 600)
         } else if (name === "theme") {
             els.title.textContent = tr("Choose a theme")
             els.sub.textContent = tr("You'll find more in Settings › Appearance.")

@@ -1,5 +1,4 @@
 // settings (qml Settings): the sections on the left with a search over all of them, the open one's lines on the right
-import * as look from "./look"
 import * as theme from "./theme"
 import { themes } from "../data/themes"
 import { indexIn } from "./pointer"
@@ -9,7 +8,7 @@ import { pad } from "./hints"
 import { buttonOf, wordOf, Family } from "../pads"
 import { tr, trn, language } from "../i18n"
 import { Action } from "../keys"
-import { platform } from "../platform"
+import { hdrFound, platform } from "../platform"
 import { inputScreen } from "./input"
 import { askPrompt } from "./exitprompt"
 import { App, Page, Screen, MenuEntry } from "./app"
@@ -19,6 +18,8 @@ import * as settings from "../data/settings"
 import * as sources from "../data/sources"
 import * as engine from "../data/engine"
 import * as speed from "../data/speed"
+import * as quality from "../data/quality"
+import { speedScreen } from "./speedcheck"
 import * as profiles from "../data/profiles"
 import * as extensions from "../data/extensions"
 import * as library from "../data/library"
@@ -38,8 +39,6 @@ export function sizeName(n: number): string {
     return n <= 80 ? tr("Small") : n <= 100 ? tr("Normal") : n <= 125 ? tr("Large") : tr("Larger")
 }
 
-export function qualityName(r: number): string { return r >= 2160 ? "4K" : r + "p" }
-
 const none = function (): string { return "" }
 const goes = function (): string { return "›" }
 
@@ -50,8 +49,6 @@ function choose(app: App, title: string, options: { label: string; on: boolean; 
 
 // what github said this run: undefined while it's asked
 let latestSeen: string | null | undefined
-// the speed check running: mbit/s so far (-1: not yet)
-let checking: number | null = null
 
 interface Section { id: string; label: string; icon: string; rows(): Row[] }
 
@@ -116,30 +113,32 @@ function sections(app: App, again: () => void): Section[] {
     }
 
     function qualityRows(): Row[] {
-        const l = speed.last(), max = sources.maxResolution(), fits = l ? speed.fits(l.mbps) : max
-        const about: { [q: string]: string } = { "2160": tr("4K and HDR, without the biggest untouched copies"), "1080": tr("1080p at full quality"), "720": tr("Smaller files. Smooth even on slow internet") }
-        const line = function (q: settings.Quality, label: string, hint: string): Row {
-            return { label: label, hint: hint, value: none, on: look.quality() === q, ok: function () { settings.put("quality", q); sources.capForNow(Infinity) } }
+        const s = speed.last(), held = quality.holding(), rec = quality.recommended(), stored = settings.all().quality
+        const pick = function (q: settings.Quality): () => void { return function () { settings.put("quality", q); quality.hold(null) } }
+        const about: { [q: string]: string } = {
+            light: tr("Up to 1080p in smaller files. Smooth even on slow internet"), hd: tr("1080p at full quality"),
+            "4k": tr("4K and HDR, without the biggest untouched copies"), max: tr("Everything, up to untouched copies of 60 GB and more"),
         }
-        const level = function (q: "2160" | "1080" | "720"): Row {
-            const r = parseInt(q, 10)
-            return line(q, qualityName(r), about[q] + (l && r > fits ? "  ·  " + tr("May stutter on this connection") : ""))
-        }
-        return [
-            header(tr("Picture quality")),
-            line("auto", tr("Recommended"), l ? tr("%1 here, from the last speed check", qualityName(Math.min(max, fits))) : tr("%1 here", qualityName(max))),
-            ...(look.lowMemory ? [] : [level("2160")]), level("1080"), level("720"),
-            { label: tr("Speed check"), value: function () { return checking === null ? tr("Run") : checking < 0 ? tr("Checking…") : tr("%1 Mbit/s…", String(checking)) },
-                hint: l ? tr("%1 Mbit/s: up to %2", String(l.mbps), qualityName(fits)) : tr("Not measured yet: the recommendation is a guess"),
+        const hdr = settings.all().hdr, seen = hdrFound()
+        const modes: { [k: string]: string } = { auto: seen === null ? tr("Automatic") : tr("Automatic (%1)", seen ? tr("HDR") : tr("no HDR")), on: tr("On"), off: tr("Off") }
+        // the player's "lighter for now": said here, with the way back
+        const rows: Row[] = held ? [{ label: tr("%1 for now", quality.name(held)), value: function () { return tr("Undo") },
+            hint: tr("Until you quit, after playback kept stopping. OK goes back now"), ok: function () { quality.hold(null) } }] : []
+        return [header(tr("Picture quality"))].concat(rows, [
+            { label: tr("Recommended"), hint: s ? tr("%1 here, from the last speed check", quality.name(rec)) : tr("%1 here", quality.name(rec)), value: none, on: stored === "auto", ok: pick("auto") },
+        ], quality.offered().map(function (l): Row {
+            return { label: quality.name(l), value: none, on: stored !== "auto" && quality.chosen() === l, ok: pick(l.id),
+                hint: about[l.id] + (s && s.mbps < l.net ? "  ·  " + tr("May stutter: wants about %1 Mbit/s, this connection has %2", l.net, s.mbps) : "") }
+        }), [
+            { label: tr("Speed check"), value: goes, hint: s ? tr("%1 Mbit/s: up to %2", String(s.mbps), quality.name(quality.fits(s.mbps))) : tr("Not measured yet: the recommendation is a guess"),
+                ok: function () { app.push(speedScreen(app.pop, !s || !speed.power()), true) } },
+            { label: tr("HDR on this screen"), value: function () { return modes[hdr] }, hint: tr("Picks the sources that suit it best. Set it yourself if the screen is guessed wrong"),
                 ok: function () {
-                    if (checking !== null) return
-                    checking = -1
-                    const over = function (say: string): void { checking = null; again(); app.toast(say) }
-                    speed.run(function (m) { checking = m; again() }).then(function (r) {
-                        over(tr("%1 Mbit/s: up to %2", String(r.mbps), qualityName(speed.fits(r.mbps))))
-                    }, function () { over(tr("Couldn't reach the speed test")) })
+                    choose(app, tr("HDR on this screen"), (["auto", "on", "off"] as settings.LowMode[]).map(function (m) {
+                        return { label: modes[m], on: m === hdr, run: function () { settings.put("hdr", m) } }
+                    }))
                 } },
-        ]
+        ])
     }
 
     function accountRows(): Row[] {

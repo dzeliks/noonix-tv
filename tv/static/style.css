@@ -987,6 +987,28 @@ i.frostline { box-shadow: inherit; }
 .prompt.card .pline:last-child { margin-bottom: 0; }
 .prompt.card .buttons { display: -webkit-box; display: -webkit-flex; display: flex; }
 .prompt.card .button { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; margin: 0 10px; padding: 0 20px; font-size: 28px; white-space: nowrap; }
+/* the speed check's two dials (qml Gauge) */
+.prompt.speed .question { margin-bottom: 26px; }
+.gauges { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; }
+.gauge { width: 370px; transition: opacity 0.3s ease; }
+.gtitle { height: 34px; font-size: 24px; font-weight: 600; line-height: 30px; color: rgba(255, 255, 255, 0.72); }
+.gdial { position: relative; width: 370px; height: 138px; }
+.gdial svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.gdial path { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 9px; stroke-linecap: round; transition: stroke 0.42s ease; }
+.gneedle {
+    position: absolute; left: 183px; top: 30px; width: 4px; height: 82px; border-radius: 2px; background: #fff;
+    -webkit-transform-origin: 2px 82px; transform-origin: 2px 82px; transition: -webkit-transform 0.45s ease-out, transform 0.45s ease-out, opacity 0.3s ease;
+}
+.ghub { position: absolute; left: 178px; top: 105px; width: 14px; height: 14px; border-radius: 7px; background: #fff; }
+.gnum { font-size: 44px; font-weight: 700; line-height: 52px; font-variant-numeric: tabular-nums; }
+.gnum.none { color: rgba(255, 255, 255, 0.42); }
+.gunit { min-height: 26px; font-size: 20px; line-height: 26px; color: rgba(255, 255, 255, 0.5); }
+.gword { height: 48px; font-size: 25px; font-weight: 500; line-height: 48px; color: rgba(255, 255, 255, 0.5); transition: color 0.42s ease; }
+.gword.done { font-weight: 700; }
+.sverdict { min-height: 76px; margin: 22px 0 34px; }
+.shead2 { min-height: 40px; font-size: 31px; font-weight: 700; line-height: 40px; }
+.swhy { margin-top: 6px; font-size: 21px; line-height: 28px; color: rgba(255, 255, 255, 0.5); }
+.prompt.card .button.off { opacity: 0.45; }
 .prompt.card .button.lit { -webkit-transform: scale(1.03); transform: scale(1.03); }
 .player .ologo, .player .psub, .player .pos { transition: opacity 0.16s ease; }
 .player .osd.picking .ologo, .player .osd.picking .psub, .player .osd.picking .pos { opacity: 0; }
@@ -1029,18 +1051,18 @@ canvas.tshade { position: absolute; z-index: -1; pointer-events: none; transitio
 .timing .thint { margin-top: 14px; font-size: 19px; font-weight: 500; color: rgba(255, 255, 255, 0.4); white-space: pre; }
 .player.timed .skipbtn { visibility: hidden; }
 
-/* ---- the browser version (body.web): what a mouse can press shows it, a back button on the pages */
+/* ---- what a mouse can press shows it: the browser version (body.web), and lg's pointer remote while it points (body.pointer) */
 body.web .card, body.web .mrow, body.web .sitem, body.web .field, body.web .lrow, body.web .srcrow, body.web .button, body.web .gbutton, body.web .season,
 body.web .tab, body.web .key, body.web .suggestion, body.web .pcard, body.web .ochip, body.web .oround,
 body.web .tbtn, body.web .oback, body.web .skipbtn.on, body.web .nextcard, body.web .tchoice, body.web .tstep, body.web .webback,
 body.web .turl, body.web .player .bar, body.web .nav .avatar, body.web .setup .sline { cursor: pointer; }
 body.web .lrow.inert { cursor: default; }
-body.web .mrow:not(.lit):hover, body.web .sitem:not(.lit):hover, body.web .lrow:not(.lit):not(.inert):hover, body.web .srcrow:not(.lit):hover,
-body.web .suggestion:not(.lit):hover, body.web .key:not(.lit):hover, body.web .season:not(.lit):hover,
-body.web .tab:not(.lit):hover { background-color: rgba(255, 255, 255, 0.1); }
-body.web .button:not(.lit):hover, body.web .gbutton:not(.lit):hover, body.web .tchoice:not(.lit):hover, body.web .tstep:not(.lit):hover,
-body.web .ochip:not(.lit):hover, body.web .oround:not(.lit):hover, body.web .tbtn:not(.lit):hover { background-color: rgba(255, 255, 255, 0.26); }
-body.web .card:hover .art { -webkit-filter: brightness(1.15); filter: brightness(1.15); }
+body.pointer .mrow:not(.lit):hover, body.pointer .sitem:not(.lit):hover, body.pointer .lrow:not(.lit):not(.inert):hover, body.pointer .srcrow:not(.lit):hover,
+body.pointer .suggestion:not(.lit):hover, body.pointer .key:not(.lit):hover, body.pointer .season:not(.lit):hover,
+body.pointer .tab:not(.lit):hover { background-color: rgba(255, 255, 255, 0.1); }
+body.pointer .button:not(.lit):hover, body.pointer .gbutton:not(.lit):hover, body.pointer .tchoice:not(.lit):hover, body.pointer .tstep:not(.lit):hover,
+body.pointer .ochip:not(.lit):hover, body.pointer .oround:not(.lit):hover, body.pointer .tbtn:not(.lit):hover { background-color: rgba(255, 255, 255, 0.26); }
+body.pointer .card:hover .art { -webkit-filter: brightness(1.15); filter: brightness(1.15); }
 body.web .turl { text-decoration: underline; }
 .webback {
     position: absolute; left: 16px; top: 62px; width: 64px; height: 64px; border-radius: 32px; z-index: 50;
