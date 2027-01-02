@@ -6,6 +6,7 @@ import UIKit
 import Foundation
 import Observation
 import SwiftUI
+import VideoToolbox
 
 /// the top bar's tabs, in its order
 enum Page: String, CaseIterable, Identifiable {
@@ -168,6 +169,11 @@ final class Rails {
     var picked: Pick?
     /// the keys are on the hero's details button
     var onInfo = false
+    /// the keys left alone on the top row: nothing is selected any more, the titles go on by themselves. the next key
+    /// only brings the selection back, where it was
+    var resting = false
+    /// counts the keys pressed here (Roamer's wait starts over)
+    var keyed = 0
     /// the mouse is on it: what it opens stays put
     var holds = false
     /// turned over with left and right: no slow fade
@@ -758,7 +764,14 @@ final class AppModel {
         #else
         let hdr = ((UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.potentialEDRHeadroom ?? 1) > 1
         #endif
-        Task { _ = try? await Core.shared.raw("display.caps", ["hdr": hdr, "dv": true]) }
+        #if os(macOS)
+        let caps: [String: Any] = ["hdr": hdr, "dv": true]
+        #else
+        // 4k av1 or hevc on the processor alone heats a phone and stutters on a box; a mac's manages
+        let caps: [String: Any] = ["hdr": hdr, "dv": true, "hevc": VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC),
+                                   "av1": VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)]
+        #endif
+        Task { _ = try? await Core.shared.raw("display.caps", caps) }
     }
 
     func loadProfiles() async {
@@ -1676,6 +1689,7 @@ final class AppModel {
         }
         if playing && tipChoice != nil { tipKey(k); return true }
         if playing && finder == nil { return Osd.shared?.key(k) ?? false }
+        if wakes(k) { return true }
         if (k == .rw || k == .ff), padTurn(k == .ff ? 1 : -1) { return true }
         if k == .playPause, finder == nil, sources == nil, playFocused() { return true }
         if k == .pageUp || k == .pageDown, finder == nil, skip((k == .pageUp) == (inputKind == "pad") ? 1 : -1) { return true }
@@ -1708,6 +1722,15 @@ final class AppModel {
         if k == .back, layerUp { back(); return true }
         if navFocused { return navKey(k) }
         return pageKey(k)
+    }
+
+    /// a key on a page that went on by itself: it only brings the selection back
+    private func wakes(_ k: Key) -> Bool {
+        guard finder == nil, sources == nil, detailStack.isEmpty, let r = rails[page] else { return false }
+        r.keyed += 1
+        let slept = r.resting && r.roaming
+        if r.resting { r.resting = false }
+        return slept && k != .back && k != .home
     }
 
     /// a pad's shoulder buttons: the tab beside, on a title page the season beside, in the sources the next addon

@@ -857,9 +857,9 @@ struct SourceRow: View {
     private var from: some View {
         let soft = lit ? Theme.fg2 : Theme.fg3
         return HStack(spacing: 9 * e) {
-            // may stutter here (above the picture quality level, few people sharing)
+            // may stutter here (above the picture quality level, 4k the hardware doesn't decode, few people sharing)
             if let w = s.warn {
-                Text(w == "level" ? L("May not play smoothly here") : w == "seeders" ? L("Few people sharing") : "")
+                Text(w == "level" || w == "codec" ? L("May not play smoothly here") : w == "seeders" ? L("Few people sharing") : "")
                     .font(Theme.text(19 * e, .semibold)).foregroundStyle(Color(red: 1, green: 0xB3 / 255, blue: 0x40 / 255)).fixedSize()
             }
             Text([up ? s.codec : nil, s.from, s.service, s.sharing].compactMap { $0 }.joined(separator: "  ·  "))

@@ -158,7 +158,7 @@ final class MPVPlayer {
             ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"),
             ("target-colorspace-hint", "yes"), ("ytdl", "no"), ("keep-open", "yes"), ("input-default-bindings", "no"),
             // mpv keeps its packets for reuse after a stop: the cache size is also what stays
-            ("cache", "yes"), ("demuxer-max-bytes", Platform.ios ? "128MiB" : "200MiB"), ("demuxer-max-back-bytes", "32MiB"), ("sub-auto", "fuzzy"),
+            ("cache", "yes"), ("demuxer-max-bytes", Platform.ios ? "128MiB" : "200MiB"), ("demuxer-max-back-bytes", "32MiB"), ("sub-auto", "no"),
             // never the user's own mpv config or scripts (a second scrobbler), nor mpv's built-in lua
             // ones (stats, console, menus): a thread and memory each, none is used
             ("config", "no"), ("load-scripts", "no"), ("osc", "no"), ("input-vo-keyboard", "no"),
@@ -376,7 +376,9 @@ final class MPVPlayer {
             let start = (r["start"] as? NSNumber)?.doubleValue ?? 0
             firstReady = false
             // a torrent's address (torrent.rs) answers once its data comes: the app decides how long to wait, not mpv
-            set("network-timeout", url.range(of: #"^http://127\.0\.0\.1:\d+/[0-9a-f]{40}/"#, options: .regularExpression) != nil ? "240" : "60")
+            // a network share's (shares.rs) waits for a server that's away for a moment
+            func local(_ hex: Int) -> Bool { url.range(of: #"^http://127\.0\.0\.1:\d+/[0-9a-f]{"# + "\(hex)}/", options: .regularExpression) != nil }
+            set("network-timeout", local(40) ? "240" : local(20) ? "120" : "60")
             command(["loadfile", url, "replace", "-1", start > 0 ? "start=\(Int(start))" : ""].filter { !$0.isEmpty })
         } catch {
             if mine == opening { state = .failed(error.localizedDescription) }

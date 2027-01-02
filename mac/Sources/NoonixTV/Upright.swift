@@ -359,6 +359,8 @@ struct UprightTile: View {
     var row: RowModel?
     let width: CGFloat
     var options = true
+    /// the library's history: a title there can be on its way out too
+    var counts = false
     let tap: () -> Void
     // not view state: it moves with every frame of a scroll
     @State private var place = PressRect()
@@ -366,17 +368,26 @@ struct UprightTile: View {
 
     var body: some View {
         let title = item.kind == "episode" ? item.showTitle ?? item.title ?? "" : item.title ?? ""
+        let removal = counts || row.map { Rails.undoable.contains($0.id) } == true ? app.removal(item) : nil
             VStack(alignment: .leading, spacing: 5) {
                 ZStack(alignment: .bottom) {
                     // as large as on its side: nothing decodes again as the phone turns
                     Art(url: item.poster, radius: 14, px: 700, placeholder: title, u: 0.5)
+                        .padding(removal == nil ? 0 : 8)
+                        .opacity(removal == nil ? 1 : 0.55)
                         .frame(width: width, height: width * 1.5)
-                    if let p = item.progress, p > 0.01, p < 0.97 {
+                    if let removal {
+                        UndoFace(removal: removal, radius: 14, u: 0.5, width: width)
+                            .frame(width: width, height: width * 1.5)
+                            .transition(.opacity)
+                    }
+                    if removal == nil, let p = item.progress, p > 0.01, p < 0.97 {
                         Capsule().fill(.white.opacity(0.28)).frame(height: 4)
                             .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(Theme.accent).frame(width: g.size.width * p) } }
                             .padding(10)
                     }
                 }
+                .animation(.easeInOut(duration: 0.42), value: removal == nil)
                 // on its way to the row's list (or back): that one is it
                 .opacity(app.listed.map { $0.row === row && $0.flies && $0.from[item.id] != nil } == true ? 0 : 1)
                 .animation(nil, value: app.listed?.flies)
@@ -393,7 +404,8 @@ struct UprightTile: View {
             .contentShape(.rect)
             .onTapGesture { Haptics.soft(0.5); tap() }
             .onLongPressGesture(minimumDuration: 0.45) {
-                if options { app.menu = CardMenu(item: item, row: row, at: place.r) }
+                // on its way out: a hold takes it back too
+                if removal != nil { Haptics.soft(0.5); app.undoRemoval(item) } else if options { app.menu = CardMenu(item: item, row: row, at: place.r) }
             } onPressingChanged: { down = $0 }
             .turnMark("card:" + item.id)
             .accessibilityAddTraits(.isButton)
@@ -405,13 +417,14 @@ struct UprightGrid: View {
     let items: [Item]
     let width: CGFloat
     var options = true
+    var counts = false
     let tap: (Int) -> Void
 
     var body: some View {
         let cw = (width - 2 * Upright.margin - 2 * 10) / 3
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(cw), spacing: 10), count: 3), alignment: .leading, spacing: 16) {
             ForEach(Array(items.enumerated()), id: \.element.id) { i, it in
-                UprightTile(item: it, width: cw, options: options) { tap(i) }
+                UprightTile(item: it, width: cw, options: options, counts: counts) { tap(i) }
             }
         }
         .padding(.horizontal, Upright.margin)
@@ -526,7 +539,7 @@ struct UprightLibrary: View {
                         UprightWait(width: W)
                     } else {
                         // files have no card options
-                        UprightGrid(items: g.items, width: W, options: g.section != "files") { i in g.activate(i, app: app) }
+                        UprightGrid(items: g.items, width: W, options: g.section != "files", counts: g.counts) { i in g.activate(i, app: app) }
                     }
                 }
                 .padding(.top, 10)

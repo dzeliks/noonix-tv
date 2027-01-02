@@ -89,13 +89,13 @@ final class DetailsModel: Identifiable {
         }
     }
 
-    func loadSeason(_ n: Int) async {
+    /// last: the episode to rest on, asked for by a step past the row's end (nil: where the show is, else the first)
+    func loadSeason(_ n: Int, last: Bool? = nil) async {
         seasonNo = n
         guard let s = try? await Core.shared.call("tmdb.season", ["show": tmdbId, "season": n], as: Season.self), n == seasonNo else { return }
         Dev.mark("season")
         season = s
-        if let last = landAt {
-            landAt = nil
+        if let last {
             episodeIndex = last ? max(0, s.episodes.count - 1) : 0
             return
         }
@@ -110,12 +110,10 @@ final class DetailsModel: Identifiable {
     }
 
     /// past the row's end: the next season from its first episode, before the start: the one before from its last
-    private var landAt: Bool?
     @discardableResult func stepSeason(_ dir: Int, first: Bool = false) -> Bool {
         guard let i = seasons.firstIndex(where: { $0.number == seasonNo }), seasons.indices.contains(i + dir) else { return false }
-        landAt = dir < 0 && !first
         seasonIndex = i + dir
-        Task { await loadSeason(seasons[i + dir].number) }
+        Task { await loadSeason(seasons[i + dir].number, last: dir < 0 && !first) }
         return true
     }
 

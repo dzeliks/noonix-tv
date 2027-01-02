@@ -226,7 +226,7 @@ struct Source: Decodable, Identifiable {
     var seeders: Int?
     /// a file in the user's own library
     var local: Bool?
-    /// "level" (above the picture quality level) or "seeders" (few people sharing)
+    /// "level" (above the picture quality level), "codec" (4k the hardware doesn't decode) or "seeders" (few people sharing)
     var warn: String?
     var id: String { (url ?? infoHash.map { "\($0):\(fileIdx ?? -1)" } ?? packed?.kind ?? "") + title + addon }
 

@@ -25,7 +25,7 @@ struct RailsPage: View {
         // frame of scrolling doesn't lay the rows out again; free flips only when it starts and ends
         let free = rails.scroll.free
         let current = rails.focusedRow?.current
-        let pageActive = !app.navFocused && !rails.onInfo && app.detailStack.isEmpty
+        let pageActive = !app.navFocused && !rails.onInfo && !(rails.resting && rails.roaming) && app.detailStack.isEmpty
         let infoH = (app.short ? 50 : 56) * u
 
         ZStack(alignment: .topLeading) {
@@ -170,8 +170,10 @@ private struct Roamer: View {
 
     var body: some View {
         let here = app.page == rails.page && app.detailStack.isEmpty
+        let canRest = here && app.turns && app.menu == nil && !PointerMode.shared.on && !app.navFocused && !rails.onInfo && rails.current == 0
+            && !rails.scroll.free && rails.mix.count > 1 && app.pageOnTop && phase == .active
         let idle = here && app.turns && app.menu == nil
-            && (!PointerMode.shared.on ? rails.onInfo && !app.navFocused : Theme.touch ? rails.picked == nil : !PointerMode.shared.onCard)
+            && (!PointerMode.shared.on ? (rails.onInfo || rails.resting) && !app.navFocused : Theme.touch ? rails.picked == nil : !PointerMode.shared.onCard)
         let runs = idle && rails.roaming && rails.mix.count > 1 && !(Theme.mouse && rails.holds) && app.pageOnTop && phase == .active
         Color.clear
             .task(id: [here, idle]) {
@@ -181,6 +183,11 @@ private struct Roamer: View {
                 if !Task.isCancelled { rails.roam() }
             }
             .task(id: runs) { if runs { await run() } }
+            .task(id: [canRest ? 1 : 0, rails.keyed]) {
+                guard canRest else { rails.resting = false; return }
+                try? await Task.sleep(for: .seconds(30))
+                if !Task.isCancelled { rails.resting = true }
+            }
             // a pick ends by itself, with the page moving on, or with a key
             .task(id: rails.picked) {
                 guard rails.picked != nil else { return }

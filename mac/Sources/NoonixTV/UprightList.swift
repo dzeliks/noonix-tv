@@ -93,18 +93,27 @@ struct UprightListRow: View {
         let title = (episode ? item.showTitle ?? item.title : item.title) ?? ""
         let facts = [item.year.map(String.init), item.runtime.flatMap { $0 > 0 ? Theme.runtime($0) : nil },
                      item.rating.flatMap { $0 > 0 ? "★ " + String(format: "%.1f", $0) : nil }].compactMap { $0 }
+        let removal = Rails.undoable.contains(row.id) ? app.removal(item) : nil
         HStack(alignment: .top, spacing: 14) {
             ZStack(alignment: .bottom) {
                 // the row's own size: nothing decodes again on the way
                 Art(url: item.poster, radius: 10, px: 700, placeholder: title, u: 0.4)
+                    .padding(removal == nil ? 0 : 7)
+                    .opacity(removal == nil ? 1 : 0.55)
                     .frame(width: 88, height: 132)
-                if let p = item.progress, p > 0.01, p < 0.97 {
+                if let removal {
+                    UndoFace(removal: removal, radius: 10, u: 0.44, width: 88)
+                        .frame(width: 88, height: 132)
+                        .transition(.opacity)
+                }
+                if removal == nil, let p = item.progress, p > 0.01, p < 0.97 {
                     Capsule().fill(.white.opacity(0.28)).frame(height: 3)
                         .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * p) } }
                         .padding(7)
                 }
             }
             .frame(width: 88, height: 132)
+            .animation(.easeInOut(duration: 0.42), value: removal == nil)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("root")) } action: { place.r = $0 }
             .visualEffect { [from, k] c, g in
                 let f = g.frame(in: .global), t = from == nil ? 0 : 1 - k
@@ -134,7 +143,7 @@ struct UprightListRow: View {
         .contentShape(.rect)
         .onTapGesture { Haptics.soft(0.5); app.activate(row, item) }
         .onLongPressGesture(minimumDuration: 0.45) {
-            app.menu = CardMenu(item: item, row: row, at: place.r)
+            if removal != nil { Haptics.soft(0.5); app.undoRemoval(item) } else { app.menu = CardMenu(item: item, row: row, at: place.r) }
         } onPressingChanged: { down = $0 }
         .accessibilityAddTraits(.isButton)
     }
