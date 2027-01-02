@@ -497,6 +497,14 @@ bool Input::eventFilter(QObject *obj, QEvent *ev)
             m_holdKey = false;
             setPointing(false);
             const int key = k->key();
+            m_keyed.start();
+            if (m_asleep) {
+                m_asleep = false;
+                emit woke();
+                if (key == Qt::Key_Up || key == Qt::Key_Down || key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Return || key == Qt::Key_Enter
+                    || key == Qt::Key_Space || key == Qt::Key_Menu || key == Qt::Key_MediaTogglePlayPause || key == Qt::Key_MediaPlay)
+                    return true;
+            }
             if (fromMouse && m_holdKey && (key == Qt::Key_Up || key == Qt::Key_Down || key == Qt::Key_Left || key == Qt::Key_Right
                                            || key == Qt::Key_Return || key == Qt::Key_Enter))
                 return true;

@@ -153,7 +153,8 @@ Player::Player(bool nativeVideo, QObject *parent)
                            "load-commands", "load-context-menu", "load-auto-profiles" })
         opt(s, "no");
     opt("config", "no");
-    opt("sub-auto", "fuzzy");
+    // the files next to the video come from the core (beside.rs): it knows their language and what goes first
+    opt("sub-auto", "no");
     opt("cache", "yes");
     // ~20 s of a 4k remux ahead (minutes of anything smaller), a little behind for a quick rewind.
     // mpv keeps its packets for reuse, so this is also about what stays after a stop.
@@ -255,8 +256,21 @@ void Player::setCore(Core *core)
 
 void Player::reportDisplay()
 {
-    if (m_video)
-        call(QStringLiteral("display.caps"), m_video->displayCaps(), nullptr);
+    if (!m_video)
+        return;
+    QJsonObject caps = m_video->displayCaps();
+#ifdef Q_OS_ANDROID
+    // 4k av1 or hevc without the hardware for it stutters here: the ranking puts it behind the rest
+    static const auto decodes = [](const char *mime) {
+        const jint n = QJniObject(QNativeInterface::QAndroidApplication::context())
+                           .callMethod<jint>("decodes4k", "(Ljava/lang/String;)I", QJniObject::fromString(QLatin1String(mime)).object<jstring>());
+        return n < 0 ? QJsonValue(QJsonValue::Null) : QJsonValue(n > 0);
+    };
+    static const QJsonValue hevc = decodes("video/hevc"), av1 = decodes("video/av01");
+    caps[QStringLiteral("hevc")] = hevc;
+    caps[QStringLiteral("av1")] = av1;
+#endif
+    call(QStringLiteral("display.caps"), caps, nullptr);
 }
 
 void Player::setRenderReady()
@@ -357,7 +371,9 @@ void Player::loadFile(const QString &url, double start)
         setOpt("start", start > 0 ? QString::number(start, 'f', 1) : QStringLiteral("none"));
         // a torrent's address (torrent.rs) answers once its data comes: the app decides how long to wait, not mpv
         static const QRegularExpression torrent(QStringLiteral("^http://127\\.0\\.0\\.1:\\d+/[0-9a-f]{40}/"));
-        setOpt("network-timeout", url.contains(torrent) ? QStringLiteral("240") : QStringLiteral("30"));
+        // a network share's (shares.rs) waits for a server that's away for a moment
+        static const QRegularExpression share(QStringLiteral("^http://127\\.0\\.0\\.1:\\d+/[0-9a-f]{20}/"));
+        setOpt("network-timeout", url.contains(torrent) ? QStringLiteral("240") : url.contains(share) ? QStringLiteral("120") : QStringLiteral("30"));
         const QByteArray u = url.toUtf8();
         m_markFrame = true;
         m_firstReady = false;

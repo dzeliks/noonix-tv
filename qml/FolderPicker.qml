@@ -33,6 +33,9 @@ FocusScope {
             list.positionViewAtBeginning()
         })
     }
+    // after the text box: it's inside this scope, which would hand the focus back to it
+    // (keys went nowhere, a phone's keyboard stayed up)
+    function mine() { list.forceActiveFocus() }
     function up() {
         if (shares && (adding || !view.parent)) close()
         else if (adding) { adding = false; list.currentIndex = 0 }
@@ -72,7 +75,7 @@ FocusScope {
                                      reply(ok, ok ? "" : (d && d.error) ? qsTranslate("core", d.error) : "")
                                  })
                              } })
-                entry.after = function () { picker.adding = false; picker.forceActiveFocus(); if (entry.added) picker.go(entry.added) }
+                entry.after = function () { picker.adding = false; picker.mine(); if (entry.added) picker.go(entry.added) }
             }
         }
     }
@@ -235,7 +238,7 @@ FocusScope {
         z: 10
         property var after: null
         property string added: ""
-        onCancel: { close(); after = null; added = ""; picker.forceActiveFocus() }
+        onCancel: { close(); after = null; added = ""; picker.mine() }
         onDone: function (v) {
             close()
             var f = after; after = null

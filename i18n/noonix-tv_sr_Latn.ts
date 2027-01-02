@@ -5023,6 +5023,18 @@ Ono što ne valja sređuje se automatski.</translation>
     <context>
         <name>UprightHero</name>
         <message>
+            <source>Press OK to undo</source>
+            <translation>Pritisni OK da vratiš</translation>
+        </message>
+        <message>
+            <source>Tap to undo</source>
+            <translation>Dodirni da vratiš</translation>
+        </message>
+        <message>
+            <source>Click to undo</source>
+            <translation>Klikni da vratiš</translation>
+        </message>
+        <message>
             <source>Play</source>
             <translation>Pusti</translation>
         </message>

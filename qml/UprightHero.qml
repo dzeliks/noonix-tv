@@ -20,6 +20,20 @@ Item {
     // its details haven't come for a while: the list's own picture then
     property bool late: false
     Timer { interval: 700; running: !!hero.item && !hero.details; onTriggered: hero.late = true }
+    // removed from its row: it waits out its undo time here too (Card's own look)
+    readonly property var removal: next ? (win.removalsVersion, win.removalOf(item)) : null
+    property real shrink: removal ? 1 : 0
+    Behavior on shrink { NumberAnimation { duration: 420; easing.type: Easing.InOutCubic } }
+    function syncDrain() {
+        drainAnim.stop()
+        if (!removal) return
+        var rest = Math.max(0, removal.until - Date.now())
+        drainAnim.from = rest / removal.total
+        drainAnim.duration = Math.max(1, rest)
+        drainAnim.start()
+    }
+    onRemovalChanged: syncDrain()
+    Component.onCompleted: syncDrain()
     signal open()
     signal play()
     signal menu(rect at)
@@ -27,6 +41,8 @@ Item {
     Item {
         id: art
         anchors.fill: parent
+        scale: 1 - 0.05 * hero.shrink
+        opacity: 1 - 0.45 * hero.shrink
         TurnMark { key: hero.front ? "hero" : "" }
         Art {
             anchors.fill: parent
@@ -50,6 +66,8 @@ Item {
     }
     Column {
         id: words
+        opacity: 1 - hero.shrink
+        enabled: !hero.removal
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: hero.gap }
         spacing: 10 * hero.pt
         visible: !!hero.item
@@ -107,6 +125,48 @@ Item {
                 loading: hero.loading
                 onClicked: hero.open()
             }
+        }
+    }
+    Item {
+        anchors.fill: parent
+        opacity: hero.shrink
+        visible: opacity > 0
+        Rectangle {
+            anchors.fill: parent
+            radius: hero.corner
+            color: Qt.rgba(0, 0, 0, 0.5)
+            border { width: 1; color: Qt.rgba(1, 1, 1, 0.22) }
+        }
+        ShaderEffect {
+            id: ring
+            anchors.fill: parent
+            property size size: Qt.size(width, height)
+            property real inset: 6 * hero.pt
+            property real radius: hero.corner - inset
+            property real stroke: 2.5 * hero.pt
+            property real drain: 1
+            property color color: "white"
+            fragmentShader: "qrc:/shaders/ring.frag.qsb"
+            UniformAnimator { id: drainAnim; target: ring; uniform: "drain"; to: 0 }
+        }
+        Column {
+            anchors.centerIn: parent
+            spacing: 10 * hero.pt
+            Symbol { anchors.horizontalCenter: parent.horizontalCenter; name: "undo"; width: 34 * hero.pt; height: width; color: "white"; weight: 2.2 }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: Theme.say(qsTr("Press OK to undo"), qsTr("Tap to undo"), qsTr("Click to undo"))
+                color: "white"
+                font { family: Theme.display; pixelSize: 18 * hero.pt; weight: Font.DemiBold }
+            }
+        }
+        // over the card's own: a tap or a hold keeps the title
+        Pointer {
+            enabled: hero.removal !== null
+            okKey: false; takesFocus: false; menuOnHold: true; holdMenuKey: false
+            tick: "soft"
+            onTapped: win.undoRemoval(hero.item)
+            onHeld: win.undoRemoval(hero.item)
         }
     }
     SkeletonBar { anchors.fill: parent; radius: hero.corner; visible: !hero.item }

@@ -28,8 +28,26 @@ FocusScope {
     property int mixAt: 0
     property var mixItem: null
     property var picked: null            // a finger's: { row, key, item }
-    readonly property bool idle: Theme.turns && menuItem === null && (!Input.pointing ? infoButton.activeFocus : Theme.touch ? picked === null : win.pointedCard === null)
+    readonly property bool idle: Theme.turns && menuItem === null && (!Input.pointing ? infoButton.activeFocus || unpicked : Theme.touch ? picked === null : win.pointedCard === null)
     property bool roaming: false
+    // the keys left alone on the top row for as long as a finger's pick lasts: nothing is selected any more and the
+    // titles go on by themselves. the next key only brings the selection back, where it was
+    readonly property bool canLeave: Theme.turns && here && !up && !Input.pointing && rows.activeFocus && topRow === 0 && rows.currentIndex === 0
+                                     && !scrolled && menuItem === null && mix.length > 1
+    property bool unpicked: false
+    onCanLeaveChanged: { unpicked = false; if (canLeave) { leaves.interval = pickEnds.interval; leaves.restart() } else leaves.stop() }
+    onUnpickedChanged: Input.sleep(unpicked)
+    Timer {
+        id: leaves
+        onTriggered: {
+            var rest = pickEnds.interval - Input.keyRested()
+            if (rest > 0) { interval = rest; restart() } else home.unpicked = true
+        }
+    }
+    Connections {
+        target: Input
+        function onWoke() { if (!home.unpicked) return; home.unpicked = false; leaves.interval = pickEnds.interval; leaves.restart() }
+    }
     readonly property var heroItem: roaming && !(mixKnown && !mix.length) ? mixItem : Theme.touch && picked ? picked.item : shownItem
     onIdleChanged: if (!idle) { roamSoon.stop(); if (!infoButton.opening) roaming = false } else if (Theme.touch) roam(); else roamSoon.restart()
     // from one card to the next, or past the button to the bar, is no pause
@@ -627,6 +645,7 @@ FocusScope {
                 if (home.cache[modelData.id] === undefined) home.loadRow(modelData.id)
             }
             picks: true
+            quiet: home.unpicked && home.roaming
             pickedKey: home.picked && home.picked.row === modelData.id ? home.picked.key : ""
             onPick: function (item, key) { home.picked = { row: modelData.id, key: key, item: item }; home.prefetch(item); pickEnds.restart() }
             onUnpick: home.picked = null

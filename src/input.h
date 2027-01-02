@@ -42,6 +42,10 @@ public:
     Q_INVOKABLE double rested() const { return m_touching ? 0 : m_touched.isValid() ? double(m_touched.elapsed()) : qInf(); }
     // from pointingChanged: this first key after the mouse only brought the selection back
     Q_INVOKABLE void holdKey() { m_holdKey = true; }
+    // how long no key was pressed, ms
+    Q_INVOKABLE double keyRested() const { return m_keyed.isValid() ? double(m_keyed.elapsed()) : qInf(); }
+    // on: the next key only says woke()
+    Q_INVOKABLE void sleep(bool on) { m_asleep = on; }
     // a remote's or pad's key that only brought the glass keyboard up: the arrow or ok on its way is dropped
     Q_INVOKABLE void swallowKey() { m_swallow.start(); }
     // the key being handled came from a real keyboard (not a remote's or pad's ok): its enter submits
@@ -91,6 +95,8 @@ public:
 signals:
     // back held for a moment: leave the app
     void holdBack();
+    // the first key after sleep(true)
+    void woke();
     void padKindChanged();
     void bindingsChanged();
     void pointingChanged();
@@ -135,6 +141,8 @@ private:
     int m_keyboardHeight = 0;
     int m_keyboardPosted = 0;         // keys a keyboard's binding posted (they keep the mouse's mode)
     bool m_holdKey = false;
+    QElapsedTimer m_keyed;
+    bool m_asleep = false;
 
     bool m_padsOn = false;
     QTimer m_poll;

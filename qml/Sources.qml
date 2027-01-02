@@ -139,7 +139,7 @@ FocusScope {
     }
     // a source of the user's answered with torrents and they were never asked: ask once
     readonly property bool askTorrents: torrents > 0 && torrentsAllowed === null
-    function warnText(w) { return w === "level" ? qsTr("May not play smoothly here") : w === "seeders" ? qsTr("Few people sharing") : "" }
+    function warnText(w) { return w === "level" || w === "codec" ? qsTr("May not play smoothly here") : w === "seeders" ? qsTr("Few people sharing") : "" }
     function resLabel(r) { return r >= 2160 ? "4K" : r >= 1440 ? "1440p" : r > 0 ? r + "p" : "?" }
     function gb(b) { return !b ? "" : b < 1e9 ? Math.max(1, Math.round(b / 1e6)) + " MB" : (b / 1e9).toFixed(b >= 1e10 ? 0 : 1) + " GB" }
 

@@ -28,6 +28,7 @@ layout(std140, binding = 0) uniform buf {
     float soft;
     vec4 selfUv;        // where the item sits on screen (uv x, y, w, h): for a copy of it in a layer it fills; 0 = unused
     vec2 frostSize;     // the blurred copy, in its own pixels (upright on a phone: 135x240)
+    vec4 layerUv;       // the layer it's drawn into, where that sits on screen (uv x, y, w, h); 0 = straight to the screen
 };
 #define size vec2(w, h)
 #define screenTexel vec2(texelX, texelY)
@@ -42,6 +43,8 @@ void main()
     float top = (qt_Matrix * vec4(0.0, 0.0, 0.0, 1.0)).y;
     float bottom = (qt_Matrix * vec4(0.0, size.y, 0.0, 1.0)).y;
     screenUv = vec2(gl_Position.x * 0.5 + 0.5, 0.5 + gl_Position.y * (top > bottom ? -0.5 : 0.5));
+    // a row of a list that's drawn into a layer first: what came out above is its place in that, not on the screen
+    if (layerUv.z > 0.0) screenUv = layerUv.xy + screenUv * layerUv.zw;
     // drawn into a layer of its own (the rail lens's copy): the layer is all of it, not the screen, so the
     // backdrop comes from where the item really is
     if (selfUv.z > 0.0) {

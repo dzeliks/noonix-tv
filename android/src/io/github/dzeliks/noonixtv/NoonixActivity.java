@@ -15,6 +15,8 @@ import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.graphics.PixelFormat;
 import android.media.ExifInterface;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -139,6 +141,31 @@ public class NoonixActivity extends QtActivity {
         } catch (Exception ignored) {
         }
         return 0;
+    }
+
+    // the hardware decodes 4k of this kind: 1 yes, 0 no, -1 not known
+    public int decodes4k(String mime) {
+        try {
+            for (MediaCodecInfo c : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+                if (c.isEncoder())
+                    continue;
+                String n = c.getName().toLowerCase();
+                boolean soft = Build.VERSION.SDK_INT >= 29 ? !c.isHardwareAccelerated()
+                    : n.startsWith("omx.google.") || n.startsWith("c2.android.");
+                if (soft)
+                    continue;
+                for (String t : c.getSupportedTypes()) {
+                    if (!t.equalsIgnoreCase(mime))
+                        continue;
+                    MediaCodecInfo.VideoCapabilities v = c.getCapabilitiesForType(t).getVideoCapabilities();
+                    if (v != null && v.isSizeSupported(3840, 2160))
+                        return 1;
+                }
+            }
+            return 0;
+        } catch (Exception ignored) {
+            return -1;
+        }
     }
 
     // refresh rate matching (android tv): "current,id:hz,id:hz" for the modes at the current size

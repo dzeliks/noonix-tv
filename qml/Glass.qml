@@ -33,6 +33,8 @@ ShaderEffect {
     readonly property real texelY: 1 / Math.max(1, win.height)
     // set by a glass that's also copied into a layer of its own size (TopNav's rail): its place on screen
     property vector4d selfUv: Qt.vector4d(0, 0, 0, 0)
+    // set by a glass inside a layer (RowGlass): the layer's place on screen
+    property vector4d layerUv: Qt.vector4d(0, 0, 0, 0)
     property vector2d frostSize: Qt.vector2d(Theme.frostSize.width, Theme.frostSize.height)
     readonly property real w: width
     readonly property real h: height

@@ -168,6 +168,8 @@ FocusScope {
     function remember() { if (!restoring && items.length) { keepIndex = list.currentIndex; keepKey = keyOf(items[list.currentIndex]) } }
     // wide tiles under a finger: the first tap picks one (a ring, the page shows it), the next one is ok
     property bool picks: false
+    // the keys rest here but nothing shows as selected (home going through titles by itself)
+    property bool quiet: false
     property string pickedKey: ""
     signal pick(var item, string key)
     signal unpick()
@@ -212,7 +214,7 @@ FocusScope {
         id: header
         x: row.side
         text: row.title
-        color: row.activeFocus || row.up ? Theme.fg : Theme.fg2
+        color: row.activeFocus && !row.quiet || row.up ? Theme.fg : Theme.fg2
         font { family: Theme.display; pixelSize: row.up ? 20 * Theme.pt : 31 * row.u; weight: row.up ? Font.Bold : Font.DemiBold }
         Behavior on color { ColorAnimation { duration: 180 } }
     }
@@ -243,7 +245,7 @@ FocusScope {
         id: optionsHint
         anchors { right: parent.right; rightMargin: row.sideR; verticalCenter: header.verticalCenter }
         visible: opacity > 0
-        opacity: row.optionsEnabled && row.activeFocus && row.items.length && !row.up ? 1 : 0
+        opacity: row.optionsEnabled && row.activeFocus && !row.quiet && row.items.length && !row.up ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220 } }
         key: "MENU"
         label: qsTr("Options")
@@ -327,7 +329,7 @@ FocusScope {
             onTapped: row.tapped(media)
             outlined: row.asks && row.pickedKey !== "" && row.pickedKey === row.keyOf(media)
             ListView.onReused: leaveT = 0
-            focused: ListView.isCurrentItem && (list.activeFocus || row.menuItem === media)
+            focused: ListView.isCurrentItem && !row.quiet && (list.activeFocus || row.menuItem === media)
             z: focused ? 1 : 0
             // cards scrolled into the margin leave instead of peeking (keys, the mouse); a finger moves the
             // row freely, every card in view stays out to the screen's edge like a native row

@@ -30,6 +30,7 @@ layout(std140, binding = 0) uniform buf {
     float soft;         // 0..1: frost from the Gaussian-blurred copy instead of the mip taps
     vec4 selfUv;        // where the item sits on screen (uv x, y, w, h): for a copy of it in a layer it fills; 0 = unused
     vec2 frostSize;     // the blurred copy, in its own pixels (upright on a phone: 135x240)
+    vec4 layerUv;       // the layer it's drawn into, where that sits on screen (uv x, y, w, h); 0 = straight to the screen
 };
 #define size vec2(w, h)
 #define screenTexel vec2(texelX, texelY)

@@ -105,8 +105,8 @@ QJsonObject VideoSurface::displayCaps()
     }
 #endif
     // hdr reaches the screen only through mpv's own window (gpu-next, which reshapes dolby vision
-    // too); the qt scene tone maps it
-    return QJsonObject{{QStringLiteral("hdr"), m_nativeMode}, {QStringLiteral("dv"), m_nativeMode}};
+    // too); the qt scene tone maps it. with the window it's the screen's own matter: not known here
+    return QJsonObject{{QStringLiteral("hdr"), m_nativeMode ? QJsonValue(QJsonValue::Null) : QJsonValue(false)}, {QStringLiteral("dv"), m_nativeMode}};
 }
 
 void VideoSurface::attach(QQuickWindow *window)

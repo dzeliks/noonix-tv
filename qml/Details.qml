@@ -209,9 +209,10 @@ FocusScope {
             if (back && (page.isMovie || back.zone === "more" || back.zone === "actions")) page.landBack()
         })
     }
-    function loadSeason(n) {
+    // land: the card to rest on ("first" or "last"), only for the press that asked for it
+    function loadSeason(n, land) {
         seasonNo = n
-        var request = revision
+        var request = revision, fresh = !page.season || page.season.number !== n
         // another season: the row fades out and comes back at its start, no cards sliding across
         var swap = page.season && page.season.number !== n
         if (swap) { epIn.stop(); epOut.restart() }
@@ -223,12 +224,14 @@ FocusScope {
             page.season = d
             var t = page.playTarget()
             var eps = d.episodes || []
+            // another season starts at its first episode: the place in the one before says nothing here
+            var at = fresh ? 0 : -1
             for (var i = 0; i < eps.length; ++i)
-                if (eps[i].season === t.season && eps[i].episode === t.episode) { episodes.currentIndex = i; break }
+                if (eps[i].season === t.season && eps[i].episode === t.episode) { at = i; break }
+            if (at >= 0) episodes.currentIndex = at
             // stepped over from the season next to it: its first episode (or the last, going back)
-            if (page.landAt) {
-                var last = page.landAt === "last"
-                page.landAt = ""
+            if (land) {
+                var last = land === "last"
                 episodes.currentIndex = last ? eps.length - 1 : 0
                 // once the new cards are laid out, margins kept (positionViewAt* drops them)
                 Qt.callLater(function () {
@@ -263,16 +266,14 @@ FocusScope {
     readonly property bool up: visible ? Theme.pagesUp : Theme.lateUp
     Timer { interval: 1500; running: Desktop.upright && !page.twin && page.visible && !Theme.lowMemory; onTriggered: page.twin = true }
     Connections { target: Theme; function onPagesUpChanged() { if (page.infoOpen) page.closeInfo() } }
-    property string landAt: ""
     function stepSeason(dir, land) {
         var all = seasonsRow.seasons
         for (var i = 0; i < all.length; ++i) {
             if (all[i].number !== seasonNo) continue
             var to = all[i + dir]
             if (!to) return false
-            landAt = land || (dir > 0 ? "first" : "last")
             seasonsRow.currentIndex = i + dir
-            loadSeason(to.number)
+            loadSeason(to.number, land || (dir > 0 ? "first" : "last"))
             return true
         }
         return false

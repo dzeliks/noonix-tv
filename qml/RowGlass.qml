@@ -21,7 +21,26 @@ Item {
         anchors.fill: parent
         active: !Theme.lowMemory
         sourceComponent: Glass {
+            id: glass
             visible: opacity > 0
+            // a list with faded edges is drawn into a layer first: the glass has to know where that is, or it takes the
+            // layer for the whole screen. looked at on frames that are drawn anyway, a page can still be sliding
+            readonly property Item within: {
+                if (!visible) return null
+                for (var p = rg.parent; p; p = p.parent) if (p.layer.enabled) return p
+                return null
+            }
+            function place() {
+                if (!within) { layerUv = Qt.vector4d(0, 0, 0, 0); return }
+                var a = within.mapToItem(null, 0, 0), b = within.mapToItem(null, within.width, within.height)
+                var w = Math.max(1, win.width), h = Math.max(1, win.height)
+                layerUv = Qt.vector4d(a.x / w, a.y / h, (b.x - a.x) / w, (b.y - a.y) / h)
+            }
+            onWithinChanged: place()
+            Connections {
+                target: glass.within ? win : null
+                function onAfterAnimating() { glass.place() }
+            }
             opacity: rg.lit ? (rg.dim ? 0.6 : 1) : 0
             Behavior on opacity { NumberAnimation { duration: Theme.hoverMs; easing.type: Easing.OutCubic } }
             kind: "chip"
