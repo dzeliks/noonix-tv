@@ -1,14 +1,18 @@
 const $ = s => document.querySelector(s), view = $('#view'), screen = $('#screen')
 const key = location.hash.slice(1) || location.pathname.split('/')[1]  // phones get it in the path
-let L = {}, S = { tvs: [], scanning: true }, tv = null, page = 'home', step = 0, pass = '', pasting = false, drawn = '', failed = null, gone = false, lost = 0
+let L = {}, S = { tvs: [], scanning: true }, tv = null, page = 'home', step = 0, pass = '', pasting = false, drawn = '', failed = null, gone = false, quit = false, lost = 0, turn = 0
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`)
 // this device as that tv sees it
 const me = () => tv?.me || L.ip
 const t = (k, a = {}) => (L.t?.[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => a[x] ?? '')
 
 async function api(name, body = {}) {
-  const r = await fetch('/api/' + name, { method: 'POST', headers: { 'X-Key': key }, body: JSON.stringify(body) })
-  return r.json()
+  // a phone that slept leaves a request hanging: nobody answers it any more
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), name === 'state' ? 6000 : 30000)
+  try {
+    const r = await fetch('/api/' + name, { method: 'POST', headers: { 'X-Key': key }, body: JSON.stringify(body), signal: stop.signal })
+    return await r.json()
+  } finally { clearTimeout(timer) }
 }
 
 // ---- the drawn tv ----
@@ -188,8 +192,9 @@ const acts = {
   install: () => run('install'), remove: () => run('remove'), renew: () => run('renew'),
   retry: () => run(S.job.what), replace: () => run('install', { replace: true }),
   passgo: () => { const v = $('#pass').value.trim(); if (v) run(S.job?.what || 'install', { passphrase: v }) },
-  signin: async () => { await api('signin'); pasting = true; render() },
-  signin2: () => api('signin', { paste: true }),
+  // the paste box first: on a phone the other page comes up at once and this one may not hear the answer
+  signin: () => { pasting = true; failed = null; render(); return api('signin').catch(() => 0) },
+  signin2: () => api('signin', { paste: true }).catch(() => 0),
   tokengo: async () => { const r = await api('token', { text: $('#token').value }); failed = r.error || null; if (failed) return render(); pasting = false; S = await api('state'); render() },
   lgsite: () => api('open', { url: 'https://webostv.developer.lge.com' }),
   issues: () => api('open', { url: 'https://github.com/dzeliks/noonix-tv/issues' })
@@ -198,25 +203,41 @@ view.addEventListener('click', e => { const b = e.target.closest('[data-act]'); 
 view.addEventListener('submit', e => { e.preventDefault(); acts[e.target.dataset.form + 'go']() })
 view.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'token') { e.preventDefault(); acts.tokengo() } })
 $('#lang').addEventListener('click', async () => { L = await api('lang', { lang: L.lang === 'sr' ? 'en' : 'sr' }); shown = ''; drawn = ''; render() })
-$('#quit').addEventListener('click', async () => { gone = true; await api('quit').catch(() => 0); bye('page_bye', 'page_bye_sub') })
+$('#quit').addEventListener('click', async () => { gone = quit = true; await api('quit').catch(() => 0); bye('page_bye', 'page_bye_sub') })
 function bye(a, b) { draw(power); shown = ''; view.innerHTML = `<h1>${h(t(a))}</h1><p>${h(t(b))}</p>`; fit(); $('#quit').hidden = $('#lang').hidden = true }
 addEventListener('pagehide', () => navigator.sendBeacon('/api/bye', key))
-async function loop() {
+async function loop(my = ++turn) {
   try {
     const n = await api('state'), ran = S.job?.state
+    if (my !== turn) return
     lost = 0
     S = n
     if (pasting && S.job && S.job.state === 'running') pasting = false
     if (ran === 'running' && S.job?.state !== 'running' && page !== 'job') page = 'job'
     render()
   } catch {
-    if (gone) return
+    if (gone || my !== turn) return
     // a phone wakes the installer a moment after the page
-    if (L.phone && ++lost < 12) return setTimeout(loop, 1000)
+    if (L.phone && ++lost < (pasting ? 40 : 12)) return setTimeout(loop, 1000, my)
     gone = true
     return bye('page_bye', L.phone ? 'page_bye_sub' : 'page_lost')
   }
   if (gone) return
-  setTimeout(loop, S.job?.state === 'running' || pasting || S.scanning ? 350 : 1200)
+  setTimeout(loop, S.job?.state === 'running' || pasting || S.scanning ? 350 : 1200, my)
 }
-; (async () => { L = await api('texts'); await api('scan'); S = await api('state'); render(); loop() })()
+// back from the other app: asked again from here, also after it gave up
+function back() {
+  if (document.hidden || !L.phone || quit) return
+  lost = 0
+  if (gone) { gone = false; shown = ''; drawn = ''; $('#lang').hidden = false }
+  loop()
+}
+document.addEventListener('visibilitychange', back)
+addEventListener('pageshow', e => { if (e.persisted) back() })
+; (async () => {
+  L = await api('texts')
+  S = await api('state')
+  // the page was loaded again halfway (a phone short of memory does that): on with what was going on
+  if (S.job) { page = 'job'; pasting = S.pasting } else { await api('scan'); S = await api('state') }
+  render(); loop()
+})()

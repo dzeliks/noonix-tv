@@ -11,6 +11,7 @@ class App:
         # phones put a page to sleep while another app is in front
         self.patience = self.grace = 1800 if is_phone() else 90
         self.tvs, self.scanning, self.job, self.callback, self.done = [], False, None, None, threading.Event()
+        self.pasting = False  # samsung's page is open somewhere else, its text comes back by hand
 
     # what the page asks for
     def state(self, _):
@@ -19,7 +20,7 @@ class App:
             token, self.callback = cb.token, None
             threading.Thread(target=cb.close, daemon=True).start()
             self._again(token=token)
-        return {"lang": strings.lang(), "tvs": [dict(x, me=my_ip(x["ip"])) for x in self.tvs], "scanning": self.scanning, "job": self.job and {k: v for k, v in self.job.items() if k != "args"}}
+        return {"lang": strings.lang(), "tvs": [dict(x, me=my_ip(x["ip"])) for x in self.tvs], "scanning": self.scanning, "pasting": self.pasting, "job": self.job and {k: v for k, v in self.job.items() if k != "args"}}
 
     def texts(self, _):
         i = strings.lang() == "sr"
@@ -63,6 +64,7 @@ class App:
         with self.lock:
             if self.job and self.job["state"] == "running":
                 return {}
+            self.pasting = False
             ip = str(ipaddress.IPv4Address(a["ip"]))
             brand = "lg" if a.get("brand") == "lg" else "samsung"
             what = a.get("what") if a.get("what") in ("remove", "renew") else "install"
@@ -101,7 +103,11 @@ class App:
     def signin(self, a):
         """opens samsung's page in the normal browser, where people have their passwords"""
         if a.get("paste") or is_ios():  # samsung's page can't come back to a sleeping a-shell
-            open_url(samsung.SIGN_IN_PASTE)
+            self.pasting = True
+            if is_ios():  # safari puts a-shell to sleep at once: the page gets its answer first
+                threading.Timer(0.7, open_url, (samsung.SIGN_IN_PASTE,)).start()
+            else:
+                open_url(samsung.SIGN_IN_PASTE)
         else:
             self.stop_signin({})
             self.callback = Callback()
@@ -121,6 +127,7 @@ class App:
         return {}
 
     def clear(self, _):
+        self.pasting = False
         if self.job and self.job["state"] != "running":
             self.job = None
         return self.stop_signin({})
@@ -131,7 +138,8 @@ class App:
         return {}
 
     def bye(self, _):  # also sent by a reload, so wait a moment for the page to come back
-        self.grace = 20 if is_phone() else 4
+        if not self.pasting:  # away at samsung's page: it does come back
+            self.grace = 20 if is_phone() else 4
         return {}
 
     def quit(self, _):
