@@ -94,11 +94,12 @@ export function install(stage: HTMLElement, top: () => Screen | undefined, act: 
         while (Math.abs(dx) >= 60) { act(dx > 0 ? "right" : "left"); dx -= dx > 0 ? 100 : -100 }
     }, { passive: false } as any)
 
-    // a row under the finger follows it, then rests on the card nearest where it would coast to
+    // a row under the finger follows it, then rests on the card nearest where it would coast to. on the whole window: on an
+    // upright phone most of the screen is the black around the page
     let caughtAt = 0
     let row: Strip<any> | null = null, rowMode = 0, rowScale = 1, lastX = 0, lastT = 0, speed = 0, base = 0
     const rowAt = function (x: number): string { return "translate3d(" + x + "px,0,0)" }
-    stage.addEventListener("touchmove", function (e: TouchEvent) {
+    window.addEventListener("touchmove", function (e: TouchEvent) {
         if (!row || rowMode < 0 || multi) return
         const p = e.touches[0]
         const dx = p.clientX - sx, dy = p.clientY - sy
@@ -130,7 +131,7 @@ export function install(stage: HTMLElement, top: () => Screen | undefined, act: 
     }, true)
     // two fingers (a pinch on the picture) are never a swipe or a row's drag
     let multi = false
-    stage.addEventListener("touchstart", function (e: TouchEvent) {
+    window.addEventListener("touchstart", function (e: TouchEvent) {
         touching = true
         if (e.touches.length > 1) { multi = true; row = null; return }
         multi = false
@@ -154,7 +155,7 @@ export function install(stage: HTMLElement, top: () => Screen | undefined, act: 
             }
         }
     }, { passive: true } as any)
-    stage.addEventListener("touchend", function (e: TouchEvent) {
+    window.addEventListener("touchend", function (e: TouchEvent) {
         if (multi) { row = null; return }
         const p = e.changedTouches[0]
         if (row && rowMode === 0 && caughtAt) {

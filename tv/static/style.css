@@ -21,6 +21,8 @@ html, body {
     width: 100%;
     height: 100%;
     overflow: hidden;
+    /* a phone's browser reloads the page on a swipe down otherwise */
+    overscroll-behavior: none;
     background: #000;
     color: #fff;
     font-family: "Inter", "Samsung One", "LG Smart UI", sans-serif;
