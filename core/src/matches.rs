@@ -233,6 +233,8 @@ pub fn learned(c: &Connection, title: &str, show: Option<i64>) -> Result<Learned
 pub struct SubLearn {
     /// this file's best liked subtitle per language (said good beats watched)
     pub exact: Vec<Sub>,
+    /// keys of the ones picked by hand or said good, not only watched
+    pub chosen: HashSet<String>,
     /// reported: wrong (another episode, language) for the whole title, out of sync only for
     /// this release (it may fit another one)
     pub bad: HashSet<String>,
@@ -259,6 +261,9 @@ pub fn sub_learn(c: &Connection, rel: &Rel) -> Result<SubLearn> {
         // one per language however it's tagged (a file's track says "srp", opensubtitles "sr"): the newest pick
         let lang = crate::subtitles::two_letter(&s.lang).unwrap_or_else(|| s.lang.to_lowercase());
         if v > 0 && langs.insert(lang) {
+            if v >= GOOD {
+                l.chosen.insert(s.key.clone());
+            }
             l.exact.push(s);
         }
     }

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;
@@ -216,6 +216,11 @@ async fn entries(a: &At) -> Result<Vec<Entry>> {
     Ok(out)
 }
 
+/// what's in a share's folder
+pub async fn folder(path: &str) -> Result<Vec<Entry>> {
+    entries(&at(path).await?).await
+}
+
 /// a share's folder for the picker, like library::browse
 pub async fn browse(path: &str) -> Result<Value> {
     let path = path.trim_end_matches('/');
@@ -295,9 +300,29 @@ pub async fn walk(root: &str) -> Result<Vec<(String, u64, i64)>> {
 static SMB: Lazy<Mutex<HashMap<String, Arc<smb::Client>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 async fn forget_client(id: &str) {
-    if let Some(c) = SMB.lock().await.remove(id) {
-        c.close().await.ok();
+    let c = SMB.lock().await.remove(id);
+    // closing a connection that's already gone waits for an answer
+    if let Some(c) = c {
+        tokio::spawn(async move { c.close().await.ok() });
     }
+}
+
+async fn held(a: &At) -> Option<Arc<smb::Client>> {
+    SMB.lock().await.get(&a.share.id).cloned()
+}
+
+/// a connection the server dropped (asleep, restarted, another network) fails for good. true: `old` was one of
+/// those, a new one may do better
+async fn stale(a: &At, old: &Option<Arc<smb::Client>>, e: &anyhow::Error) -> bool {
+    let Some(old) = old else { return false };
+    if ["The name or password isn't right", "That share isn't on the server", "That folder isn't there"].contains(&e.to_string().as_str()) {
+        return false;
+    }
+    // (another reader may have a new one up already)
+    if held(a).await.is_some_and(|c| Arc::ptr_eq(&c, old)) {
+        forget_client(&a.share.id).await;
+    }
+    true
 }
 
 fn smb_user(a: &At) -> String {
@@ -306,6 +331,10 @@ fn smb_user(a: &At) -> String {
 
 /// a client for the share's server, with the share of `rest` connected
 async fn smb_client(a: &At, share_name: Option<&str>) -> Result<Arc<smb::Client>> {
+    // one at a time per server: a second reader (the video's subtitles) took a connection that was still saying hello
+    static TURN: Lazy<Mutex<HashMap<String, Arc<Mutex<()>>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+    let turn = TURN.lock().await.entry(a.share.id.clone()).or_default().clone();
+    let _turn = turn.lock().await;
     let mut map = SMB.lock().await;
     let client = match map.get(&a.share.id) {
         Some(c) => c.clone(),
@@ -369,6 +398,14 @@ fn unc(a: &At, share: &str, p: &str) -> Result<smb::UncPath> {
 }
 
 async fn smb_list(a: &At) -> Result<Vec<Entry>> {
+    let old = held(a).await;
+    match smb_list_once(a).await {
+        Err(e) if stale(a, &old, &e).await => smb_list_once(a).await,
+        r => r,
+    }
+}
+
+async fn smb_list_once(a: &At) -> Result<Vec<Entry>> {
     use futures::StreamExt;
     let (share, p) = smb_parts(&a.rest);
     let Some(share) = share else {
@@ -542,6 +579,14 @@ async fn srvsvc_shares(client: &smb::Client, host: &str) -> Result<Vec<String>> 
 }
 
 async fn smb_open(a: &At) -> Result<smb::File> {
+    let old = held(a).await;
+    match smb_open_once(a).await {
+        Err(e) if stale(a, &old, &e).await => smb_open_once(a).await,
+        r => r,
+    }
+}
+
+async fn smb_open_once(a: &At) -> Result<smb::File> {
     let (share, p) = smb_parts(&a.rest);
     let share = share.context("That file isn't there")?;
     let client = smb_client(a, Some(&share)).await?;
@@ -802,7 +847,67 @@ async fn serve(mut sock: TcpStream) -> Result<()> {
     if method == "HEAD" || count == 0 {
         return Ok(());
     }
-    src.copy(&a, start, count, &mut sock).await
+    let mut out = Out { sock, sent: 0, gone: false };
+    let (mut moved, mut wait, mut empty) = (Instant::now(), Duration::ZERO, 0);
+    loop {
+        let before = out.sent;
+        let r = src.copy(&a, start + out.sent, count - out.sent, &mut out).await;
+        if out.gone || out.sent >= count {
+            return Ok(());
+        }
+        if out.sent > before {
+            (moved, wait, empty) = (Instant::now(), Duration::ZERO, 0);
+        } else {
+            empty += 1;
+        }
+        // it opens and then gives nothing, every time: the file can't be read, no use in waiting
+        if empty > 3 {
+            return r.and_then(|()| Err(anyhow!("the server sends nothing")));
+        }
+        // the server went mid-file (a nas asleep, another network): opened again, on from where it was. the player waits
+        tracing::info!("share {path}: cut off at {}, opening it again ({})", start + out.sent, r.as_ref().err().map_or("it ended".into(), |e| format!("{e:#}")));
+        src = loop {
+            if moved.elapsed() > PATIENCE {
+                bail!("the server stayed away");
+            }
+            if out.left(wait).await {
+                return Ok(());
+            }
+            wait = (wait + Duration::from_millis(500)).min(Duration::from_secs(3));
+            match tokio::time::timeout(Duration::from_secs(20), Source::open(&a)).await {
+                Ok(Ok(s)) if s.len() == len => break s,
+                Ok(Ok(_)) => bail!("the file changed"),
+                _ => {}
+            }
+        };
+    }
+}
+
+/// how long a server may be away in the middle of a file (the players' network-timeout is a little longer)
+const PATIENCE: Duration = Duration::from_secs(90);
+
+/// the player's end: how much it has, and whether it's still there
+struct Out {
+    sock: TcpStream,
+    sent: u64,
+    gone: bool,
+}
+
+impl Out {
+    async fn put(&mut self, b: &[u8]) -> Result<()> {
+        if let Err(e) = self.sock.write_all(b).await {
+            self.gone = true;
+            return Err(e.into());
+        }
+        self.sent += b.len() as u64;
+        Ok(())
+    }
+
+    /// waits, true as soon as the player hung up
+    async fn left(&mut self, wait: Duration) -> bool {
+        self.gone = matches!(tokio::time::timeout(wait, self.sock.read(&mut [0u8; 1])).await, Ok(Ok(0) | Err(_)));
+        self.gone
+    }
 }
 
 /// an open share file
@@ -844,13 +949,13 @@ impl Source {
         }
     }
 
-    /// count bytes from start to the socket
-    async fn copy(&mut self, a: &At, start: u64, count: u64, sock: &mut TcpStream) -> Result<()> {
+    /// count bytes from start to the player
+    async fn copy(&mut self, a: &At, start: u64, count: u64, out: &mut Out) -> Result<()> {
         match self {
             Source::Smb(f, _) => {
                 // a few reads in flight keep a remote share at full speed
-                let r = smb_copy(f, start, count, sock).await;
-                f.close().await.ok();
+                let r = smb_copy(f, start, count, out).await;
+                tokio::time::timeout(Duration::from_secs(2), f.close()).await.ok();
                 r
             }
             Source::Ftp(_) => {
@@ -859,7 +964,16 @@ impl Source {
                     ftp.resume_transfer(start as usize).await?;
                 }
                 let mut stream = ftp.retr_as_stream(&a.rest).await.map_err(|e| anyhow!("{e}"))?;
-                tokio::io::copy(&mut (&mut stream).take(count), sock).await?;
+                let (mut left, mut buf) = (count, vec![0u8; 1 << 16]);
+                while left > 0 {
+                    let want = left.min(buf.len() as u64) as usize;
+                    let n = tokio::time::timeout(Duration::from_secs(30), stream.read(&mut buf[..want])).await??;
+                    if n == 0 {
+                        break;
+                    }
+                    out.put(&buf[..n]).await?;
+                    left -= n as u64;
+                }
                 // the rest isn't wanted: the connection just goes
                 drop(stream);
                 Ok(())
@@ -883,7 +997,7 @@ impl Source {
                         skip -= n as u64;
                     }
                     let n = left.min(c.len() as u64) as usize;
-                    sock.write_all(&c[..n]).await?;
+                    out.put(&c[..n]).await?;
                     left -= n as u64;
                     if left == 0 {
                         break;
@@ -895,7 +1009,7 @@ impl Source {
     }
 }
 
-async fn smb_copy(f: &smb::File, start: u64, count: u64, sock: &mut TcpStream) -> Result<()> {
+async fn smb_copy(f: &smb::File, start: u64, count: u64, out: &mut Out) -> Result<()> {
     use futures::stream::{self, StreamExt};
     const BLOCK: u64 = 1 << 20;
     let blocks = count.div_ceil(BLOCK);
@@ -921,7 +1035,7 @@ async fn smb_copy(f: &smb::File, start: u64, count: u64, sock: &mut TcpStream) -
         if b.is_empty() {
             break;
         }
-        sock.write_all(&b).await?;
+        out.put(&b).await?;
     }
     Ok(())
 }

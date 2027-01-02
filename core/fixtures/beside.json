@@ -1,0 +1,38 @@
+{
+  "files": [
+    { "why": "named after the video, with and without a language", "video": "Show 1.mkv", "videos": ["Show 1.mkv", "Show 10.mkv"],
+      "files": ["Show 1.srt", "Show 1.sr.srt", "Show 1.eng.forced.srt", "Show 10.srt", "notes.txt", ".Show 1.srt"],
+      "want": [["Show 1.srt", "", false], ["Show 1.sr.srt", "sr", false], ["Show 1.eng.forced.srt", "en", true]] },
+    { "why": "the only video takes them all, whatever they're called", "video": "Film.mkv", "videos": ["Film.mkv", "film-sample.mkv"],
+      "files": ["titl.srt", "2_English.srt", "Serbian (Latin).ass", "en.sdh.vtt"],
+      "want": [["titl.srt", "", false], ["2_English.srt", "en", false], ["Serbian (Latin).ass", "sr", false], ["en.sdh.vtt", "en", false]] },
+    { "why": "a title isn't a language", "video": "It.2017.mkv", "videos": ["It.2017.mkv"],
+      "files": ["It.srt", "Let.It.srt", "It.2017.it.srt"],
+      "want": [["It.srt", "", false], ["Let.It.srt", "", false], ["It.2017.it.srt", "it", false]] },
+    { "why": "another release of the same episode, never another episode", "video": "Show.S01E02.1080p.WEB.x264-AAA.mkv", "videos": ["Show.S01E01.1080p.WEB.x264-AAA.mkv", "Show.S01E02.1080p.WEB.x264-AAA.mkv"],
+      "files": ["show.s01e02.720p.hdtv.sr.srt", "Show.1x02.hrv.srt", "Show.S01E01.srt", "Show.S01E02-E03.srt", "English.srt"],
+      "want": [["show.s01e02.720p.hdtv.sr.srt", "sr", false], ["Show.1x02.hrv.srt", "hr", false]] },
+    { "why": "one episode with a season's subtitles", "video": "Show.S01E02.mkv", "videos": ["Show.S01E02.mkv"],
+      "files": ["Show.S01E01.srt", "Show.S01E02.srt", "Show.S01E03.srt"],
+      "want": [["Show.S01E02.srt", "", false]] },
+    { "why": "the longer name has it", "video": "Film.mkv", "videos": ["Film.mkv", "Film.Extended.mkv"],
+      "files": ["Film.Extended.en.srt", "Film.en.srt"],
+      "want": [["Film.en.srt", "en", false]] },
+    { "why": "a .sub with its .idx is pictures", "video": "Film.mkv", "videos": ["Film.mkv"],
+      "files": ["Film.sub", "Film.idx", "Film.hr.sub", "Film.pt-BR.ssa"],
+      "want": [["Film.hr.sub", "hr", false], ["Film.pt-BR.ssa", "pt", false]] }
+  ],
+  "text": [
+    { "lang": "sr", "text": "Gde si bio? Nisam te video sve vreme. Ne znam šta da kažem, ali nije to samo tako. Ovde sam, kako si ti? Uvek je isto, ovo nije lepo." },
+    { "lang": "sr", "text": "Gde si bio? Nisam te video. Ne znam sta da kazem, ali nije to samo tako. Ja sam ovde, kako si ti? Ovo nije lepo, samo da znas." },
+    { "lang": "hr", "text": "Gdje si bio? Nisam te vidio cijelo vrijeme. Ne znam što da kažem, ali nije to samo tako. Ovdje sam, kako si ti? Uvijek je isto, ovo nije lijepo." },
+    { "lang": "sr", "text": "Где си био? Нисам те видео све време. Не знам шта да кажем, али није то само тако. Ја ћу доћи, ђаволе." },
+    { "lang": "ru", "text": "Где ты был? Я не видел тебя всё это время. Что ты хочешь, чтобы я сказал? Это не так просто, вы понимаете." },
+    { "lang": "en", "text": "Where were you? I have not seen you all this time. What do you want from me and the others? That is not what they are here for." },
+    { "lang": "sl", "text": "Kje si bil? Nisem te videl ves čas. Ne vem, kaj naj rečem, ampak to ni tako lahko. Zdaj sem tukaj, pa tudi ti. Kaj je zdaj, ni dobro?" },
+    { "lang": "de", "text": "Wo warst du? Ich habe dich nicht gesehen. Das ist nicht so einfach, und wir sind ein Team. Sie ist mit der Familie auf und davon, ich weiß nicht, was das ist." },
+    { "lang": "fr", "text": "Je ne sais pas ce que vous voulez. Nous avons les clés, mais il est tard pour une visite avec des amis. Je suis dans la maison, et vous, qui est avec vous ?" },
+    { "lang": "es", "text": "No sé qué es lo que quieres. Los niños están en el parque con una amiga, pero no está lejos. ¿Por qué no vienes como siempre? El coche es para ti." },
+    { "lang": "", "text": "12 34 56" }
+  ]
+}

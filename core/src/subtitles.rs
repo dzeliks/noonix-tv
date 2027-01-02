@@ -145,11 +145,19 @@ async fn settle(path: String, rel: &Release) -> Settled {
 }
 
 /// a subtitle the viewer brought or chose: on the video's times when they can be told, never refused
-pub async fn on_time(mut f: Found, rel: &Release) -> Found {
+pub async fn on_time(f: Found, rel: &Release) -> Found {
+    held(f, rel).await.0
+}
+
+/// the same, and whether it's made for another cut or episode
+pub async fn held(mut f: Found, rel: &Release) -> (Found, bool) {
     let s = settle(f.path, rel).await;
+    if let Some(why) = &s.wrong {
+        tracing::info!("subtitle {}: {why}", f.title);
+    }
     f.path = s.path;
     f.src = with_timed(f.src, s.timed);
-    f
+    (f, s.wrong.is_some())
 }
 
 /// kept with the subtitle: a delay set by hand on a moved file means nothing on the file as it came
@@ -186,8 +194,13 @@ impl Found {
 const CP1250: &str = "€\u{fffd}‚\u{fffd}„…†‡\u{fffd}‰Š‹ŚŤŽŹ\u{fffd}‘’“”•–—\u{fffd}™š›śťžź\u{a0}ˇ˘Ł¤Ą¦§¨©Ş«¬\u{ad}®Ż°±˛ł´µ¶·¸ąş»Ľ˝ľżŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙";
 const CP1251: &str = "ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—\u{fffd}™љ›њќћџ\u{a0}ЎўЈ¤Ґ¦§Ё©Є«¬\u{ad}®Ї°±Ііґµ¶·ё№є»јЅѕїАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя";
 
+/// windows-1252 from 0x80 to 0x9f, past that it's latin-1
+const CP1252: &str = "€\u{81}‚ƒ„…†‡ˆ‰Š‹Œ\u{8d}Ž\u{8f}\u{90}‘’“”•–—˜™š›œ\u{9d}žŸ";
+/// the languages that were saved in it
+const WESTERN: &[&str] = &["en", "de", "fr", "es", "it", "pt", "nl", "sv", "da", "no", "fi"];
+
 /// old subtitle files are in a windows code page: mostly latin 1250 here, 1251 when the letters
-/// themselves are all high bytes (cyrillic)
+/// themselves are all high bytes (cyrillic), 1252 when the words are western
 fn decode(bytes: &[u8]) -> Option<String> {
     let utf16 = |be: bool| {
         let units = bytes[2..].as_chunks::<2>().0.iter().map(|p| if be { u16::from_be_bytes(*p) } else { u16::from_le_bytes(*p) });
@@ -201,8 +214,9 @@ fn decode(bytes: &[u8]) -> Option<String> {
             Err(_) => {
                 let high = bytes.iter().filter(|b| **b >= 0xc0).count();
                 let plain = bytes.iter().filter(|b| b.is_ascii_alphabetic()).count();
-                let table: Vec<char> = (if high > plain { CP1251 } else { CP1250 }).chars().collect();
-                bytes.iter().map(|b| if b.is_ascii() { *b as char } else { table[*b as usize - 0x80] }).collect()
+                let by = |table: Vec<char>| bytes.iter().map(|b| if b.is_ascii() { *b as char } else { table[*b as usize - 0x80] }).collect::<String>();
+                let text = by((if high > plain { CP1251 } else { CP1250 }).chars().collect());
+                if WESTERN.contains(&crate::beside::spoken(&text)) { by(CP1252.chars().chain('\u{a0}'..='\u{ff}').collect()) } else { text }
             }
         },
     };
@@ -213,7 +227,6 @@ fn decode(bytes: &[u8]) -> Option<String> {
 /// utf-8 that was read as windows-1252 and saved again ("â™ª" for "♪", "Ä‡" for "ć"): put back.
 /// anything that doesn't go back cleanly stays as it was
 fn unmangle(text: String) -> String {
-    const CP1252: &str = "€\u{81}‚ƒ„…†‡ˆ‰Š‹Œ\u{8d}Ž\u{8f}\u{90}‘’“”•–—˜™š›œ\u{9d}žŸ";
     let looks = text.chars().zip(text.chars().skip(1)).any(|(a, b)| ('\u{c2}'..='\u{f4}').contains(&a) && (('\u{80}'..='\u{bf}').contains(&b) || CP1252.contains(b)));
     if !looks {
         return text;
@@ -281,31 +294,32 @@ fn tidy(text: &str) -> String {
         .join(cue_gap.as_str())
 }
 
-/// the last word of the name, past the marks that aren't a language: movie.sr-Latn.forced.srt
-fn guess_lang(name: &str) -> String {
-    const LANGS: [(&str, &[&str]); 16] = [
-        ("en", &["en", "eng", "english"]), ("sr", &["sr", "srp", "scc", "serbian", "srpski"]), ("hr", &["hr", "hrv", "scr", "croatian", "hrvatski"]),
-        ("bs", &["bs", "bos", "bosnian", "bosanski"]), ("sl", &["sl", "slv", "slovenian", "slovenski"]), ("mk", &["mk", "mkd", "macedonian", "makedonski"]),
-        ("de", &["de", "ger", "deu", "german"]), ("fr", &["fr", "fre", "fra", "french"]), ("es", &["es", "spa", "spanish"]), ("it", &["it", "ita", "italian"]),
-        ("ru", &["ru", "rus", "russian"]), ("pt", &["pt", "por", "portuguese"]), ("pl", &["pl", "pol", "polish"]), ("nl", &["nl", "dut", "nld", "dutch"]),
-        ("tr", &["tr", "tur", "turkish"]), ("ja", &["ja", "jpn", "japanese"]),
-    ];
-    const MARKS: [&str; 9] = ["forced", "sdh", "hi", "cc", "latn", "latin", "cyrl", "cyr", "lat"];
-    let stem = name.rsplit_once('.').map_or(name, |n| n.0).to_lowercase();
-    let word = stem.split(|c: char| !c.is_alphanumeric()).rev().find(|w| !w.is_empty() && !MARKS.contains(w)).unwrap_or("");
-    LANGS.iter().find(|(_, names)| names.contains(&word)).map_or(String::new(), |l| l.0.to_owned())
-}
-
 /// a subtitle file of the viewer's own, kept as a utf-8 copy (it reads right, and stays when the
 /// original moves)
 pub fn import(path: &str) -> Result<Found> {
-    use std::hash::{Hash, Hasher};
     let file = std::path::Path::new(path);
     let bytes = std::fs::read(file)?;
-    anyhow::ensure!(bytes.len() <= 8 << 20, "not a subtitle file");
-    let text = decode(&bytes).context("not a subtitle file")?;
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let ext = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_else(|| "srt".into());
+    keep(&name, &crate::beside::named(&name), &bytes, 0.0)
+}
+
+/// a subtitle file's utf-8 copy for the player. lang: "" = told from what's written in it. fps: the video's
+/// (0 = not known), for the kind that counts frames
+pub fn keep(name: &str, lang: &str, bytes: &[u8], fps: f64) -> Result<Found> {
+    use std::hash::{Hash, Hasher};
+    anyhow::ensure!(bytes.len() <= 8 << 20, "not a subtitle file");
+    let mut text = decode(bytes).context("not a subtitle file")?;
+    let mut ext = name.rsplit_once('.').map_or("srt".to_owned(), |(_, e)| e.to_lowercase());
+    if let Some(srt) = (ext == "sub").then(|| crate::cues::from_frames(&text, fps)).flatten() {
+        text = srt;
+        ext = "srt".into();
+    }
+    let lang = if lang.is_empty() {
+        let said: Vec<String> = crate::cues::parse(&text).into_iter().map(|c| c.text).collect();
+        crate::beside::spoken(&if said.is_empty() { text.clone() } else { said.join("\n") }).to_owned()
+    } else {
+        lang.to_owned()
+    };
     let mut hash = std::collections::hash_map::DefaultHasher::new();
     bytes.hash(&mut hash);
     let dir = PATHS.cache.join("subs");
@@ -314,9 +328,9 @@ pub fn import(path: &str) -> Result<Found> {
     std::fs::write(&copy, clean(&text))?;
     Ok(Found {
         path: copy.to_string_lossy().into_owned(),
-        lang: guess_lang(&name),
+        lang,
         key: format!("ext:{name}"),
-        title: name,
+        title: name.to_owned(),
         score: 0.0,
         provider: "file".into(),
         src: Value::Null,
@@ -1503,11 +1517,11 @@ mod tests {
 
     #[test]
     fn imported_language_comes_from_the_name() {
-        assert_eq!(guess_lang("Movie.2019.1080p.sr.srt"), "sr");
-        assert_eq!(guess_lang("Movie.2019.eng.forced.srt"), "en");
-        assert_eq!(guess_lang("Movie-sr-Latn.ass"), "sr");
-        assert_eq!(guess_lang("Film [Hrvatski].srt"), "hr");
-        assert_eq!(guess_lang("Movie.2019.1080p.WEB-DL.srt"), "");
+        assert_eq!(crate::beside::named("Movie.2019.1080p.sr.srt"), "sr");
+        assert_eq!(crate::beside::named("Movie.2019.eng.forced.srt"), "en");
+        assert_eq!(crate::beside::named("Movie-sr-Latn.ass"), "sr");
+        assert_eq!(crate::beside::named("Film [Hrvatski].srt"), "hr");
+        assert_eq!(crate::beside::named("Movie.2019.1080p.WEB-DL.srt"), "");
     }
 
     fn cand(attr: Value, rank: usize, lang: &str, rel: &Release) -> Cand {

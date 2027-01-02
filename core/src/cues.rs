@@ -60,6 +60,35 @@ pub fn parse(text: &str) -> Vec<Cue> {
     out
 }
 
+/// the old .sub that counts frames ("{120}{180}Hello|there") as srt. its first line can say the speed
+/// ("{1}{1}25.000"), else it's the video's (fps, 0 = not known: none then)
+pub fn from_frames(text: &str, fps: f64) -> Option<String> {
+    static LINE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*\{(\d+)\}\{(\d*)\}(.*)$").unwrap());
+    let mut fps = fps;
+    let (mut out, mut n) = (String::new(), 0);
+    for c in text.lines().filter_map(|l| LINE.captures(l.trim_end())) {
+        let (from, to) = (c[1].parse::<f64>().unwrap_or(0.0), c[2].parse::<f64>().unwrap_or(0.0));
+        if n == 0 && from <= 1.0 {
+            if let Some(f) = c[3].trim().replace(',', ".").parse::<f64>().ok().filter(|f| (10.0..=120.0).contains(f)) {
+                fps = f;
+                continue;
+            }
+        }
+        if fps <= 0.0 {
+            return None;
+        }
+        let body = plain(&c[3].replace('|', "\n"));
+        if body.is_empty() {
+            continue;
+        }
+        n += 1;
+        let start = from / fps;
+        let end = if to > from { to / fps } else { start + 3.0 };
+        out.push_str(&format!("{n}\n{} --> {}\n{body}\n\n", stamp(start, ','), stamp(end, ',')));
+    }
+    (n > 0).then_some(out)
+}
+
 /// how one track's times become another's: t * scale + offset
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Fit {
@@ -191,6 +220,16 @@ mod tests {
                 t
             })
             .collect()
+    }
+
+    #[test]
+    fn frames_become_times() {
+        let c = parse(&from_frames("{1}{1}25.000\r\n{25}{50}{y:i}Hi|there\r\n{100}{}bye\r\n", 23.976).unwrap());
+        assert_eq!((c.len(), c[0].start, c[0].end, c[0].text.as_str(), c[1].start, c[1].end), (2, 1.0, 2.0, "Hi\nthere", 4.0, 7.0));
+        assert_eq!(parse(&from_frames("{240}{480}Hi", 24.0).unwrap())[0].start, 10.0);
+        // no speed anywhere, or another kind of .sub
+        assert!(from_frames("{240}{480}Hi", 0.0).is_none());
+        assert!(from_frames("00:00:01.00,00:00:02.00\nHi", 25.0).is_none());
     }
 
     #[test]

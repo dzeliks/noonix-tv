@@ -3,9 +3,11 @@
 // fairly (first of each, then the second of each...); noonix tv moves a stream down for what it
 // knows better: not cached, dolby vision only where the player can't reshape it, no audio in the
 // profile's languages, no embedded subtitles in them, then below 4k. above the install's quality
-// level goes to the bottom with a warning (it may stutter here, it still plays); on a screen that
-// shows no hdr, hdr gives up a few places to sdr (the player tone maps it, so a clearly better hdr
-// release stays ahead). the user's preferred release patterns lift a stream within its tier, their
+// level goes to the bottom with a warning (it may stutter here, it still plays), and so does a 4k
+// codec the device has no hardware for. what the screen can't show gives up a few places (hdr on an sdr
+// screen is tone mapped, so a clearly better release stays ahead); set by hand in the settings it's
+// decided before the addon's order. a torrent needs people for its bitrate: too few puts it under the
+// rest, more of them lift it within its tier. the user's preferred release patterns lift a stream within its tier, their
 // excluded ones hide it. a remembered binge group goes first, like stremio's autoplay. balkan mode
 // lifts releases with serbian / croatian / bosnian, and external subtitles made for the release
 // lift it a bit. the viewers' word beats all that: a file they liked first, then the show's liked
@@ -27,9 +29,15 @@ use std::sync::Mutex;
 pub struct Display {
     pub hdr: Option<bool>,
     pub dv: bool,
+    /// 4k of these decoded by the hardware (None = not said: a pc's processor manages)
+    pub hevc: Option<bool>,
+    pub av1: Option<bool>,
+    /// hdr is the viewer's own choice, not what was found
+    #[serde(skip)]
+    pub chosen: bool,
 }
 
-static DISPLAY: Mutex<Display> = Mutex::new(Display { hdr: None, dv: false });
+static DISPLAY: Mutex<Display> = Mutex::new(Display { hdr: None, dv: false, hevc: None, av1: None, chosen: false });
 
 pub fn display() -> Display {
     *DISPLAY.lock().unwrap()
@@ -39,8 +47,8 @@ pub fn display() -> Display {
 pub fn screen(over: Option<&str>) -> Display {
     let mut d = display();
     match over {
-        Some("on") => d.hdr = Some(true),
-        Some("off") => d.hdr = Some(false),
+        Some("on") => (d.hdr, d.chosen) = (Some(true), true),
+        Some("off") => (d.hdr, d.chosen) = (Some(false), true),
         _ => {}
     }
     d
@@ -49,7 +57,7 @@ pub fn screen(over: Option<&str>) -> Display {
 pub fn set_display(d: Display) {
     let mut g = DISPLAY.lock().unwrap();
     if *g != d {
-        tracing::info!("display: hdr {:?}, dolby vision {}", d.hdr, d.dv);
+        tracing::info!("display: hdr {:?}, dolby vision {}, 4k by the hardware: hevc {:?}, av1 {:?}", d.hdr, d.dv, d.hevc, d.av1);
         *g = d;
     }
 }
@@ -250,8 +258,31 @@ impl ShowPick {
     }
 }
 
-/// places an hdr release gives up in its addon's order on an sdr screen
-const HDR_ON_SDR: usize = 3;
+/// places a release that isn't made for the screen gives up in its addon's order
+const WRONG_SCREEN: usize = 3;
+
+fn is_hdr(s: &Stream) -> bool {
+    s.hdr.iter().any(|h| h != "SDR")
+}
+
+/// hdr on a screen without it, or the other way round (an unknown screen takes either)
+fn wrong_screen(s: &Stream, d: &Display) -> bool {
+    d.hdr.is_some_and(|hdr| hdr != is_hdr(s))
+}
+
+/// this device has no hardware for its codec
+fn software(s: &Stream, d: &Display) -> bool {
+    match s.codec.as_deref() {
+        Some("AV1") => d.av1 == Some(false),
+        Some("HEVC") => d.hevc == Some(false),
+        _ => false,
+    }
+}
+
+/// 4k on the processor alone stutters, or heats a phone up; 1080p is fine
+fn too_heavy(s: &Stream, d: &Display) -> bool {
+    !s.local && s.resolution > 1080 && software(s, d)
+}
 
 fn is_dv_only(s: &Stream) -> bool {
     s.hdr.iter().any(|h| h == "DV") && !s.hdr.iter().any(|h| h.starts_with("HDR") || h == "HLG")
@@ -292,15 +323,15 @@ pub fn tier(s: &Stream, prefs: &Prefs, langs: &[Vec<String>], subs: &[Vec<String
     }
     let mut t = 0;
     // more than this pc or this connection may manage: at the bottom, still there
-    if over_level(s, prefs, runtime_min) {
+    if over_level(s, prefs, runtime_min) || too_heavy(s, &prefs.display) {
         t += LEVEL;
     }
     if s.cached == Some(false) {
         t += UNCACHED;
     }
-    // a torrent needs people sharing it: few for its resolution stutters, and an addon that doesn't say
+    // a torrent needs people sharing it: few for its bitrate stutters, and an addon that doesn't say
     // how many mostly has ones nobody shares any more
-    if few_seeders(s) || (is_torrent(s) && s.seeders.is_none()) {
+    if few_seeders(s, runtime_min) || (is_torrent(s) && s.seeders.is_none()) {
         t += SEEDERS;
     }
     if is_dv_only(s) && !prefs.dv_only_ok && !prefs.display.dv {
@@ -337,8 +368,37 @@ fn over_level(s: &Stream, prefs: &Prefs, runtime_min: Option<f64>) -> bool {
     !s.local && !prefs.quality.is_empty() && crate::quality::over(s, crate::quality::level(&prefs.quality), runtime_min)
 }
 
-fn few_seeders(s: &Stream) -> bool {
-    is_torrent(s) && s.seeders.is_some_and(|n| n < 10 || (s.resolution >= 2160 && n < 30))
+/// people a torrent needs to keep up with playing: by its bitrate, at least 10 (4k: 30). 100 is
+/// enough for anything (a season pack's size says nothing about one episode)
+fn seeders_needed(s: &Stream, runtime_min: Option<f64>) -> u32 {
+    let least = if s.resolution >= 2160 { 30 } else { 10 };
+    let rate = crate::quality::mbps(s, runtime_min).unwrap_or(0.0);
+    least.max((rate * 1.5).min(100.0) as u32)
+}
+
+fn few_seeders(s: &Stream, runtime_min: Option<f64>) -> bool {
+    is_torrent(s) && s.seeders.is_some_and(|n| n < seeders_needed(s, runtime_min))
+}
+
+/// within a tier: links that are ready, then torrents with plenty of people, enough, too few
+fn swarm(s: &Stream, runtime_min: Option<f64>) -> u8 {
+    if !is_torrent(s) {
+        return 0;
+    }
+    match s.seeders {
+        Some(n) if n >= 3 * seeders_needed(s, runtime_min) => 1,
+        Some(n) if n >= seeders_needed(s, runtime_min) => 2,
+        _ => 3,
+    }
+}
+
+/// full hd before 720p before less, as 4k goes before them all (not said: no verdict)
+fn blur(s: &Stream) -> u8 {
+    match s.resolution {
+        1..=719 => 2,
+        720..=1079 => 1,
+        _ => 0,
+    }
 }
 
 /// how clean the copy is, coarse on purpose (the addon's order decides inside): an encode from
@@ -387,7 +447,9 @@ pub fn rank(
     for s in list.iter_mut() {
         s.warn = if over_level(s, prefs, runtime_min) {
             Some("level".into())
-        } else if few_seeders(s) {
+        } else if too_heavy(s, &prefs.display) {
+            Some("codec".into())
+        } else if few_seeders(s, runtime_min) {
             Some("seeders".into())
         } else {
             None
@@ -450,19 +512,19 @@ pub fn rank(
     };
     let bad = |s: &Stream| l.bad_files.contains(&crate::matches::file_key(s));
     // a screen without hdr: the player tone maps it, so hdr only gives up a few places in the
-    // addon's order (everything above still counts first, a much better hdr release stays ahead)
-    let sdr_screen = prefs.display.hdr == Some(false);
+    // addon's order (everything above still counts first, a much better hdr release stays ahead),
+    // and sdr does on a screen with it. the settings' own on / off is meant: before the order then
+    let screen = &prefs.display;
+    let places = |s: &Stream| if wrong_screen(s, screen) { WRONG_SCREEN } else { 0 };
+    let unwanted = |s: &Stream| screen.chosen && wrong_screen(s, screen);
     // the addons' answers merged fairly: everyone's first, then everyone's second...
-    let order = |s: &Stream| (s.order.1 + if sdr_screen && !s.hdr.is_empty() { HDR_ON_SDR } else { 0 }, s.order.0);
-    // torrents: the well shared copies first within the same tier
-    let swarm = |s: &Stream| match (is_torrent(s), s.seeders) {
-        (true, Some(n)) if n >= 100 => 0,
-        (true, Some(n)) if n >= 30 => 1,
-        (true, Some(n)) if n >= 10 => 2,
-        (true, _) => 3,
-        _ => 0,
-    };
-    list.sort_by_cached_key(|s| (!picked(s) || s.cached == Some(false), off(s), bad(s), judged(s), liked(s), no_balkan(s), cover(s), ext(s), swarm(s), class(s), order(s)));
+    let order = |s: &Stream| (s.order.1 + places(s), s.order.0);
+    list.sort_by_cached_key(|s| {
+        let first = (!picked(s) || s.cached == Some(false), off(s), bad(s), judged(s), liked(s));
+        let fits = (is_torrent(s), blur(s), swarm(s, runtime_min), no_balkan(s), cover(s), ext(s));
+        let copy = (software(s, screen), unwanted(s), class(s));
+        (first, fits, copy, order(s))
+    });
     let mut seen = HashSet::new();
     list.retain(|s| seen.insert(dedupe_key(s)));
     let n = list.len() as i64;
@@ -600,17 +662,98 @@ mod tests {
         };
         let rank_on = |d: Display| groups(&rank(list(), &Prefs { display: d, ..Prefs::default() }, Some("en"), None, Some(120.0), &Wanted::default()));
         // gpu-next reshapes dv-only, the addon's order stands
-        assert_eq!(rank_on(Display { hdr: Some(true), dv: true }), ["BB", "CC", "HH", "AA"]);
+        assert_eq!(rank_on(Display { hdr: Some(true), dv: true, ..Display::default() }), ["BB", "CC", "HH", "AA"]);
         // an sdr screen: the sdr 4k just behind moves up, dv-only still sinks without reshaping
-        assert_eq!(rank_on(Display { hdr: Some(false), dv: false }), ["HH", "CC", "AA", "BB"]);
+        assert_eq!(rank_on(Display { hdr: Some(false), ..Display::default() }), ["HH", "CC", "AA", "BB"]);
         // ...but an hdr release the addon puts well ahead stays first
         let rr = st("Movie.2024.2160p.BluRay.REMUX.HDR10.HEVC.TrueHD.7.1.Atmos-RR", Some(true), 60.0);
         let mut ww = st("Movie.2024.2160p.WEB.H.265-WW", Some(true), 4.0);
         ww.order = (0, 5);
-        let sdr = Prefs { display: Display { hdr: Some(false), dv: false }, ..Prefs::default() };
+        let sdr = Prefs { display: Display { hdr: Some(false), ..Display::default() }, ..Prefs::default() };
         assert_eq!(groups(&rank(vec![rr, ww], &sdr, Some("en"), None, Some(120.0), &Wanted::default())), ["RR", "WW"]);
         // unknown screen: as before
         assert_eq!(rank_on(Display::default()), ["CC", "HH", "AA", "BB"]);
+    }
+
+    #[test]
+    fn hdr_on_an_hdr_screen() {
+        let list = || {
+            answer(vec![
+                st("Movie.2024.2160p.WEB-DL.SDR.H.265-SS", Some(true), 18.0),
+                st("Movie.2024.2160p.WEB-DL.H.265-PP", Some(true), 18.0),
+                st("Movie.2024.2160p.WEB-DL.HDR10.H.265-HH", Some(true), 18.0),
+                st("Movie.2024.1080p.WEB-DL.HDR10.H.265-LL", Some(true), 9.0),
+                st("Movie.2024.2160p.WEB-DL.HDR10.H.265-CC", Some(false), 18.0),
+            ])
+        };
+        let rank_on = |d: Display| groups(&rank(list(), &Prefs { display: d, ..Prefs::default() }, Some("en"), None, Some(120.0), &Wanted::default()));
+        // never at the price of 4k or of a cached one
+        assert_eq!(rank_on(Display { hdr: Some(true), ..Display::default() }), ["HH", "SS", "PP", "LL", "CC"]);
+        // tagged sdr is sdr
+        assert_eq!(rank_on(Display { hdr: Some(false), ..Display::default() }), ["SS", "PP", "HH", "LL", "CC"]);
+        // set by hand: however far down the addon has it
+        let mut far = st("Movie.2024.2160p.WEB-DL.HDR10.H.265-FAR", Some(true), 18.0);
+        far.order = (0, 20);
+        let near = answer(vec![st("Movie.2024.2160p.WEB-DL.H.265-NEAR", Some(true), 18.0)]).remove(0);
+        let on = |chosen: bool| Prefs { display: Display { hdr: Some(true), chosen, ..Display::default() }, ..Prefs::default() };
+        let go = |p: &Prefs| groups(&rank(vec![near.clone(), far.clone()], p, Some("en"), None, Some(120.0), &Wanted::default()));
+        assert_eq!(go(&on(false)), ["NEAR", "FAR"]);
+        assert_eq!(go(&on(true)), ["FAR", "NEAR"]);
+    }
+
+    #[test]
+    fn a_codec_without_hardware() {
+        let list = answer(vec![
+            st("Movie.2024.2160p.WEB-DL.AV1-HEAVY", Some(true), 12.0),
+            st("Movie.2024.1080p.WEB-DL.AV1-SOFT", Some(true), 4.0),
+            st("Movie.2024.1080p.WEB-DL.H.264-HARD", Some(true), 6.0),
+            st("Movie.2024.2160p.WEB-DL.H.265-COLD", Some(false), 12.0),
+        ]);
+        let go = |av1: Option<bool>| rank(list.clone(), &Prefs { display: Display { av1, ..Display::default() }, ..Prefs::default() }, Some("en"), None, Some(120.0), &Wanted::default());
+        let r = go(Some(false));
+        assert_eq!(groups(&r), ["HARD", "SOFT", "HEAVY", "COLD"]);
+        assert_eq!(r.streams[2].warn.as_deref(), Some("codec"));
+        assert_eq!(groups(&go(None)), ["HEAVY", "SOFT", "HARD", "COLD"]);
+        assert_eq!(groups(&go(Some(true))), ["HEAVY", "SOFT", "HARD", "COLD"]);
+    }
+
+    #[test]
+    fn torrents_need_people_for_their_bitrate() {
+        let p = Prefs { torrents: Some(true), ..Prefs::default() };
+        let t = |name: &str, gb: f64, seeders: u32, at: usize| {
+            let mut t = st(name, None, gb);
+            t.url = None;
+            t.info_hash = Some(format!("{at:040x}"));
+            t.seeders = Some(seeders);
+            t.order = (0, at);
+            t
+        };
+        let go = |l: Vec<Stream>| groups(&rank(l, &p, None, None, Some(120.0), &Wanted::default()));
+        // 60 mbit/s wants 90 people, a 4k web copy 30
+        assert_eq!(go(vec![t("Movie.2010.2160p.BluRay.REMUX.HEVC-HUGE", 54.0, 40, 0), t("Movie.2010.1080p.WEB-DL.H.264-FINE", 4.0, 40, 1)]), ["FINE", "HUGE"]);
+        assert_eq!(go(vec![t("Movie.2010.1080p.WEB-DL.H.264-FINE", 4.0, 400, 0), t("Movie.2010.2160p.WEB-DL.H.265-SHARP", 14.0, 40, 1)]), ["SHARP", "FINE"]);
+        // the same tier: plenty before enough, whatever the addon's order says
+        assert_eq!(go(vec![t("Movie.2010.1080p.WEB-DL.H.264-SOME", 4.0, 12, 0), t("Movie.2010.1080p.WEB-DL.H.264-MANY", 4.0, 300, 1)]), ["MANY", "SOME"]);
+    }
+
+    #[test]
+    fn full_hd_before_720p() {
+        let list = answer(vec![st("Movie.2010.720p.WEB-DL.H.264-LOW", Some(true), 2.0), st("Movie.2010.1080p.WEB-DL.H.264-HIGH", Some(true), 4.0)]);
+        assert_eq!(groups(&rank(list, &Prefs::default(), None, None, Some(120.0), &Wanted::default())), ["HIGH", "LOW"]);
+        let list = answer(vec![st("Movie.2010.720p.WEB-DL.H.264-LOW", Some(true), 2.0), st("Movie.2010.1080p.WEBRip.H.264-HIGH", Some(true), 4.0)]);
+        assert_eq!(groups(&rank(list, &Prefs::default(), None, None, Some(120.0), &Wanted::default())), ["HIGH", "LOW"]);
+        // enough people are enough: more of them don't make up for a lower resolution
+        let t = |name: &str, seeders: u32, at: usize| {
+            let mut t = st(name, None, 4.0);
+            t.url = None;
+            t.info_hash = Some(format!("{at:040x}"));
+            t.seeders = Some(seeders);
+            t.order = (0, at);
+            t
+        };
+        let p = Prefs { torrents: Some(true), ..Prefs::default() };
+        let list = vec![t("Movie.2010.720p.WEB-DL.H.264-LOW", 300, 0), t("Movie.2010.1080p.WEB-DL.H.264-HIGH", 25, 1)];
+        assert_eq!(groups(&rank(list, &p, None, None, Some(120.0), &Wanted::default())), ["HIGH", "LOW"]);
     }
 
     #[test]

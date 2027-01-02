@@ -1,6 +1,7 @@
 pub mod addons;
 pub mod app;
 pub mod bench;
+pub mod beside;
 #[cfg(feature = "qt")]
 pub mod bridge;
 pub mod config;

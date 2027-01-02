@@ -8,7 +8,7 @@ use crate::stremio::Stream;
 use crate::system::{self, ModeSwitch};
 use crate::matches::{self, Rel, Sub};
 use crate::preflight::{self, Look};
-use crate::{app, home, subtitles, tmdb, trakt};
+use crate::{app, beside, home, subtitles, tmdb, trakt};
 use std::collections::HashSet;
 use anyhow::{Context, Result};
 use once_cell::sync::Lazy;
@@ -29,6 +29,8 @@ const DUD_SECS: f64 = 90.0;
 const DEAD_SECS: i64 = 12 * 3600;
 /// "watched to the end" counts as a quiet good only for a real file
 const REAL_SECS: f64 = 300.0;
+/// the online subtitles wait this long for the ones next to the video (a share can be slow)
+const DISK_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +91,10 @@ struct Session {
     sub_order: Vec<String>,
     /// "other subtitles" switched by hand: the next one the player puts on is the viewer's pick
     sub_by_hand: bool,
+    /// the viewer picked subtitles (or off) while this plays: nothing found later goes over it
+    sub_touched: bool,
+    /// the language of the file next to the video that went on by itself ("" = nobody can tell)
+    disk_on: Option<String>,
     reported: bool,
     /// an error clip, not the title: nothing saved or scrobbled for it
     dud: bool,
@@ -269,6 +275,8 @@ pub async fn open(profile: i64, args: &Value) -> Result<Value> {
         tried_subs: HashSet::new(),
         sub_order: Vec::new(),
         sub_by_hand: false,
+        sub_touched: false,
+        disk_on: None,
         reported: false,
         dud: false,
         dud_checked: false,
@@ -393,7 +401,7 @@ pub async fn loaded(args: &Value) -> Result<Value> {
     let off = item.kind == "episode" && show_tracks(profile, item.tmdb).await.get("subsOff") == Some(&json!(true));
     let (embedded, sub_pick) = pick_embedded(&tracks, &learn);
     let sub_pick = if off { Some(-1) } else { sub_pick };
-    let take = sub_pick == Some(-1) || learn.exact.iter().any(|s| !s.is_embedded());
+    let take = sub_pick == Some(-1) || learn.exact.iter().any(|s| !s.is_embedded() && s.provider != "file");
     // a file the viewer added to this title last time comes back on, after the player's own pick
     let imported = {
         let key = imported_key(&item.key());
@@ -402,6 +410,13 @@ pub async fn loaded(args: &Value) -> Result<Value> {
     .and_then(|v| serde_json::from_value::<subtitles::Found>(v).ok())
     .filter(|f| !off && std::path::Path::new(&f.path).exists());
     let take = take && imported.is_none();
+    // the subtitle files that came with your own file lead. one the viewer added to this title or picked for it
+    // stays the one
+    let disk = release.url.clone().filter(|_| local).map(|video| {
+        let (release, learn, tracks) = (release.clone(), learn.clone(), embedded.clone());
+        let (original, hold) = (item.original_language.clone(), off || imported.is_some());
+        app::RUNTIME.spawn(async move { from_disk(id, profile, &video, original.as_deref(), &release, &learn, &tracks, hold).await })
+    });
     if let Some(f) = imported {
         let release = release.clone();
         app::RUNTIME.spawn(async move {
@@ -415,26 +430,46 @@ pub async fn loaded(args: &Value) -> Result<Value> {
         let (season, ep, original) = (item.season, item.episode, item.original_language.clone());
         app::RUNTIME.spawn(async move {
             let prefs = addons::prefs(profile).await;
+            // one from the disk is on: nothing to get online, only the menu's list
+            let (mut embedded, mut learn) = (embedded, learn);
+            if let Some(h) = disk {
+                if let Ok(Ok((langs, leads))) = tokio::time::timeout(DISK_WAIT, h).await {
+                    if leads {
+                        warm_list(id).await;
+                        return;
+                    }
+                    embedded.extend(langs);
+                }
+            }
+            // a file isn't something to get again online
+            learn.exact.retain(|s| s.provider != "file");
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<subtitles::Delivery>();
             // each pick goes to the player as it comes: the fast sources first, a better fit later
             let feed = app::RUNTIME.spawn(async move {
                 let mut first = true;
                 while let Some(d) = rx.recv().await {
-                    let take_now = {
+                    let (take_now, quiet) = {
                         let mut g = SESSION.lock().await;
                         let Some(s) = g.as_mut().filter(|s| s.id == id) else { return };
                         s.auto_subs.extend(d.found.iter().map(|f| f.key.clone()));
-                        match &d.upgrade {
+                        // never over the disk's file, unless nobody can tell what that one is in
+                        let free = s.disk_on.as_deref().is_none_or(str::is_empty);
+                        let fits = match &d.upgrade {
                             // only over the app's own pick in that language: a viewer's choice (or off) stays
                             Some(set) => s.sub.as_ref().is_some_and(|cur| {
                                 s.auto_subs.contains(&cur.key) && subtitles::two_letter(&cur.lang).is_some_and(|l| set.contains(&l))
                             }),
                             // the first find: on when the core says so, or when the file only has a lower preference
                             None => first && (take || d.outranks),
+                        };
+                        let take_now = fits && free && !s.sub_touched;
+                        let quiet = d.upgrade.is_some() || s.sub_touched || s.disk_on.is_some();
+                        if take_now {
+                            s.disk_on = None;
                         }
+                        (take_now, quiet)
                     };
-                    let quiet = d.upgrade.is_some();
-                    if !quiet {
+                    if d.upgrade.is_none() {
                         first = false;
                     }
                     hand_over_as(id, d.found, take_now, quiet).await;
@@ -443,7 +478,7 @@ pub async fn loaded(args: &Value) -> Result<Value> {
             match subtitles::find_live(&imdb, season, ep, &prefs.subtitles, original.as_deref(), &embedded, &release, &learn, tx).await {
                 Ok(out) if out.none => {
                     let _ = feed.await;
-                    if SESSION.lock().await.as_ref().is_some_and(|s| s.id == id) {
+                    if SESSION.lock().await.as_ref().is_some_and(|s| s.id == id && s.disk_on.is_none()) {
                         app::emit("playback.nosubs", json!({ "session": id, "languages": prefs.subtitles }));
                     }
                 }
@@ -539,6 +574,58 @@ fn pick_embedded(tracks: &[Value], learn: &matches::SubLearn) -> (Vec<String>, O
     }
 }
 
+/// the subtitle files next to your own video, to the player. hold: offered, none goes on.
+/// answers the languages they cover and whether one in the viewer's languages went on
+#[allow(clippy::too_many_arguments)]
+async fn from_disk(
+    id: u64,
+    profile: i64,
+    video: &str,
+    original: Option<&str>,
+    release: &subtitles::Release,
+    learn: &matches::SubLearn,
+    embedded: &[String],
+    hold: bool,
+) -> (Vec<String>, bool) {
+    let start = tokio::time::Instant::now();
+    let sets = ranking::expand(&addons::prefs(profile).await.subtitles, original);
+    let mut near = beside::of_video(video, &sets, release, &learn.bad).await;
+    if near.is_empty() {
+        return Default::default();
+    }
+    let pick = if hold {
+        None
+    } else if !learn.chosen.is_empty() {
+        // picked for this file before: one of these, or another that comes back by itself
+        near.iter().position(|n| learn.chosen.contains(&n.found.key))
+    } else {
+        let have: Vec<String> = embedded.iter().filter_map(|t| subtitles::two_letter(t)).collect();
+        let list: Vec<(&str, bool)> = near.iter().map(|n| (n.found.lang.as_str(), n.aside)).collect();
+        beside::pick(&sets, &list, &have)
+    };
+    if let Some(i) = pick {
+        let first = near.remove(i);
+        near.insert(0, first);
+    }
+    let langs = near.iter().filter(|n| !n.aside && !n.found.lang.is_empty()).map(|n| n.found.lang.clone()).collect();
+    // after the player's own pick
+    tokio::time::sleep_until(start + std::time::Duration::from_millis(400)).await;
+    let take = {
+        let mut g = SESSION.lock().await;
+        let Some(s) = g.as_mut().filter(|s| s.id == id) else { return Default::default() };
+        s.auto_subs.extend(near.iter().map(|n| n.found.key.clone()));
+        let take = pick.is_some() && !s.sub_touched;
+        if take {
+            s.disk_on = near.first().map(|n| n.found.lang.clone());
+        }
+        take
+    };
+    let leads = take && near.first().is_some_and(|n| !n.found.lang.is_empty());
+    // quiet: the player puts the first one on by itself otherwise when nothing is on
+    hand_over_as(id, near.into_iter().map(|n| n.found).collect(), take, !take).await;
+    (langs, leads)
+}
+
 /// external subtitles to the player (take = select the first even when a track is on)
 async fn hand_over(id: u64, found: Vec<subtitles::Found>, take: bool) {
     hand_over_as(id, found, take, false).await
@@ -582,8 +669,9 @@ async fn show_tracks(profile: i64, show: i64) -> Value {
 /// show's next ones; a movie is its own thing
 pub async fn track_pick(args: &Value) -> Result<Value> {
     let (profile, item, rel, picked) = {
-        let g = SESSION.lock().await;
-        let s = g.as_ref().context("nothing is playing")?;
+        let mut g = SESSION.lock().await;
+        let s = g.as_mut().context("nothing is playing")?;
+        s.sub_touched |= args.get("kind").and_then(Value::as_str) == Some("sub");
         let picked = match args.get("track").filter(|t| t.is_object()) {
             Some(t) if args.get("kind").and_then(Value::as_str) == Some("sub") => track_sub(s, t),
             _ => None,
@@ -1094,6 +1182,7 @@ pub async fn match_next_sub(args: &Value) -> Result<Value> {
 async fn hand_picked() {
     if let Some(s) = SESSION.lock().await.as_mut() {
         s.sub_by_hand = true;
+        s.sub_touched = true;
     }
 }
 

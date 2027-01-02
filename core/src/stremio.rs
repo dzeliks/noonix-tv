@@ -144,7 +144,8 @@ pub struct Stream {
     /// a file in the library on this pc (url = its path)
     #[serde(default)]
     pub local: bool,
-    /// why it may not play well here: "level" (above the picture quality level), "seeders"
+    /// why it may not play well here: "level" (above the picture quality level), "codec" (4k the hardware
+    /// doesn't decode), "seeders"
     #[serde(default)]
     pub warn: Option<String>,
     /// a release pattern of the user's (or an extension's) it matches: lifted within its tier
@@ -557,6 +558,11 @@ pub const LANGUAGE_NAMES: &[(&str, &str)] = &[
     ("el", "Greek"), ("ro", "Romanian"), ("bg", "Bulgarian"), ("sl", "Slovenian"), ("mk", "Macedonian"),
     ("lt", "Lithuanian"), ("ar", "Arabic"), ("he", "Hebrew"), ("th", "Thai"), ("vi", "Vietnamese"),
 ];
+
+/// the language a word of a release name stands for
+pub fn lang_word(word: &str) -> Option<&'static str> {
+    LANGS.iter().find(|(_, l)| l.contains(&word)).map(|(c, _)| *c)
+}
 
 /// track language tags mpv may see for a code: 639-2 first, then 639-1, then old ones
 pub fn iso639_tags(code: &str) -> Vec<String> {

@@ -119,13 +119,13 @@ pub fn over(s: &Stream, l: &Level, runtime_min: Option<f64>) -> bool {
     if !l.remux && s.source.as_deref() == Some("Remux") {
         return true;
     }
-    match (l.max_mbps, s.size) {
-        (Some(cap), Some(size)) => {
-            let mins = runtime_min.unwrap_or(if s.resolution >= 2160 { 120.0 } else { 50.0 });
-            size as f64 * 8.0 / (mins * 60.0) / 1e6 > cap
-        }
-        _ => false,
-    }
+    l.max_mbps.is_some_and(|cap| mbps(s, runtime_min).is_some_and(|m| m > cap))
+}
+
+/// its average bitrate, from the size and how long the title runs (None: no size said)
+pub fn mbps(s: &Stream, runtime_min: Option<f64>) -> Option<f64> {
+    let mins = runtime_min.unwrap_or(if s.resolution >= 2160 { 120.0 } else { 50.0 });
+    s.size.map(|size| size as f64 * 8.0 / (mins * 60.0) / 1e6)
 }
 
 /// what setup and settings show: the choice, the recommendation and why the ones above it may not play well
