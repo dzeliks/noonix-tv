@@ -57,9 +57,9 @@ TVs (preview) and the browser.
   Disney+ and Apple TV. While nothing is selected, it goes through popular movies and shows.
 - **Automatic source picking**: your own files first, then releases in your languages that your
   device can play. You can open the full list, or sort it with your own release patterns.
-- **Subtitles**: from the video, OpenSubtitles, Titlovi.com, your subtitle addons or a file. Your
-  languages are on top, and you can fix the timing by ear. Serbian, Croatian and Bosnian can count
-  as one language.
+- **Subtitles**: from the video, OpenSubtitles, Titlovi.com, your subtitle addons or a file. Ones
+  next to the video, on a disk or a network share, go first. Your languages are on top, and you can
+  fix the timing by ear. Serbian, Croatian and Bosnian can count as one language.
 - **Player**: mpv with HDR, refresh rate matching, skip intro and credits, and a next episode
   prompt.
 - **Fix a bad source while watching**: say that it's out of sync, has the wrong subtitles or a
